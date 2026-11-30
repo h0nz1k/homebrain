@@ -223,8 +223,14 @@ def build_snapshot(
     # device entry; they are still clients and must be listed (e.g. robots, locks, tablets).
     loose_trackers: list[er.RegistryEntry] = []
     for e in unifi:
-        if e.device_id:
-            by_device[e.device_id].append(e)
+        device_id = e.device_id
+        if device_id and e.translation_key in PORT_KEYS:
+            port_device = devs.async_get(device_id)
+            parent_id = getattr(port_device, "parent_device_id", None) if port_device else None
+            if parent_id:
+                device_id = parent_id
+        if device_id:
+            by_device[device_id].append(e)
         elif e.domain == "device_tracker":
             loose_trackers.append(e)
 
