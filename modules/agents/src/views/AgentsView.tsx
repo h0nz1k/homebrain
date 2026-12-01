@@ -12,6 +12,7 @@ import {
   heroModel,
   levelTone,
   renewalLabel,
+  reserveExpiryLabel,
   serviceUnderIdeal,
   servicesHaveProblem,
   sortAgents,
@@ -20,7 +21,7 @@ import {
 } from '../format.js';
 import { collapsedSummary, groupQuotas, type QuotaSlot } from '../quotaGroups.js';
 import { buildTodoItems } from '../todoItems.js';
-import type { AgentsSnapshot } from '../types.js';
+import type { AgentsSnapshot, Reserve } from '../types.js';
 import { agentsStyles } from './agentsStyles.js';
 import { Bar } from './parts.js';
 
@@ -196,6 +197,60 @@ function Quotas({ snap, now }: { snap: AgentsSnapshot; now: number }) {
           <summary>+ {collapsedSummary(layout.collapsed)}</summary>
         </details>
       )}
+    </Card>
+  );
+}
+
+function ReserveItem({ r, now }: { r: Reserve; now: number }) {
+  const expiry = reserveExpiryLabel(r.expires_at, now);
+  return (
+    <li className="agt-reserve" data-testid="agents-reserve" data-kind={r.kind}>
+      <div className="agt-q-head">
+        <b data-testid="agents-reserve-label">{r.label}</b>
+        {r.estimate && (
+          <Pill
+            size="sm"
+            tone="neutral"
+            className="agt-q-window"
+            data-testid="agents-reserve-estimate"
+          >
+            odhad
+          </Pill>
+        )}
+      </div>
+      <div className="agt-q-value">
+        {r.kind === 'reset' && r.count != null ? (
+          <strong data-testid="agents-reserve-count">{r.count}×</strong>
+        ) : r.remaining_usd != null ? (
+          <strong data-testid="agents-reserve-usd">
+            {r.remaining_usd.toLocaleString('cs-CZ', {
+              style: 'currency',
+              currency: 'USD',
+              maximumFractionDigits: 0,
+            })}
+          </strong>
+        ) : (
+          <strong>–</strong>
+        )}
+      </div>
+      {expiry && <small data-testid="agents-reserve-expiry">{expiry}</small>}
+    </li>
+  );
+}
+
+function Reserves({ snap, now }: { snap: AgentsSnapshot; now: number }) {
+  const r = snap.reserves;
+  if (!r.available || r.items.length === 0) return null;
+  return (
+    <Card className="agt-panel" data-testid="agents-reserves" aria-labelledby="agt-reserves-title">
+      <div className="agt-panel-head">
+        <h3 id="agt-reserves-title">Rezervy</h3>
+      </div>
+      <ul className="agt-quotas">
+        {r.items.map((item, i) => (
+          <ReserveItem key={item.provider || i} r={item} now={now} />
+        ))}
+      </ul>
     </Card>
   );
 }
@@ -435,6 +490,7 @@ export default function AgentsView({ connection }: ModuleViewProps) {
         <Hero snap={snap} todoCount={todoCount} now={now} />
         <Todos snap={snap} now={now} />
         <Quotas snap={snap} now={now} />
+        <Reserves snap={snap} now={now} />
         <div className="agt-columns">
           <Agents snap={snap} />
           <Services snap={snap} />

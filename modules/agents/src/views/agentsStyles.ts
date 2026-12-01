@@ -77,6 +77,31 @@ export const agentsStyles = `
 .agt-q-slot small { display: block; margin-top: 2px; font-variant-numeric: tabular-nums; }
 .agt-q-empty { color: var(--hb-t2); }
 
+/* Rezervy – řádky pod kvótami */
+.agt-quotas { display: flex; flex-direction: column; list-style: none; margin: 0; padding: 0; }
+.agt-reserve {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-rows: auto auto;
+  gap: 2px 12px;
+  align-items: baseline;
+  padding: 7px 0;
+  border-top: 1px solid var(--hb-edge, color-mix(in srgb, var(--hb-t1) 10%, transparent));
+  min-width: 0;
+}
+.agt-reserve:first-child { border-top: 0; }
+.agt-reserve .agt-q-head {
+  display: flex; align-items: center; gap: 8px; min-width: 0; flex-wrap: wrap;
+}
+.agt-reserve .agt-q-head b { font-weight: 600; font-size: 14px; overflow-wrap: anywhere; }
+.agt-reserve .agt-q-value {
+  font-variant-numeric: tabular-nums; white-space: nowrap; justify-self: end;
+}
+.agt-reserve .agt-q-value strong { font-size: 14px; font-weight: 700; color: var(--hb-t1); }
+.agt-reserve > small {
+  grid-column: 1 / -1; font-size: 12px; color: var(--hb-t2); font-variant-numeric: tabular-nums;
+}
+
 .agt-bar {
   display: block; height: 6px; border-radius: 9px; margin-top: 4px;
   background: color-mix(in srgb, var(--hb-t1) 11%, transparent); overflow: hidden;
