@@ -84,6 +84,58 @@ def install(hass: HomeAssistant) -> dict[str, str]:
     return ids
 
 
+@pytest.mark.parametrize("layout", ["child", "mixed"])
+async def test_discovery_port_entities_on_child_devices(hass: HomeAssistant, layout: str):
+    ids = install(hass)
+    entry = hass.config_entries.async_entries("unifi")[0]
+    ents = er.async_get(hass)
+    devs = dr.async_get(hass)
+    ents.async_get_or_create(
+        "sensor",
+        "unifi",
+        "poe_power-02:00:00:00:00:05_2",
+        suggested_object_id="flex_poe_2",
+        config_entry=entry,
+        device_id=ids["sw_flex"],
+        translation_key="port_poe_power",
+    )
+    hass.states.async_set("sensor.flex_poe_2", "12.0")
+    moves = (
+        ("sensor.lite_poe_2", "sw_main", 2, "02:00:00:00:00:04"),
+        ("sensor.lite_poe_5", "sw_main", 5, "02:00:00:00:00:04"),
+        ("sensor.lite_speed_2", "sw_main", 2, "02:00:00:00:00:04"),
+        ("sensor.lite_speed_9", "sw_main", 9, "02:00:00:00:00:04"),
+        ("sensor.lite_speed_10", "sw_main", 10, "02:00:00:00:00:04"),
+        ("sensor.flex_poe_2", "sw_flex", 2, "02:00:00:00:00:05"),
+    )
+
+    def port_child(parent: str, mac: str, n: int) -> str:
+        return devs.async_get_or_create_child(
+            config_entry_id=entry.entry_id,
+            identifiers={("unifi", f"port-{mac}_{n}")},
+            parent_device_id=ids[parent],
+            name=f"Port {n}",
+        ).id
+
+    for eid, parent, n, mac in moves:
+        if layout == "mixed" and (parent == "sw_flex" or eid != "sensor.lite_poe_2"):
+            continue
+        ents.async_update_entity(eid, device_id=port_child(parent, mac, n))
+
+    snap = build_snapshot(hass, {}, now=NOW)
+    sw = {s["name"]: s for s in snap["switches"]}
+    assert sw["USW Lite 16"]["id"] == ids["sw_main"] and sw["USW Flex"]["id"] == ids["sw_flex"]
+    lite = {p["n"]: p for p in sw["USW Lite 16"]["ports"]}
+    assert len(lite) == 4 and set(lite) == {2, 5, 9, 10}
+    assert lite[2] == {"n": 2, "speed_mbps": 100, "poe_w": 7.5}
+    assert lite[5] == {"n": 5, "speed_mbps": None, "poe_w": 30.1}
+    assert lite[9] == {"n": 9, "speed_mbps": 1000, "poe_w": None}
+    assert lite[10] == {"n": 10, "speed_mbps": None, "poe_w": None}
+    assert sw["USW Lite 16"]["poe"] == {"used_w": 37.6, "budget_w": 45.0}
+    flex = {p["n"]: p for p in sw["USW Flex"]["ports"]}
+    assert flex == {2: {"n": 2, "speed_mbps": None, "poe_w": 12.0}}
+
+
 async def test_discovery_pairs_by_device_not_entity_id(hass: HomeAssistant):
     ids = install(hass)
     snap = build_snapshot(hass, {}, now=NOW)
