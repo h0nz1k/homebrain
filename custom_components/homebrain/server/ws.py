@@ -17,6 +17,7 @@ from .discovery import build_snapshot, glances_entry
 from .glances_api import GlancesApi, base_url, session_fetch
 from .proxmox import build_proxmox, guest_entities
 from .rates import CounterRates
+from .synology import build_nas
 
 API_KEY: Final = "server_glances_api"
 RATES_KEY: Final = "server_net_rates"
@@ -64,6 +65,7 @@ def _rates(hass: HomeAssistant) -> CounterRates:
 async def async_snapshot(hass: HomeAssistant, use_api: bool = True) -> dict[str, Any]:
     snap = build_snapshot(hass)
     proxmox = build_proxmox(hass, backup_max_age_days(hass), _rates(hass))
+    nas = build_nas(hass)
     collect_vms = proxmox["status"] == "off"
     vms = {"status": "off", "items": []}
     api = _api(hass, collect_vms) if use_api and snap.get("host") else None
@@ -84,7 +86,8 @@ async def async_snapshot(hass: HomeAssistant, use_api: bool = True) -> dict[str,
         snap["cpu"]["cores"] = node["cpus"]
     snap["vms"] = vms
     snap["proxmox"] = proxmox
-    if proxmox["status"] == "ok" or snap.get("available"):
+    snap["nas"] = nas
+    if proxmox["status"] == "ok" or snap.get("available") or bool(nas.get("items")):
         snap["verdict"] = rules.verdict(snap)
     return snap
 

@@ -26,6 +26,10 @@ _KIND: Final = {
     "backup": 5,
     "backup_age": 6,
     "load": 7,
+    "nas": 8,
+    "nas_volume": 9,
+    "nas_drive": 10,
+    "nas_security": 11,
 }
 
 
@@ -96,6 +100,33 @@ def verdict(snap: dict[str, Any]) -> dict[str, Any]:
         add("backup", node.get("name", ""), None, "warning")
     if backup.get("age_days") is not None:
         add("backup_age", node.get("name", ""), backup["age_days"], backup.get("age_level", ""))
+    # NAS (Synology DSM)
+    nas = snap.get("nas") or {}
+    for nas_item in nas.get("items") or []:
+        nas_name = nas_item.get("name", "NAS")
+        if nas_item.get("status") == "unavailable":
+            add("nas", f"NAS {nas_name} nedostupný", None, "warning")
+            continue
+        for vol in nas_item.get("volumes") or []:
+            vol_label = vol.get("label") or vol.get("id", "")
+            vol_st = vol.get("status")
+            if vol_st and vol_st != "normal":
+                add("nas_volume", vol_label, None, "critical")
+            pct = vol.get("percent")
+            if pct is not None:
+                add("nas_volume", vol_label, pct, level(pct, *DISK))
+        for drv in nas_item.get("drives") or []:
+            drv_label = drv.get("label") or drv.get("id", "")
+            drv_st = drv.get("status")
+            if drv_st and drv_st not in ("normal", "initialized"):
+                add("nas_drive", drv_label, None, "critical")
+            if drv.get("bad_sectors") or drv.get("life_low"):
+                add("nas_drive", drv_label, None, "warning")
+            smart = drv.get("smart")
+            if smart is not None and smart != "normal":
+                add("nas_drive", drv_label, None, "warning")
+        if (nas_item.get("security") or {}).get("problem"):
+            add("nas_security", "Bezpečnostní kontrola DSM hlásí problém", None, "warning")
     reasons.sort(key=lambda r: (_ORDER[r["level"]], _KIND[r["kind"]], -(r["value"] or 0)))
     # One temperature line is enough (all cores heat up together).
     seen_temp = False
