@@ -127,6 +127,8 @@ export interface NetSnapshot {
   summary: NetSummary;
   source?: 'ha' | 'ha+unifi';
   unifi?: NetUnifiStatus;
+  /** Gateway (router) snapshot – added when the gateway integration is configured. */
+  gateway?: GatewaySnapshot;
 }
 
 export interface GuestQr {
@@ -186,4 +188,84 @@ export interface TopoGraph {
   nodes: TopoNode[];
   edges: TopoEdge[];
   meta: { source: 'ha' | 'ha+unifi'; slow_links: number; mesh: number; assumed: number };
+}
+
+/** Problem note within a gateway card (compact; full NetProblem lives in snap.problems). */
+export interface GatewayProblem {
+  level: 'crit' | 'warn' | 'info';
+  text: string;
+}
+
+export interface GatewayInternet {
+  reachable: boolean;
+  latency_ms?: number | null;
+  /** Public IP – shown admin-only; must be synthetic (203.0.113.x) in tests. */
+  public_ip?: string | null;
+}
+
+export interface GatewaySpeedtest {
+  down_bps: number;
+  up_bps: number;
+  ping_ms: number;
+  /** ISO 8601 timestamp of the last speedtest run. */
+  at: string;
+}
+
+export interface GatewayOutages {
+  count_7d: number;
+  count_24h: number;
+  longest_s_7d: number | null;
+  last_start: number | null;
+  last_end: number | null;
+  /** True when the current outage is still ongoing (last_end is null). */
+  ongoing: boolean;
+  availability_7d_pct: number;
+}
+
+export type GatewayStatus = 'ok' | 'warn' | 'crit' | 'unknown';
+
+/**
+ * Gateway (router) telemetry, delivered in `snap.gateway` by `homebrain/network/get`.
+ * `configured = false` → card is hidden, all other fields are absent.
+ */
+export interface GatewaySnapshot {
+  configured: boolean;
+  name: string;
+  status: GatewayStatus;
+  online: boolean;
+  reachable: boolean;
+  latency_ms?: number | null;
+  packet_loss_pct?: number | null;
+  wan_down_bps?: number | null;
+  wan_up_bps?: number | null;
+  wan_down_pct?: number | null;
+  wan_up_pct?: number | null;
+  uptime_s?: number | null;
+  memory_free_bytes?: number | null;
+  load?: number | null;
+  /** Compact problem notes for display inside the card; full NetProblem objects are in snap.problems. */
+  problems: GatewayProblem[];
+  internet?: GatewayInternet | null;
+  speedtest?: GatewaySpeedtest | null;
+  outages?: GatewayOutages | null;
+  month_in_bytes?: number | null;
+  month_out_bytes?: number | null;
+}
+
+/** Series keys for `homebrain/network/gateway_history`. */
+export type GatewaySeriesKey = 'wan_down' | 'wan_up' | 'latency' | 'internet_latency';
+
+/** Dev/e2e gateway scenarios (`?network=`). */
+export type GatewayScenario = 'gw-ok' | 'gw-internet-down' | 'gw-warn' | 'gw-off';
+export const GATEWAY_SCENARIOS: GatewayScenario[] = [
+  'gw-ok',
+  'gw-internet-down',
+  'gw-warn',
+  'gw-off',
+];
+
+/** 5-minute averaged history from `homebrain/network/gateway_history`. */
+export interface GatewayHistory {
+  hours: number;
+  series: Partial<Record<GatewaySeriesKey, Array<[number, number]>>>;
 }

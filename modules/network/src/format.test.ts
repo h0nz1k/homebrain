@@ -3,11 +3,20 @@ import {
   countLabel,
   floorLabel,
   floorRows,
+  fmtGb,
+  fmtMbps,
+  fmtMiB,
+  gatewayUptimeLabel,
   glue,
   heroModel,
   loadRows,
+  localTimeHM,
+  outagesDurationLabel,
   radioText,
+  seriesMaxGw,
   signalBars,
+  sinceIso,
+  smoothSeriesGw,
   sourceModel,
   speedLabel,
   splitProblems,
@@ -220,5 +229,116 @@ describe('Síť V2 (vlastní účet UniFi)', () => {
     expect(
       graph.edges.some((e) => e.from === 'sw-lite' && e.to.startsWith('client:') && !e.assumed),
     ).toBe(true);
+  });
+});
+
+describe('Gateway formatters', () => {
+  it('fmtMbps converts bit/s to Mbit/s', () => {
+    expect(fmtMbps(95_000_000)).toBe('95\u00a0Mbit/s');
+    expect(fmtMbps(1_500_000)).toBe('2\u00a0Mbit/s');
+    expect(fmtMbps(null)).toBe('–');
+  });
+
+  it('fmtGb converts bytes to GB with one decimal', () => {
+    expect(fmtGb(12_500_000_000)).toBe('12,5\u00a0GB');
+    expect(fmtGb(1_000_000_000)).toBe('1,0\u00a0GB');
+    expect(fmtGb(null)).toBe('–');
+  });
+
+  it('fmtMiB converts bytes to MiB', () => {
+    expect(fmtMiB(268_435_456)).toBe('256\u00a0MiB');
+    expect(fmtMiB(null)).toBe('–');
+  });
+
+  it('gatewayUptimeLabel formats days+hours, hours+min, and minutes', () => {
+    expect(gatewayUptimeLabel(14 * 86400 + 7200)).toBe('14\u00a0d\u00a02\u00a0h');
+    expect(gatewayUptimeLabel(3 * 3600 + 42 * 60)).toBe('3\u00a0h\u00a042\u00a0min');
+    expect(gatewayUptimeLabel(300)).toBe('5\u00a0min');
+    expect(gatewayUptimeLabel(null)).toBeNull();
+  });
+
+  it('outagesDurationLabel formats minutes and hours', () => {
+    expect(outagesDurationLabel(1800)).toBe('30\u00a0min');
+    expect(outagesDurationLabel(5400)).toBe('1\u00a0h\u00a030\u00a0min');
+    expect(outagesDurationLabel(7200)).toBe('2\u00a0h');
+    expect(outagesDurationLabel(0)).toBeNull();
+    expect(outagesDurationLabel(null)).toBeNull();
+  });
+
+  it('localTimeHM returns HH:MM string from epoch seconds', () => {
+    // 2026-12-04T12:30:00+01:00 (CET) = 1764923400 epoch seconds
+    const result = localTimeHM(1764923400);
+    expect(result).toBeTruthy();
+    expect(result?.length).toBe(5);
+    expect(result).toMatch(/^\d{2}:\d{2}$/);
+  });
+
+  it('sinceIso returns relative time label', () => {
+    const now = Date.now();
+    // 30 minutes ago
+    const thirtyMinAgo = new Date(now - 30 * 60_000).toISOString();
+    expect(sinceIso(thirtyMinAgo, now)).toBe('před 30\u00a0min');
+    // 4 hours ago
+    const fourHAgo = new Date(now - 4 * 3600_000).toISOString();
+    expect(sinceIso(fourHAgo, now)).toBe('před 4\u00a0h');
+    expect(sinceIso(null)).toBeNull();
+  });
+
+  it('smoothSeriesGw returns input when shorter than buckets', () => {
+    const vals = [1, 2, 3];
+    expect(smoothSeriesGw(vals)).toEqual([1, 2, 3]);
+  });
+
+  it('smoothSeriesGw buckets long series', () => {
+    const vals = Array.from({ length: 288 }, (_, i) => i);
+    const result = smoothSeriesGw(vals);
+    expect(result.length).toBe(72);
+  });
+
+  it('seriesMaxGw returns max from raw + current', () => {
+    expect(seriesMaxGw([10, 20, 15], 25)).toBe(25);
+    expect(seriesMaxGw([10, 20, 15], 5)).toBe(20);
+    expect(seriesMaxGw([])).toBeNull();
+  });
+
+  it('gateway mock scenarios set configured correctly', async () => {
+    const api = createMockNetworkApi({ role: 'owner', gateway: 'gw-ok' });
+    const snap = await api.get();
+    expect(snap.gateway?.configured).toBe(true);
+    expect(snap.gateway?.status).toBe('ok');
+
+    const apiOff = createMockNetworkApi({ role: 'owner', gateway: 'gw-off' });
+    const snapOff = await apiOff.get();
+    expect(snapOff.gateway?.configured).toBe(false);
+  });
+
+  it('gw-internet-down: internet problem in snap.problems, internet online=false', async () => {
+    const api = createMockNetworkApi({
+      role: 'owner',
+      scenario: 'ok',
+      gateway: 'gw-internet-down',
+    });
+    const snap = await api.get();
+    expect(snap.internet?.online).toBe(false);
+    expect(snap.problems.some((p) => p.rule === 'internet_down')).toBe(true);
+    // No double counting
+    const internetDownCount = snap.problems.filter((p) => p.id === 'gateway_internet_down').length;
+    expect(internetDownCount).toBe(1);
+  });
+
+  it('gw-warn: warning problem + outage stats in snap.gateway', async () => {
+    const api = createMockNetworkApi({ role: 'owner', scenario: 'ok', gateway: 'gw-warn' });
+    const snap = await api.get();
+    expect(snap.gateway?.outages?.count_24h).toBe(2);
+    expect(snap.gateway?.outages?.availability_7d_pct).toBe(98.9);
+    expect(snap.gateway?.latency_ms).toBe(140);
+  });
+
+  it('gatewayHistory returns series data for configured gateway', async () => {
+    const api = createMockNetworkApi({ role: 'owner', gateway: 'gw-ok' });
+    const hist = await api.gatewayHistory(24);
+    expect(hist.hours).toBe(24);
+    expect(hist.series.wan_down?.length).toBeGreaterThan(0);
+    expect(hist.series.wan_up?.length).toBeGreaterThan(0);
   });
 });

@@ -40,6 +40,7 @@ import { networkStyles } from './networkStyles.js';
 import { TopologyMap } from './TopologyMap.js';
 import { ApLoad } from './ApLoad.js';
 import type { TopoNode } from '../types.js';
+import { GatewayCard } from './GatewayCard.js';
 
 type TabId = 'prehled' | 'mapa' | 'zarizeni' | 'switche' | 'hoste';
 const TABS: ReadonlyArray<readonly [TabId, string]> = [
@@ -253,7 +254,7 @@ function ProblemCard({ p, now, inHero }: { p: NetProblem; now: number; inHero: b
   );
 }
 
-function Overview({ snap }: { snap: NetSnapshot }) {
+function Overview({ snap, api, admin }: { snap: NetSnapshot; api: NetworkApi; admin: boolean }) {
   const { serious, tips } = splitProblems(snap.problems);
   const heroId = heroModel(snap).topId;
   const now = nowS();
@@ -266,6 +267,7 @@ function Overview({ snap }: { snap: NetSnapshot }) {
   ].filter(Boolean);
   return (
     <>
+      {snap.gateway?.configured && <GatewayCard gateway={snap.gateway} api={api} admin={admin} />}
       <Hero snap={snap} />
       <div className="net-grid">
         <div className="net-col">
@@ -731,7 +733,7 @@ export default function NetworkView({ connection, route, kiosk }: ModuleViewProp
   else
     body =
       tab === 'prehled' ? (
-        <Overview snap={snap} />
+        <Overview snap={snap} api={api} admin={admin} />
       ) : tab === 'mapa' ? (
         <TopologyMap api={api} onOpen={openNode} />
       ) : tab === 'zarizeni' ? (
