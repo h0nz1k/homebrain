@@ -16,6 +16,10 @@ BACKUP_MAX_AGE: Final = "backup_max_age_days"
 # Last Proxmox backup older than this many days = warning, twice as old = critical.
 BACKUP_MAX_AGE_DAYS: Final = 8
 BACKUP_MAX_AGE_RANGE: Final = (1, 365)
+# Drive disk temperature: warn and critical thresholds (°C).
+DRIVE_TEMP: Final = (50.0, 60.0)
+# NAS system temperature: warn threshold (°C); crit inherits TEMPERATURE defaults.
+NAS_TEMP_WARN: Final = 70.0
 _ORDER: Final = {"critical": 0, "warning": 1}
 _KIND: Final = {
     "node": 0,
@@ -30,6 +34,8 @@ _KIND: Final = {
     "nas_volume": 9,
     "nas_drive": 10,
     "nas_security": 11,
+    "nas_temp": 12,
+    "nas_drive_temp": 13,
 }
 
 
@@ -127,6 +133,18 @@ def verdict(snap: dict[str, Any]) -> dict[str, Any]:
                 add("nas_drive", drv_label, None, "warning")
         if (nas_item.get("security") or {}).get("problem"):
             add("nas_security", "Bezpečnostní kontrola DSM hlásí problém", None, "warning")
+        # NAS system temperature (warn >= NAS_TEMP_WARN).
+        temp_c = nas_item.get("temperature_c")
+        add("nas_temp", nas_name, temp_c, level(temp_c, NAS_TEMP_WARN, TEMPERATURE[1]))
+        # Drive temperatures (DRIVE_TEMP thresholds).
+        for drv in nas_item.get("drives") or []:
+            drv_label = drv.get("label") or drv.get("id", "")
+            add(
+                "nas_drive_temp",
+                drv_label,
+                drv.get("temp_c"),
+                level(drv.get("temp_c"), *DRIVE_TEMP),
+            )
     reasons.sort(key=lambda r: (_ORDER[r["level"]], _KIND[r["kind"]], -(r["value"] or 0)))
     # One temperature line is enough (all cores heat up together).
     seen_temp = False
