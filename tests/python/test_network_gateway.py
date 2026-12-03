@@ -638,3 +638,74 @@ def test_gateway_rules_internet_latency():
     out = rules.gateway_rules(snap, NOW)
     assert out[0]["rule"] == "gateway_internet_latency"
     assert out[0]["severity"] == "warning"
+
+
+# ---------------------------------------------------------------------------
+# build_gateway – scope C: plan percentages
+# ---------------------------------------------------------------------------
+
+
+def test_wan_down_pct_computed(hass: HomeAssistant):
+    """wan_down_pct = wan_down_bps / (plan_down_mbps * 1e6) * 100."""
+    _make_state(hass, "sensor.gw_wan_down", "50", {"unit_of_measurement": "Mbit/s"})
+    opts = {"wan_down": "sensor.gw_wan_down", "plan_down_mbps": 100}
+    result = build_gateway(hass, opts, now=NOW)
+    assert result["wan_down_pct"] == pytest.approx(50.0)
+
+
+def test_wan_up_pct_computed(hass: HomeAssistant):
+    _make_state(hass, "sensor.gw_wan_up", "10", {"unit_of_measurement": "Mbit/s"})
+    opts = {"wan_up": "sensor.gw_wan_up", "plan_up_mbps": 20}
+    result = build_gateway(hass, opts, now=NOW)
+    assert result["wan_up_pct"] == pytest.approx(50.0)
+
+
+def test_wan_down_pct_none_without_plan(hass: HomeAssistant):
+    """wan_down_pct is None when plan is not set."""
+    _make_state(hass, "sensor.gw_wan_down", "50", {"unit_of_measurement": "Mbit/s"})
+    opts = {"wan_down": "sensor.gw_wan_down"}
+    result = build_gateway(hass, opts, now=NOW)
+    assert result["wan_down_pct"] is None
+
+
+# ---------------------------------------------------------------------------
+# build_gateway – scope E: speedtest sub-dict
+# ---------------------------------------------------------------------------
+
+
+def test_speedtest_sub_dict_present(hass: HomeAssistant):
+    """speedtest sub-dict is present when at least one speedtest entity is bound."""
+    _make_state(hass, "sensor.st_down", "100", {"unit_of_measurement": "Mbit/s"})
+    opts = {"speedtest_down": "sensor.st_down"}
+    result = build_gateway(hass, opts, now=NOW)
+    assert "speedtest" in result
+    st = result["speedtest"]
+    assert st["down_bps"] == pytest.approx(100_000_000.0)
+    assert st["up_bps"] is None
+    assert st["ping_ms"] is None
+
+
+def test_speedtest_absent_when_not_configured(hass: HomeAssistant):
+    """speedtest key is absent when no speedtest entity is configured."""
+    _make_state(hass, "binary_sensor.gw_r", "on")
+    opts = {"reachable": "binary_sensor.gw_r"}
+    result = build_gateway(hass, opts, now=NOW)
+    assert "speedtest" not in result
+
+
+def test_speedtest_all_fields(hass: HomeAssistant):
+    """All three speedtest fields are populated correctly."""
+    _make_state(hass, "sensor.st_down", "200", {"unit_of_measurement": "Mbit/s"})
+    _make_state(hass, "sensor.st_up", "50", {"unit_of_measurement": "Mbit/s"})
+    _make_state(hass, "sensor.st_ping", "12.5")
+    opts = {
+        "speedtest_down": "sensor.st_down",
+        "speedtest_up": "sensor.st_up",
+        "speedtest_ping": "sensor.st_ping",
+    }
+    result = build_gateway(hass, opts, now=NOW)
+    st = result["speedtest"]
+    assert st["down_bps"] == pytest.approx(200_000_000.0)
+    assert st["up_bps"] == pytest.approx(50_000_000.0)
+    assert st["ping_ms"] == pytest.approx(12.5)
+    assert st["at"] is not None  # ISO timestamp
