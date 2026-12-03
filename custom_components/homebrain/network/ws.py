@@ -23,6 +23,7 @@ from . import rules
 from .discovery import FlapTracker, build_snapshot
 from .enrich import enrich_snapshot
 from .gateway import build_gateway
+from .outages import async_fetch_outages
 from .topology import build_topology
 from .unifi_poller import UnifiPoller
 from .unifi_source import UnifiSource
@@ -32,6 +33,8 @@ FLAPS_KEY: Final = "network_flaps"
 UNIFI_KEY: Final = "network_unifi"
 CONF_UNIFI: Final = "network_unifi"
 SECURITY: Final = ("WPA", "WEP", "nopass")
+GW_OUTAGES_KEY: Final = "network_gateway_outages"
+GW_OUTAGES_TTL: Final = 300  # 5 minutes
 
 
 def _entry(hass: HomeAssistant):
@@ -108,9 +111,29 @@ def _unifi_public(hass: HomeAssistant) -> dict[str, Any]:
 
 @websocket_api.websocket_command({vol.Required("type"): "homebrain/network/get"})
 @websocket_api.require_admin
-@callback
-def websocket_network_get(hass: HomeAssistant, connection: Any, msg: dict[str, Any]) -> None:
+@websocket_api.async_response
+async def websocket_network_get(hass: HomeAssistant, connection: Any, msg: dict[str, Any]) -> None:
+    """Full network snapshot for the admin view.
+
+    Extends the synchronous snapshot with outage statistics (scope B) fetched from the
+    recorder history of internet_reachable (or reachable as fallback).  Results are
+    cached for 5 min in hass.data to avoid heavy recorder queries on every 10-s poll.
+    """
+    now = time.time()
     snap, problems = _snapshot(hass)
+
+    # Scope B: outage statistics from recorder history (internet_reachable or reachable)
+    gw_opts = network_options(hass).get("gateway") or {}
+    entity_id = gw_opts.get("internet_reachable") or gw_opts.get("reachable")
+    if entity_id and snap.get("gateway", {}).get("configured"):
+        cache = hass.data.get(DOMAIN, {}).get(GW_OUTAGES_KEY)
+        if cache and now - cache["ts"] < GW_OUTAGES_TTL:
+            outages = cache["data"]
+        else:
+            outages = await async_fetch_outages(hass, entity_id, now)
+            hass.data.setdefault(DOMAIN, {})[GW_OUTAGES_KEY] = {"ts": now, "data": outages}
+        snap["gateway"]["outages"] = outages
+
     connection.send_result(
         msg["id"], {**snap, "problems": problems, "summary": rules.summary(snap, problems)}
     )
