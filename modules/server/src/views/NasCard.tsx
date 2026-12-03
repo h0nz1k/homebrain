@@ -27,7 +27,7 @@ function nasPillTone(status: NasItem['status']): 'ok' | 'warn' | 'crit' | 'neutr
   return 'neutral';
 }
 
-/** Czech label for NAS status. */
+/** Czech label for NAS item-level status. */
 function nasStatusLabel(status: NasItem['status']): string {
   if (status === 'ok') return 'V pořádku';
   if (status === 'warn') return 'Pozor';
@@ -36,12 +36,36 @@ function nasStatusLabel(status: NasItem['status']): string {
   return 'Neznámý';
 }
 
-/** Warn icon – uses a simple Unicode symbol so no extra icon dependency is needed. */
-const WarnIcon = () => (
-  <span aria-hidden="true" className="srv-nas-icon srv-nas-icon--warn">
-    ⚠
-  </span>
-);
+/** Czech label for a DSM volume/drive status code (with icon prefix). */
+function dsmStatusLabel(status: string | null | undefined): string {
+  switch (status) {
+    case 'normal':
+    case 'initialized':
+      return '✓ v pořádku';
+    case 'degraded':
+      return '⚠ degradovaný';
+    case 'crashed':
+      return '✕ selhal';
+    case 'repairing':
+      return '↻ opravuje se';
+    case 'initializing':
+    case 'background_initializing':
+      return '⟳ připravuje se';
+    case 'not_initialized':
+      return '– nezinicializovaný';
+    case 'warning':
+      return '⚠ varování';
+    case 'failing':
+      return '⚠ selhává';
+    default:
+      return status ? `neznámý stav (${status})` : 'neznámý stav';
+  }
+}
+
+/** Returns true when the status code means the volume/drive is healthy. */
+function dsmStatusOk(status: string | null | undefined): boolean {
+  return status == null || status === 'normal' || status === 'initialized';
+}
 
 /** Hooks for NAS history (cpu, memory, net_up, net_down). */
 function useNasHistory(api: ServerApi | null, serial: string | null): ServerHistory | null {
@@ -55,6 +79,9 @@ function useNasHistory(api: ServerApi | null, serial: string | null): ServerHist
   }, [load]);
   return history;
 }
+
+/** Strip a leading 'DSM ' prefix so we can re-add exactly one. */
+const stripDsm = (v: string | null | undefined) => (v ?? '').replace(/^DSM\s+/, '');
 
 export function NasCard({ item, api }: { item: NasItem; api: ServerApi | null }) {
   const history = useNasHistory(api, item.serial);
@@ -104,27 +131,24 @@ export function NasCard({ item, api }: { item: NasItem; api: ServerApi | null })
       {item.volumes.length > 0 && (
         <ul className="srv-list" data-testid="server-nas-volumes">
           {item.volumes.map((vol) => {
-            const tone =
-              vol.status && vol.status !== 'normal'
-                ? 'crit'
-                : barTone(vol.percent, DISK_THRESHOLDS);
+            // Bar colour follows fullness thresholds only (not volume status).
+            const tone = barTone(vol.percent, DISK_THRESHOLDS);
+            const statusOk = dsmStatusOk(vol.status);
             return (
               <li
                 key={vol.id}
                 data-testid="server-nas-volume"
-                data-tone={tone !== 'ok' ? tone : undefined}
+                data-tone={!statusOk ? 'crit' : tone !== 'ok' ? tone : undefined}
               >
                 <div className="srv-row-head">
                   <b>{vol.label}</b>
-                  {vol.status && vol.status !== 'normal' && (
-                    <span
-                      className="srv-nas-badge srv-nas-badge--crit"
-                      data-testid="server-nas-volume-status"
-                    >
-                      <WarnIcon /> {vol.status}
-                    </span>
-                  )}
-                  <span className="srv-row-val">{fmtPct(vol.percent)}</span>
+                  <span
+                    className={`srv-nas-badge${statusOk ? ' srv-nas-badge--ok' : ' srv-nas-badge--crit'}`}
+                    data-testid="server-nas-volume-status"
+                  >
+                    {dsmStatusLabel(vol.status)}
+                  </span>
+                  <span className="srv-row-val">zaplněno {fmtPct(vol.percent)}</span>
                 </div>
                 <Bar value={vol.percent ?? 0} tone={tone} label={`Zaplnění ${vol.label}`} />
                 <small>
@@ -164,14 +188,12 @@ export function NasCard({ item, api }: { item: NasItem; api: ServerApi | null })
               >
                 <div className="srv-row-head">
                   <b>{drv.label}</b>
-                  {crashed && (
-                    <span
-                      className="srv-nas-badge srv-nas-badge--crit"
-                      data-testid="server-nas-drive-status"
-                    >
-                      <WarnIcon /> {drv.status}
-                    </span>
-                  )}
+                  <span
+                    className={`srv-nas-badge${crashed ? ' srv-nas-badge--crit' : ' srv-nas-badge--ok'}`}
+                    data-testid="server-nas-drive-status"
+                  >
+                    {dsmStatusLabel(drv.status)}
+                  </span>
                   {drv.temp_c != null && (
                     <span
                       className="srv-micro srv-nas-drive-temp"
@@ -185,20 +207,10 @@ export function NasCard({ item, api }: { item: NasItem; api: ServerApi | null })
                   drv.life_low ||
                   (drv.smart != null && drv.smart !== 'normal')) && (
                   <div className="srv-nas-warnings" data-testid="server-nas-drive-warnings">
-                    {drv.bad_sectors && (
-                      <span className="srv-nas-warning">
-                        <WarnIcon /> vadné sektory
-                      </span>
-                    )}
-                    {drv.life_low && (
-                      <span className="srv-nas-warning">
-                        <WarnIcon /> nízká životnost
-                      </span>
-                    )}
+                    {drv.bad_sectors && <span className="srv-nas-warning">⚠ vadné sektory</span>}
+                    {drv.life_low && <span className="srv-nas-warning">⚠ nízká životnost</span>}
                     {drv.smart != null && drv.smart !== 'normal' && (
-                      <span className="srv-nas-warning">
-                        <WarnIcon /> S.M.A.R.T.: {drv.smart}
-                      </span>
+                      <span className="srv-nas-warning">⚠ S.M.A.R.T.: {drv.smart}</span>
                     )}
                   </div>
                 )}
@@ -208,11 +220,11 @@ export function NasCard({ item, api }: { item: NasItem; api: ServerApi | null })
         </ul>
       )}
 
-      {/* System facts */}
+      {/* System facts – 2-column grid */}
       <dl className="srv-nas-facts" data-testid="server-nas-facts">
         {item.temperature_c != null && (
           <div>
-            <dt>Teplota</dt>
+            <dt>Teplota systému</dt>
             <dd data-testid="server-nas-temp">{fmtTemp(item.temperature_c)}</dd>
           </div>
         )}
@@ -240,54 +252,61 @@ export function NasCard({ item, api }: { item: NasItem; api: ServerApi | null })
         )}
         {item.uptime_s != null && (
           <div>
-            <dt>Uptime</dt>
+            <dt>Doba běhu</dt>
             <dd data-testid="server-nas-uptime">{uptimeSecondsLabel(item.uptime_s)}</dd>
           </div>
         )}
       </dl>
 
-      {/* 24h trends */}
+      {/* 24 h trends – 2×2 grid with one group caption */}
       {item.serial && (
-        <div className="srv-nas-trends" data-testid="server-nas-trends">
-          <div className="srv-nas-trend-row">
-            <span className="srv-micro">CPU</span>
-            <Trend
-              history={history}
-              series="cpu"
-              format={fmtPct}
-              current={item.cpu_percent}
-              testId="server-nas-trend-cpu"
-            />
-          </div>
-          <div className="srv-nas-trend-row">
-            <span className="srv-micro">RAM</span>
-            <Trend
-              history={history}
-              series="memory"
-              format={fmtPct}
-              current={item.memory_percent}
-              testId="server-nas-trend-memory"
-            />
-          </div>
-          <div className="srv-nas-trend-row">
-            <span className="srv-micro">Síť ↑</span>
-            <Trend
-              history={history}
-              series="net_up"
-              format={fmtRate}
-              current={item.net_up_bps}
-              testId="server-nas-trend-net-up"
-            />
-          </div>
-          <div className="srv-nas-trend-row">
-            <span className="srv-micro">Síť ↓</span>
-            <Trend
-              history={history}
-              series="net_down"
-              format={fmtRate}
-              current={item.net_down_bps}
-              testId="server-nas-trend-net-down"
-            />
+        <div data-testid="server-nas-trends">
+          <span className="srv-micro srv-nas-trends-caption">24 h</span>
+          <div className="srv-nas-trends">
+            <div className="srv-nas-trend-row">
+              <span className="srv-micro">CPU</span>
+              <Trend
+                history={history}
+                series="cpu"
+                format={fmtPct}
+                current={item.cpu_percent}
+                testId="server-nas-trend-cpu"
+                noHours
+              />
+            </div>
+            <div className="srv-nas-trend-row">
+              <span className="srv-micro">RAM</span>
+              <Trend
+                history={history}
+                series="memory"
+                format={fmtPct}
+                current={item.memory_percent}
+                testId="server-nas-trend-memory"
+                noHours
+              />
+            </div>
+            <div className="srv-nas-trend-row">
+              <span className="srv-micro">Síť ↑</span>
+              <Trend
+                history={history}
+                series="net_up"
+                format={fmtRate}
+                current={item.net_up_bps}
+                testId="server-nas-trend-net-up"
+                noHours
+              />
+            </div>
+            <div className="srv-nas-trend-row">
+              <span className="srv-micro">Síť ↓</span>
+              <Trend
+                history={history}
+                series="net_down"
+                format={fmtRate}
+                current={item.net_down_bps}
+                testId="server-nas-trend-net-down"
+                noHours
+              />
+            </div>
           </div>
         </div>
       )}
@@ -295,7 +314,7 @@ export function NasCard({ item, api }: { item: NasItem; api: ServerApi | null })
       {/* Info: security problem */}
       {item.security.problem && (
         <p className="srv-note srv-nas-note--warn" data-testid="server-nas-security-warn">
-          <WarnIcon /> Bezpečnostní kontrola DSM hlásí problém
+          ⚠ Bezpečnostní kontrola DSM hlásí problém
         </p>
       )}
 
@@ -309,7 +328,9 @@ export function NasCard({ item, api }: { item: NasItem; api: ServerApi | null })
       {/* Info: DSM update available – neutral info only */}
       {item.update.available && item.update.latest && (
         <p className="srv-note" data-testid="server-nas-update">
-          Dostupná aktualizace DSM {item.update.latest}
+          {item.update.installed
+            ? `Dostupná aktualizace: DSM ${stripDsm(item.update.installed)} → DSM ${stripDsm(item.update.latest)}`
+            : `Dostupná aktualizace: DSM ${stripDsm(item.update.latest)}`}
         </p>
       )}
 

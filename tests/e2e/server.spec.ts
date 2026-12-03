@@ -279,8 +279,8 @@ test.describe('NAS Synology', () => {
     await page.goto('/homebrain-server?server=nas-crit');
     await expect(page.getByTestId('server-nas-card')).toBeVisible({ timeout: 20_000 });
     await expect(page.getByTestId('server-headline')).toContainText('Kritické');
-    await expect(page.getByTestId('server-nas-volume-status')).toContainText('degraded');
-    await expect(page.getByTestId('server-nas-drive-status')).toContainText('crashed');
+    await expect(page.getByTestId('server-nas-volume-status')).toContainText('degradovaný');
+    await expect(page.getByTestId('server-nas-drive-status').first()).toContainText('selhal');
     await noSidewaysScroll(page);
   });
 

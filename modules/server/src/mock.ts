@@ -245,7 +245,7 @@ function mockNasVolume(overrides: Partial<NasVolume> = {}): NasVolume {
     percent: 55,
     used_bytes: 1.1 * 1024 ** 4,
     total_bytes: 2 * 1024 ** 4,
-    temp_avg_c: 36,
+    temp_avg_c: 38,
     forecast: null,
     ...overrides,
   };
@@ -304,6 +304,7 @@ function mockNasItem(scenario: 'nas-ok' | 'nas-warn' | 'nas-crit' | 'nas-off'): 
         mockNasVolume({
           percent: 88,
           used_bytes: 1.76 * 1024 ** 4,
+          temp_avg_c: 45,
           forecast,
         }),
       ],
@@ -338,6 +339,22 @@ function mockNasItem(scenario: 'nas-ok' | 'nas-warn' | 'nas-crit' | 'nas-off'): 
   }
 
   return base;
+}
+
+/** Czech description of a DSM volume/drive status code for hero text. */
+const DSM_STATUS_CZ: Record<string, string> = {
+  degraded: 'je degradovaný',
+  crashed: 'selhal',
+  repairing: 'se opravuje',
+  initializing: 'se připravuje',
+  background_initializing: 'se připravuje',
+  not_initialized: 'není inicializovaný',
+  warning: 'má varování',
+  failing: 'selhává',
+};
+
+function dsmStatusCz(status: string): string {
+  return DSM_STATUS_CZ[status] ?? `je v stavu ${status}`;
 }
 
 function mockNas(scenario: ServerScenario): NasSnapshot {
@@ -384,25 +401,30 @@ export function createMockSnapshot(scenario: ServerScenario = 'ok'): ServerSnaps
       if (nasItem.status === 'unavailable') {
         reasons.push({
           kind: 'nas',
-          label: `NAS ${nasItem.name} nedostupný`,
+          label: `${nasItem.name} nedostupný`,
           value: null,
           level: 'warning',
         });
       } else {
         for (const vol of nasItem.volumes) {
           if (vol.status && vol.status !== 'normal') {
-            reasons.push({ kind: 'nas_volume', label: vol.label, value: null, level: 'critical' });
+            reasons.push({
+              kind: 'nas_volume',
+              label: `${nasItem.name}: ${vol.label} ${dsmStatusCz(vol.status)}`,
+              value: null,
+              level: 'critical',
+            });
           } else if (vol.percent != null && vol.percent >= 95) {
             reasons.push({
               kind: 'nas_volume',
-              label: vol.label,
+              label: `${nasItem.name}: ${vol.label}`,
               value: vol.percent,
               level: 'critical',
             });
           } else if (vol.percent != null && vol.percent >= 85) {
             reasons.push({
               kind: 'nas_volume',
-              label: vol.label,
+              label: `${nasItem.name}: ${vol.label}`,
               value: vol.percent,
               level: 'warning',
             });
@@ -410,7 +432,12 @@ export function createMockSnapshot(scenario: ServerScenario = 'ok'): ServerSnaps
         }
         for (const drv of nasItem.drives) {
           if (drv.status && !['normal', 'initialized'].includes(drv.status)) {
-            reasons.push({ kind: 'nas_drive', label: drv.label, value: null, level: 'critical' });
+            reasons.push({
+              kind: 'nas_drive',
+              label: `${nasItem.name}: ${drv.label} ${dsmStatusCz(drv.status)}`,
+              value: null,
+              level: 'critical',
+            });
           }
         }
       }

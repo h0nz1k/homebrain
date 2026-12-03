@@ -20,6 +20,18 @@ SYNO: Final = "synology_dsm"
 _STORAGE_API: Final = "SYNO.Storage.CGI.Storage"
 _UTILIZATION_API: Final = "SYNO.Core.System.Utilization"
 
+# Czech description of a DSM status code for the hero verdict text.
+_DSM_STATUS_CZ: Final = {
+    "degraded": "je degradovaný",
+    "crashed": "selhal",
+    "repairing": "se opravuje",
+    "initializing": "se připravuje",
+    "background_initializing": "se připravuje",
+    "not_initialized": "není inicializovaný",
+    "warning": "má varování",
+    "failing": "selhává",
+}
+
 # {full_key (api_key:key): homeassistant.core.State}
 States = dict[str, Any]
 

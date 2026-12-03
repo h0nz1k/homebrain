@@ -43,12 +43,15 @@ export function Trend({
   format,
   current,
   testId = `server-trend-${series}`,
+  noHours = false,
 }: {
   history: ServerHistory | null;
   series: SeriesKey;
   format: (v: number) => string;
   current?: number | null;
   testId?: string;
+  /** Suppress the per-trend '24 h' label (use when the group already shows it). */
+  noHours?: boolean;
 }) {
   const raw = (history?.series[series] ?? []).map(([, v]) => v);
   const values = smoothSeries(raw);
@@ -64,7 +67,7 @@ export function Trend({
     <span className="srv-trend" data-testid={testId}>
       <Sparkline values={values} width={240} height={44} area />
       <small>
-        <span>24 h</span>
+        {!noHours && <span>24 h</span>}
         <span>max {peak == null ? '–' : format(peak)}</span>
       </small>
     </span>

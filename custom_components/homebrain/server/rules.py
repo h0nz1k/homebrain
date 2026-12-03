@@ -20,6 +20,17 @@ BACKUP_MAX_AGE_RANGE: Final = (1, 365)
 DRIVE_TEMP: Final = (50.0, 60.0)
 # NAS system temperature: warn threshold (°C); crit inherits TEMPERATURE defaults.
 NAS_TEMP_WARN: Final = 70.0
+# Czech description of a DSM volume/drive status code for hero text.
+_DSM_STATUS_CZ: Final = {
+    "degraded": "je degradovaný",
+    "crashed": "selhal",
+    "repairing": "se opravuje",
+    "initializing": "se připravuje",
+    "background_initializing": "se připravuje",
+    "not_initialized": "není inicializovaný",
+    "warning": "má varování",
+    "failing": "selhává",
+}
 _ORDER: Final = {"critical": 0, "warning": 1}
 _KIND: Final = {
     "node": 0,
@@ -111,26 +122,28 @@ def verdict(snap: dict[str, Any]) -> dict[str, Any]:
     for nas_item in nas.get("items") or []:
         nas_name = nas_item.get("name", "NAS")
         if nas_item.get("status") == "unavailable":
-            add("nas", f"NAS {nas_name} nedostupný", None, "warning")
+            add("nas", f"{nas_name} nedostupný", None, "warning")
             continue
         for vol in nas_item.get("volumes") or []:
             vol_label = vol.get("label") or vol.get("id", "")
             vol_st = vol.get("status")
             if vol_st and vol_st != "normal":
-                add("nas_volume", vol_label, None, "critical")
+                cz = _DSM_STATUS_CZ.get(vol_st, f"je v stavu {vol_st}")
+                add("nas_volume", f"{nas_name}: {vol_label} {cz}", None, "critical")
             pct = vol.get("percent")
             if pct is not None:
-                add("nas_volume", vol_label, pct, level(pct, *DISK))
+                add("nas_volume", f"{nas_name}: {vol_label}", pct, level(pct, *DISK))
         for drv in nas_item.get("drives") or []:
             drv_label = drv.get("label") or drv.get("id", "")
             drv_st = drv.get("status")
             if drv_st and drv_st not in ("normal", "initialized"):
-                add("nas_drive", drv_label, None, "critical")
+                cz = _DSM_STATUS_CZ.get(drv_st, f"je v stavu {drv_st}")
+                add("nas_drive", f"{nas_name}: {drv_label} {cz}", None, "critical")
             if drv.get("bad_sectors") or drv.get("life_low"):
-                add("nas_drive", drv_label, None, "warning")
+                add("nas_drive", f"{nas_name}: {drv_label} má problémy", None, "warning")
             smart = drv.get("smart")
             if smart is not None and smart != "normal":
-                add("nas_drive", drv_label, None, "warning")
+                add("nas_drive", f"{nas_name}: {drv_label} S.M.A.R.T. {smart}", None, "warning")
         if (nas_item.get("security") or {}).get("problem"):
             add("nas_security", "Bezpečnostní kontrola DSM hlásí problém", None, "warning")
         # NAS system temperature (warn >= NAS_TEMP_WARN).
@@ -141,7 +154,7 @@ def verdict(snap: dict[str, Any]) -> dict[str, Any]:
             drv_label = drv.get("label") or drv.get("id", "")
             add(
                 "nas_drive_temp",
-                drv_label,
+                f"{nas_name}: {drv_label}",
                 drv.get("temp_c"),
                 level(drv.get("temp_c"), *DRIVE_TEMP),
             )

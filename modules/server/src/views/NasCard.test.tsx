@@ -112,18 +112,19 @@ describe('NasCard – nas-crit', () => {
     expect(screen.getByTestId('server-nas-status').textContent).toContain('Kritické');
   });
 
-  it('degradovaný svazek má badge se statusem', async () => {
+  it('degradovaný svazek má badge se statusem v češtině', async () => {
     show('nas-crit');
     await screen.findByTestId('server-nas-card');
     const volStatus = screen.getByTestId('server-nas-volume-status');
-    expect(volStatus.textContent).toContain('degraded');
+    expect(volStatus.textContent).toContain('degradovaný');
   });
 
-  it('crashed disk zobrazí status ikonou i textem', async () => {
+  it('crashed disk zobrazí status v češtině', async () => {
     show('nas-crit');
     await screen.findByTestId('server-nas-card');
-    const driveStatus = screen.getByTestId('server-nas-drive-status');
-    expect(driveStatus.textContent).toContain('crashed');
+    const driveStatuses = screen.getAllByTestId('server-nas-drive-status');
+    const texts = driveStatuses.map((el) => el.textContent ?? '');
+    expect(texts.some((t) => t.includes('selhal'))).toBe(true);
   });
 
   it('hero je kritický a míří na nas sekci', async () => {
