@@ -548,10 +548,14 @@ def gateway_rules(snap: Snapshot, now: float) -> list[Problem]:
         # Derive a stable rule id from the problem text
         if "nedostupná" in text:
             rule = "gateway_down"
+        elif "Internet nefunguje" in text:
+            rule = "gateway_internet_down"
         elif "Ztráta paketů" in text:
             rule = "gateway_packet_loss"
         elif "Odezva" in text:
             rule = "gateway_latency"
+        elif "Latence internetu" in text:
+            rule = "gateway_internet_latency"
         elif "restartovala" in text:
             rule = "gateway_restarted"
         else:

@@ -541,3 +541,100 @@ def test_network_gateway_menu_in_cs_json():
 
 def test_network_gateway_menu_in_en_json():
     assert "network_gateway" in _menu_keys(EN)
+
+
+# ---------------------------------------------------------------------------
+# build_gateway – scope A: internet entities
+# ---------------------------------------------------------------------------
+
+
+def test_internet_down_crit_when_gateway_up(hass: HomeAssistant):
+    """Gateway reachable but internet_reachable off → crit 'Internet nefunguje (brána odpovídá)'."""
+    _make_state(hass, "binary_sensor.gw_reach", "on")
+    _make_state(hass, "binary_sensor.inet_reach", "off")
+    opts = {
+        "reachable": "binary_sensor.gw_reach",
+        "internet_reachable": "binary_sensor.inet_reach",
+    }
+    result = build_gateway(hass, opts, now=NOW)
+    assert result["configured"] is True
+    assert result["status"] == "crit"
+    texts = [p["text"] for p in result["problems"]]
+    assert any("Internet nefunguje" in t for t in texts)
+    assert not any("Brána nedostupná" in t for t in texts)
+
+
+def test_gateway_down_no_extra_internet_problem(hass: HomeAssistant):
+    """When gateway is down, no additional internet problem is raised."""
+    _make_state(hass, "binary_sensor.gw_reach", "off")
+    _make_state(hass, "binary_sensor.inet_reach", "off")
+    opts = {
+        "reachable": "binary_sensor.gw_reach",
+        "internet_reachable": "binary_sensor.inet_reach",
+    }
+    result = build_gateway(hass, opts, now=NOW)
+    crits = [p for p in result["problems"] if p["level"] == "crit"]
+    assert len(crits) == 1
+    assert "nedostupná" in crits[0]["text"]
+
+
+def test_internet_latency_warn(hass: HomeAssistant):
+    """internet_latency >= internet_latency_warn_ms → warn 'Latence internetu'."""
+    _make_state(hass, "sensor.inet_lat", "150", {"unit_of_measurement": "ms"})
+    opts = {"internet_latency": "sensor.inet_lat", "internet_latency_warn_ms": 100}
+    result = build_gateway(hass, opts, now=NOW)
+    assert result["status"] == "warn"
+    assert any("Latence internetu" in p["text"] for p in result["problems"])
+
+
+def test_internet_latency_below_threshold_ok(hass: HomeAssistant):
+    _make_state(hass, "sensor.inet_lat", "50", {"unit_of_measurement": "ms"})
+    opts = {"internet_latency": "sensor.inet_lat", "internet_latency_warn_ms": 100}
+    result = build_gateway(hass, opts, now=NOW)
+    assert result["status"] == "ok"
+
+
+def test_public_ip_in_internet_sub_dict(hass: HomeAssistant):
+    """public_ip entity state appears in gateway['internet']['public_ip']."""
+    _make_state(hass, "sensor.pub_ip", "203.0.113.1")
+    opts = {"public_ip": "sensor.pub_ip"}
+    result = build_gateway(hass, opts, now=NOW)
+    assert result["configured"] is True
+    assert result["internet"]["public_ip"] == "203.0.113.1"
+
+
+def test_internet_sub_dict_always_present(hass: HomeAssistant):
+    """internet sub-dict is included even when no internet entities are bound."""
+    _make_state(hass, "binary_sensor.gw_r", "on")
+    opts = {"reachable": "binary_sensor.gw_r"}
+    result = build_gateway(hass, opts, now=NOW)
+    assert "internet" in result
+    assert result["internet"] == {"reachable": None, "latency_ms": None, "public_ip": None}
+
+
+def test_gateway_rules_internet_down():
+    """gateway_rules maps 'Internet nefunguje' → gateway_internet_down."""
+    snap = {
+        "gateway": {
+            "configured": True,
+            "name": "Brána",
+            "problems": [{"level": "crit", "text": "Internet nefunguje (brána odpovídá)"}],
+        }
+    }
+    out = rules.gateway_rules(snap, NOW)
+    assert out[0]["rule"] == "gateway_internet_down"
+    assert out[0]["severity"] == "critical"
+
+
+def test_gateway_rules_internet_latency():
+    """gateway_rules maps 'Latence internetu' → gateway_internet_latency."""
+    snap = {
+        "gateway": {
+            "configured": True,
+            "name": "Brána",
+            "problems": [{"level": "warn", "text": "Latence internetu 150 ms"}],
+        }
+    }
+    out = rules.gateway_rules(snap, NOW)
+    assert out[0]["rule"] == "gateway_internet_latency"
+    assert out[0]["severity"] == "warning"

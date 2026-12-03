@@ -291,7 +291,18 @@
           "memory_free": "Free memory (MB/MiB/GB/GiB)",
           "load": "CPU / system load (plain number)",
           "latency_warn_ms": "Latency warning threshold (ms)",
-          "packet_loss_warn_pct": "Packet-loss warning threshold (%)"
+          "packet_loss_warn_pct": "Packet-loss warning threshold (%)",
+          "internet_reachable": "Internet – reachable (binary_sensor)",
+          "internet_latency": "Internet latency (ms)",
+          "public_ip": "Public IP address (sensor)",
+          "internet_latency_warn_ms": "Internet latency warning threshold (ms)",
+          "plan_down_mbps": "Plan download speed (Mbit/s)",
+          "plan_up_mbps": "Plan upload speed (Mbit/s)",
+          "wan_in_total": "WAN total inbound counter (sensor)",
+          "wan_out_total": "WAN total outbound counter (sensor)",
+          "speedtest_down": "Speedtest download (speed sensor)",
+          "speedtest_up": "Speedtest upload (speed sensor)",
+          "speedtest_ping": "Speedtest ping (ms sensor)"
         }
       },
       "meals": {

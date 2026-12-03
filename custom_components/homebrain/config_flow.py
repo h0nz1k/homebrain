@@ -346,6 +346,7 @@ class HomeBrainOptionsFlow(config_entries.OptionsFlow):
         if user_input is not None:
             gw: dict[str, Any] = {}
             for key in (
+                # Brána
                 "reachable",
                 "latency",
                 "packet_loss",
@@ -354,6 +355,17 @@ class HomeBrainOptionsFlow(config_entries.OptionsFlow):
                 "uptime",
                 "memory_free",
                 "load",
+                # Internet (scope A)
+                "internet_reachable",
+                "internet_latency",
+                "public_ip",
+                # Data counters (scope D)
+                "wan_in_total",
+                "wan_out_total",
+                # Speedtest (scope E)
+                "speedtest_down",
+                "speedtest_up",
+                "speedtest_ping",
             ):
                 if val := user_input.get(key):
                     gw[key] = val
@@ -361,7 +373,15 @@ class HomeBrainOptionsFlow(config_entries.OptionsFlow):
                 gw["name"] = name
             # Only persist thresholds when at least one sensor entity is configured.
             if gw:
-                for num_key in ("latency_warn_ms", "packet_loss_warn_pct"):
+                for num_key in (
+                    "latency_warn_ms",
+                    "packet_loss_warn_pct",
+                    # Internet threshold (scope A)
+                    "internet_latency_warn_ms",
+                    # Plan speeds (scope C)
+                    "plan_down_mbps",
+                    "plan_up_mbps",
+                ):
                     if (val := user_input.get(num_key)) is not None:
                         gw[num_key] = val
                 net_opts["gateway"] = gw
@@ -376,6 +396,7 @@ class HomeBrainOptionsFlow(config_entries.OptionsFlow):
                     "name",
                     description={"suggested_value": current.get("name", "")},
                 ): selector.TextSelector(),
+                # --- Brána ---
                 vol.Optional(
                     "reachable",
                     description={"suggested_value": current.get("reachable")},
@@ -430,6 +451,76 @@ class HomeBrainOptionsFlow(config_entries.OptionsFlow):
                         unit_of_measurement="%",
                     )
                 ),
+                # --- Internet (scope A) ---
+                vol.Optional(
+                    "internet_reachable",
+                    description={"suggested_value": current.get("internet_reachable")},
+                ): selector.EntitySelector(selector.EntitySelectorConfig(domain=["binary_sensor"])),
+                vol.Optional(
+                    "internet_latency",
+                    description={"suggested_value": current.get("internet_latency")},
+                ): selector.EntitySelector(selector.EntitySelectorConfig(domain=["sensor"])),
+                vol.Optional(
+                    "public_ip",
+                    description={"suggested_value": current.get("public_ip")},
+                ): selector.EntitySelector(selector.EntitySelectorConfig(domain=["sensor"])),
+                vol.Optional(
+                    "internet_latency_warn_ms",
+                    default=current.get("internet_latency_warn_ms", 100),
+                ): selector.NumberSelector(
+                    selector.NumberSelectorConfig(
+                        min=1,
+                        max=5000,
+                        mode=selector.NumberSelectorMode.BOX,
+                        unit_of_measurement="ms",
+                    )
+                ),
+                # --- Linka a data (scope C) ---
+                vol.Optional(
+                    "plan_down_mbps",
+                    description={"suggested_value": current.get("plan_down_mbps")},
+                ): selector.NumberSelector(
+                    selector.NumberSelectorConfig(
+                        min=0.1,
+                        max=100_000,
+                        step=0.1,
+                        mode=selector.NumberSelectorMode.BOX,
+                        unit_of_measurement="Mbit/s",
+                    )
+                ),
+                vol.Optional(
+                    "plan_up_mbps",
+                    description={"suggested_value": current.get("plan_up_mbps")},
+                ): selector.NumberSelector(
+                    selector.NumberSelectorConfig(
+                        min=0.1,
+                        max=100_000,
+                        step=0.1,
+                        mode=selector.NumberSelectorMode.BOX,
+                        unit_of_measurement="Mbit/s",
+                    )
+                ),
+                vol.Optional(
+                    "wan_in_total",
+                    description={"suggested_value": current.get("wan_in_total")},
+                ): selector.EntitySelector(selector.EntitySelectorConfig(domain=["sensor"])),
+                vol.Optional(
+                    "wan_out_total",
+                    description={"suggested_value": current.get("wan_out_total")},
+                ): selector.EntitySelector(selector.EntitySelectorConfig(domain=["sensor"])),
+                # --- Speedtest (scope E) ---
+                vol.Optional(
+                    "speedtest_down",
+                    description={"suggested_value": current.get("speedtest_down")},
+                ): selector.EntitySelector(selector.EntitySelectorConfig(domain=["sensor"])),
+                vol.Optional(
+                    "speedtest_up",
+                    description={"suggested_value": current.get("speedtest_up")},
+                ): selector.EntitySelector(selector.EntitySelectorConfig(domain=["sensor"])),
+                vol.Optional(
+                    "speedtest_ping",
+                    description={"suggested_value": current.get("speedtest_ping")},
+                ): selector.EntitySelector(selector.EntitySelectorConfig(domain=["sensor"])),
             }
         )
         return self.async_show_form(step_id="network_gateway", data_schema=schema)

@@ -292,7 +292,18 @@
           "memory_free": "Volná paměť (MB/MiB/GB/GiB)",
           "load": "Zatížení CPU / systému (prosté číslo)",
           "latency_warn_ms": "Prahová hodnota varování pro latenci (ms)",
-          "packet_loss_warn_pct": "Prahová hodnota varování pro ztrátu paketů (%)"
+          "packet_loss_warn_pct": "Prahová hodnota varování pro ztrátu paketů (%)",
+          "internet_reachable": "Internet – dostupnost (binary_sensor)",
+          "internet_latency": "Latence internetu (ms)",
+          "public_ip": "Veřejná IP adresa (senzor)",
+          "internet_latency_warn_ms": "Prahová hodnota varování pro latenci internetu (ms)",
+          "plan_down_mbps": "Rychlost stahování dle tarifu (Mbit/s)",
+          "plan_up_mbps": "Rychlost odesílání dle tarifu (Mbit/s)",
+          "wan_in_total": "Čítač celkového příjmu WAN (senzor)",
+          "wan_out_total": "Čítač celkového odesílání WAN (senzor)",
+          "speedtest_down": "Speedtest stahování (senzor rychlosti)",
+          "speedtest_up": "Speedtest odesílání (senzor rychlosti)",
+          "speedtest_ping": "Speedtest ping (senzor ms)"
         }
       },
       "meals": {

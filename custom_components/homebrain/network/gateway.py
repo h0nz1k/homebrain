@@ -11,6 +11,10 @@ the feature is off and returns ``{configured: False}``.
 ``gateway_rules`` converts the simple problem list inside that dict into the standard
 :class:`~custom_components.homebrain.network.rules.Problem` structure so they roll into
 the existing network verdict and summary.
+
+Scope A: internet_reachable / internet_latency / public_ip entities + internet_latency_warn_ms.
+Scope C: plan_down_mbps / plan_up_mbps → wan_down_pct / wan_up_pct (info only).
+Scope E: speedtest_down / speedtest_up / speedtest_ping → speedtest sub-dict.
 """
 
 from __future__ import annotations
@@ -24,6 +28,7 @@ from homeassistant.core import HomeAssistant
 DEFAULT_NAME: Final = "Brána"
 DEFAULT_LATENCY_WARN_MS: Final = 50.0
 DEFAULT_LOSS_WARN_PCT: Final = 5.0
+DEFAULT_INTERNET_LATENCY_WARN_MS: Final = 100.0
 
 # speed unit_of_measurement → multiplier to bit/s
 _SPEED_TO_BPS: Final[dict[str, float]] = {
@@ -56,6 +61,7 @@ _MEM_TO_BYTES: Final[dict[str, float]] = {
 
 # entity option keys that map to HA entity_ids
 ENTITY_OPTION_KEYS: Final = (
+    # Brána
     "reachable",
     "latency",
     "packet_loss",
@@ -64,6 +70,17 @@ ENTITY_OPTION_KEYS: Final = (
     "uptime",
     "memory_free",
     "load",
+    # Internet (scope A)
+    "internet_reachable",
+    "internet_latency",
+    "public_ip",
+    # Speedtest (scope E)
+    "speedtest_down",
+    "speedtest_up",
+    "speedtest_ping",
+    # Data counters (scope D)
+    "wan_in_total",
+    "wan_out_total",
 )
 
 
@@ -169,6 +186,10 @@ def build_gateway(
     - ``gateway_rules`` can produce full Problem entries for ``rules.evaluate``;
     - ``websocket_network_get`` exposes it in the admin payload;
     - ``build_topology`` uses ``online``/``latency_ms`` for the graph node.
+
+    New in scope A: ``internet`` sub-dict ``{reachable, latency_ms, public_ip}``.
+    New in scope C: ``wan_down_pct`` / ``wan_up_pct`` vs plan (info only).
+    New in scope E: ``speedtest`` sub-dict ``{down_bps, up_bps, ping_ms, at}``.
     """
     if not any(opts.get(k) for k in ENTITY_OPTION_KEYS):
         return {"configured": False}
@@ -178,6 +199,9 @@ def build_gateway(
     name: str = opts.get("name") or DEFAULT_NAME
     latency_warn_ms: float = float(opts.get("latency_warn_ms") or DEFAULT_LATENCY_WARN_MS)
     loss_warn_pct: float = float(opts.get("packet_loss_warn_pct") or DEFAULT_LOSS_WARN_PCT)
+    internet_latency_warn_ms: float = float(
+        opts.get("internet_latency_warn_ms") or DEFAULT_INTERNET_LATENCY_WARN_MS
+    )
 
     # Read all bound entities ------------------------------------------------
     r_state, _ = _state(hass, opts.get("reachable"))
@@ -188,6 +212,16 @@ def build_gateway(
     up_state, up_attrs = _state(hass, opts.get("uptime"))
     mem_state, mem_attrs = _state(hass, opts.get("memory_free"))
     load_state, _ = _state(hass, opts.get("load"))
+
+    # Internet entities (scope A)
+    ir_state, _ = _state(hass, opts.get("internet_reachable"))
+    ilat_state, _ = _state(hass, opts.get("internet_latency"))
+    pip_state, _ = _state(hass, opts.get("public_ip"))
+
+    # Speedtest entities (scope E)
+    std_state, std_attrs = _state(hass, opts.get("speedtest_down"))
+    stu_state, stu_attrs = _state(hass, opts.get("speedtest_up"))
+    stp_state, _ = _state(hass, opts.get("speedtest_ping"))
 
     # Derive typed values ----------------------------------------------------
     reachable: bool | None = (
@@ -202,6 +236,44 @@ def build_gateway(
     memory_free_bytes = _to_bytes(mem_state, mem_attrs)
     load = _float(_coerce(load_state))
 
+    # Internet (scope A)
+    internet_reachable: bool | None = (
+        (None if _coerce(ir_state) is None else ir_state == "on")
+        if opts.get("internet_reachable")
+        else None
+    )
+    internet_latency_ms = _float(_coerce(ilat_state))
+    public_ip: str | None = _coerce(pip_state)
+
+    # Plan percentages (scope C)
+    plan_down_mbps = _float(str(opts.get("plan_down_mbps") or ""))
+    plan_up_mbps = _float(str(opts.get("plan_up_mbps") or ""))
+    wan_down_pct: float | None = None
+    wan_up_pct: float | None = None
+    if plan_down_mbps and plan_down_mbps > 0 and wan_down_bps is not None:
+        wan_down_pct = round(wan_down_bps / (plan_down_mbps * 1_000_000.0) * 100.0, 1)
+    if plan_up_mbps and plan_up_mbps > 0 and wan_up_bps is not None:
+        wan_up_pct = round(wan_up_bps / (plan_up_mbps * 1_000_000.0) * 100.0, 1)
+
+    # Speedtest (scope E)
+    speedtest_down_bps = _to_bps(std_state, std_attrs)
+    speedtest_up_bps = _to_bps(stu_state, stu_attrs)
+    speedtest_ping_ms = _float(_coerce(stp_state))
+    speedtest: dict[str, Any] | None = None
+    if opts.get("speedtest_down") or opts.get("speedtest_up") or opts.get("speedtest_ping"):
+        # Last-updated from the first configured speedtest entity
+        st_eid = (
+            opts.get("speedtest_down") or opts.get("speedtest_up") or opts.get("speedtest_ping")
+        )
+        st_obj = hass.states.get(st_eid) if st_eid else None
+        speedtest_at: str | None = st_obj.last_updated.isoformat() if st_obj else None
+        speedtest = {
+            "down_bps": speedtest_down_bps,
+            "up_bps": speedtest_up_bps,
+            "ping_ms": speedtest_ping_ms,
+            "at": speedtest_at,
+        }
+
     # Check all-unavailable --------------------------------------------------
     unavail_checks: list[bool] = [
         _is_bound_unavail(opts.get(k), s)
@@ -214,6 +286,9 @@ def build_gateway(
             ("uptime", up_state),
             ("memory_free", mem_state),
             ("load", load_state),
+            ("internet_reachable", ir_state),
+            ("internet_latency", ilat_state),
+            ("public_ip", pip_state),
         ]
         if opts.get(k)
     ]
@@ -231,6 +306,11 @@ def build_gateway(
             status = "crit"
             problems.append({"level": "crit", "text": "Brána nedostupná"})
 
+        # Internet (scope A): only raise internet problem when gateway itself is reachable
+        if reachable is not False and internet_reachable is False:
+            status = _worst(status, "crit")
+            problems.append({"level": "crit", "text": "Internet nefunguje (brána odpovídá)"})
+
         if packet_loss_pct is not None:
             if packet_loss_pct >= 4.0 * loss_warn_pct:
                 status = _worst(status, "crit")
@@ -247,10 +327,16 @@ def build_gateway(
             status = _worst(status, "warn")
             problems.append({"level": "warn", "text": f"Odezva {round(latency_ms)} ms"})
 
+        if internet_latency_ms is not None and internet_latency_ms >= internet_latency_warn_ms:
+            status = _worst(status, "warn")
+            problems.append(
+                {"level": "warn", "text": f"Latence internetu {round(internet_latency_ms)} ms"}
+            )
+
         if uptime_s is not None and uptime_s < 3_600.0:
             problems.append({"level": "info", "text": "Brána se nedávno restartovala"})
 
-    return {
+    result: dict[str, Any] = {
         "configured": True,
         "name": name,
         "status": status,
@@ -261,8 +347,20 @@ def build_gateway(
         "packet_loss_pct": packet_loss_pct,
         "wan_down_bps": wan_down_bps,
         "wan_up_bps": wan_up_bps,
+        "wan_down_pct": wan_down_pct,
+        "wan_up_pct": wan_up_pct,
         "uptime_s": uptime_s,
         "memory_free_bytes": memory_free_bytes,
         "load": load,
         "problems": problems,
+        # Internet sub-dict (scope A)
+        "internet": {
+            "reachable": internet_reachable,
+            "latency_ms": internet_latency_ms,
+            "public_ip": public_ip,
+        },
     }
+    # Speedtest sub-dict (scope E) – only when at least one entity is bound
+    if speedtest is not None:
+        result["speedtest"] = speedtest
+    return result
