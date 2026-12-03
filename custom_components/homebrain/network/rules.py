@@ -529,6 +529,46 @@ def same_channel_rules(snap: Snapshot, now: float) -> list[Problem]:
     return out
 
 
+def gateway_rules(snap: Snapshot, now: float) -> list[Problem]:
+    """Convert gateway.problems into the standard Problem list.
+
+    Reads ``snap['gateway']`` as produced by ``network.gateway.build_gateway``.
+    Returns an empty list when the feature is off (configured=False) or the
+    snapshot has no gateway key.
+    """
+    gw = snap.get("gateway") or {}
+    if not gw.get("configured"):
+        return []
+    name = gw.get("name", "Brána")
+    out: list[Problem] = []
+    for p in gw.get("problems", []):
+        level = p.get("level", "warn")
+        text = p.get("text", "")
+        severity = "critical" if level == "crit" else "info" if level == "info" else "warning"
+        # Derive a stable rule id from the problem text
+        if "nedostupná" in text:
+            rule = "gateway_down"
+        elif "Ztráta paketů" in text:
+            rule = "gateway_packet_loss"
+        elif "Odezva" in text:
+            rule = "gateway_latency"
+        elif "restartovala" in text:
+            rule = "gateway_restarted"
+        else:
+            rule = "gateway_unavailable"
+        out.append(
+            _problem(
+                rule,
+                severity,
+                ("gateway", "gateway"),
+                text,
+                f"Brána: {name}",
+                "Zkontrolujte stav brány a dostupnost internetu.",
+            )
+        )
+    return out
+
+
 RULES: Final[tuple[Callable[[Snapshot, float], list[Problem]], ...]] = (
     internet_rules,
     ap_rules,
@@ -543,6 +583,7 @@ RULES: Final[tuple[Callable[[Snapshot, float], list[Problem]], ...]] = (
     flapping_port_rules,
     channel_rules,
     same_channel_rules,
+    gateway_rules,
 )
 
 

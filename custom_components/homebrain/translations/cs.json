@@ -26,6 +26,7 @@
           "recipes": "Recepty",
           "modules": "Moduly (zapnout/vypnout)",
           "network_unifi": "Síť – UniFi (volitelné)",
+          "network_gateway": "Síť – internetová brána",
           "meals": "Zobrazit jídelníček (Mealie)",
           "roles": "Uživatelé a role",
           "coffee": "Dnes – Pozvat na kávu",
@@ -275,6 +276,23 @@
           "username": "Uživatel (doporučeno View Only)",
           "password": "Heslo",
           "verify_ssl": "Ověřovat certifikát (vypněte pro self-signed)"
+        }
+      },
+      "network_gateway": {
+        "title": "Síť – internetová brána",
+        "description": "Volitelné vazby entit pro bránu (router mimo UniFi), nastavené přes SNMP/ping senzory. Všechna pole jsou volitelná – ponechejte prázdná, pokud senzor nemáte. Vymazáním všech polí funkci vypnete. Rychlostní senzory jsou převedeny na bit/s podle atributu unit_of_measurement.",
+        "data": {
+          "name": "Název brány (výchozí Brána)",
+          "reachable": "Dostupná – binary_sensor (ping / konektivita)",
+          "latency": "Latence (ms)",
+          "packet_loss": "Ztráta paketů (%)",
+          "wan_down": "Stahování WAN (libovolná jednotka: bit/s … MB/s)",
+          "wan_up": "Odesílání WAN (libovolná jednotka: bit/s … MB/s)",
+          "uptime": "Uptime (d/h/min/s nebo device_class timestamp/duration)",
+          "memory_free": "Volná paměť (MB/MiB/GB/GiB)",
+          "load": "Zatížení CPU / systému (prosté číslo)",
+          "latency_warn_ms": "Prahová hodnota varování pro latenci (ms)",
+          "packet_loss_warn_pct": "Prahová hodnota varování pro ztrátu paketů (%)"
         }
       },
       "meals": {

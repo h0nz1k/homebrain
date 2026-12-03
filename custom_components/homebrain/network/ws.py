@@ -22,6 +22,7 @@ from ..roles import NETWORK_QR_ROLES, NETWORK_SUMMARY_ROLES, entry_roles, resolv
 from . import rules
 from .discovery import FlapTracker, build_snapshot
 from .enrich import enrich_snapshot
+from .gateway import build_gateway
 from .topology import build_topology
 from .unifi_poller import UnifiPoller
 from .unifi_source import UnifiSource
@@ -77,6 +78,9 @@ def _snapshot(hass: HomeAssistant) -> tuple[dict[str, Any], list[dict[str, Any]]
     snap = build_snapshot(
         hass, network_options(hass), hass.data.get(DOMAIN, {}).get(FLAPS_KEY), now, macs
     )
+    gw = build_gateway(hass, network_options(hass).get("gateway") or {}, now)
+    if gw.get("configured"):
+        snap["gateway"] = gw
     poller: UnifiPoller | None = hass.data.get(DOMAIN, {}).get(UNIFI_KEY)
     if poller is not None:
         if (data := poller.current(now)) is not None:
