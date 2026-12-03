@@ -263,6 +263,55 @@ def websocket_network_settings_set(
     )
 
 
+async def _gw_statistics(hass: HomeAssistant, ids: list[str], hours: int) -> dict[str, list]:
+    """5-minute means for gateway entities via the recorder's public statistics API."""
+    from datetime import timedelta  # noqa: PLC0415
+
+    from homeassistant.components.recorder import get_instance  # noqa: PLC0415
+    from homeassistant.components.recorder.statistics import (  # noqa: PLC0415
+        statistics_during_period,
+    )
+    from homeassistant.util import dt as dt_util  # noqa: PLC0415
+
+    start = dt_util.utcnow() - timedelta(hours=hours)
+    return await get_instance(hass).async_add_executor_job(
+        statistics_during_period, hass, start, None, set(ids), "5minute", None, {"mean"}
+    )
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "homebrain/network/gateway_history",
+        vol.Optional("hours", default=24): vol.All(int, vol.Range(min=1, max=72)),
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def websocket_network_gateway_history(
+    hass: HomeAssistant, connection: Any, msg: dict[str, Any]
+) -> None:
+    """5-minute means of gateway WAN speeds and latency over the last N hours (scope F).
+
+    Returns ``{series: {wan_down, wan_up, latency, internet_latency}, hours}``
+    with each series as ``[[start_ts, mean], ...]``.  Entities that are not
+    configured or have no statistics produce an empty list.  Admin-only.
+    """
+    opts = network_options(hass).get("gateway") or {}
+    entities: dict[str, str] = {
+        k: opts[k] for k in ("wan_down", "wan_up", "latency", "internet_latency") if opts.get(k)
+    }
+    _HISTORY_KEYS = ("wan_down", "wan_up", "latency", "internet_latency")
+    series: dict[str, list[list[float]]] = {k: [] for k in _HISTORY_KEYS}
+    if entities and "recorder" in hass.config.components:
+        stats = await _gw_statistics(hass, sorted(set(entities.values())), msg["hours"])
+        for key, eid in entities.items():
+            rows = stats.get(eid) or []
+            series[key] = [
+                [row["start"], round(row["mean"], 2)] for row in rows if row.get("mean") is not None
+            ]
+    connection.send_result(msg["id"], {"series": series, "hours": msg["hours"]})
+
+
 COMMANDS: Final = (
     websocket_network_get,
     websocket_network_topology,
@@ -270,6 +319,7 @@ COMMANDS: Final = (
     websocket_network_guest_qr,
     websocket_network_settings_get,
     websocket_network_settings_set,
+    websocket_network_gateway_history,
 )
 
 
