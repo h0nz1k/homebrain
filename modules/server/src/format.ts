@@ -52,6 +52,17 @@ export function uptimeLabel(since: string | null | undefined, now = Date.now()):
 export const daysLabel = (days: number) =>
   `${num(days, 0)}${NB}${czPlural(days, 'den', 'dny', 'dní')}`;
 
+/** Uptime in seconds → human-readable label (e.g. „běží 2 dny 3 h"). */
+export function uptimeSecondsLabel(seconds: number | null | undefined): string | null {
+  if (seconds == null || !Number.isFinite(seconds)) return null;
+  const days = Math.floor(seconds / 86400);
+  const hours = Math.floor((seconds % 86400) / 3600);
+  if (days > 0) return `běží ${days}${NB}${czPlural(days, 'den', 'dny', 'dní')} ${hours}${NB}h`;
+  if (hours > 0) return `běží ${hours}${NB}h`;
+  const mins = Math.floor(seconds / 60);
+  return `běží ${mins}${NB}min`;
+}
+
 /** „dnes“, „včera“, „před 395 dny“ from whole days. */
 export function daysAgoLabel(days: number): string {
   if (days <= 0) return 'dnes';
@@ -98,6 +109,15 @@ function reasonText(r: ServerSnapshot['verdict']['reasons'][number], cores: numb
   if (r.kind === 'node') return `uzel ${r.label} offline`;
   if (r.kind === 'backup') return 'záloha selhala';
   if (r.kind === 'backup_age') return `poslední záloha je stará ${daysLabel(r.value ?? 0)}`;
+  if (r.kind === 'nas') return r.label;
+  if (r.kind === 'nas_volume')
+    return r.value != null
+      ? `svazek NAS ${r.label} ${fmtPct(r.value)}`
+      : `svazek NAS ${r.label} poškozený`;
+  if (r.kind === 'nas_drive') return `disk NAS ${r.label} poškozený`;
+  if (r.kind === 'nas_security') return 'NAS: bezpečnostní sken hlásí problém';
+  if (r.kind === 'nas_temp') return `NAS teplota ${fmtTemp(r.value)}`;
+  if (r.kind === 'nas_drive_temp') return `NAS ${r.label} teplota ${fmtTemp(r.value)}`;
   return `teplota ${r.label} ${fmtTemp(r.value)}`;
 }
 
@@ -117,6 +137,7 @@ export const SERVER_ANCHORS = {
   storage: 'server-proxmox-storages',
   backup: 'server-proxmox-backup',
   consumers: 'server-host-consumers',
+  nas: 'server-nas-section',
 } as const;
 
 const reasonTarget: Partial<Record<ServerSnapshot['verdict']['reasons'][number]['kind'], string>> =
@@ -127,6 +148,12 @@ const reasonTarget: Partial<Record<ServerSnapshot['verdict']['reasons'][number][
     backup: SERVER_ANCHORS.backup,
     backup_age: SERVER_ANCHORS.backup,
     load: SERVER_ANCHORS.consumers,
+    nas: SERVER_ANCHORS.nas,
+    nas_volume: SERVER_ANCHORS.nas,
+    nas_drive: SERVER_ANCHORS.nas,
+    nas_security: SERVER_ANCHORS.nas,
+    nas_temp: SERVER_ANCHORS.nas,
+    nas_drive_temp: SERVER_ANCHORS.nas,
   };
 
 /** DOM id of a guest row (the hero „Co s tím“ focuses it). */

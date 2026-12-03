@@ -160,6 +160,7 @@ def _build_nas_item(
     device: Any,
     states: States,
     entity_ids: dict[str, str] | None = None,
+    serial: str | None = None,
 ) -> dict[str, Any]:
     """Build the per-NAS snapshot dict from collected entity states."""
     name = device.name_by_user or device.name
@@ -299,6 +300,7 @@ def _build_nas_item(
             nas_status = "warn"
 
     return {
+        "serial": serial,
         "name": name,
         "model": model,
         "dsm_version": dsm_version,
@@ -374,7 +376,7 @@ def build_nas(hass: HomeAssistant) -> dict[str, Any]:
             if state is not None:
                 states[full_key] = state
 
-        items.append(_build_nas_item(main_dev, states, entity_ids))
+        items.append(_build_nas_item(main_dev, states, entity_ids, serial=serial))
 
     result["items"] = items
     if items:

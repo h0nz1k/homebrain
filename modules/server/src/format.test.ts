@@ -196,4 +196,31 @@ describe('Proxmox a trendy', () => {
     expect(heroModel(createMockSnapshot('warn')).target).toBeUndefined();
     expect(heroModel(createMockSnapshot('ok')).target).toBeUndefined();
   });
+
+  it('NAS kritické – propíše do verdiktu se správným textem', () => {
+    const hero = heroModel(createMockSnapshot('nas-crit'));
+    expect(hero.tone).toBe('crit');
+    expect(hero.headline).toContain('Kritické');
+    expect(hero.headline).toContain('NAS');
+    expect(hero.target).toBe('server-nas-section');
+  });
+
+  it('NAS s varováním – svazek 88 % = warn hero', () => {
+    const hero = heroModel(createMockSnapshot('nas-warn'));
+    expect(hero.tone).toBe('warn');
+    expect(hero.headline).toContain('88');
+    expect(hero.target).toBe('server-nas-section');
+  });
+
+  it('NAS OK – žádné důvody, hero V pořádku', () => {
+    const hero = heroModel(createMockSnapshot('nas-ok'));
+    expect(hero.tone).toBe('ok');
+    expect(hero.headline).toBe('V pořádku');
+  });
+
+  it('NAS off – sekce skryta, snap nemá nas items', () => {
+    const snap = createMockSnapshot('nas-off');
+    expect(snap.nas?.status).toBe('off');
+    expect(snap.nas?.items).toHaveLength(0);
+  });
 });

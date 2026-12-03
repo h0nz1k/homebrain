@@ -845,8 +845,8 @@ def syno_entity(hass: HomeAssistant):
         config_entry_id=entry.entry_id,
         identifiers={("synology_dsm", serial)},
         name=SYNO_NAS_NAME,
-        model="DS220+",
-        sw_version="DSM 6.2.4-25556",
+        model="DS-TEST",
+        sw_version="DSM 7.2.2-72806",
     )
     _vol_devices: dict = {}
 
@@ -904,7 +904,7 @@ async def test_syno_healthy(hass: HomeAssistant, syno_entity) -> None:
         "SYNO.Core.Upgrade:update",
         "off",
         domain="update",
-        attrs={"installed_version": "DSM 6.2.4-25556", "latest_version": "DSM 6.2.4-25556"},
+        attrs={"installed_version": "DSM 7.2.2-72806", "latest_version": "DSM 7.2.2-72806"},
     )
     add("SYNO.Storage.CGI.Storage:volume_status_volume_1", "normal", volume_id="volume_1")
     add(
@@ -926,8 +926,9 @@ async def test_syno_healthy(hass: HomeAssistant, syno_entity) -> None:
     assert len(result["items"]) == 1
     item = result["items"][0]
     assert item["name"] == SYNO_NAS_NAME
-    assert item["model"] == "DS220+"
-    assert item["dsm_version"] == "DSM 6.2.4-25556"
+    assert item["serial"] == SYNO_SERIAL
+    assert item["model"] == "DS-TEST"
+    assert item["dsm_version"] == "DSM 7.2.2-72806"
     assert item["status"] == "ok"
     assert item["temperature_c"] == 52.0
     assert item["cpu_percent"] == 23.0
@@ -937,8 +938,8 @@ async def test_syno_healthy(hass: HomeAssistant, syno_entity) -> None:
     assert item["security"] == {"problem": False}
     assert item["update"] == {
         "available": False,
-        "installed": "DSM 6.2.4-25556",
-        "latest": "DSM 6.2.4-25556",
+        "installed": "DSM 7.2.2-72806",
+        "latest": "DSM 7.2.2-72806",
     }
     vol = item["volumes"][0]
     assert vol["id"] == "volume_1"
@@ -1028,7 +1029,7 @@ async def test_syno_update_available_is_info_only(hass: HomeAssistant, syno_enti
         "SYNO.Core.Upgrade:update",
         "on",
         domain="update",
-        attrs={"installed_version": "DSM 6.2.4-25556", "latest_version": "DSM 7.2.1-69057"},
+        attrs={"installed_version": "DSM 7.2.2-72806", "latest_version": "DSM 7.2.1-69057"},
     )
     result = await async_snapshot(hass, use_api=False)
     item = result["nas"]["items"][0]

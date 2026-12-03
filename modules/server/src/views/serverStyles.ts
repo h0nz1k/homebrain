@@ -213,4 +213,30 @@ export const serverStyles = `
 @media (prefers-reduced-motion: reduce) {
   .srv-bar i { transition: none !important; }
 }
+
+/* NAS (Synology DSM) */
+.srv-nas-section { display: flex; flex-direction: column; gap: 16px; }
+.srv-nas-card { gap: 16px; }
+.srv-nas-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; min-width: 0; }
+.srv-nas-title h3 { margin: 0; }
+.srv-nas-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr)); gap: 10px 20px; margin: 0; }
+.srv-nas-facts > div { min-width: 0; }
+.srv-nas-facts dt { color: var(--hb-t2); font-size: 13px; }
+.srv-nas-facts dd { margin: 2px 0 0; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.srv-nas-drives { gap: 10px; }
+.srv-nas-drive-temp { margin-left: auto; }
+.srv-nas-warnings { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.srv-nas-warning { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; color: var(--hb-warn); font-weight: 600; }
+.srv-nas-badge { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 650; }
+.srv-nas-badge--crit { color: var(--hb-crit); }
+.srv-nas-icon { font-style: normal; }
+.srv-nas-note--warn { color: var(--hb-warn); font-weight: 600; }
+.srv-nas-trends { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 20px; }
+.srv-nas-trend-row { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.srv-nas-dsm-link { display: inline-flex; align-items: center; gap: 4px; font-size: 14px; color: var(--hb-ac); text-decoration: none; font-weight: 500; }
+.srv-nas-dsm-link:hover { text-decoration: underline; }
+.srv-nas-dsm-link:focus-visible { outline: 2px solid var(--hb-ac); outline-offset: 2px; border-radius: 4px; }
+@media (max-width: 560px) {
+  .srv-nas-trends { grid-template-columns: minmax(0, 1fr); }
+}
 `;

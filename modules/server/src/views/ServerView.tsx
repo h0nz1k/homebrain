@@ -33,6 +33,7 @@ import {
 } from '../format.js';
 import type { Level, ProxmoxSnapshot, ServerHistory, ServerSnapshot } from '../types.js';
 import { Bar, revealCard, Trend, worst } from './parts.js';
+import { NasCard } from './NasCard.js';
 import { ProxmoxGuests } from './ProxmoxGuests.js';
 import { ProxmoxHostFacts } from './ProxmoxHost.js';
 import { serverStyles } from './serverStyles.js';
@@ -597,6 +598,19 @@ export default function ServerView({ connection }: ModuleViewProps) {
           </>
         )}
         {proxmox && <Proxmox snap={snap} snapshot={proxmox} api={api} />}
+        {snap.nas && snap.nas.status !== 'off' && (
+          <section
+            className="srv-nas-section"
+            id={SERVER_ANCHORS.nas}
+            aria-label="NAS Synology"
+            data-testid="server-nas-section"
+            tabIndex={-1}
+          >
+            {snap.nas.items.map((item, idx) => (
+              <NasCard key={item.serial ?? idx} item={item} api={api} />
+            ))}
+          </section>
+        )}
       </>
     );
   }

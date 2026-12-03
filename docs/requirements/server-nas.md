@@ -59,8 +59,8 @@ Svazky jsou potomci hlavního zařízení přes `via_device`. Tlačítka reboot/
   "items": [
     {
       "name": "nas",
-      "model": "DS220+",
-      "dsm_version": "DSM 6.2.4-25556",
+      "model": "DS-TEST",
+      "dsm_version": "DSM 7.2.2-72806",
       "status": "ok",
       "temperature_c": 52.0,
       "cpu_percent": 23.0,
@@ -68,7 +68,7 @@ Svazky jsou potomci hlavního zařízení přes `via_device`. Tlačítka reboot/
       "net_up_bps": 1024000.0,
       "net_down_bps": 2048000.0,
       "security": {"problem": false},
-      "update": {"available": false, "installed": "DSM 6.2.4-25556", "latest": "DSM 6.2.4-25556"},
+      "update": {"available": false, "installed": "DSM 7.2.2-72806", "latest": "DSM 7.2.2-72806"},
       "volumes": [
         {
           "id": "volume_1",

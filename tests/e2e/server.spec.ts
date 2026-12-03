@@ -247,3 +247,69 @@ test.describe('Server', () => {
     );
   });
 });
+
+// ---- NAS (Synology DSM) ----
+
+test.describe('NAS Synology', () => {
+  test('nas-ok: karta NAS se zobrazí se stavem V pořádku', async ({ page }) => {
+    await page.goto('/homebrain-server?server=nas-ok');
+    const card = page.getByTestId('server-nas-card');
+    await expect(card).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId('server-nas-name')).toHaveText('NAS');
+    await expect(page.getByTestId('server-nas-model')).toHaveText('DS-TEST');
+    await expect(page.getByTestId('server-nas-status')).toContainText('V pořádku');
+    await expect(page.getByTestId('server-nas-dsm-link')).toBeVisible();
+    await expect(page.getByTestId('server-nas-dsm-link')).toHaveAttribute('target', '_blank');
+    await noSidewaysScroll(page);
+  });
+
+  test('nas-warn: 88 % svazek a forecast v kartě + warn hero', async ({ page }) => {
+    await page.goto('/homebrain-server?server=nas-warn');
+    await expect(page.getByTestId('server-nas-card')).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId('server-headline')).toContainText('88');
+    await expect(page.getByTestId('server-nas-forecast')).toContainText('25');
+    await expect(page.getByTestId('server-nas-update')).toContainText('DSM 7.3.0-75000');
+    // Update info must NOT turn the hero amber on its own (verdict has volume warn, not update)
+    const updateEl = page.getByTestId('server-nas-update');
+    await expect(updateEl).toBeVisible();
+    await noSidewaysScroll(page);
+  });
+
+  test('nas-crit: degradovaný svazek + crashed disk = kritické v hero', async ({ page }) => {
+    await page.goto('/homebrain-server?server=nas-crit');
+    await expect(page.getByTestId('server-nas-card')).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId('server-headline')).toContainText('Kritické');
+    await expect(page.getByTestId('server-nas-volume-status')).toContainText('degraded');
+    await expect(page.getByTestId('server-nas-drive-status')).toContainText('crashed');
+    await noSidewaysScroll(page);
+  });
+
+  test('nas-off: sekce NAS se nezobrazí', async ({ page }) => {
+    await page.goto('/homebrain-server?server=nas-off');
+    await expect(page.getByTestId('server-hero')).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId('server-nas-section')).toHaveCount(0);
+  });
+
+  test('screenshoty NAS (360/800/1440, světlý i tmavý)', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'desktop', 'viewporty si nastavuje sám');
+    test.setTimeout(120_000);
+    const dir = 'test-results/server-nas';
+    for (const scenario of ['nas-ok', 'nas-warn', 'nas-crit'] as const) {
+      for (const theme of ['light', 'dark'] as const) {
+        for (const [w, h] of [
+          [360, 800],
+          [800, 1280],
+          [1440, 900],
+        ] as const) {
+          await page.setViewportSize({ width: w, height: h });
+          await page.goto(`/homebrain-server?server=${scenario}&theme=${theme}`);
+          await expect(page.getByTestId('server-nas-card')).toBeVisible({ timeout: 20_000 });
+          await page.screenshot({
+            path: `${dir}/${scenario}-${theme}-${w}x${h}.png`,
+            fullPage: true,
+          });
+        }
+      }
+    }
+  });
+});
