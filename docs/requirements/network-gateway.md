@@ -9,7 +9,7 @@ provádí výběrem entit v options flow, nikoliv automatickým zjišťováním.
 
 ## Funkce
 
-### 1. Krok options flow `network_gateway`
+### 1. Krok options flow `network_gateway` (scope A–E)
 
 - Menu v options flow: cs „Síť – internetová brána", en „Network – internet gateway".
 - Nový krok `async_step_network_gateway` v `HomeBrainOptionsFlow`.
@@ -19,21 +19,33 @@ provádí výběrem entit v options flow, nikoliv automatickým zjišťováním.
 
 #### Pole kroku
 
-| Klíč                  | Typ                        | Popis                                               |
-|-----------------------|----------------------------|-----------------------------------------------------|
-| `name`                | text                       | Název brány (výchozí `Brána`)                       |
-| `reachable`           | binary_sensor              | Dostupnost (ping / konektivita)                     |
-| `latency`             | sensor                     | Latence (ms)                                        |
-| `packet_loss`         | sensor                     | Ztráta paketů (%)                                   |
-| `wan_down`            | sensor                     | Rychlost stahování WAN (libovolná jednotka)         |
-| `wan_up`              | sensor                     | Rychlost odesílání WAN (libovolná jednotka)         |
-| `uptime`              | sensor                     | Uptime (d/h/min/s nebo device_class timestamp/dur.) |
-| `memory_free`         | sensor                     | Volná paměť (MB/MiB/GB/GiB)                        |
-| `load`                | sensor                     | Zatížení CPU/systému (prosté číslo)                 |
-| `latency_warn_ms`     | číslo (výchozí 50 ms)      | Práh varování pro latenci                           |
-| `packet_loss_warn_pct`| číslo (výchozí 5 %)        | Práh varování pro ztrátu paketů                     |
+| Klíč                   | Typ                        | Scope | Popis                                               |
+|------------------------|----------------------------|-------|-----------------------------------------------------|
+| `name`                 | text                       | base  | Název brány (výchozí `Brána`)                       |
+| `reachable`            | binary_sensor              | base  | Dostupnost (ping / konektivita)                     |
+| `latency`              | sensor                     | base  | Latence (ms)                                        |
+| `packet_loss`          | sensor                     | base  | Ztráta paketů (%)                                   |
+| `wan_down`             | sensor                     | base  | Rychlost stahování WAN (libovolná jednotka)         |
+| `wan_up`               | sensor                     | base  | Rychlost odesílání WAN (libovolná jednotka)         |
+| `uptime`               | sensor                     | base  | Uptime (d/h/min/s nebo device_class timestamp/dur.) |
+| `memory_free`          | sensor                     | base  | Volná paměť (MB/MiB/GB/GiB)                        |
+| `load`                 | sensor                     | base  | Zatížení CPU/systému (prosté číslo)                 |
+| `latency_warn_ms`      | číslo (výchozí 50 ms)      | base  | Práh varování pro latenci                           |
+| `packet_loss_warn_pct` | číslo (výchozí 5 %)        | base  | Práh varování pro ztrátu paketů                     |
+| `internet_reachable`   | binary_sensor              | A     | Dostupnost internetu (odlišná od dosahu brány)      |
+| `internet_latency`     | sensor                     | A     | Latence internetu (ms)                              |
+| `public_ip`            | sensor                     | A     | Veřejná IP adresa                                   |
+| `internet_latency_warn_ms` | číslo (výchozí 100 ms) | A   | Práh varování pro latenci internetu                 |
+| `plan_down_mbps`       | číslo                      | C     | Rychlost stahování dle tarifu (Mbit/s)              |
+| `plan_up_mbps`         | číslo                      | C     | Rychlost odesílání dle tarifu (Mbit/s)              |
+| `wan_in_total`         | sensor (total_increasing)  | D     | Čítač celkového příjmu WAN (bit nebo byte)          |
+| `wan_out_total`        | sensor (total_increasing)  | D     | Čítač celkového odesílání WAN (bit nebo byte)       |
+| `speedtest_down`       | sensor                     | E     | Speedtest stahování (senzor rychlosti)              |
+| `speedtest_up`         | sensor                     | E     | Speedtest odesílání (senzor rychlosti)              |
+| `speedtest_ping`       | sensor                     | E     | Speedtest ping (ms senzor)                          |
+| `wan_down` / `wan_up`  | sensor                     | F     | Také zdroj pro scope F (história WAN rychlostí)    |
 
-### 2. Modul `network/gateway.py`
+### 2. Modul `network/gateway.py` – payload (scope base + A + C + E)
 
 Funkce `build_gateway(hass, opts, now=None) -> dict`:
 
@@ -48,14 +60,29 @@ Funkce `build_gateway(hass, opts, now=None) -> dict`:
   "packet_loss_pct": 0.3,
   "wan_down_bps": 95000000,
   "wan_up_bps": 20000000,
+  "wan_down_pct": 95.0,
+  "wan_up_pct": 40.0,
   "uptime_s": 864000,
   "memory_free_bytes": 268435456,
   "load": 0.42,
-  "problems": [{"level": "warn", "text": "Odezva 60 ms"}]
+  "problems": [{"level": "warn", "text": "Odezva 60 ms"}],
+  "internet": {
+    "reachable": true,
+    "latency_ms": 20.0,
+    "public_ip": "203.0.113.1"
+  },
+  "speedtest": {
+    "down_bps": 94000000,
+    "up_bps": 19000000,
+    "ping_ms": 12.0,
+    "at": "2026-11-15T10:30:00+01:00"
+  }
 }
 ```
 
 Pole `online` je alias pro `reachable` (kompatibilita s `topology.py`).
+`wan_down_pct` / `wan_up_pct` se zobrazí pouze pokud jsou nastaveny `plan_down_mbps` / `plan_up_mbps`.
+Klíč `speedtest` se vyskytuje pouze tehdy, je-li nakonfigurován alespoň jeden speedtest senzor.
 
 #### Normalizace jednotek
 
@@ -67,41 +94,115 @@ Pole `online` je alias pro `reachable` (kompatibilita s `topology.py`).
 
 ### 3. Pravidla (`network/rules.py`)
 
-| Podmínka                                     | Závažnost | Text                                |
-|----------------------------------------------|-----------|-------------------------------------|
-| `reachable = off`                            | crit      | Brána nedostupná                    |
-| `packet_loss >= 4 × threshold`               | crit      | Ztráta paketů N %                   |
-| `packet_loss >= threshold`                   | warn      | Ztráta paketů N %                   |
-| `latency >= threshold`                       | warn      | Odezva N ms                         |
-| Všechny vázané entity nedostupné             | warn      | Údaje z brány nejsou k dispozici    |
-| `uptime < 1 h`                               | info      | Brána se nedávno restartovala       |
+| Podmínka                                     | Závažnost | Text                                     |
+|----------------------------------------------|-----------|------------------------------------------|
+| `reachable = off`                            | crit      | Brána nedostupná                         |
+| `internet_reachable = off` (brána dostupná) | crit      | Internet nefunguje (brána odpovídá)      |
+| `packet_loss >= 4 × threshold`               | crit      | Ztráta paketů N %                        |
+| `packet_loss >= threshold`                   | warn      | Ztráta paketů N %                        |
+| `latency >= threshold`                       | warn      | Odezva N ms                              |
+| `internet_latency >= threshold`              | warn      | Latence internetu N ms                   |
+| Všechny vázané entity nedostupné             | warn      | Údaje z brány nejsou k dispozici         |
+| `uptime < 1 h`                               | info      | Brána se nedávno restartovala            |
+
+Prahy: `latency_warn_ms` (výchozí 50 ms), `packet_loss_warn_pct` (výchozí 5 %),
+`internet_latency_warn_ms` (výchozí 100 ms).
 
 Problémy se rolují do celkového verdiktu a souhrnu sítě (stejná struktura jako ostatní pravidla modulu).
 
-### 4. WebSocket API
+### 4. WebSocket API – příkazy a cache
 
-- **`homebrain/network/get`** (admin): `snap['gateway']` je součástí odpovědi.
-- **`homebrain/network/summary`** (adults + kiosk): rollup stavu/titulku z gateway problémů,
-  bez číselných dat.
-- Stav brány se promítá do topologického grafu – uzel `gateway` získá stav z `reachable`.
+#### `homebrain/network/get` (admin, scope B + D)
+
+Plný snapshot pro admin pohled. Synchronní snapshot (`_snapshot`) je rozšířen o:
+
+**Scope B – výpadky (outage statistics):**
+- Zdroj: historie `internet_reachable` nebo `reachable` v HA recorderu.
+- Cache: 5 minut v `hass.data[DOMAIN]["network_gateway_outages"]`.
+- Přidáno do: `snap["gateway"]["outages"]`.
+- Payload:
+
+```json
+{
+  "count_7d": 2,
+  "count_24h": 0,
+  "longest_s_7d": 1800.0,
+  "last_start": 1700000000.0,
+  "last_end": 1700001800.0,
+  "ongoing": false,
+  "availability_7d_pct": 99.7
+}
+```
+
+**Scope D – měsíční objem dat WAN:**
+- Zdroj: dlouhodobé statistiky recorderu (hodinový period, klíč `sum`) od začátku
+  aktuálního měsíce v lokálním čase (`dt_util.as_local`).
+- Metoda: součet pozitivních delt po sobě jdoucích `sum` hodnot, přežívá reset čítače po restartu routeru.
+- Jednotky: pokud má entita `unit_of_measurement` v sadě `{"bit", "kbit", "Mbit", "Gbit", "Tbit"}`,
+  hodnota se vydělí 8 (převod na bajty). Jinak se bere 1:1.
+- Cache: 5 minut v `hass.data[DOMAIN]["network_gateway_month"]`.
+- Přidáno do: `snap["gateway"]["month_in_bytes"]` a/nebo `snap["gateway"]["month_out_bytes"]`.
+- Pokud nejsou k dispozici žádná data (prázdné řádky nebo recorder nedostupný), klíče se nevloží.
+- Klíče **nikdy** nejsou součástí `summary`.
+
+```json
+{
+  "month_in_bytes": 12500000000,
+  "month_out_bytes": 3200000000
+}
+```
+
+#### `homebrain/network/summary` (adults + kiosk)
+
+Rollup stavu/titulku z gateway problémů, bez číselných dat, bez `month_*` klíčů.
+
+#### `homebrain/network/gateway_history` (admin, scope F)
+
+5minutové průměry WAN rychlostí a latence za posledních N hodin.
+
+- Schema: `{type, hours?: int(1–72, výchozí 24)}`
+- Zdroj: `statistics_during_period` s `5minute` period a `mean`.
+- Mapování entity ID: `wan_down`, `wan_up`, `latency`, `internet_latency` z `gateway` options.
+- Cache: není (volá se jen z admin panelu, TTL garantuje HA recorder vlastní agregací).
+
+```json
+{
+  "series": {
+    "wan_down":  [[1700000000.0, 48000000.0], [1700000300.0, 50000000.0]],
+    "wan_up":    [[1700000000.0, 9000000.0]],
+    "latency":   [],
+    "internet_latency": []
+  },
+  "hours": 24
+}
+```
+
+Nekonfigurované nebo datově prázdné entity vrátí prázdný list `[]`.
 
 ### 5. Topologie
 
 Při nezastavení `gateway_label` se jako popisek použije `gateway.name` (z options).
 Pokud není nakonfigurována ani brána ani `gateway_label`, zobrazí se výchozí „Router".
+Uzel gateway v topologickém grafu čerpá stav z `reachable` (scope base).
+
+### 6. Překlady (`strings.json` / `cs.json` / `en.json`)
+
+Všechna pole kroku `network_gateway` jsou synchronizována v `strings.json`,
+`translations/cs.json` a `translations/en.json`. Synchronicitu hlídají unit testy
+(`test_network_gateway_step_in_*.json`).
 
 ## Plánované dev-mock hodnoty (frontend, budoucí)
 
 Frontend implementuje mock URL parametr `/homebrain-network?gateway=<stav>`:
 
 | Hodnota  | Popis                                      |
-|----------|--------------------------------------------|
-| `ok`     | Brána dostupná, žádné problémy             |
-| `warn`   | Latence nebo ztráta paketů nad prahem      |
-| `down`   | Brána nedostupná (`reachable = off`)       |
-| `off`    | Funkce brány není nakonfigurována          |
+|----------|---------------------------------------------|
+| `ok`     | Brána dostupná, žádné problémy              |
+| `warn`   | Latence nebo ztráta paketů nad prahem       |
+| `down`   | Brána nedostupná (`reachable = off`)        |
+| `off`    | Funkce brány není nakonfigurována           |
 
 ## Otevřené body
 
-- Frontend: zobrazení detailů brány (rychlosti, uptime, paměť, zátěž) – není součástí tohoto PR.
+- Frontend: zobrazení detailů brány (rychlosti, uptime, paměť, zátěž, `month_*`) – není součástí tohoto PR.
 - Topologický uzel brány aktuálně nezobrazuje speedtest ani data o provozu – rozšíření v příštím kroku.

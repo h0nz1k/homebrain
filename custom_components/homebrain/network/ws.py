@@ -35,6 +35,11 @@ CONF_UNIFI: Final = "network_unifi"
 SECURITY: Final = ("WPA", "WEP", "nopass")
 GW_OUTAGES_KEY: Final = "network_gateway_outages"
 GW_OUTAGES_TTL: Final = 300  # 5 minutes
+GW_MONTH_KEY: Final = "network_gateway_month"
+GW_MONTH_TTL: Final = 300  # 5 minutes
+
+# Counter entities that report in bits (not bytes) → divide by 8 to get bytes.
+_BIT_UNITS: Final = frozenset({"bit", "kbit", "Mbit", "Gbit", "Tbit"})
 
 
 def _entry(hass: HomeAssistant):
@@ -133,6 +138,17 @@ async def websocket_network_get(hass: HomeAssistant, connection: Any, msg: dict[
             outages = await async_fetch_outages(hass, entity_id, now)
             hass.data.setdefault(DOMAIN, {})[GW_OUTAGES_KEY] = {"ts": now, "data": outages}
         snap["gateway"]["outages"] = outages
+
+    # Scope D: monthly WAN data volume (wan_in_total / wan_out_total) – 5-min cache
+    if (snap.get("gateway") or {}).get("configured"):
+        month_cache = hass.data.get(DOMAIN, {}).get(GW_MONTH_KEY)
+        if month_cache and now - month_cache["ts"] < GW_MONTH_TTL:
+            month_stats: dict[str, Any] | None = month_cache["data"]
+        else:
+            month_stats = await _async_month_stats(hass, gw_opts)
+            hass.data.setdefault(DOMAIN, {})[GW_MONTH_KEY] = {"ts": now, "data": month_stats}
+        if month_stats:
+            snap["gateway"].update(month_stats)
 
     connection.send_result(
         msg["id"], {**snap, "problems": problems, "summary": rules.summary(snap, problems)}
@@ -277,6 +293,86 @@ async def _gw_statistics(hass: HomeAssistant, ids: list[str], hours: int) -> dic
     return await get_instance(hass).async_add_executor_job(
         statistics_during_period, hass, start, None, set(ids), "5minute", None, {"mean"}
     )
+
+
+def _month_bytes_from_rows(rows: list[Any], factor: float = 1.0) -> float | None:
+    """Sum positive 'sum' deltas, multiplied by *factor*, to handle bits→bytes.
+
+    Skips ``None`` sum values and treats drops as counter resets (positive-delta-only).
+    Returns ``None`` when no row contains a valid sum value (no data for the period).
+    """
+    total = 0.0
+    prev: float | None = None
+    has_data = False
+    for row in rows:
+        val = row.get("sum")
+        if val is None:
+            continue
+        has_data = True
+        if prev is not None and val > prev:
+            total += val - prev
+        prev = val
+    return total * factor if has_data else None
+
+
+async def _async_month_stats(hass: HomeAssistant, opts: dict[str, Any]) -> dict[str, Any] | None:
+    """Compute month_in_bytes / month_out_bytes from long-term statistics (scope D).
+
+    Uses hourly 'sum' statistics from the start of the current local month, summing
+    positive deltas between consecutive rows to survive counter resets after a reboot.
+    Unit conversion: entities reporting in bits are divided by 8 to yield bytes.
+    Returns ``{month_in_bytes, month_out_bytes}`` or ``None`` when no entities are
+    configured, the recorder is unavailable, or no stats rows are present.
+    """
+    in_eid = opts.get("wan_in_total")
+    out_eid = opts.get("wan_out_total")
+    if not in_eid and not out_eid:
+        return None
+    if "recorder" not in hass.config.components:
+        return None
+
+    from homeassistant.components.recorder import get_instance  # noqa: PLC0415
+    from homeassistant.components.recorder.statistics import (  # noqa: PLC0415
+        statistics_during_period,
+    )
+    from homeassistant.util import dt as dt_util  # noqa: PLC0415
+
+    now_utc = dt_util.utcnow()
+    local_now = dt_util.as_local(now_utc)
+    # Start of current local month in UTC
+    month_start_local = local_now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    month_start_utc = dt_util.as_utc(month_start_local)
+
+    ids = [eid for eid in (in_eid, out_eid) if eid]
+    rows_map = await get_instance(hass).async_add_executor_job(
+        statistics_during_period,
+        hass,
+        month_start_utc,
+        None,
+        set(ids),
+        "hour",
+        None,
+        {"sum"},
+    )
+
+    def _unit_factor(eid: str | None) -> float:
+        """Return 1/8 when the entity's native unit is a bit-based unit, else 1.0."""
+        if not eid:
+            return 1.0
+        st = hass.states.get(eid)
+        unit = st.attributes.get("unit_of_measurement") if st else None
+        return 0.125 if unit in _BIT_UNITS else 1.0
+
+    result: dict[str, Any] = {}
+    if in_eid:
+        val = _month_bytes_from_rows(rows_map.get(in_eid) or [], _unit_factor(in_eid))
+        if val is not None:
+            result["month_in_bytes"] = val
+    if out_eid:
+        val = _month_bytes_from_rows(rows_map.get(out_eid) or [], _unit_factor(out_eid))
+        if val is not None:
+            result["month_out_bytes"] = val
+    return result or None
 
 
 @websocket_api.websocket_command(
