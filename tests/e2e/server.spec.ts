@@ -333,7 +333,9 @@ test.describe('NAS Synology', () => {
       'Při současném tempu bude plný za ~25 dní.',
     );
     await expect(page.getByTestId('server-nas-forecast')).toContainText('25');
-    await expect(page.getByTestId('server-nas-update')).toContainText('DSM 7.3.0-75000');
+    await expect(page.getByTestId('server-nas-update')).toHaveText(
+      'Aktualizace DSM 7.3 k dispozici',
+    );
     // Update info must NOT turn the hero amber on its own (verdict has volume warn, not update)
     const updateEl = page.getByTestId('server-nas-update');
     await expect(updateEl).toBeVisible();

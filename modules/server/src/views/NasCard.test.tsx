@@ -24,7 +24,7 @@ describe('NasCard – nas-ok', () => {
     // N5: title shows model (DS-TEST), subtitle shows type · version
     expect(screen.getByTestId('server-nas-name').textContent).toBe('DS-TEST');
     expect(screen.getByTestId('server-nas-model').textContent).toContain('Synology');
-    expect(screen.getByTestId('server-nas-model').textContent).toContain('7.2.2');
+    expect(screen.getByTestId('server-nas-model').textContent).toContain('7.3.1');
     expect(screen.getByTestId('server-nas-status').textContent).toContain('V pořádku');
   });
 
@@ -99,7 +99,9 @@ describe('NasCard – nas-warn', () => {
     show('nas-warn');
     await screen.findByTestId('server-nas-card');
     // Info text present
-    expect(screen.getByTestId('server-nas-update').textContent).toContain('DSM 7.3.0-75000');
+    expect(screen.getByTestId('server-nas-update').textContent).toBe(
+      'Aktualizace DSM 7.3 k dispozici',
+    );
     // Hero should be warn from volume, NOT from update (info doesn't add reasons)
     const headline = screen.getByTestId('server-headline');
     expect(headline.textContent).toContain('88');

@@ -271,7 +271,7 @@ function mockNasItem(scenario: 'nas-ok' | 'nas-warn' | 'nas-crit' | 'nas-off'): 
     serial: NAS_SERIAL,
     name: 'NAS',
     model: 'DS-TEST',
-    dsm_version: 'DSM 7.2.2-72806',
+    dsm_version: 'DSM 7.3.1-86003',
     config_url: 'https://nas.example:5001',
     status: 'ok',
     temperature_c: 48,
@@ -282,7 +282,7 @@ function mockNasItem(scenario: 'nas-ok' | 'nas-warn' | 'nas-crit' | 'nas-off'): 
     net_up_bps: 1_200_000,
     net_down_bps: 3_400_000,
     security: { problem: false },
-    update: { available: false, installed: 'DSM 7.2.2-72806', latest: 'DSM 7.2.2-72806' },
+    update: { available: false, installed: 'DSM 7.3.1-86003', latest: 'DSM 7.3.1-86003' },
     volumes: [mockNasVolume()],
     drives: [
       mockNasDrive({ id: 'sata1', label: 'Disk 1' }),
@@ -302,6 +302,7 @@ function mockNasItem(scenario: 'nas-ok' | 'nas-warn' | 'nas-crit' | 'nas-off'): 
     return {
       ...base,
       status: 'warn',
+      dsm_version: 'DSM 7.2.2-72806',
       volumes: [
         mockNasVolume(88, {
           temp_avg_c: 45,
@@ -315,7 +316,7 @@ function mockNasItem(scenario: 'nas-ok' | 'nas-warn' | 'nas-crit' | 'nas-off'): 
       update: {
         available: true,
         installed: 'DSM 7.2.2-72806',
-        latest: 'DSM 7.3.0-75000',
+        latest: 'DSM 7.3',
       },
     };
   }

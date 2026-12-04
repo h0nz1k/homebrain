@@ -2,7 +2,7 @@
  * NasCard – one card per Synology NAS item in the Server module.
  *
  * Shows: name / model / DSM version / status pill; per volume: usage bar + forecast;
- * per drive: status + temperature + warnings; system facts; security / update / single-drive
+ * per drive: status + temperature + warnings; system facts; security / single-drive
  * info notes; 24 h CPU/RAM/net trends via the existing Trend part.
  *
  * Layout contract: placed inside `<section id="server-nas-section">` in ServerView,
@@ -116,6 +116,7 @@ export function NasCard({
 
   const pillTone = nasPillTone(item.status);
   const dsmVersion = dsmMainVersion(item.dsm_version);
+  const dsmUpdate = item.update.available ? dsmMainVersion(item.update.latest) : '';
 
   return (
     <Card
@@ -124,7 +125,7 @@ export function NasCard({
       data-tone={item.status === 'ok' ? undefined : pillTone}
     >
       {/* Header – N5: title = model, subtitle = type · DSM X.Y.Z, link in header */}
-      <div className="srv-panel-head srv-nas-head">
+      <header className="srv-panel-head srv-nas-head">
         <div className="srv-nas-title">
           <h3 data-testid="server-nas-name">{item.model ?? item.name}</h3>
           <span className="srv-micro" data-testid="server-nas-model">
@@ -148,7 +149,13 @@ export function NasCard({
             </a>
           )}
         </div>
-      </div>
+        {dsmUpdate && (
+          <Pill tone="neutral" size="sm" className="srv-nas-update" data-testid="server-nas-update">
+            Aktualizace DSM{NB}
+            {dsmUpdate} k dispozici
+          </Pill>
+        )}
+      </header>
 
       {/* Volumes – N4: status chip shows fill/degraded state; forecast in orange next to bar */}
       {item.volumes.length > 0 && (
@@ -336,20 +343,18 @@ export function NasCard({
             updatedAt={updatedAt}
             showTitle
           />
-          <div className="srv-nas-network">
-            <Trend
-              history={history}
-              metrics={[
-                { series: 'net_down', current: item.net_down_bps, label: 'stahování' },
-                { series: 'net_up', current: item.net_up_bps, label: 'odesílání' },
-              ]}
-              format={fmtRate}
-              title="Síť NAS"
-              testId="server-nas-trend-net"
-              updatedAt={updatedAt}
-              showTitle
-            />
-          </div>
+          <Trend
+            history={history}
+            metrics={[
+              { series: 'net_down', current: item.net_down_bps, label: 'stahování' },
+              { series: 'net_up', current: item.net_up_bps, label: 'odesílání' },
+            ]}
+            format={fmtRate}
+            title="Síť NAS"
+            testId="server-nas-trend-net"
+            updatedAt={updatedAt}
+            showTitle
+          />
         </div>
       )}
 
@@ -364,13 +369,6 @@ export function NasCard({
       {item.single_drive && (
         <p className="srv-note" data-testid="server-nas-single-drive">
           Jeden disk: data nemají kopii na druhém disku
-        </p>
-      )}
-
-      {/* Info: DSM update available – N9: 'K dispozici je DSM X.Y.Z' */}
-      {item.update.available && item.update.latest && (
-        <p className="srv-note" data-testid="server-nas-update">
-          K dispozici je DSM {stripDsm(item.update.latest)}
         </p>
       )}
 
