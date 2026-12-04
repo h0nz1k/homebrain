@@ -258,7 +258,7 @@ export function heroModel(snap: ServerSnapshot): HeroModel {
         ),
       ) ?? (items.length === 1 ? items[0] : undefined);
     const nasId = nasItem?.model ?? nasItem?.name;
-    const source = nasId ? `NAS\u00a0${nasId} (Synology)` : undefined;
+    const source = nasId ? `NAS${NB}${nasId.replace(/-/g, '‑')} (Synology)` : undefined;
 
     const reasonIs = (reason: Reason, label: string, suffix = '') =>
       [nasItem?.name, nasItem?.model].some(

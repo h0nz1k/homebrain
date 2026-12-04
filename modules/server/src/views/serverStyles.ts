@@ -214,7 +214,8 @@ export const serverStyles = `
   .srv-columns { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 480px) {
-  .srv-meta-procs { display: none; }
+  .srv-meta-procs, .srv-meta-separator { display: none; }
+  .srv-meta-nas { flex-direction: column; }
 }
 @media (max-width: 560px) {
   .srv-hero { padding: 22px 20px; gap: 20px; }

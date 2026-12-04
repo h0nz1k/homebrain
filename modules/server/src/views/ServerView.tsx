@@ -165,12 +165,19 @@ function Hero({ snap }: { snap: ServerSnapshot }) {
     : null;
   // Online is the normal state: it rides on the „Živě“ badge, only a problem gets its own pill.
   const online = node?.status === 'online';
+  const nasVerdict = hero.nasUptime !== undefined;
   const meta = [
-    { text: hero.source ?? (node ? `Proxmox · ${node.name}` : snap.host?.title) },
+    {
+      text: nasVerdict
+        ? (hero.source ?? 'NAS Synology')
+        : node
+          ? `Proxmox · ${node.name}`
+          : snap.host?.title,
+    },
     { text: uptime },
     {
       text:
-        snap.processes?.total != null
+        !nasVerdict && snap.processes?.total != null
           ? czCount(snap.processes.total, 'proces', 'procesy', 'procesů')
           : null,
       // Secondary detail: hidden on phones so it never wraps onto its own line.
@@ -198,11 +205,19 @@ function Hero({ snap }: { snap: ServerSnapshot }) {
         </Pill>
         <h2 data-testid="server-headline">{hero.headline}</h2>
         {meta.length > 0 && (
-          <p className="srv-meta" data-testid="server-host-meta">
+          <p
+            className={nasVerdict ? 'srv-meta srv-meta-nas' : 'srv-meta'}
+            data-testid="server-host-meta"
+          >
             {meta.map((m, i) => (
               <span key={i} className={m.className}>
-                {i ? '· ' : ''}
+                {i > 0 && !nasVerdict && `·${NB}`}
                 {m.text}
+                {nasVerdict && i === 0 && meta.length > 1 && (
+                  <span className="srv-meta-separator" aria-hidden="true">
+                    {NB}·
+                  </span>
+                )}
               </span>
             ))}
             {nodeState && !online && (
@@ -224,7 +239,7 @@ function Hero({ snap }: { snap: ServerSnapshot }) {
         )}
         {hero.more.length > 0 && (
           <p className="srv-more">
-            {hero.nasUptime === undefined && 'Dále: '}
+            {!nasVerdict && 'Dále: '}
             {hero.more.join(', ')}
           </p>
         )}
