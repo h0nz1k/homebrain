@@ -553,7 +553,7 @@ function mockGatewaySnapshot(scenario: GatewayScenario, now: number): GatewaySna
       problems: [
         {
           level: 'warn',
-          text: `Router odpovídá pomalu (140\u00a0ms, limit ${MOCK_ROUTER_LIMIT_MS}\u00a0ms)`,
+          text: `Odezva routeru 140\u00a0ms, limit ${MOCK_ROUTER_LIMIT_MS}\u00a0ms`,
         },
       ],
       outages: {
@@ -650,10 +650,10 @@ function gatewayNetProblems(scenario: GatewayScenario, now: number): NetProblem[
     return [
       {
         id: 'gateway_internet_down',
-        rule: 'internet_down',
+        rule: 'gateway_internet_down',
         severity: 'critical',
-        target: { kind: 'internet', id: 'internet' },
-        title: `Internet nefunguje od\u00a0${startTime} (40\u00a0min), router odpovídá`,
+        target: { kind: 'gateway', id: 'gateway' },
+        title: `Výpadek internetu od\u00a0${startTime}`,
         context: `Probíhající výpadek 40\u00a0min.`,
         fix: `Výpadek trvá už 40\u00a0min\u00a0– volejte poruchovou linku poskytovatele.`,
         since: now - 2400,
@@ -669,8 +669,8 @@ function gatewayNetProblems(scenario: GatewayScenario, now: number): NetProblem[
         rule: 'gateway_latency',
         severity: 'warning',
         target: { kind: 'gateway', id: 'gateway' },
-        title: `Router odpovídá pomalu (140\u00a0ms, limit 50\u00a0ms)`,
-        context: `Odezva routeru je nad prahem 50\u00a0ms.`,
+        title: `Odezva routeru 140\u00a0ms, limit ${MOCK_ROUTER_LIMIT_MS}\u00a0ms`,
+        context: `Odezva routeru překračuje limit ${MOCK_ROUTER_LIMIT_MS}\u00a0ms.`,
         fix: `Restartujte router; pokud odezva zůstane vysoká, zkontrolujte jeho firmware a teplotu.`,
         since: null,
         important: false,

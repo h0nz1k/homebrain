@@ -80,8 +80,8 @@ def _require(roles: frozenset[str]) -> Callable:
     return decorator
 
 
-def _snapshot(hass: HomeAssistant) -> tuple[dict[str, Any], list[dict[str, Any]]]:
-    now = time.time()
+def _snapshot(hass: HomeAssistant, now: float) -> dict[str, Any]:
+    """Collect live inputs for the rules; the admin handler adds recorder data separately."""
     macs: dict[str, dict[str, str]] = {}
     snap = build_snapshot(
         hass, network_options(hass), hass.data.get(DOMAIN, {}).get(FLAPS_KEY), now, macs
@@ -96,7 +96,7 @@ def _snapshot(hass: HomeAssistant) -> tuple[dict[str, Any], list[dict[str, Any]]
         snap["unifi"] = {**poller.status(), "source": poller.source.kind}
     else:
         snap["unifi"] = {"configured": False}
-    return snap, rules.evaluate(snap, now)
+    return snap
 
 
 def _unifi_public(hass: HomeAssistant) -> dict[str, Any]:
@@ -125,7 +125,7 @@ async def websocket_network_get(hass: HomeAssistant, connection: Any, msg: dict[
     cached for 5 min in hass.data to avoid heavy recorder queries on every 10-s poll.
     """
     now = time.time()
-    snap, problems = _snapshot(hass)
+    snap = _snapshot(hass, now)
 
     # Scope B: outage statistics from recorder history (internet_reachable or reachable)
     gw_opts = network_options(hass).get("gateway") or {}
@@ -150,6 +150,7 @@ async def websocket_network_get(hass: HomeAssistant, connection: Any, msg: dict[
         if month_stats:
             snap["gateway"].update(month_stats)
 
+    problems = rules.evaluate(snap, now)
     connection.send_result(
         msg["id"], {**snap, "problems": problems, "summary": rules.summary(snap, problems)}
     )
@@ -160,7 +161,9 @@ async def websocket_network_get(hass: HomeAssistant, connection: Any, msg: dict[
 @callback
 def websocket_network_topology(hass: HomeAssistant, connection: Any, msg: dict[str, Any]) -> None:
     """Topology graph for the „Mapa“ tab – admin only (device names, structure of the LAN)."""
-    snap, problems = _snapshot(hass)
+    now = time.time()
+    snap = _snapshot(hass, now)
+    problems = rules.evaluate(snap, now)
     connection.send_result(msg["id"], build_topology(snap, problems, network_options(hass)))
 
 
@@ -168,7 +171,9 @@ def websocket_network_topology(hass: HomeAssistant, connection: Any, msg: dict[s
 @_require(NETWORK_SUMMARY_ROLES)
 @callback
 def websocket_network_summary(hass: HomeAssistant, connection: Any, msg: dict[str, Any]) -> None:
-    snap, problems = _snapshot(hass)
+    now = time.time()
+    snap = _snapshot(hass, now)
+    problems = rules.evaluate(snap, now)
     connection.send_result(msg["id"], rules.summary(snap, problems))
 
 

@@ -343,6 +343,7 @@ export const networkStyles = `
 .gw-card { gap: 14px; }
 .gw-header { align-items: center; }
 .gw-pills { display: flex; gap: 8px; flex-wrap: wrap; }
+.gw-pills .hb-pill[data-tone='warn'] .hb-dot { background: var(--hb-warn); }
 .gw-problems { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .gw-problem { display: flex; align-items: baseline; gap: 6px; font-size: 14px; font-weight: 600; }
 .gw-problem[data-level='crit'] { color: var(--hb-crit); }
@@ -357,6 +358,7 @@ export const networkStyles = `
 .gw-row-value:not([data-ok]):not([data-warn]) { color: var(--hb-crit); }
 .gw-row-inline-detail { color: var(--hb-t2); font-size: 13px; font-weight: 400; white-space: nowrap; }
 .gw-row-value { flex-wrap: wrap; row-gap: 2px; }
+.gw-router-warning-detail { font-size: 13px; }
 .gw-row-inline-detail::before { content: '· '; }
 @media (max-width: 520px) {
   .gw-row-inline-detail { flex-basis: 100%; }
@@ -366,19 +368,20 @@ export const networkStyles = `
 .gw-row-wan .gw-row-value { display: flex; flex-wrap: wrap; gap: 4px 16px; }
 .gw-row-wan .gw-row-value[data-testid] { color: var(--hb-t1); }
 .gw-row-wan .gw-row-value[data-wan-warn] { color: var(--hb-warn); }
-.gw-row-wan .gw-row-value[data-wan-neutral] { color: var(--hb-t2); font-weight: 500; }
+.gw-row-wan .gw-row-value[data-wan-down] { color: var(--hb-crit); }
 @media (max-width: 520px) {
   .gw-row { grid-template-columns: 104px minmax(0, 1fr); }
+  .gw-row-label { white-space: normal; }
 }
 .gw-row-wan .gw-row-value[data-wan-warn] { color: var(--hb-warn); }
-.gw-row-wan .gw-row-value[data-wan-neutral] { color: var(--hb-t3); }
 .gw-outages { display: flex; flex-direction: column; gap: 4px; padding: 10px 14px; border-radius: var(--hb-radius-md, 14px); background: var(--hb-fill); }
 .gw-avail { display: flex; align-items: baseline; gap: 10px; }
 .gw-avail strong { font-size: 20px; font-variant-numeric: tabular-nums; }
 .gw-stat-label { font-size: 13px; color: var(--hb-t2); font-weight: 600; }
 .gw-outage-counts { display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: 13px; color: var(--hb-t2); }
 .gw-chip { white-space: nowrap; }
-.gw-ongoing { font-size: 13px; font-weight: 600; color: var(--hb-crit); margin-top: 2px; }
+.gw-ongoing { font-size: 16px; font-weight: 600; color: var(--hb-crit); }
+.gw-ongoing + .gw-avail strong { font-size: 14px; }
 .gw-row-wan .gw-row-value:not([data-wan-warn]) .gw-wan-download { color: var(--hb-ac); }
 .gw-trends { display: flex; flex-direction: column; gap: 12px; }
 .gw-trend-group { display: flex; flex-direction: column; gap: 10px; }

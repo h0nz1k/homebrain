@@ -8,11 +8,15 @@ notice > info; notice/info are shown as tips.
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable
+from datetime import datetime
 from statistics import median
 from typing import Any, Final
+from zoneinfo import ZoneInfo
 
 Snapshot = dict[str, Any]
 Problem = dict[str, Any]
+
+_PRAGUE: Final = ZoneInfo("Europe/Prague")
 
 SEVERITY_ORDER: Final = {"critical": 0, "warning": 1, "notice": 2, "info": 3}
 PROBLEM_SEVERITIES: Final = frozenset({"critical", "warning"})
@@ -562,6 +566,7 @@ def gateway_rules(snap: Snapshot, now: float) -> list[Problem]:
     if not gw.get("configured"):
         return []
     name = gw.get("name", "Brána")
+    outages = gw.get("outages") or {}
     out: list[Problem] = []
     for p in gw.get("problems", []):
         level = p.get("level", "warn")
@@ -572,6 +577,10 @@ def gateway_rules(snap: Snapshot, now: float) -> list[Problem]:
             rule = "gateway_down"
         elif "Internet nefunguje" in text:
             rule = "gateway_internet_down"
+            start = outages.get("last_start")
+            text = "Výpadek internetu"
+            if outages.get("ongoing") and isinstance(start, (int, float)):
+                text += f" od {datetime.fromtimestamp(start, _PRAGUE):%H:%M}"
         elif "Ztráta paketů" in text:
             rule = "gateway_packet_loss"
         elif "Router odpovídá pomalu" in text or text.startswith("Odezva"):
@@ -589,7 +598,7 @@ def gateway_rules(snap: Snapshot, now: float) -> list[Problem]:
                 ("gateway", "gateway"),
                 text,
                 f"Brána: {name}",
-                _gateway_fix(rule, gw.get("outages") or {}, now),
+                _gateway_fix(rule, outages, now),
             )
         )
     return out

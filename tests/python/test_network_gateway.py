@@ -153,7 +153,7 @@ def test_latency_warn(hass: HomeAssistant):
     opts = {"latency": "sensor.gw_lat", "latency_warn_ms": 50}
     result = build_gateway(hass, opts, now=NOW)
     assert result["status"] == "warn"
-    assert any("Router odpovídá pomalu" in p["text"] for p in result["problems"])
+    assert any(p["text"] == "Odezva routeru 75 ms, limit 50 ms" for p in result["problems"])
 
 
 def test_latency_below_threshold_ok(hass: HomeAssistant):
@@ -624,6 +624,22 @@ def test_gateway_rules_internet_down():
     out = rules.gateway_rules(snap, NOW)
     assert out[0]["rule"] == "gateway_internet_down"
     assert out[0]["severity"] == "critical"
+    assert out[0]["title"] == "Výpadek internetu"
+
+
+def test_gateway_rules_internet_down_with_ongoing_outage():
+    """The problem title and advice use the recorded start in Czech local time."""
+    start = 1782792780  # 2026-06-30 06:13 in Europe/Prague
+    snap = {
+        "gateway": {
+            "configured": True,
+            "problems": [{"level": "crit", "text": "Internet nefunguje, router odpovídá"}],
+            "outages": {"ongoing": True, "last_start": start},
+        }
+    }
+    (problem,) = rules.gateway_rules(snap, start + 40 * 60)
+    assert problem["title"] == "Výpadek internetu od 06:13"
+    assert "Výpadek trvá už 40 min" in problem["fix"]
 
 
 def test_gateway_rules_internet_latency():

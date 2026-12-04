@@ -13,6 +13,8 @@ function screenshotPath(state: string, theme: string, w: number, h: number): str
 }
 
 async function gotoGw(page: Page, state: string, theme = 'dark') {
+  // 06:53 in Prague gives the synthetic 40-minute outage a fixed 06:13 start.
+  await page.clock.setFixedTime(new Date('2026-06-30T04:53:00Z'));
   const themeParam = theme === 'light' ? '&theme=light' : '';
   await page.goto(`/homebrain-sit?network=${state}${themeParam}&sit=ok`);
 }
@@ -115,9 +117,21 @@ test.describe('Gateway card – gw-internet-down', () => {
     // Ongoing outage shown with clock time and duration in parens
     await expect(page.getByTestId('gateway-ongoing-outage')).toBeVisible();
     await expect(page.getByTestId('gateway-ongoing-outage')).toContainText('výpadek od');
-    await expect(page.getByTestId('gateway-ongoing-outage')).toContainText('min');
+    await expect(page.getByTestId('gateway-ongoing-outage')).toHaveText(
+      'Probíhá výpadek od 06:13 (40 min)',
+    );
+    await expect(
+      page.getByTestId('gateway-outages').locator(':scope > :first-child'),
+    ).toHaveAttribute('data-testid', 'gateway-ongoing-outage');
     // Network hero shows the problem
-    await expect(page.getByTestId('network-headline')).toContainText('Internet');
+    await expect(page.getByTestId('network-headline')).toHaveText('Výpadek internetu od 06:13');
+    await expect(page.getByTestId('network-hero')).toContainText(
+      'Router běží, porucha je za ním – modem/ONT nebo poskytovatel.',
+    );
+    await expect(page.getByTestId('network-problem').getByRole('heading', { level: 4 })).toHaveText(
+      'Výpadek internetu od 06:13',
+    );
+    await expect(page.getByTestId('gateway-wan')).toHaveText('bez spojení');
     // No Czech-only colour: status text visible (not just colour)
     await expect(page.getByTestId('gateway-status-pill')).toContainText('Problém');
     const card = page.getByTestId('gateway-card');
@@ -127,6 +141,7 @@ test.describe('Gateway card – gw-internet-down', () => {
       const chart = card.getByTestId(`gateway-chart-${id}`);
       const band = chart.getByTestId('gateway-chart-outage');
       await expect(band).toHaveCount(1);
+      await expect(chart.getByText('06:13')).toBeVisible();
       const start = parseFloat((await band.getAttribute('x'))!);
       const width = parseFloat((await band.getAttribute('width'))!);
       expect(start + width).toBeCloseTo(98, 4);
@@ -154,7 +169,19 @@ test.describe('Gateway card – gw-warn', () => {
     await expect(page.getByTestId('gateway-availability')).toContainText('99,6');
     // Warning problem is shown once, in the page hero (card suppresses its own note)
     await expect(page.getByTestId('gateway-problem-note')).toHaveCount(0);
-    await expect(page.getByText(/odpovídá pomalu|Pomalá odezva/).first()).toBeVisible();
+    await expect(page.getByTestId('gateway-reachable')).toContainText(
+      'Pomalá odezva · 140 ms (limit 50 ms)',
+    );
+    await expect(page.getByTestId('network-problem').getByRole('heading', { level: 4 })).toHaveText(
+      'Odezva routeru 140 ms, limit 50 ms',
+    );
+    await expect(page.getByTestId('gateway-status-pill').locator('.hb-dot')).toHaveCSS(
+      'background-color',
+      await page
+        .getByTestId('network-hero')
+        .locator('.hb-dot')
+        .evaluate((dot) => getComputedStyle(dot).backgroundColor),
+    );
     const router = page.getByTestId('gateway-chart-latency');
     await expect(router.getByText('limit 50 ms')).toBeVisible();
     await expect(router.locator('polyline.gw-chart-warn')).toHaveCount(1);

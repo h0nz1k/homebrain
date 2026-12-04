@@ -248,6 +248,44 @@ async def test_ws_get_month_stats_injected_into_gateway(hass: HomeAssistant):
     assert gw.get("month_out_bytes") == pytest.approx(400_000.0)
 
 
+async def test_ws_get_uses_recorder_outage_for_problem_title(hass: HomeAssistant):
+    """The admin response evaluates problems with the outage interval already attached."""
+    entry = _make_entry_with_wan(hass)
+    hass.config_entries.async_update_entry(
+        entry,
+        options={
+            CONF_NETWORK: {
+                "gateway": {
+                    "reachable": "binary_sensor.gw",
+                    "internet_reachable": "binary_sensor.gw_internet",
+                }
+            }
+        },
+    )
+    hass.states.async_set("binary_sensor.gw_internet", "off")
+
+    from custom_components.homebrain.network import ws as ws_mod
+
+    connection = MagicMock()
+    start = 1782792780  # 2026-06-30 06:13 in Europe/Prague
+    with (
+        patch.object(ws_mod.time, "time", return_value=start + 2400),
+        patch.object(
+            ws_mod,
+            "async_fetch_outages",
+            new=AsyncMock(return_value={"ongoing": True, "last_start": start}),
+        ),
+        patch.object(ws_mod, "_async_month_stats", new=AsyncMock(return_value=None)),
+    ):
+        handler = _unwrap_ws_handler(ws_mod.websocket_network_get)
+        await handler(hass, connection, {"id": 42})
+
+    result = connection.send_result.call_args[0][1]
+    (outage,) = [p for p in result["problems"] if p["rule"] == "gateway_internet_down"]
+    assert outage["title"] == "Výpadek internetu od 06:13"
+    assert "Výpadek trvá už 40 min" in outage["fix"]
+
+
 async def test_ws_get_month_stats_cache_hit_skips_query(hass: HomeAssistant):
     """Second call within TTL uses the cache; _async_month_stats not called again."""
     _make_entry_with_wan(hass)

@@ -333,8 +333,8 @@ def build_gateway(
             problems.append(
                 {
                     "level": "warn",
-                    "text": f"Router odpovídá pomalu ({round(latency_ms)} ms, "
-                    f"limit {round(latency_warn_ms)} ms)",
+                    "text": f"Odezva routeru {round(latency_ms)} ms, "
+                    f"limit {round(latency_warn_ms)} ms",
                 }
             )
 

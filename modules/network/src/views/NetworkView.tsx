@@ -219,6 +219,7 @@ function ProblemCard({ p, now, inHero }: { p: NetProblem; now: number; inHero: b
   const since = p.since != null ? sinceLabel(p.since, now) : '';
   // „41 min“ once: skip the chip when the context sentence already says it.
   const showSince = since && !p.context.includes(since);
+  const showTitle = !inHero || p.rule === 'gateway_internet_down' || p.rule === 'gateway_latency';
   return (
     <Card
       id={problemAnchor(p.id)}
@@ -237,14 +238,13 @@ function ProblemCard({ p, now, inHero }: { p: NetProblem; now: number; inHero: b
         {p.important && <small>důležité zařízení</small>}
         {showSince && <small>{glue(since)}</small>}
       </div>
-      {/* The hero already names this problem; the card leads with the detail instead. */}
-      {inHero ? (
-        p.context && <h4>{glue(p.context)}</h4>
-      ) : (
+      {showTitle ? (
         <>
           <h4>{glue(p.title)}</h4>
           {p.context && <p>{glue(p.context)}</p>}
         </>
+      ) : (
+        p.context && <h4>{glue(p.context)}</h4>
       )}
       <div className="net-fix">
         <span>Co s tím</span>

@@ -97,12 +97,17 @@ export function GatewayCard({
   const speedtest = gateway.speedtest;
   const inet = gateway.internet;
 
-  // WAN styling: neutral when internet is down; warn only when util >= 90% AND internet OK
+  // WAN utilization is only meaningful while the internet link is up.
   const internetDown = inet?.reachable === false;
   const wanHighUtil =
     !internetDown &&
     ((gateway.wan_down_pct != null && gateway.wan_down_pct >= 90) ||
       (gateway.wan_up_pct != null && gateway.wan_up_pct >= 90));
+
+  const routerSlow = gateway.reachable && gateway.status === 'warn';
+  const routerLatency = gateway.latency_ms?.toLocaleString('cs-CZ', {
+    maximumFractionDigits: gateway.latency_ms < 10 ? 1 : 0,
+  });
 
   const downTariff =
     gateway.plan_down_mbps ?? legacyTariffMbps(gateway.wan_down_bps, gateway.wan_down_pct);
@@ -177,21 +182,17 @@ export function GatewayCard({
           <span className="gw-row-label">{glue(`Router (${gateway.name})`)}</span>
           <span
             className="gw-row-value"
-            data-ok={(gateway.reachable && gateway.status !== 'warn') || undefined}
-            data-warn={(gateway.reachable && gateway.status === 'warn') || undefined}
+            data-ok={(gateway.reachable && !routerSlow) || undefined}
+            data-warn={routerSlow || undefined}
             data-testid="gateway-reachable"
           >
-            <span aria-hidden="true">
-              {gateway.reachable ? (gateway.status === 'warn' ? '⚠' : '✓') : '✗'}
-            </span>
-            {gateway.reachable
-              ? gateway.status === 'warn'
-                ? 'Pomalá odezva'
-                : 'Dostupný'
-              : 'Nedostupný'}
-            {gateway.reachable && gateway.latency_ms != null && (
-              <span className="gw-row-inline-detail">
-                {`odezva routeru ${gateway.latency_ms.toLocaleString('cs-CZ', { maximumFractionDigits: gateway.latency_ms < 10 ? 1 : 0 })}${NBSP}ms`}
+            <span aria-hidden="true">{gateway.reachable ? (routerSlow ? '⚠' : '✓') : '✗'}</span>
+            {gateway.reachable ? (routerSlow ? 'Pomalá odezva' : 'Dostupný') : 'Nedostupný'}
+            {gateway.reachable && routerLatency != null && (
+              <span className={routerSlow ? 'gw-router-warning-detail' : 'gw-row-inline-detail'}>
+                {routerSlow
+                  ? `· ${routerLatency}${NBSP}ms${gateway.latency_warn_ms == null ? '' : ` (limit ${chartValue(gateway.latency_warn_ms, 'ms')})`}`
+                  : `odezva routeru ${routerLatency}${NBSP}ms`}
               </span>
             )}
             {gateway.reachable &&
@@ -224,18 +225,18 @@ export function GatewayCard({
           </div>
         )}
 
-        {/* WAN speeds – neutral when internet is down, warn when utilization is high */}
-        {(gateway.wan_down_bps != null || gateway.wan_up_bps != null) && (
+        {/* Live WAN traffic and link state */}
+        {(internetDown || gateway.wan_down_bps != null || gateway.wan_up_bps != null) && (
           <div className="gw-row gw-row-wan">
             <span className="gw-row-label">WAN</span>
             <span
               className="gw-row-value"
               data-testid="gateway-wan"
               data-wan-warn={wanHighUtil || undefined}
-              data-wan-neutral={internetDown || undefined}
+              data-wan-down={internetDown || undefined}
             >
               {internetDown ? (
-                <span>—{NBSP}bez spojení</span>
+                <span>bez spojení</span>
               ) : (
                 <>
                   {gateway.wan_down_bps != null && (
@@ -266,6 +267,14 @@ export function GatewayCard({
       {/* Outage statistics */}
       {outages != null && (
         <div className="gw-outages" data-testid="gateway-outages">
+          {/* Ongoing outage: clock time + duration */}
+          {outages.ongoing && outages.last_start != null && (
+            <div className="gw-ongoing" data-testid="gateway-ongoing-outage">
+              Probíhá výpadek od{NBSP}
+              {localTimeHM(outages.last_start)}
+              {ongoingDuration && `${NBSP}(${ongoingDuration})`}
+            </div>
+          )}
           <div className="gw-avail">
             <span className="gw-stat-label">
               Dostupnost internetu za{NBSP}7{NBSP}dní
@@ -306,14 +315,6 @@ export function GatewayCard({
               </>
             )}
           </div>
-          {/* Ongoing outage: clock time + duration */}
-          {outages.ongoing && outages.last_start != null && (
-            <div className="gw-ongoing" data-testid="gateway-ongoing-outage">
-              Probíhá výpadek od{NBSP}
-              {localTimeHM(outages.last_start)}
-              {ongoingDuration && `${NBSP}(${ongoingDuration})`}
-            </div>
-          )}
         </div>
       )}
 

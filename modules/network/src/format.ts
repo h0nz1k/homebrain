@@ -79,15 +79,22 @@ export function heroModel(snap: NetSnapshot): HeroModel {
     serious.length > 1
       ? ` Níže ${czCount(serious.length - 1, 'další problém', 'další problémy', 'dalších problémů')}.`
       : '';
+  const behindRouter =
+    (top.rule === 'gateway_internet_down' || top.rule === 'internet_down') &&
+    snap.gateway?.reachable === true &&
+    snap.gateway.internet?.reachable === false;
+  const context = behindRouter
+    ? 'Router běží, porucha je za ním – modem/ONT nebo poskytovatel.'
+    : !top.rule.startsWith('internet') && internetOk
+      ? 'Internet je v pořádku.'
+      : '';
   return {
     severity: top.severity === 'critical' ? 'critical' : 'warning',
     badge,
     headline: top.title,
     topId: top.id,
     // Detail (context + fix) lives only in the problem card; the hero links there.
-    context: (
-      (top.rule.startsWith('internet') ? '' : internetOk ? 'Internet je v pořádku.' : '') + rest
-    ).trim(),
+    context: (context + rest).trim(),
   };
 }
 

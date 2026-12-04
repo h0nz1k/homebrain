@@ -44,7 +44,7 @@ describe('GatewayCard', () => {
     expect(screen.getByTestId('gateway-ongoing-outage').textContent).toContain('min');
     // Network hero also shows the problem (rolled up)
     const headline = await screen.findByTestId('network-headline');
-    expect(headline.textContent).toContain('Internet');
+    expect(headline.textContent).toContain('Výpadek internetu od');
     await screen.findByTestId('gateway-chart-legend');
     const card = within(screen.getByTestId('gateway-card'));
     expect(card.getAllByTestId('gateway-chart-outage')).toHaveLength(3);

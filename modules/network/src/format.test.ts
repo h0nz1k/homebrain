@@ -320,7 +320,7 @@ describe('Gateway formatters', () => {
     });
     const snap = await api.get();
     expect(snap.internet?.online).toBe(false);
-    expect(snap.problems.some((p) => p.rule === 'internet_down')).toBe(true);
+    expect(snap.problems.some((p) => p.rule === 'gateway_internet_down')).toBe(true);
     // No double counting
     const internetDownCount = snap.problems.filter((p) => p.id === 'gateway_internet_down').length;
     expect(internetDownCount).toBe(1);
