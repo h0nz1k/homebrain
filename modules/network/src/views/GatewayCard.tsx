@@ -60,14 +60,17 @@ function GwTrend({
     );
   return (
     <span className="gw-trend" data-testid={testId}>
-      <Sparkline values={values} width={240} height={36} area />
       <small>
-        <span>{title}</span>
         <span>
-          max{NBSP}
+          {title}
+          {NBSP}·{NBSP}24{NBSP}h
+        </span>
+        <span>
+          špička{NBSP}
           {peak == null ? '–' : format(peak)}
         </span>
       </small>
+      <Sparkline values={values} width={240} height={36} area />
     </span>
   );
 }
@@ -188,21 +191,31 @@ export function GatewayCard({
           <span className="gw-row-label">{glue(`Brána (${gateway.name})`)}</span>
           <span
             className="gw-row-value"
-            data-ok={gateway.reachable || undefined}
+            data-ok={(gateway.reachable && gateway.status !== 'warn') || undefined}
+            data-warn={(gateway.reachable && gateway.status === 'warn') || undefined}
             data-testid="gateway-reachable"
           >
-            <span aria-hidden="true">{gateway.reachable ? '✓' : '✗'}</span>
-            {gateway.reachable ? 'Dostupná' : 'Nedostupná'}
-          </span>
-          {gateway.reachable && (
-            <span className="gw-row-detail">
-              {gateway.latency_ms != null &&
-                `${glue(`latence ${gateway.latency_ms.toLocaleString('cs-CZ', { maximumFractionDigits: 1 })}${NBSP}ms`)}`}
-              {gateway.packet_loss_pct != null &&
-                gateway.packet_loss_pct > 0 &&
-                ` · ${glue(`ztráta ${gateway.packet_loss_pct}${NBSP}%`)}`}
+            <span aria-hidden="true">
+              {gateway.reachable ? (gateway.status === 'warn' ? '⚠' : '✓') : '✗'}
             </span>
-          )}
+            {gateway.reachable
+              ? gateway.status === 'warn'
+                ? 'Pomalá odezva'
+                : 'Dostupná'
+              : 'Nedostupná'}
+            {gateway.reachable && gateway.latency_ms != null && (
+              <span className="gw-row-inline-detail">
+                {`· odezva routeru ${gateway.latency_ms.toLocaleString('cs-CZ', { maximumFractionDigits: gateway.latency_ms < 10 ? 1 : 0 })}${NBSP}ms`}
+              </span>
+            )}
+            {gateway.reachable &&
+              gateway.packet_loss_pct != null &&
+              gateway.packet_loss_pct > 0 && (
+                <span className="gw-row-inline-detail">
+                  {`· ztráta ${gateway.packet_loss_pct}${NBSP}%`}
+                </span>
+              )}
+          </span>
         </div>
 
         {/* Internet reachability */}
@@ -216,14 +229,12 @@ export function GatewayCard({
             >
               <span aria-hidden="true">{inet.reachable ? '✓' : '✗'}</span>
               {inet.reachable ? 'Funguje' : 'Nefunguje'}
+              {inet.reachable && inet.latency_ms != null && (
+                <span className="gw-row-inline-detail">
+                  {`· odezva internetu ${inet.latency_ms.toLocaleString('cs-CZ', { maximumFractionDigits: inet.latency_ms < 10 ? 1 : 0 })}${NBSP}ms`}
+                </span>
+              )}
             </span>
-            {inet.reachable && inet.latency_ms != null && (
-              <span className="gw-row-detail">
-                {glue(
-                  `latence ${inet.latency_ms.toLocaleString('cs-CZ', { maximumFractionDigits: 0 })}${NBSP}ms`,
-                )}
-              </span>
-            )}
           </div>
         )}
 
@@ -237,23 +248,29 @@ export function GatewayCard({
               data-wan-warn={wanHighUtil || undefined}
               data-wan-neutral={internetDown || undefined}
             >
-              {gateway.wan_down_bps != null && (
-                <span>
-                  ↓{NBSP}
-                  {fmtMbps(gateway.wan_down_bps)}
-                  {!internetDown && gateway.wan_down_pct != null
-                    ? `${NBSP}(${Math.round(gateway.wan_down_pct)}${NBSP}%)`
-                    : ''}
-                </span>
-              )}
-              {gateway.wan_up_bps != null && (
-                <span>
-                  ↑{NBSP}
-                  {fmtMbps(gateway.wan_up_bps)}
-                  {!internetDown && gateway.wan_up_pct != null
-                    ? `${NBSP}(${Math.round(gateway.wan_up_pct)}${NBSP}%)`
-                    : ''}
-                </span>
+              {internetDown ? (
+                <span>—{NBSP}bez spojení</span>
+              ) : (
+                <>
+                  {gateway.wan_down_bps != null && (
+                    <span>
+                      ↓{NBSP}
+                      {fmtMbps(gateway.wan_down_bps)}
+                      {gateway.wan_down_pct != null
+                        ? `${NBSP}(${Math.round(gateway.wan_down_pct)}${NBSP}%)`
+                        : ''}
+                    </span>
+                  )}
+                  {gateway.wan_up_bps != null && (
+                    <span>
+                      ↑{NBSP}
+                      {fmtMbps(gateway.wan_up_bps)}
+                      {gateway.wan_up_pct != null
+                        ? `${NBSP}(${Math.round(gateway.wan_up_pct)}${NBSP}%)`
+                        : ''}
+                    </span>
+                  )}
+                </>
               )}
             </span>
           </div>
@@ -265,7 +282,7 @@ export function GatewayCard({
         <div className="gw-outages" data-testid="gateway-outages">
           <div className="gw-avail">
             <span className="gw-stat-label">
-              Dostupnost za{NBSP}7{NBSP}dní
+              Dostupnost internetu za{NBSP}7{NBSP}dní
             </span>
             <strong data-testid="gateway-availability">
               {outages.availability_7d_pct.toLocaleString('cs-CZ', {
@@ -275,19 +292,32 @@ export function GatewayCard({
               {NBSP}%
             </strong>
           </div>
-          {/* Outage counts as flex chips to prevent dangling separators */}
+          {/* Outage counts: single line when zero; otherwise chips joined with · */}
           <div className="gw-outage-counts">
-            <span className="gw-chip">
-              {czCount(outages.count_24h, 'výpadek', 'výpadky', 'výpadků')} za{NBSP}24{NBSP}h
-            </span>
-            <span className="gw-chip">
-              {czCount(outages.count_7d, 'výpadek', 'výpadky', 'výpadků')} za{NBSP}7{NBSP}dní
-            </span>
-            {outages.longest_s_7d != null && outages.longest_s_7d > 0 && (
+            {outages.count_24h === 0 && outages.count_7d === 0 ? (
               <span className="gw-chip">
-                nejdelší{NBSP}
-                {outagesDurationLabel(outages.longest_s_7d)}
+                Bez výpadků za{NBSP}24{NBSP}h ani za{NBSP}7{NBSP}dní
               </span>
+            ) : (
+              <>
+                <span className="gw-chip">
+                  {czCount(outages.count_24h, 'výpadek', 'výpadky', 'výpadků')} za{NBSP}24{NBSP}h
+                  {outages.ongoing ? ` (včetně probíhajícího)` : ''}
+                </span>
+                <span className="gw-chip">·</span>
+                <span className="gw-chip">
+                  {czCount(outages.count_7d, 'výpadek', 'výpadky', 'výpadků')} za{NBSP}7{NBSP}dní
+                </span>
+                {outages.longest_s_7d != null && outages.longest_s_7d > 0 && (
+                  <>
+                    <span className="gw-chip">·</span>
+                    <span className="gw-chip">
+                      nejdelší{NBSP}
+                      {outagesDurationLabel(outages.longest_s_7d)}
+                    </span>
+                  </>
+                )}
+              </>
             )}
           </div>
           {/* Ongoing outage: clock time + duration */}
@@ -309,20 +339,48 @@ export function GatewayCard({
               <GwTrend
                 history={history}
                 seriesKey="wan_down"
-                format={fmtMbps}
+                format={(v) => {
+                  const mbps = v / 1_000_000;
+                  const f = mbps.toLocaleString('cs-CZ', { maximumFractionDigits: 0 });
+                  if (
+                    gateway.wan_down_pct != null &&
+                    gateway.wan_down_bps != null &&
+                    gateway.wan_down_bps > 0
+                  ) {
+                    const planMbps = Math.round(
+                      gateway.wan_down_bps / (gateway.wan_down_pct / 100) / 1_000_000,
+                    );
+                    return `${f}${NBSP}z${NBSP}${planMbps}${NBSP}Mbit/s`;
+                  }
+                  return `${f}${NBSP}Mbit/s`;
+                }}
                 current={gateway.wan_down_bps}
                 testId="gateway-sparkline-wan-down"
-                title={`Stahování${NBSP}24${NBSP}h`}
+                title="Stahování"
               />
             ) : null}
             {history?.series.wan_up?.length ? (
               <GwTrend
                 history={history}
                 seriesKey="wan_up"
-                format={fmtMbps}
+                format={(v) => {
+                  const mbps = v / 1_000_000;
+                  const f = mbps.toLocaleString('cs-CZ', { maximumFractionDigits: 0 });
+                  if (
+                    gateway.wan_up_pct != null &&
+                    gateway.wan_up_bps != null &&
+                    gateway.wan_up_bps > 0
+                  ) {
+                    const planMbps = Math.round(
+                      gateway.wan_up_bps / (gateway.wan_up_pct / 100) / 1_000_000,
+                    );
+                    return `${f}${NBSP}z${NBSP}${planMbps}${NBSP}Mbit/s`;
+                  }
+                  return `${f}${NBSP}Mbit/s`;
+                }}
                 current={gateway.wan_up_bps}
                 testId="gateway-sparkline-wan-up"
-                title={`Odesílání${NBSP}24${NBSP}h`}
+                title="Odesílání"
               />
             ) : null}
           </div>
@@ -334,11 +392,11 @@ export function GatewayCard({
                 history={history}
                 seriesKey="latency"
                 format={(v) =>
-                  `${v.toLocaleString('cs-CZ', { maximumFractionDigits: 1 })}${NBSP}ms`
+                  `${v.toLocaleString('cs-CZ', { maximumFractionDigits: v < 10 ? 1 : 0 })}${NBSP}ms`
                 }
                 current={gateway.latency_ms}
                 testId="gateway-sparkline-latency"
-                title={`Odezva${NBSP}24${NBSP}h${history?.series.internet_latency?.length ? `${NBSP}(brána)` : ''}`}
+                title="Odezva routeru"
               />
             ) : null}
             {history?.series.internet_latency?.length ? (
@@ -346,11 +404,11 @@ export function GatewayCard({
                 history={history}
                 seriesKey="internet_latency"
                 format={(v) =>
-                  `${v.toLocaleString('cs-CZ', { maximumFractionDigits: 0 })}${NBSP}ms`
+                  `${v.toLocaleString('cs-CZ', { maximumFractionDigits: v < 10 ? 1 : 0 })}${NBSP}ms`
                 }
                 current={inet?.latency_ms}
                 testId="gateway-sparkline-internet-latency"
-                title={`Odezva${NBSP}24${NBSP}h${history?.series.latency?.length ? `${NBSP}(internet)` : ''}`}
+                title="Odezva internetu"
               />
             ) : null}
           </div>
@@ -360,8 +418,13 @@ export function GatewayCard({
       {/* Monthly traffic */}
       {(gateway.month_in_bytes != null || gateway.month_out_bytes != null) && (
         <p className="gw-month" data-testid="gateway-month">
-          {glue(
-            `Tento měsíc staženo${NBSP}${fmtGb(gateway.month_in_bytes)}, odesláno${NBSP}${fmtGb(gateway.month_out_bytes)}`,
+          Tento měsíc
+          {gateway.month_in_bytes != null && (
+            <span className="gw-nowrap">{`\u00a0↓\u00a0${fmtGb(gateway.month_in_bytes)}`}</span>
+          )}
+          {gateway.month_in_bytes != null && gateway.month_out_bytes != null && <>{`\u00a0·`}</>}
+          {gateway.month_out_bytes != null && (
+            <span className="gw-nowrap">{`\u00a0↑\u00a0${fmtGb(gateway.month_out_bytes)}`}</span>
           )}
         </p>
       )}
@@ -385,7 +448,7 @@ export function GatewayCard({
               ↑{NBSP}
               {fmtMbps(speedtest.up_bps)}
             </span>
-            <span className="gw-nowrap">{glue(`odezva${NBSP}${speedtest.ping_ms}${NBSP}ms`)}</span>
+            <span className="gw-nowrap">{glue(`odezva při testu ${speedtest.ping_ms} ms`)}</span>
             {sinceIso(speedtest.at) && (
               <small className="gw-speedtest-age gw-nowrap">{sinceIso(speedtest.at)}</small>
             )}
@@ -393,8 +456,11 @@ export function GatewayCard({
         </div>
       )}
 
-      {/* Router facts */}
-      {(gateway.uptime_s != null || gateway.memory_free_bytes != null || gateway.load != null) && (
+      {/* Router facts + public IP */}
+      {(gateway.uptime_s != null ||
+        gateway.memory_free_bytes != null ||
+        gateway.load != null ||
+        (admin && inet?.public_ip)) && (
         <dl className="gw-facts" data-testid="gateway-facts">
           {gateway.uptime_s != null && gatewayUptimeLabel(gateway.uptime_s) != null && (
             <>
@@ -410,7 +476,7 @@ export function GatewayCard({
           )}
           {gateway.load != null && (
             <>
-              <dt>Zátěž</dt>
+              <dt>Zátěž CPU</dt>
               <dd>
                 {gateway.load.toLocaleString('cs-CZ', {
                   minimumFractionDigits: 2,
@@ -419,15 +485,15 @@ export function GatewayCard({
               </dd>
             </>
           )}
+          {admin && inet?.public_ip && (
+            <>
+              <dt>Veřejná IP</dt>
+              <dd data-testid="gateway-public-ip">
+                <code>{inet.public_ip}</code>
+              </dd>
+            </>
+          )}
         </dl>
-      )}
-
-      {/* Public IP – admin only, shown small */}
-      {admin && inet?.public_ip && (
-        <p className="gw-public-ip" data-testid="gateway-public-ip">
-          Veřejná IP:{NBSP}
-          <code>{inet.public_ip}</code>
-        </p>
       )}
     </Card>
   );

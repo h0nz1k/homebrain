@@ -353,10 +353,13 @@ export const networkStyles = `
 .gw-row-label { font-size: 13px; font-weight: 600; color: var(--hb-t2); white-space: nowrap; }
 .gw-row-value { display: flex; align-items: center; gap: 5px; font-weight: 600; font-size: 15px; }
 .gw-row-value[data-ok] { color: var(--hb-ok, var(--hb-ac)); }
-.gw-row-value:not([data-ok]) { color: var(--hb-crit); }
+.gw-row-value[data-warn] { color: var(--hb-warn); }
+.gw-row-value:not([data-ok]):not([data-warn]) { color: var(--hb-crit); }
+.gw-row-inline-detail { color: var(--hb-t2); font-size: 13px; font-weight: 400; }
 .gw-row-detail { color: var(--hb-t2); font-size: 13px; text-align: right; }
 .gw-row-wan .gw-row-value { display: flex; flex-wrap: wrap; gap: 4px 16px; color: inherit; }
 .gw-row-wan .gw-row-value[data-wan-warn] { color: var(--hb-warn); }
+.gw-row-wan .gw-row-value[data-wan-neutral] { color: var(--hb-t3); }
 .gw-outages { display: flex; flex-direction: column; gap: 4px; padding: 10px 14px; border-radius: var(--hb-radius-md, 14px); background: var(--hb-fill); }
 .gw-avail { display: flex; align-items: baseline; gap: 10px; }
 .gw-avail strong { font-size: 20px; font-variant-numeric: tabular-nums; }
@@ -365,7 +368,7 @@ export const networkStyles = `
 .gw-chip { white-space: nowrap; }
 .gw-ongoing { font-size: 13px; font-weight: 600; color: var(--hb-crit); margin-top: 2px; }
 .gw-trends { display: flex; flex-direction: column; gap: 12px; }
-.gw-trend-group { display: flex; flex-direction: column; gap: 4px; }
+.gw-trend-group { display: flex; flex-direction: column; gap: 8px; }
 .gw-trend { display: flex; flex-direction: column; gap: 2px; color: var(--hb-ac); }
 .gw-trend svg { width: 100%; height: 36px; display: block; }
 .gw-trend small { display: flex; justify-content: space-between; color: var(--hb-t2); font-size: 12px; }
@@ -376,7 +379,7 @@ export const networkStyles = `
 .gw-nowrap { white-space: nowrap; }
 .gw-speedtest[data-muted] .gw-stat-label { color: var(--hb-t3); font-weight: 500; }
 .gw-speedtest-age { color: var(--hb-t2); }
-.gw-facts { display: grid; grid-template-columns: auto 1fr; gap: 2px 16px; margin: 0; font-size: 13px; }
+.gw-facts { display: grid; grid-template-columns: 160px 1fr; gap: 2px 16px; margin: 0; font-size: 13px; }
 .gw-facts dt { color: var(--hb-t2); font-weight: 600; }
 .gw-facts dd { margin: 0; font-variant-numeric: tabular-nums; }
 .gw-public-ip { font-size: 12px; color: var(--hb-t3); margin: 0; }

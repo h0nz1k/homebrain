@@ -309,7 +309,7 @@ def build_gateway(
         # Internet (scope A): only raise internet problem when gateway itself is reachable
         if reachable is not False and internet_reachable is False:
             status = _worst(status, "crit")
-            problems.append({"level": "crit", "text": "Internet nefunguje (brána odpovídá)"})
+            problems.append({"level": "crit", "text": "Internet nefunguje, router odpovídá"})
 
         if packet_loss_pct is not None:
             if packet_loss_pct >= 4.0 * loss_warn_pct:
@@ -325,12 +325,22 @@ def build_gateway(
 
         if latency_ms is not None and latency_ms >= latency_warn_ms:
             status = _worst(status, "warn")
-            problems.append({"level": "warn", "text": f"Odezva {round(latency_ms)} ms"})
+            problems.append(
+                {
+                    "level": "warn",
+                    "text": f"Router odpovídá pomalu ({round(latency_ms)} ms, "
+                    f"limit {round(latency_warn_ms)} ms)",
+                }
+            )
 
         if internet_latency_ms is not None and internet_latency_ms >= internet_latency_warn_ms:
             status = _worst(status, "warn")
             problems.append(
-                {"level": "warn", "text": f"Latence internetu {round(internet_latency_ms)} ms"}
+                {
+                    "level": "warn",
+                    "text": f"Internet odpovídá pomalu ({round(internet_latency_ms)} ms, "
+                    f"limit {round(internet_latency_warn_ms)} ms)",
+                }
             )
 
         if uptime_s is not None and uptime_s < 3_600.0:

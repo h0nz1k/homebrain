@@ -6,7 +6,7 @@ import { expect, test, type Page } from '@playwright/test';
  * Screenshots: test-results/network-gateway/<state>-<theme>-<w>x<h>.png
  */
 
-const SCREENSHOT_DIR = 'test-results/network-gateway';
+const SCREENSHOT_DIR = 'test-results/network-gateway-r3';
 
 function screenshotPath(state: string, theme: string, w: number, h: number): string {
   return `${SCREENSHOT_DIR}/${state}-${theme}-${w}x${h}.png`;
@@ -98,7 +98,7 @@ test.describe('Gateway card – gw-warn', () => {
     await expect(page.getByTestId('gateway-availability')).toContainText('98');
     // Warning problem is shown once, in the page hero (card suppresses its own note)
     await expect(page.getByTestId('gateway-problem-note')).toHaveCount(0);
-    await expect(page.getByText(/Odezva/).first()).toBeVisible();
+    await expect(page.getByText(/odpovídá pomalu|Pomalá odezva/).first()).toBeVisible();
   });
 });
 
@@ -116,8 +116,8 @@ test.describe('Gateway card – gw-off', () => {
 for (const state of GW_STATES) {
   for (const theme of THEMES) {
     for (const { w, h } of VIEWPORTS) {
-      test(`screenshot: ${state} ${theme} ${w}x${h}`, async ({ page }) => {
-        test.skip(false); // keep running in all projects; viewport is set below
+      test(`screenshot: ${state} ${theme} ${w}x${h}`, async ({ page }, testInfo) => {
+        test.skip(testInfo.project.name !== 'desktop', 'screenshots: desktop project only');
         await page.setViewportSize({ width: w, height: h });
         await gotoGw(page, state, theme);
         // Wait for gateway card or hero (gw-off has no card)

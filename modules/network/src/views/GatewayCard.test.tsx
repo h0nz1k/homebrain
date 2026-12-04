@@ -80,7 +80,7 @@ describe('GatewayCard', () => {
     render(<NetworkView store={{} as never} bindings={{}} />);
     await screen.findByTestId('gateway-card');
     expect(screen.getByTestId('gateway-wan').textContent).toContain('Mbit/s');
-    expect(screen.getByTestId('gateway-month').textContent).toContain('staženo');
+    expect(screen.getByTestId('gateway-month').textContent).toContain('Tento měsíc');
     expect(screen.getByTestId('gateway-month').textContent).toContain('GB');
   });
 

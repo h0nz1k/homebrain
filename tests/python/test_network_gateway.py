@@ -153,7 +153,7 @@ def test_latency_warn(hass: HomeAssistant):
     opts = {"latency": "sensor.gw_lat", "latency_warn_ms": 50}
     result = build_gateway(hass, opts, now=NOW)
     assert result["status"] == "warn"
-    assert any("Odezva" in p["text"] for p in result["problems"])
+    assert any("Router odpovídá pomalu" in p["text"] for p in result["problems"])
 
 
 def test_latency_below_threshold_ok(hass: HomeAssistant):
@@ -549,7 +549,7 @@ def test_network_gateway_menu_in_en_json():
 
 
 def test_internet_down_crit_when_gateway_up(hass: HomeAssistant):
-    """Gateway reachable but internet_reachable off → crit 'Internet nefunguje (brána odpovídá)'."""
+    """Gateway reachable but internet_reachable off → crit 'Internet nefunguje, router odpovídá'."""
     _make_state(hass, "binary_sensor.gw_reach", "on")
     _make_state(hass, "binary_sensor.inet_reach", "off")
     opts = {
@@ -584,7 +584,7 @@ def test_internet_latency_warn(hass: HomeAssistant):
     opts = {"internet_latency": "sensor.inet_lat", "internet_latency_warn_ms": 100}
     result = build_gateway(hass, opts, now=NOW)
     assert result["status"] == "warn"
-    assert any("Latence internetu" in p["text"] for p in result["problems"])
+    assert any("Internet odpovídá pomalu" in p["text"] for p in result["problems"])
 
 
 def test_internet_latency_below_threshold_ok(hass: HomeAssistant):
@@ -709,3 +709,15 @@ def test_speedtest_all_fields(hass: HomeAssistant):
     assert st["up_bps"] == pytest.approx(50_000_000.0)
     assert st["ping_ms"] == pytest.approx(12.5)
     assert st["at"] is not None  # ISO timestamp
+
+
+def test_gateway_fix_internet_down_depends_on_outage_length() -> None:
+    """Advice says 'call the ISP now' once an ongoing outage lasts >= 15 min."""
+    from custom_components.homebrain.network.rules import _gateway_fix
+
+    now = 1_000_000.0
+    long = _gateway_fix("gateway_internet_down", {"ongoing": True, "last_start": now - 2400}, now)
+    assert "Výpadek trvá už 40 min" in long
+    short = _gateway_fix("gateway_internet_down", {"ongoing": True, "last_start": now - 300}, now)
+    assert "potrvá déle než 15 minut" in short
+    assert "potrvá déle než 15 minut" in _gateway_fix("gateway_internet_down", {}, now)

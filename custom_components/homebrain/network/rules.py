@@ -529,6 +529,28 @@ def same_channel_rules(snap: Snapshot, now: float) -> list[Problem]:
     return out
 
 
+def _gateway_fix(rule: str, outages: dict[str, Any], now: float) -> str:
+    """Advice for a gateway problem; internet-down advice depends on outage length."""
+    if rule == "gateway_internet_down":
+        start = outages.get("last_start")
+        if outages.get("ongoing") and isinstance(start, (int, float)) and now - start >= 900:
+            minutes = int((now - start) // 60)
+            return (
+                f"Výpadek trvá už {minutes} min – router běží, chyba je u poskytovatele. "
+                "Volejte poruchovou linku poskytovatele."
+            )
+        return (
+            "Router běží, chyba je za ním. Zkontrolujte optický převodník (ONT) "
+            "a jeho kontrolky; když výpadek potrvá déle než 15 minut, "
+            "volejte poruchovou linku poskytovatele."
+        )
+    if rule == "gateway_latency":
+        return (
+            "Restartujte router; pokud odezva zůstane vysoká, zkontrolujte jeho firmware a teplotu."
+        )
+    return "Zkontrolujte stav brány a dostupnost internetu."
+
+
 def gateway_rules(snap: Snapshot, now: float) -> list[Problem]:
     """Convert gateway.problems into the standard Problem list.
 
@@ -552,9 +574,9 @@ def gateway_rules(snap: Snapshot, now: float) -> list[Problem]:
             rule = "gateway_internet_down"
         elif "Ztráta paketů" in text:
             rule = "gateway_packet_loss"
-        elif "Odezva" in text:
+        elif "Router odpovídá pomalu" in text or text.startswith("Odezva"):
             rule = "gateway_latency"
-        elif "Latence internetu" in text:
+        elif "Internet odpovídá pomalu" in text or "Latence internetu" in text:
             rule = "gateway_internet_latency"
         elif "restartovala" in text:
             rule = "gateway_restarted"
@@ -567,13 +589,7 @@ def gateway_rules(snap: Snapshot, now: float) -> list[Problem]:
                 ("gateway", "gateway"),
                 text,
                 f"Brána: {name}",
-                (
-                    "Router běží, chyba je za ním. Zkontrolujte optický převodník (ONT) "
-                    "a jeho kontrolky; když výpadek trvá déle než 15 minut, "
-                    "volejte poruchovou linku poskytovatele."
-                    if rule == "gateway_internet_down"
-                    else "Zkontrolujte stav brány a dostupnost internetu."
-                ),
+                _gateway_fix(rule, gw.get("outages") or {}, now),
             )
         )
     return out
