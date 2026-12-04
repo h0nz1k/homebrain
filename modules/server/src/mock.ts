@@ -329,6 +329,7 @@ function mockNasItem(scenario: 'nas-ok' | 'nas-warn' | 'nas-crit' | 'nas-off'): 
         mockNasVolume({
           status: 'degraded',
           percent: 65,
+          used_bytes: 1.3 * 1024 ** 4,
         }),
       ],
       drives: [

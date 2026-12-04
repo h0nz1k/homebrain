@@ -119,7 +119,7 @@ export function NasCard({ item, api }: { item: NasItem; api: ServerApi | null })
         <div className="srv-nas-title">
           <h3 data-testid="server-nas-name">{item.model ?? item.name}</h3>
           <span className="srv-micro" data-testid="server-nas-model">
-            Synology{NB}NAS
+            NAS{NB}Synology
             {dsmVersion && ` · DSM${NB}${dsmVersion}`}
           </span>
         </div>
@@ -190,7 +190,7 @@ export function NasCard({ item, api }: { item: NasItem; api: ServerApi | null })
                       data-testid="server-nas-forecast"
                       data-tone="warn"
                     >
-                      ~{Math.round(vol.forecast.days_to_full)}
+                      plný za ~{Math.round(vol.forecast.days_to_full)}
                       {NB}dní
                     </span>
                   )}
@@ -240,7 +240,7 @@ export function NasCard({ item, api }: { item: NasItem; api: ServerApi | null })
                     className="srv-micro srv-nas-drive-temp"
                     data-testid="server-nas-drive-temp"
                   >
-                    {crashed ? '—' : drv.temp_c != null ? fmtTemp(drv.temp_c) : ''}
+                    {crashed ? '' : drv.temp_c != null ? `· ${fmtTemp(drv.temp_c)}` : ''}
                   </span>
                 </div>
                 {(drv.bad_sectors ||

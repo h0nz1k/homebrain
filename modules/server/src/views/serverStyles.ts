@@ -224,7 +224,14 @@ export const serverStyles = `
 .srv-nas-facts dt { color: var(--hb-t2); font-size: 13px; }
 .srv-nas-facts dd { margin: 2px 0 0; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .srv-nas-drives { gap: 10px; }
-.srv-nas-drive-temp { margin-left: auto; }
+.srv-nas-drive-temp { margin-left: 0; }
+.srv-nas-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.srv-nas-head-actions { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; flex: none; }
+.srv-nas-bar-row { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.srv-nas-bar-row > :first-child { flex: 1; min-width: 0; }
+.srv-nas-forecast-inline { color: var(--hb-warn); font-weight: 600; font-size: 13px; white-space: nowrap; }
+.srv-nas-badge--warn { color: var(--hb-warn); }
+.srv-nas-drives .srv-nas-badge--crit { font-size: 14px; font-weight: 700; }
 .srv-nas-warnings { display: flex; flex-wrap: wrap; gap: 4px 12px; }
 .srv-nas-warning { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; color: var(--hb-warn); font-weight: 600; }
 .srv-nas-badge { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 650; }

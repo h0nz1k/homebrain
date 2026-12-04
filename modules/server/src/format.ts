@@ -113,7 +113,7 @@ function reasonText(r: ServerSnapshot['verdict']['reasons'][number], cores: numb
   if (r.kind === 'backup_age') return `poslední záloha je stará ${daysLabel(r.value ?? 0)}`;
   if (r.kind === 'nas') return r.label;
   if (r.kind === 'nas_volume')
-    return r.value != null ? `${r.label} je zaplněný z ${fmtPct(r.value)}` : r.label;
+    return r.value != null ? `${r.label} je zaplněn na ${fmtPct(r.value)}` : r.label;
   if (r.kind === 'nas_drive') return r.label;
   if (r.kind === 'nas_security') return 'NAS: bezpečnostní sken hlásí problém';
   if (r.kind === 'nas_temp') return `${r.label}: teplota ${fmtTemp(r.value)}`;
@@ -262,8 +262,13 @@ export function heroModel(snap: ServerSnapshot): HeroModel {
     const forecast = nasItem?.volumes?.[0]?.forecast;
     const forecastText =
       !crit && forecast?.days_to_full != null
-        ? `Plný přibližně za ${Math.round(forecast.days_to_full)} dní`
+        ? `zaplní se přibližně za ${Math.round(forecast.days_to_full)} dní`
         : null;
+
+    // Keep the device name on one line (non-breaking hyphen, e.g. DS‑TEST).
+    if (nasId && nasId.includes('-')) {
+      headline = headline.split(nasId).join(nasId.replace(/-/g, '\u2011'));
+    }
 
     const more = [
       ...filteredRest.map((r) => reasonText(r, cores)),
