@@ -308,50 +308,36 @@ export function NasCard({ item, api }: { item: NasItem; api: ServerApi | null })
         )}
       </dl>
 
-      {/* 24 h trends – N8: title ABOVE chart, distinct series names, no group '24 h' label */}
       {item.serial && (
-        <div data-testid="server-nas-trends">
-          <div className="srv-nas-trends">
-            <div className="srv-nas-trend-row">
-              <b className="srv-nas-chart-label">Procesor · 24 h</b>
-              <Trend
-                history={history}
-                metrics={[{ series: 'cpu', current: item.cpu_percent }]}
-                format={fmtPct}
-                testId="server-nas-trend-cpu"
-                title="Procesor NAS"
-              />
-            </div>
-            <div className="srv-nas-trend-row">
-              <b className="srv-nas-chart-label">Paměť · 24 h</b>
-              <Trend
-                history={history}
-                metrics={[{ series: 'memory', current: item.memory_percent }]}
-                format={fmtPct}
-                testId="server-nas-trend-memory"
-                title="Paměť NAS"
-              />
-            </div>
-            <div className="srv-nas-trend-row">
-              <b className="srv-nas-chart-label">Stahování · 24 h</b>
-              <Trend
-                history={history}
-                metrics={[{ series: 'net_down', current: item.net_down_bps }]}
-                format={fmtRate}
-                testId="server-nas-trend-net-down"
-                title="Stahování NAS"
-              />
-            </div>
-            <div className="srv-nas-trend-row">
-              <b className="srv-nas-chart-label">Odesílání · 24 h</b>
-              <Trend
-                history={history}
-                metrics={[{ series: 'net_up', current: item.net_up_bps }]}
-                format={fmtRate}
-                testId="server-nas-trend-net-up"
-                title="Odesílání NAS"
-              />
-            </div>
+        <div className="srv-nas-trends" data-testid="server-nas-trends">
+          <Trend
+            history={history}
+            metrics={[{ series: 'cpu', current: item.cpu_percent }]}
+            format={fmtPct}
+            title="Procesor NAS"
+            testId="server-nas-trend-cpu"
+            showTitle
+          />
+          <Trend
+            history={history}
+            metrics={[{ series: 'memory', current: item.memory_percent }]}
+            format={fmtPct}
+            title="Paměť NAS"
+            testId="server-nas-trend-memory"
+            showTitle
+          />
+          <div className="srv-nas-network">
+            <Trend
+              history={history}
+              metrics={[
+                { series: 'net_down', current: item.net_down_bps, label: 'stahování' },
+                { series: 'net_up', current: item.net_up_bps, label: 'odesílání' },
+              ]}
+              format={fmtRate}
+              title="Síť NAS"
+              testId="server-nas-trend-net"
+              showTitle
+            />
           </div>
         </div>
       )}

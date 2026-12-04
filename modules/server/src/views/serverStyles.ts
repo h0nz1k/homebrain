@@ -60,6 +60,12 @@ export const serverStyles = `
 .srv-chart-limit-label { color: var(--hb-warn); }
 .srv-chart-trace > * { fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
 .srv-chart-trace > .srv-chart-dot { stroke-width: 6; }
+.srv-chart-trace[data-secondary] { color: var(--hb-energy-grid); }
+.srv-chart-trace[data-secondary] polyline { stroke-dasharray: 4 3; }
+.srv-trend small.srv-chart-legend { justify-content: flex-start; gap: 12px; margin-top: 4px; font-size: 11px; }
+.srv-chart-legend span { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.srv-chart-legend span::before { content: ''; width: 14px; border-top: 2px solid var(--hb-ac); }
+.srv-chart-legend span[data-secondary]::before { border-top: 2px dashed var(--hb-energy-grid); }
 
 .srv-bar { display: block; height: 8px; border-radius: 99px; background: color-mix(in srgb, var(--hb-t1) 11%, transparent); overflow: hidden; }
 .srv-bar i[style*='width: 0%'] { display: none; }
@@ -253,9 +259,12 @@ export const serverStyles = `
 .srv-nas-badge--crit { color: var(--hb-crit); }
 .srv-nas-icon { font-style: normal; }
 .srv-nas-note--warn { color: var(--hb-warn); font-weight: 600; }
-.srv-nas-trends { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 20px; }
-.srv-nas-trends-caption { display: block; margin-bottom: 4px; }
-.srv-nas-trend-row { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.srv-nas-trends { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; gap: 8px 20px; }
+.srv-nas-network { min-width: 0; }
+@media (max-width: 1050px) {
+  .srv-nas-trends { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .srv-nas-network { grid-column: 1 / -1; }
+}
 .srv-nas-dsm-link { display: inline-flex; align-items: center; gap: 4px; font-size: 14px; color: var(--hb-ac); text-decoration: none; font-weight: 500; }
 .srv-nas-dsm-link:hover { text-decoration: underline; }
 .srv-nas-dsm-link:focus-visible { outline: 2px solid var(--hb-ac); outline-offset: 2px; border-radius: 4px; }

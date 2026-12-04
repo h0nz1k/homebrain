@@ -110,6 +110,7 @@ export function Trend({
       ),
     };
   });
+  const hasLegend = traces.length > 1;
   const heading = showTitle && (
     <b>
       {title} · 24{NB}h
@@ -204,6 +205,15 @@ export function Trend({
         <span>před 12{NB}h</span>
         <span>teď</span>
       </small>
+      {hasLegend && (
+        <small className="srv-chart-legend" aria-hidden="true">
+          {traces.map(({ series, label }, index) => (
+            <span key={series} data-secondary={index > 0 || undefined}>
+              {label}
+            </span>
+          ))}
+        </small>
+      )}
     </span>
   );
 }
