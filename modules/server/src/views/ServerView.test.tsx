@@ -200,6 +200,36 @@ describe('Proxmox VE', () => {
     expect(screen.getAllByTestId('server-proxmox-guest')).toHaveLength(5);
   });
 
+  it('verdikt o NAS ukáže ukazatele toho NAS, jinak ukazatele hostitele', async () => {
+    show('nas-warn');
+    await screen.findByTestId('server-headline');
+    expect(screen.getByTestId('server-rings-caption').textContent).toBe('DS\u2011TEST');
+    expect(screen.getByTestId('server-ring-cpu').textContent).toContain(`12${NB}%`);
+    expect(screen.getByTestId('server-ring-ram').textContent).toContain(`42${NB}%`);
+    expect(screen.getByTestId('server-ring-volume').textContent).toBe(`88${NB}%Svazek`);
+    expect(screen.getByTestId('server-ring-temp').textContent).toContain('°C');
+    expect(screen.queryByTestId('server-ring-disk')).toBeNull();
+    cleanup();
+    show('nas-ok');
+    expect((await screen.findByTestId('server-headline')).textContent).toBe('V pořádku');
+    expect(screen.queryByTestId('server-rings-caption')).toBeNull();
+    expect(screen.getByTestId('server-ring-cpu').textContent).toContain(`18${NB}%`);
+    expect(screen.getByTestId('server-ring-disk').textContent).toBe(`41${NB}%Systémový diskDisk`);
+  });
+
+  it('Disky uvádí využité místo stejně jako svazek NAS, bez VM zabírají celý řádek', async () => {
+    show('nas-ok');
+    const [root] = await screen.findAllByTestId('server-disk');
+    expect(root!.textContent).toContain(`využito${NB}38,5${NB}GiB z${NB}93,9${NB}GiB`);
+    expect(screen.getByTestId('server-disks').parentElement!.className).toBe('srv-stack');
+    expect(screen.getByTestId('server-vms-note').parentElement!.className).toBe('srv-stack');
+    cleanup();
+    show('ok');
+    expect((await screen.findByTestId('server-disks')).parentElement!.className).toBe(
+      'srv-columns',
+    );
+  });
+
   it('bez integrace ponechá odhad z Glances', async () => {
     show('proxmox-off');
     expect(await screen.findByTestId('server-vms')).toBeTruthy();

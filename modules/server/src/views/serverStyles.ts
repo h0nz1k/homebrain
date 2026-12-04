@@ -34,10 +34,18 @@ export const serverStyles = `
 .srv-rings { display: flex; gap: 20px; flex-wrap: wrap; }
 .srv-ring { display: flex; flex-direction: column; align-items: center; gap: 6px; }
 .srv-ring b { font-size: 16px; font-weight: 650; font-variant-numeric: tabular-nums; }
-.srv-ring > span { font-size: 13px; color: var(--hb-t2); }
+.srv-ring > span { font-size: 13px; color: var(--hb-t2); white-space: nowrap; }
+.srv-ring-short { display: none; }
 
 .srv-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
 .srv-tile { display: flex; flex-direction: column; gap: 6px; padding: 20px; min-width: 0; }
+.srv-tile-head { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+/* Head and chart are two shared rows: every chart starts at one height, legend or not. */
+@supports (grid-template-rows: subgrid) {
+  .srv-tile { display: grid; grid-row: span 2; grid-template-rows: subgrid; row-gap: 0; }
+  .srv-tile > .srv-trend { margin-top: 0; }
+  .srv-tiles > .srv-note { grid-row: span 2; }
+}
 .srv-tile h3, .srv-panel h3 { font-size: 14px; font-weight: 600; color: var(--hb-t2); letter-spacing: 0; }
 .srv-value { font-size: 34px; line-height: 1.15; font-weight: 650; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .srv-value span { color: var(--hb-t2); font-weight: 500; margin-right: 4px; }
@@ -78,6 +86,10 @@ export const serverStyles = `
 .srv-chart-legend span { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
 .srv-chart-legend span::before { content: ''; width: 14px; border-top: 2px solid var(--hb-ac); }
 .srv-chart-legend span[data-secondary]::before { border-top: 2px dashed var(--hb-energy-grid); }
+@container (width < 170px) {
+  .srv-chart-legend span[data-short] { font-size: 0; }
+  .srv-chart-legend span[data-short]::after { content: attr(data-short); font-size: 11px; }
+}
 
 .srv-bar { display: block; height: 8px; border-radius: 99px; background: color-mix(in srgb, var(--hb-t1) 11%, transparent); overflow: hidden; }
 .srv-bar i[style*='width: 0%'] { display: none; }
@@ -88,6 +100,8 @@ export const serverStyles = `
 .srv-bar[data-tone='neutral'] i { background: var(--hb-ac); }
 
 .srv-columns { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 16px; align-items: stretch; }
+.srv-stack { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.srv-stack .srv-disks { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 16px 32px; }
 .srv-panel { display: flex; flex-direction: column; gap: 14px; padding: 20px 24px; min-width: 0; }
 .srv-panel-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .srv-list { display: flex; flex-direction: column; gap: 16px; }
@@ -235,6 +249,8 @@ export const serverStyles = `
   .srv-rings-group { width: 100%; }
   .srv-rings { width: 100%; justify-content: space-between; gap: 4px; flex-wrap: nowrap; }
   .srv-ring b { font-size: 14px; }
+  .srv-ring-long { display: none; }
+  .srv-ring-short { display: inline; }
   .srv-tiles { gap: 12px; }
   .srv-tile { padding: 16px 12px; container-type: inline-size; }
   .srv-value { font-size: clamp(16px, 17cqw, 26px); }
@@ -256,11 +272,7 @@ export const serverStyles = `
 .srv-nas-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 20px; margin: 0; }
 .srv-nas-facts > div { min-width: 0; }
 @media (min-width: 561px) {
-  .srv-nas-facts { grid-template-columns: repeat(6, minmax(0, 1fr)); }
-  .srv-nas-facts > div { grid-column: span 2; }
-  .srv-nas-facts > div:nth-child(4):nth-last-child(2),
-  .srv-nas-facts > div:nth-child(5) { grid-column: span 3; }
-  .srv-nas-facts > div:nth-child(3n + 1):last-child { grid-column: 1 / -1; }
+  .srv-nas-facts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 .srv-nas-facts dt { color: var(--hb-t2); font-size: 13px; }
 .srv-nas-facts dd { margin: 2px 0 0; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }

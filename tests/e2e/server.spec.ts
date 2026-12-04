@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-const SCREENSHOT_DIR = 'test-results/server-nas-r5';
+const SCREENSHOT_DIR = 'test-results/server-nas-r6';
 
 // Server (dev mock: synthetic Proxmox host with 4 VMs, `?server=` scenario).
 
@@ -298,6 +298,11 @@ test.describe('NAS Synology', () => {
     await expect(page.getByTestId('server-nas-dsm-link')).toBeVisible();
     await expect(page.getByTestId('server-nas-dsm-link')).toHaveAttribute('target', '_blank');
     await expect(page.getByTestId('server-disk')).toHaveCount(2);
+    await expect(page.getByTestId('server-disk').first()).toContainText(
+      'využito 38,5 GiB z 93,9 GiB',
+    );
+    await expect(page.getByTestId('server-ring-disk')).toContainText('Systémový disk');
+    await expect(page.getByTestId('server-rings-caption')).toHaveCount(0);
     await expect(page.getByTestId('server-trend-temperature').getByRole('img')).toBeVisible();
     await expect(page.getByTestId('server-vms')).toHaveCount(0);
     await expect(page.getByTestId('server-vms-note')).toHaveText(
@@ -354,7 +359,10 @@ test.describe('NAS Synology', () => {
     await expect(page.getByTestId('server-nas-uptime')).toHaveText('9 dní 6 h');
     await expect(page.getByTestId('server-nas-volume')).toContainText('1,76 TiB z 2,00 TiB');
     await expect(page.getByTestId('server-nas-drive-temp').first()).toContainText('44 °C');
-    await expect(page.getByTestId('server-hero').getByText('Tento server')).toBeVisible();
+    await expect(page.getByTestId('server-rings-caption')).toHaveText('DS‑TEST');
+    await expect(page.getByTestId('server-ring-volume')).toContainText('88 %');
+    await expect(page.getByTestId('server-ring-volume')).toContainText('Svazek');
+    await expect(page.getByTestId('server-ring-disk')).toHaveCount(0);
     await expect(page.getByTestId('server-hero').getByText('Živě')).toHaveAttribute(
       'data-tone',
       'ok',
@@ -419,6 +427,34 @@ test.describe('NAS Synology', () => {
               return [...rows.values()];
             });
           expect(factsPerRow).toEqual(w === 360 ? [2, 2, 1] : [3, 2]);
+          const factLefts = await page
+            .getByTestId('server-nas-facts')
+            .locator(':scope > div')
+            .evaluateAll((facts) => facts.map((f) => Math.round(f.getBoundingClientRect().left)));
+          // „Doba běhu“ shares a column with the fact above it (no mid-width item).
+          expect(factLefts[4]).toBe(w === 360 ? factLefts[0] : factLefts[1]);
+          const chartTops = await page
+            .locator('.srv-tile .srv-chart-plot')
+            .evaluateAll((plots) => plots.map((p) => Math.round(p.getBoundingClientRect().top)));
+          expect(chartTops).toHaveLength(4);
+          if (w === 1440) expect(new Set(chartTops).size).toBe(1);
+          else expect([chartTops[1], chartTops[3]]).toEqual([chartTops[0], chartTops[2]]);
+          const legendLines = await page
+            .locator('.srv-chart-legend')
+            .evaluateAll((legends) =>
+              legends.map(
+                (l) =>
+                  new Set(Array.from(l.children, (c) => Math.round(c.getBoundingClientRect().top)))
+                    .size,
+              ),
+            );
+          expect(legendLines).toEqual([1, 1]);
+          const disks = (await page.getByTestId('server-disks').boundingBox())!;
+          const tilesBox = (await page.locator('.srv-tiles').boundingBox())!;
+          const vmNote = (await page.getByTestId('server-vms-note').boundingBox())!;
+          expect(Math.abs(disks.width - tilesBox.width)).toBeLessThanOrEqual(1);
+          expect(vmNote.y + vmNote.height).toBeLessThanOrEqual(disks.y);
+          if (w === 1440) expect(vmNote.height).toBeLessThan(30);
           if (w === 360) {
             await noSidewaysScroll(page);
             await expectChartLabelsToFit(page);

@@ -345,8 +345,8 @@ export function NasCard({
           <Trend
             history={history}
             metrics={[
-              { series: 'net_down', current: item.net_down_bps, label: 'stahování' },
-              { series: 'net_up', current: item.net_up_bps, label: 'odesílání' },
+              { series: 'net_down', current: item.net_down_bps, label: 'stahování', short: '↓' },
+              { series: 'net_up', current: item.net_up_bps, label: 'odesílání', short: '↑' },
             ]}
             format={fmtRate}
             title="Síť NAS"

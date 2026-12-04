@@ -1,5 +1,5 @@
 import { czCount, czPlural } from '@homebrain/ui';
-import type { Level, ProxmoxGuest, Reason, ServerSnapshot } from './types.js';
+import type { Level, NasItem, ProxmoxGuest, Reason, ServerSnapshot } from './types.js';
 
 export const NB = '\u00a0';
 export type BarTone = 'ok' | 'warn' | 'crit' | 'neutral';
@@ -134,6 +134,8 @@ export interface HeroModel {
   source?: string;
   /** Uptime of the NAS described by the verdict. */
   nasUptime?: string | null;
+  /** NAS the verdict is about, when it can be matched; the hero gauges then show this NAS. */
+  nas?: NasItem;
   /** Anchor id of the card that shows the evidence for the top reason. */
   target?: string;
 }
@@ -311,6 +313,7 @@ export function heroModel(snap: ServerSnapshot): HeroModel {
       more,
       source,
       nasUptime: uptimeSecondsLabel(nasItem?.uptime_s),
+      nas: nasItem,
       target: reasonTarget[top.kind],
     };
   }

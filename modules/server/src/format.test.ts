@@ -217,6 +217,7 @@ describe('Proxmox a trendy', () => {
     snap.verdict.reasons.reverse();
     expect(heroModel(snap)).toEqual(hero);
     expect(hero.target).toBe('server-nas-section');
+    expect(hero.nas?.model).toBe('DS-TEST');
   });
 
   it('NAS s varováním – svazek 88 % = warn hero', () => {

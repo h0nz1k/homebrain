@@ -47,7 +47,8 @@ const TOP = 4;
 const BOTTOM = CHART_HEIGHT - 4;
 
 type Sample = [time: number, value: number];
-type TrendMetric = { series: SeriesKey; current?: number | null; label?: string };
+/** `short` replaces `label` in the legend of narrow charts, so it stays on one line. */
+type TrendMetric = { series: SeriesKey; current?: number | null; label?: string; short?: string };
 
 function timestampMs(time: number) {
   // HA recorder uses Unix seconds, whereas the mock uses milliseconds.
@@ -95,7 +96,7 @@ export function Trend({
   const snapshotTime = updatedAt ? Date.parse(updatedAt) : NaN;
   const end = Number.isFinite(snapshotTime) ? snapshotTime : mountedAt;
   const start = end - DAY_MS;
-  const traces = metrics.map(({ series, current, label }) => {
+  const traces = metrics.map(({ series, current, label, short }) => {
     const samples = (history.series[series] ?? [])
       .map(([time, value]): Sample => [timestampMs(time), value])
       .filter(([time, value]) => Number.isFinite(value) && time >= start && time <= end)
@@ -103,6 +104,7 @@ export function Trend({
     return {
       series,
       label,
+      short,
       runs: segments(samples),
       peak: seriesMax(
         samples.map(([, v]) => v),
@@ -212,8 +214,8 @@ export function Trend({
       </small>
       {hasLegend && (
         <small className="srv-chart-legend" aria-hidden="true">
-          {traces.map(({ series, label }, index) => (
-            <span key={series} data-secondary={index > 0 || undefined}>
+          {traces.map(({ series, label, short }, index) => (
+            <span key={series} data-secondary={index > 0 || undefined} data-short={short}>
               {label}
             </span>
           ))}

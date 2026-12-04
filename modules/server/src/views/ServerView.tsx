@@ -86,6 +86,7 @@ function Tile({
   tone,
   value,
   sub,
+  meter,
   children,
 }: {
   id: string;
@@ -93,13 +94,18 @@ function Tile({
   tone: BarTone;
   value: ReactNode;
   sub: ReactNode;
+  /** Shown under the value; part of the head so charts of all tiles start at one height. */
+  meter?: ReactNode;
   children?: ReactNode;
 }) {
   return (
     <Card className="srv-tile" data-testid={`server-tile-${id}`} data-tone={tone}>
-      <h3>{label}</h3>
-      <strong className="srv-value">{value}</strong>
-      <p className="srv-sub">{sub}</p>
+      <div className="srv-tile-head">
+        <h3>{label}</h3>
+        <strong className="srv-value">{value}</strong>
+        <p className="srv-sub">{sub}</p>
+        {meter}
+      </div>
       {children}
     </Card>
   );
@@ -110,7 +116,27 @@ const nodeStates: Record<string, { label: string; tone: 'ok' | 'crit' }> = {
   offline: { label: 'Odpojen', tone: 'crit' },
 };
 
-/** Show the verdict with the uptime of its source and gauges for the host. */
+interface Ring {
+  id: string;
+  label: string;
+  /** Label for phone widths, where the full one would push the rings onto two rows. */
+  short?: string;
+  text: string;
+  fraction: number;
+  tone: BarTone;
+}
+const pctRing = (v: number | null | undefined, tone: BarTone) => ({
+  text: fmtPct(v),
+  fraction: (v ?? 0) / 100,
+  tone: v == null ? ('neutral' as const) : tone,
+});
+const tempRing = (v: number | null | undefined, tone: BarTone) => ({
+  text: fmtTemp(v),
+  fraction: Math.min(1, (v ?? 0) / 100),
+  tone: v == null ? ('neutral' as const) : tone,
+});
+
+/** Show the verdict with the uptime of its source and gauges for the machine it is about. */
 function Hero({ snap }: { snap: ServerSnapshot }) {
   const hero = heroModel(snap);
   const proxmox = snap.proxmox?.status === 'ok' ? snap.proxmox : undefined;
@@ -125,41 +151,63 @@ function Hero({ snap }: { snap: ServerSnapshot }) {
   const temps = snap.temperatures?.sensors ?? [];
   const tempTone = levelTone(worst(temps.map((t) => t.level)));
   const glances = snap.state === 'ok';
-  // Without Glances the node's own sensors stand in (same machine, coarser data).
-  const rings =
-    !glances && node
-      ? [
-          { id: 'cpu', label: 'CPU', v: node.cpu_percent ?? null, tone: 'ok' as BarTone },
-          {
-            id: 'ram',
-            label: 'RAM',
-            v: node.mem_percent ?? null,
-            tone: barTone(node.mem_percent, limits.memory),
-          },
-          {
-            id: 'disk',
-            label: 'Systém',
-            v: node.disk_percent ?? null,
-            tone: barTone(node.disk_percent, limits.disk),
-          },
-        ]
-      : glances
-        ? [
-            { id: 'cpu', label: 'CPU', v: snap.cpu?.percent ?? null, tone: 'ok' as BarTone },
-            {
-              id: 'ram',
-              label: 'RAM',
-              v: snap.memory?.percent ?? null,
-              tone: barTone(snap.memory?.percent, limits.memory),
-            },
-            {
-              id: 'disk',
-              label: 'Systém',
-              v: root?.percent ?? null,
-              tone: barTone(root?.percent, limits.disk),
-            },
-          ]
-        : [];
+  const nasItem = hero.nas;
+  const hostDisk = (v: number | null): Ring => ({
+    id: 'disk',
+    label: 'Systémový disk',
+    short: 'Disk',
+    ...pctRing(v, barTone(v, limits.disk)),
+  });
+  // A NAS verdict shows that NAS's gauges. Otherwise the host: Glances, or the node's own
+  // sensors when Glances is down (same machine, coarser data).
+  let rings: Ring[] = [];
+  if (nasItem) {
+    const volume = nasItem.volumes.reduce<number | null>(
+      (max, vol) => (vol.percent != null && (max == null || vol.percent > max) ? vol.percent : max),
+      null,
+    );
+    const tempLevel = snap.verdict.reasons.find(
+      (r) => r.kind === 'nas_temp' && r.label === nasItem.name,
+    )?.level;
+    rings = [
+      { id: 'cpu', label: 'CPU', ...pctRing(nasItem.cpu_percent, 'ok') },
+      {
+        id: 'ram',
+        label: 'RAM',
+        ...pctRing(nasItem.memory_percent, barTone(nasItem.memory_percent, limits.memory)),
+      },
+      { id: 'volume', label: 'Svazek', ...pctRing(volume, barTone(volume, limits.disk)) },
+      {
+        id: 'temp',
+        label: 'Teplota',
+        ...tempRing(nasItem.temperature_c, tempLevel ? levelTone(tempLevel) : 'ok'),
+      },
+    ];
+  } else if (glances)
+    rings = [
+      { id: 'cpu', label: 'CPU', ...pctRing(snap.cpu?.percent, 'ok') },
+      {
+        id: 'ram',
+        label: 'RAM',
+        ...pctRing(snap.memory?.percent, barTone(snap.memory?.percent, limits.memory)),
+      },
+      hostDisk(root?.percent ?? null),
+      {
+        id: 'temp',
+        label: 'Teplota',
+        ...tempRing(snap.temperatures?.cpu_max, tempTone),
+      },
+    ];
+  else if (node)
+    rings = [
+      { id: 'cpu', label: 'CPU', ...pctRing(node.cpu_percent, 'ok') },
+      {
+        id: 'ram',
+        label: 'RAM',
+        ...pctRing(node.mem_percent, barTone(node.mem_percent, limits.memory)),
+      },
+      hostDisk(node.disk_percent ?? null),
+    ];
   const nodeState = node?.status
     ? (nodeStates[node.status] ?? { label: 'Jiný stav', tone: 'neutral' as const })
     : null;
@@ -268,37 +316,36 @@ function Hero({ snap }: { snap: ServerSnapshot }) {
         )}
       </div>
       {rings.length > 0 && (
-        <div className="srv-rings-group">
-          {nasVerdict && <p className="srv-rings-caption">Tento server</p>}
+        <div className="srv-rings-group" data-testid="server-rings">
+          {nasVerdict && (
+            <p className="srv-rings-caption" data-testid="server-rings-caption">
+              {nasItem ? (nasItem.model ?? nasItem.name).replace(/-/g, '\u2011') : 'Tento server'}
+            </p>
+          )}
           <div className="srv-rings">
             {rings.map((r) => (
               <div key={r.id} className="srv-ring" data-testid={`server-ring-${r.id}`}>
                 <ProgressRing
-                  value={(r.v ?? 0) / 100}
+                  value={r.fraction}
                   size={64}
                   thickness={6}
-                  tone={ringTone(r.v == null ? 'neutral' : r.tone)}
-                  label={`${r.label} ${fmtPct(r.v)}`}
+                  tone={ringTone(r.tone)}
+                  label={`${r.label} ${r.text}`}
                 >
-                  <b>{fmtPct(r.v)}</b>
+                  <b>{r.text}</b>
                 </ProgressRing>
-                <span>{r.label}</span>
+                {r.short ? (
+                  <span>
+                    <span className="srv-ring-long">{r.label}</span>
+                    <span className="srv-ring-short" aria-hidden="true">
+                      {r.short}
+                    </span>
+                  </span>
+                ) : (
+                  <span>{r.label}</span>
+                )}
               </div>
             ))}
-            {glances && (
-              <div className="srv-ring" data-testid="server-ring-temp">
-                <ProgressRing
-                  value={Math.min(1, (snap.temperatures?.cpu_max ?? 0) / 100)}
-                  size={64}
-                  thickness={6}
-                  tone={ringTone(tempTone)}
-                  label={`Teplota ${fmtTemp(snap.temperatures?.cpu_max)}`}
-                >
-                  <b>{fmtTemp(snap.temperatures?.cpu_max)}</b>
-                </ProgressRing>
-                <span>Teplota</span>
-              </div>
-            )}
           </div>
         </div>
       )}
@@ -352,8 +399,8 @@ function Tiles({ snap, history }: { snap: ServerSnapshot; history: ServerHistory
         tone={memTone}
         value={fmtPct(mem?.percent)}
         sub={`${fmtBytes(mem?.used_bytes)} z ${fmtBytes(mem?.total_bytes)}`}
+        meter={<Bar value={mem?.percent ?? 0} tone={memTone} label="Využití paměti" />}
       >
-        <Bar value={mem?.percent ?? 0} tone={memTone} label="Využití paměti" />
         <Trend
           history={history}
           metrics={[{ series: 'memory', current: mem?.percent }]}
@@ -418,8 +465,8 @@ function Tiles({ snap, history }: { snap: ServerSnapshot; history: ServerHistory
         <Trend
           history={history}
           metrics={[
-            { series: 'rx', current: net?.rx_bps, label: 'stahování' },
-            { series: 'tx', current: net?.tx_bps, label: 'odesílání' },
+            { series: 'rx', current: net?.rx_bps, label: 'stahování', short: '↓' },
+            { series: 'tx', current: net?.tx_bps, label: 'odesílání', short: '↑' },
           ]}
           format={fmtRate}
           title="Síť"
@@ -456,7 +503,7 @@ function Disks({ snap }: { snap: ServerSnapshot }) {
   return (
     <Card className="srv-panel" data-testid="server-disks" id={SERVER_ANCHORS.disk} tabIndex={-1}>
       <h3>Disky</h3>
-      <ul className="srv-list">
+      <ul className="srv-list srv-disks">
         {disks.map((d) => {
           const tone = barTone(d.percent, limits);
           return (
@@ -467,7 +514,15 @@ function Disks({ snap }: { snap: ServerSnapshot }) {
               </div>
               <Bar value={d.percent ?? 0} tone={tone} label={`Zaplnění ${diskName(d.mount)}`} />
               <small>
-                volno {fmtBytes(d.free_bytes)} z {fmtBytes(d.size_bytes)}
+                využito{NB}
+                {fmtBytes(
+                  d.used_bytes ??
+                    (d.size_bytes != null && d.free_bytes != null
+                      ? d.size_bytes - d.free_bytes
+                      : null),
+                )}{' '}
+                z{NB}
+                {fmtBytes(d.size_bytes)}
               </small>
             </li>
           );
@@ -480,7 +535,8 @@ function Disks({ snap }: { snap: ServerSnapshot }) {
             </div>
             <Bar value={swap.percent ?? 0} tone="neutral" label="Využití odkládacího prostoru" />
             <small>
-              volno {fmtBytes(swap.total_bytes - (swap.used_bytes ?? 0))} z{' '}
+              využito{NB}
+              {fmtBytes(swap.used_bytes)} z{NB}
               {fmtBytes(swap.total_bytes)}
             </small>
           </li>
@@ -709,7 +765,8 @@ export default function ServerView({ connection }: ModuleViewProps) {
             {prioritizeNas && nasSection}
             <Tiles snap={snap} history={history} />
             {!prioritizeNas && nasSection}
-            <div className={proxmox ? undefined : 'srv-columns'}>
+            {/* Without VM rows only a one-line hint remains: Disky then takes the full row. */}
+            <div className={!proxmox && vmRows(snap).length ? 'srv-columns' : 'srv-stack'}>
               {!proxmox && <Vms snap={snap} />}
               <Disks snap={snap} />
             </div>
