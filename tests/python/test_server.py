@@ -943,7 +943,7 @@ async def test_syno_healthy(hass: HomeAssistant, syno_entity) -> None:
     }
     vol = item["volumes"][0]
     assert vol["id"] == "volume_1"
-    assert vol["label"] == "Svazek 1"
+    assert vol["label"] == "Svazek\u00a01"
     assert vol["status"] == "normal"
     assert vol["percent"] == 50.0
     assert vol["used_bytes"] == pytest.approx(1e12)
@@ -951,7 +951,7 @@ async def test_syno_healthy(hass: HomeAssistant, syno_entity) -> None:
     assert vol["temp_avg_c"] == 35.0
     drv = item["drives"][0]
     assert drv["id"] == "sata1"
-    assert drv["label"] == "Disk 1"
+    assert drv["label"] == "Disk\u00a01"
     assert drv["status"] == "normal"
     assert drv["bad_sectors"] is False
     assert drv["life_low"] is False
@@ -1095,9 +1095,9 @@ async def test_syno_two_volumes_two_drives_natural_sort(hass: HomeAssistant, syn
     item = result["items"][0]
     assert [v["id"] for v in item["volumes"]] == ["volume_1", "volume_2"]
     assert [d["id"] for d in item["drives"]] == ["sata1", "sata2"]
-    assert item["drives"][0]["label"] == "Disk 1"
-    assert item["drives"][1]["label"] == "Disk 2"
-    assert item["volumes"][1]["label"] == "Svazek 2"
+    assert item["drives"][0]["label"] == "Disk\u00a01"
+    assert item["drives"][1]["label"] == "Disk\u00a02"
+    assert item["volumes"][1]["label"] == "Svazek\u00a02"
     assert item["drive_count"] == 2
     assert item["single_drive"] is False
 

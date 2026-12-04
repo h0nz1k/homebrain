@@ -69,15 +69,15 @@ def _natural_key(s: str) -> tuple[int | str, ...]:
 
 
 def _volume_label(volume_id: str) -> str:
-    """'volume_1' → 'Svazek 1'; falls back to capitalised id."""
+    """'volume_1' → 'Svazek\u00a01'; falls back to capitalised id."""
     m = re.search(r"(\d+)$", volume_id)
-    return f"Svazek {m.group(1)}" if m else volume_id.capitalize()
+    return f"Svazek\u00a0{m.group(1)}" if m else volume_id.capitalize()
 
 
 def _drive_label(drive_id: str) -> str:
-    """'sata1' → 'Disk 1'; 'sata2' → 'Disk 2'; falls back to capitalised id."""
+    """'sata1' → 'Disk\u00a01'; 'sata2' → 'Disk\u00a02'; falls back to capitalised id."""
     m = re.search(r"(\d+)$", drive_id)
-    return f"Disk {m.group(1)}" if m else drive_id.capitalize()
+    return f"Disk\u00a0{m.group(1)}" if m else drive_id.capitalize()
 
 
 def _ts(v: Any) -> float | None:

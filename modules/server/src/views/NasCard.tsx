@@ -244,9 +244,17 @@ export function NasCard({ item, api }: { item: NasItem; api: ServerApi | null })
           <div>
             <dt>Síť</dt>
             <dd data-testid="server-nas-net">
-              <span aria-label="odesílání">↑</span> {fmtRate(item.net_up_bps)}
+              <span style={{ whiteSpace: 'nowrap' }}>
+                <span aria-label="odesílání">↑</span>
+                {'\u00a0'}
+                {fmtRate(item.net_up_bps)}
+              </span>
               {' · '}
-              <span aria-label="příjem">↓</span> {fmtRate(item.net_down_bps)}
+              <span style={{ whiteSpace: 'nowrap' }}>
+                <span aria-label="příjem">↓</span>
+                {'\u00a0'}
+                {fmtRate(item.net_down_bps)}
+              </span>
             </dd>
           </div>
         )}
@@ -264,7 +272,6 @@ export function NasCard({ item, api }: { item: NasItem; api: ServerApi | null })
           <span className="srv-micro srv-nas-trends-caption">24 h</span>
           <div className="srv-nas-trends">
             <div className="srv-nas-trend-row">
-              <span className="srv-micro">CPU</span>
               <Trend
                 history={history}
                 series="cpu"
@@ -272,10 +279,10 @@ export function NasCard({ item, api }: { item: NasItem; api: ServerApi | null })
                 current={item.cpu_percent}
                 testId="server-nas-trend-cpu"
                 noHours
+                title="CPU"
               />
             </div>
             <div className="srv-nas-trend-row">
-              <span className="srv-micro">RAM</span>
               <Trend
                 history={history}
                 series="memory"
@@ -283,10 +290,10 @@ export function NasCard({ item, api }: { item: NasItem; api: ServerApi | null })
                 current={item.memory_percent}
                 testId="server-nas-trend-memory"
                 noHours
+                title="RAM"
               />
             </div>
             <div className="srv-nas-trend-row">
-              <span className="srv-micro">Síť ↑</span>
               <Trend
                 history={history}
                 series="net_up"
@@ -294,10 +301,10 @@ export function NasCard({ item, api }: { item: NasItem; api: ServerApi | null })
                 current={item.net_up_bps}
                 testId="server-nas-trend-net-up"
                 noHours
+                title="Síť ↑"
               />
             </div>
             <div className="srv-nas-trend-row">
-              <span className="srv-micro">Síť ↓</span>
               <Trend
                 history={history}
                 series="net_down"
@@ -305,6 +312,7 @@ export function NasCard({ item, api }: { item: NasItem; api: ServerApi | null })
                 current={item.net_down_bps}
                 testId="server-nas-trend-net-down"
                 noHours
+                title="Síť ↓"
               />
             </div>
           </div>

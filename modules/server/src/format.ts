@@ -52,15 +52,17 @@ export function uptimeLabel(since: string | null | undefined, now = Date.now()):
 export const daysLabel = (days: number) =>
   `${num(days, 0)}${NB}${czPlural(days, 'den', 'dny', 'dní')}`;
 
-/** Uptime in seconds → human-readable label (e.g. „běží 2 dny 3 h"). */
+/** Uptime in seconds → human-readable label (e.g. „14 dní", „14 dní 3 h", „5 h 12 min"). */
 export function uptimeSecondsLabel(seconds: number | null | undefined): string | null {
   if (seconds == null || !Number.isFinite(seconds)) return null;
   const days = Math.floor(seconds / 86400);
   const hours = Math.floor((seconds % 86400) / 3600);
-  if (days > 0) return `běží ${days}${NB}${czPlural(days, 'den', 'dny', 'dní')} ${hours}${NB}h`;
-  if (hours > 0) return `běží ${hours}${NB}h`;
-  const mins = Math.floor(seconds / 60);
-  return `běží ${mins}${NB}min`;
+  const mins = Math.floor((seconds % 3600) / 60);
+  if (days > 0 && hours > 0)
+    return `${days}${NB}${czPlural(days, 'den', 'dny', 'dní')} ${hours}${NB}h`;
+  if (days > 0) return `${days}${NB}${czPlural(days, 'den', 'dny', 'dní')}`;
+  if (hours > 0) return `${hours}${NB}h ${mins}${NB}min`;
+  return `${mins}${NB}min`;
 }
 
 /** „dnes“, „včera“, „před 395 dny“ from whole days. */

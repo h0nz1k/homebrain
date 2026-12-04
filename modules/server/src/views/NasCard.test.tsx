@@ -41,8 +41,8 @@ describe('NasCard – nas-ok', () => {
     await screen.findByTestId('server-nas-card');
     const drives = screen.getAllByTestId('server-nas-drive');
     expect(drives.length).toBe(2);
-    expect(drives[0]!.textContent).toContain('Disk 1');
-    expect(drives[1]!.textContent).toContain('Disk 2');
+    expect(drives[0]!.textContent).toContain('Disk\u00a01');
+    expect(drives[1]!.textContent).toContain('Disk\u00a02');
   });
 
   it('ukáže fakty (teplota, CPU, RAM, síť)', async () => {

@@ -16,6 +16,7 @@ import {
   loadModel,
   sortGuests,
   uptimeLabel,
+  uptimeSecondsLabel,
   uptimeShort,
   vmRows,
 } from './format.js';
@@ -40,6 +41,14 @@ describe('formáty', () => {
     expect(uptimeLabel('2026-10-30T06:00:00Z', now)).toBe(`běží 9${NB}dní 6${NB}h`);
     expect(uptimeLabel('2026-11-08T11:20:00Z', now)).toBe(`běží 40${NB}min`);
     expect(uptimeLabel(null, now)).toBeNull();
+  });
+  it('uptimeSecondsLabel: bez "běží", bez nulových hodin', () => {
+    expect(uptimeSecondsLabel(14 * 86400)).toBe(`14${NB}dní`);
+    expect(uptimeSecondsLabel(14 * 86400 + 3 * 3600)).toBe(`14${NB}dní 3${NB}h`);
+    expect(uptimeSecondsLabel(5 * 3600 + 12 * 60)).toBe(`5${NB}h 12${NB}min`);
+    expect(uptimeSecondsLabel(45 * 60)).toBe(`45${NB}min`);
+    expect(uptimeSecondsLabel(null)).toBeNull();
+    expect(uptimeSecondsLabel(undefined)).toBeNull();
   });
   it('disk / je systémový', () => {
     expect(diskName('/')).toBe('Systémový disk');

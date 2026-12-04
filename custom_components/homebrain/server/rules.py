@@ -129,21 +129,26 @@ def verdict(snap: dict[str, Any]) -> dict[str, Any]:
             vol_st = vol.get("status")
             if vol_st and vol_st != "normal":
                 cz = _DSM_STATUS_CZ.get(vol_st, f"je v stavu {vol_st}")
-                add("nas_volume", f"{nas_name}: {vol_label} {cz}", None, "critical")
+                add("nas_volume", f"{vol_label} na NAS {nas_name} {cz}", None, "critical")
             pct = vol.get("percent")
             if pct is not None:
-                add("nas_volume", f"{nas_name}: {vol_label}", pct, level(pct, *DISK))
+                add("nas_volume", f"{vol_label} na NAS {nas_name}", pct, level(pct, *DISK))
         for drv in nas_item.get("drives") or []:
             drv_label = drv.get("label") or drv.get("id", "")
             drv_st = drv.get("status")
             if drv_st and drv_st not in ("normal", "initialized"):
                 cz = _DSM_STATUS_CZ.get(drv_st, f"je v stavu {drv_st}")
-                add("nas_drive", f"{nas_name}: {drv_label} {cz}", None, "critical")
+                add("nas_drive", f"{drv_label} na NAS {nas_name} {cz}", None, "critical")
             if drv.get("bad_sectors") or drv.get("life_low"):
-                add("nas_drive", f"{nas_name}: {drv_label} má problémy", None, "warning")
+                add("nas_drive", f"{drv_label} na NAS {nas_name} má problémy", None, "warning")
             smart = drv.get("smart")
             if smart is not None and smart != "normal":
-                add("nas_drive", f"{nas_name}: {drv_label} S.M.A.R.T. {smart}", None, "warning")
+                add(
+                    "nas_drive",
+                    f"{drv_label} na NAS {nas_name} S.M.A.R.T. {smart}",
+                    None,
+                    "warning",
+                )
         if (nas_item.get("security") or {}).get("problem"):
             add("nas_security", "Bezpečnostní kontrola DSM hlásí problém", None, "warning")
         # NAS system temperature (warn >= NAS_TEMP_WARN).
@@ -154,7 +159,7 @@ def verdict(snap: dict[str, Any]) -> dict[str, Any]:
             drv_label = drv.get("label") or drv.get("id", "")
             add(
                 "nas_drive_temp",
-                f"{nas_name}: {drv_label}",
+                f"{drv_label} na NAS {nas_name}",
                 drv.get("temp_c"),
                 level(drv.get("temp_c"), *DRIVE_TEMP),
             )

@@ -240,7 +240,7 @@ const NAS_SERIAL = 'SYN0000TEST01';
 function mockNasVolume(overrides: Partial<NasVolume> = {}): NasVolume {
   return {
     id: 'volume_1',
-    label: 'Svazek 1',
+    label: 'Svazek\u00a01',
     status: 'normal',
     percent: 55,
     used_bytes: 1.1 * 1024 ** 4,
@@ -254,7 +254,7 @@ function mockNasVolume(overrides: Partial<NasVolume> = {}): NasVolume {
 function mockNasDrive(overrides: Partial<NasDrive> = {}): NasDrive {
   return {
     id: 'sata1',
-    label: 'Disk 1',
+    label: 'Disk\u00a01',
     status: 'normal',
     temp_c: 38,
     smart: null,
@@ -283,8 +283,8 @@ function mockNasItem(scenario: 'nas-ok' | 'nas-warn' | 'nas-crit' | 'nas-off'): 
     update: { available: false, installed: 'DSM 7.2.2-72806', latest: 'DSM 7.2.2-72806' },
     volumes: [mockNasVolume()],
     drives: [
-      mockNasDrive({ id: 'sata1', label: 'Disk 1' }),
-      mockNasDrive({ id: 'sata2', label: 'Disk 2' }),
+      mockNasDrive({ id: 'sata1', label: 'Disk 1' }),
+      mockNasDrive({ id: 'sata2', label: 'Disk 2' }),
     ],
     drive_count: 2,
     single_drive: false,
@@ -309,8 +309,8 @@ function mockNasItem(scenario: 'nas-ok' | 'nas-warn' | 'nas-crit' | 'nas-off'): 
         }),
       ],
       drives: [
-        mockNasDrive({ id: 'sata1', label: 'Disk 1', temp_c: 52 }),
-        mockNasDrive({ id: 'sata2', label: 'Disk 2' }),
+        mockNasDrive({ id: 'sata1', label: 'Disk 1', temp_c: 52 }),
+        mockNasDrive({ id: 'sata2', label: 'Disk 2' }),
       ],
       update: {
         available: true,
@@ -332,8 +332,8 @@ function mockNasItem(scenario: 'nas-ok' | 'nas-warn' | 'nas-crit' | 'nas-off'): 
         }),
       ],
       drives: [
-        mockNasDrive({ id: 'sata1', label: 'Disk 1', status: 'crashed', temp_c: 38 }),
-        mockNasDrive({ id: 'sata2', label: 'Disk 2' }),
+        mockNasDrive({ id: 'sata1', label: 'Disk 1', status: 'crashed', temp_c: 38 }),
+        mockNasDrive({ id: 'sata2', label: 'Disk 2' }),
       ],
     };
   }
@@ -410,21 +410,21 @@ export function createMockSnapshot(scenario: ServerScenario = 'ok'): ServerSnaps
           if (vol.status && vol.status !== 'normal') {
             reasons.push({
               kind: 'nas_volume',
-              label: `${nasItem.name}: ${vol.label} ${dsmStatusCz(vol.status)}`,
+              label: `${vol.label} na NAS ${nasItem.name} ${dsmStatusCz(vol.status)}`,
               value: null,
               level: 'critical',
             });
           } else if (vol.percent != null && vol.percent >= 95) {
             reasons.push({
               kind: 'nas_volume',
-              label: `${nasItem.name}: ${vol.label}`,
+              label: `${vol.label} na NAS ${nasItem.name}`,
               value: vol.percent,
               level: 'critical',
             });
           } else if (vol.percent != null && vol.percent >= 85) {
             reasons.push({
               kind: 'nas_volume',
-              label: `${nasItem.name}: ${vol.label}`,
+              label: `${vol.label} na NAS ${nasItem.name}`,
               value: vol.percent,
               level: 'warning',
             });
@@ -434,7 +434,7 @@ export function createMockSnapshot(scenario: ServerScenario = 'ok'): ServerSnaps
           if (drv.status && !['normal', 'initialized'].includes(drv.status)) {
             reasons.push({
               kind: 'nas_drive',
-              label: `${nasItem.name}: ${drv.label} ${dsmStatusCz(drv.status)}`,
+              label: `${drv.label} na NAS ${nasItem.name} ${dsmStatusCz(drv.status)}`,
               value: null,
               level: 'critical',
             });
