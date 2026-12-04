@@ -406,7 +406,7 @@ export const networkStyles = `
   stroke-width: 3px;
   stroke-linejoin: round;
 }
-.gw-chart .gw-chart-reference-label[data-off-scale] { font-size: 10px; font-style: italic; }
+.gw-chart .gw-chart-reference-label[data-off-scale] { font-size: 10px; font-style: italic; stroke-width: 5px; }
 .gw-chart-grid { stroke: var(--hb-t2); stroke-opacity: 0.28; }
 .gw-chart-axis { stroke: var(--hb-t2); stroke-opacity: 0.5; }
 .gw-chart-reference { stroke: var(--hb-t2); stroke-opacity: 0.8; }

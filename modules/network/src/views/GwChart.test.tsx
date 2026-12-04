@@ -63,6 +63,7 @@ describe('GwChart', () => {
     const zero = screen.getByText('0', { exact: true });
     expect(zero.getAttribute('y')).toBe('86%');
     expect(zero.getAttribute('dy')).toBe('-0.3em');
+    expect(screen.getByText('před 24 h').getAttribute('dx')).toBe('1.2em');
   });
 
   it('draws the limit on the axis and clips the warning stroke to the area above it', () => {

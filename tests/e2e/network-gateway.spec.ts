@@ -99,10 +99,13 @@ test.describe('Gateway card – gw-ok', () => {
           const zero = labelRect((value) => value === '0');
           const oldest = labelRect((value) => value.startsWith('před'));
           const hint = labelRect((value) => value.endsWith('(mimo graf)'));
-          const topGrid = svg.querySelector('.gw-chart-grid')!.getBoundingClientRect().top;
+          const [topGrid, midGrid] = Array.from(
+            svg.querySelectorAll('.gw-chart-grid'),
+            (line) => line.getBoundingClientRect().top,
+          );
           return {
-            zeroClearOfTime: zero.bottom <= oldest.top,
-            hintBelowTopGrid: hint.top > topGrid + 1,
+            zeroClearOfTime: zero.right <= oldest.left || zero.bottom <= oldest.top,
+            hintBetweenGrids: hint.top > topGrid! + 1 && hint.bottom < midGrid! - 1,
             height,
             fillsWidth: width === element.getBoundingClientRect().width,
             titleFits: title[0]!.right < title[1]!.left && title[1]!.right <= right,
@@ -117,7 +120,7 @@ test.describe('Gateway card – gw-ok', () => {
         });
         expect(layout).toEqual({
           zeroClearOfTime: true,
-          hintBelowTopGrid: true,
+          hintBetweenGrids: true,
           height: 92,
           fillsWidth: true,
           titleFits: true,

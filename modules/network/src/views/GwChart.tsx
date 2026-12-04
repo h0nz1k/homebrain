@@ -242,6 +242,7 @@ export function GwChart({
           <text
             key={label}
             x={['2%', '50%', '98%'][index]}
+            dx={index === 0 ? '1.2em' : undefined}
             y="97%"
             textAnchor={(['start', 'middle', 'end'] as const)[index]}
           >
