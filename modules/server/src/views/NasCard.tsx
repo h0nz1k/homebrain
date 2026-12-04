@@ -14,7 +14,7 @@ import { fmtBytes, fmtPct, fmtRate, fmtTemp, NB, volumeTone } from '../format.js
 import type { NasItem, ServerHistory } from '../types.js';
 import { Bar, Trend } from './parts.js';
 
-import { Card, Pill } from '@homebrain/ui';
+import { Card, Icon, Pill } from '@homebrain/ui';
 import { useCallback, useEffect, useState } from 'react';
 
 const DISK_THRESHOLDS: [number, number] = [85, 95];
@@ -160,24 +160,7 @@ export function NasCard({
         </header>
       )}
 
-      {/* DSM update notice: shown regardless of hideHeader (content, not header) */}
-      {dsmUpdate &&
-        (updateBlocked ? (
-          <span
-            className="srv-micro srv-nas-update"
-            data-testid="server-nas-update"
-            data-blocked=""
-          >
-            Aktualizace DSM až po opravě svazku
-          </span>
-        ) : (
-          <Pill tone="neutral" size="sm" className="srv-nas-update" data-testid="server-nas-update">
-            Aktualizace DSM{NB}
-            {dsmUpdate} k dispozici
-          </Pill>
-        ))}
-
-      {/* Volumes – N4: status chip shows fill/degraded state; forecast in orange next to bar */}
+      {/* Volumes – volume block first (item 5) */}
       {item.volumes.length > 0 && (
         <ul className="srv-list" data-testid="server-nas-volumes">
           {item.volumes.map((vol) => {
@@ -205,20 +188,18 @@ export function NasCard({
                     {fmtPct(vol.percent)}
                   </span>
                 </div>
-                <div className="srv-nas-bar-row">
-                  <Bar value={vol.percent ?? 0} tone={tone} label={`Zaplnění ${vol.label}`} />
-                  {/* N3: forecast in orange next to bar */}
-                  {vol.forecast && vol.forecast.days_to_full != null && (
-                    <span
-                      className="srv-nas-forecast-inline"
-                      data-testid="server-nas-forecast"
-                      data-tone="warn"
-                    >
-                      plný za ~{Math.round(vol.forecast.days_to_full)}
-                      {NB}dní
-                    </span>
-                  )}
-                </div>
+                {/* Bar takes full row width; forecast on its own line below */}
+                <Bar value={vol.percent ?? 0} tone={tone} label={`Zaplnění ${vol.label}`} />
+                {vol.forecast && vol.forecast.days_to_full != null && (
+                  <span
+                    className="srv-nas-forecast-inline"
+                    data-testid="server-nas-forecast"
+                    data-tone="warn"
+                  >
+                    plný za ~{Math.round(vol.forecast.days_to_full)}
+                    {NB}dní
+                  </span>
+                )}
                 {/* N4: Capacity line without average temperature */}
                 <small>
                   Využito{NB}
@@ -340,38 +321,62 @@ export function NasCard({
 
       {item.serial && (
         <div className="srv-nas-trends" data-testid="server-nas-trends">
-          <Trend
-            history={history}
-            metrics={[{ series: 'cpu', current: item.cpu_percent }]}
-            format={fmtPct}
-            title="Procesor NAS"
-            testId="server-nas-trend-cpu"
-            updatedAt={updatedAt}
-            showTitle
-          />
-          <Trend
-            history={history}
-            metrics={[{ series: 'memory', current: item.memory_percent }]}
-            format={fmtPct}
-            title="Paměť NAS"
-            testId="server-nas-trend-memory"
-            updatedAt={updatedAt}
-            showTitle
-          />
-          <Trend
-            history={history}
-            metrics={[
-              { series: 'net_down', current: item.net_down_bps, label: 'stahování', short: '↓' },
-              { series: 'net_up', current: item.net_up_bps, label: 'odesílání', short: '↑' },
-            ]}
-            format={fmtRate}
-            title="Síť NAS"
-            testId="server-nas-trend-net"
-            updatedAt={updatedAt}
-            showTitle
-          />
+          <section className="srv-nas-chart">
+            <h3>Procesor</h3>
+            <Trend
+              history={history}
+              metrics={[{ series: 'cpu', current: item.cpu_percent }]}
+              format={fmtPct}
+              title="Procesor NAS"
+              testId="server-nas-trend-cpu"
+              updatedAt={updatedAt}
+            />
+          </section>
+          <section className="srv-nas-chart">
+            <h3>Paměť</h3>
+            <Trend
+              history={history}
+              metrics={[{ series: 'memory', current: item.memory_percent }]}
+              format={fmtPct}
+              title="Paměť NAS"
+              testId="server-nas-trend-memory"
+              updatedAt={updatedAt}
+            />
+          </section>
+          <section className="srv-nas-chart">
+            <h3>Síť</h3>
+            <Trend
+              history={history}
+              metrics={[
+                { series: 'net_down', current: item.net_down_bps, label: 'stahování', short: '↓' },
+                { series: 'net_up', current: item.net_up_bps, label: 'odesílání', short: '↑' },
+              ]}
+              format={fmtRate}
+              title="Síť NAS"
+              testId="server-nas-trend-net"
+              updatedAt={updatedAt}
+            />
+          </section>
         </div>
       )}
+
+      {/* DSM update notice: moved to bottom as muted info (item 5) */}
+      {dsmUpdate &&
+        (updateBlocked ? (
+          <span
+            className="srv-micro srv-nas-update"
+            data-testid="server-nas-update"
+            data-blocked=""
+          >
+            Aktualizace DSM až po opravě svazku
+          </span>
+        ) : (
+          <p className="srv-note srv-nas-update-note" data-testid="server-nas-update">
+            <Icon name="info" size={14} aria-hidden={true} />
+            Aktualizace DSM{NB}
+            {dsmUpdate} k dispozici
+          </p>
+        ))}
 
       {/* Info: security problem */}
       {item.security.problem && (

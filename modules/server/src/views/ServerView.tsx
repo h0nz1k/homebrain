@@ -273,13 +273,15 @@ function Hero({ snap }: { snap: ServerSnapshot }) {
 
 // ─── Device tile (button in Zařízení card) ───────────────────────────────────
 
+type TileValue = { text: string; tone?: 'warn' | 'crit' };
+
 interface DeviceTileProps {
   kind: DeviceKind;
   bays?: 1 | 2 | 4;
   name: string;
   role: string;
   tone: BarTone;
-  values: string[];
+  values: TileValue[];
   targetId: string;
   testId?: string;
 }
@@ -313,7 +315,9 @@ function DeviceTile({ kind, bays, name, role, tone, values, targetId, testId }: 
       {values.length > 0 && (
         <span className="srv-dt-values">
           {values.map((v, i) => (
-            <span key={i}>{v}</span>
+            <span key={i} data-tone={v.tone}>
+              {v.text}
+            </span>
           ))}
         </span>
       )}
@@ -331,34 +335,51 @@ function DevicesCard({ snap }: { snap: ServerSnapshot }) {
   const hasGuests = hasProxmoxGuests || hasGlancesVms;
   const limits = snap.thresholds ?? { memory: DEFAULT_LIMITS, disk: DEFAULT_LIMITS };
 
-  // Host tile values: CPU %, RAM %, max temp — all with labels
-  const hostValues: string[] = [];
-  if (snap.cpu?.percent != null) hostValues.push(`CPU${NB}${fmtPct(snap.cpu.percent)}`);
-  else if (node?.cpu_percent != null) hostValues.push(`CPU${NB}${fmtPct(node.cpu_percent)}`);
-  if (snap.memory?.percent != null) hostValues.push(`RAM${NB}${fmtPct(snap.memory.percent)}`);
-  else if (node?.mem_percent != null) hostValues.push(`RAM${NB}${fmtPct(node.mem_percent)}`);
-  const tempVal = snap.temperatures?.cpu_max ?? snap.temperatures?.composite;
-  if (tempVal != null) hostValues.push(`Teplota${NB}${fmtTemp(tempVal)}`);
+  // Helper: sort values so warning/crit come first
+  const prioritize = (vals: TileValue[]): TileValue[] =>
+    [...vals].sort((a, b) => TONE_RANK[b.tone ?? 'neutral'] - TONE_RANK[a.tone ?? 'neutral']);
 
-  // Guest tile values — running count · RAM sum · worst issue (warning state)
-  const guestValues: string[] = [];
+  // Host tile values: CPU %, RAM %, max temp — warning metrics first
+  const hostValues: TileValue[] = [];
+  const cpuPct = snap.cpu?.percent ?? node?.cpu_percent ?? null;
+  if (cpuPct != null) hostValues.push({ text: `CPU${NB}${fmtPct(cpuPct)}` });
+  const memPct = snap.memory?.percent ?? node?.mem_percent ?? null;
+  if (memPct != null) {
+    const mt = barTone(memPct, limits.memory);
+    hostValues.push({
+      text: `RAM${NB}${fmtPct(memPct)}`,
+      tone: mt === 'warn' || mt === 'crit' ? mt : undefined,
+    });
+  }
+  const tempVal = snap.temperatures?.cpu_max ?? snap.temperatures?.composite;
+  if (tempVal != null) {
+    const sensors = snap.temperatures?.sensors ?? [];
+    const tt = levelTone(worst(sensors.map((t) => t.level)));
+    hostValues.push({
+      text: `Teplota${NB}${fmtTemp(tempVal)}`,
+      tone: tt === 'warn' || tt === 'crit' ? tt : undefined,
+    });
+  }
+
+  // Guest tile values — warning issue first if any, then running count + RAM sum
+  const guestValues: TileValue[] = [];
   if (hasProxmoxGuests) {
     const guests = proxmox!.guests;
     const runningGuests = guests.filter((g) => g.status === 'running');
     const running = runningGuests.length;
-    guestValues.push(`${running}${NB}z${NB}${guests.length}${NB}běží`);
-    const ramSum = runningGuests.reduce((s, g) => s + (g.mem_bytes ?? 0), 0);
-    if (ramSum > 0) guestValues.push(`RAM${NB}${fmtBytes(ramSum)}`);
     const issues = guestIssues(snap);
     if (issues[0]) {
       const shortText =
         issues[0].text.length > 40 ? issues[0].text.slice(0, 37) + '…' : issues[0].text;
-      guestValues.push(shortText);
+      guestValues.push({ text: shortText, tone: issues[0].level === 'critical' ? 'crit' : 'warn' });
     }
+    guestValues.push({ text: `${running}${NB}z${NB}${guests.length}${NB}běží` });
+    const ramSum = runningGuests.reduce((s, g) => s + (g.mem_bytes ?? 0), 0);
+    if (ramSum > 0) guestValues.push({ text: `RAM${NB}${fmtBytes(ramSum)}` });
   } else if (hasGlancesVms) {
     const rows = vmRows(snap);
     const running = rows.length;
-    guestValues.push(`${running}${NB}VM`);
+    guestValues.push({ text: `${running}${NB}VM` });
   }
 
   const hostName = node?.name ?? snap.host?.title ?? 'Server';
@@ -375,7 +396,7 @@ function DevicesCard({ snap }: { snap: ServerSnapshot }) {
           name={hostName}
           role={proxmox ? 'Proxmox VE' : 'Server'}
           tone={ht}
-          values={hostValues.slice(0, 3)}
+          values={prioritize(hostValues).slice(0, 3)}
           targetId={SERVER_ANCHORS.host}
           testId="server-device-tile-host"
         />
@@ -394,7 +415,7 @@ function DevicesCard({ snap }: { snap: ServerSnapshot }) {
         {/* NAS tiles */}
         {nasItems.map((item, idx) => {
           const nt = nasTone(item.status);
-          const nasVals: string[] = [];
+          const nasVals: TileValue[] = [];
           const worstVol = item.volumes
             .map((vol) => ({ percent: vol.percent, tone: volumeTone(vol, limits.disk) }))
             .reduce<{ percent: number | null; tone: BarTone } | null>(
@@ -406,14 +427,20 @@ function DevicesCard({ snap }: { snap: ServerSnapshot }) {
                   : top,
               null,
             );
-          if (worstVol?.percent != null) nasVals.push(`Svazek${NB}${fmtPct(worstVol.percent)}`);
+          if (worstVol?.percent != null) {
+            const vt = worstVol.tone;
+            nasVals.push({
+              text: `Svazek${NB}${fmtPct(worstVol.percent)}`,
+              tone: vt === 'warn' || vt === 'crit' ? vt : undefined,
+            });
+          }
           if (item.temperature_c != null)
-            nasVals.push(`Teplota${NB}${fmtTemp(item.temperature_c)}`);
+            nasVals.push({ text: `Teplota${NB}${fmtTemp(item.temperature_c)}` });
           const okDrives = item.drives.filter(
             (d) => !d.status || d.status === 'normal' || d.status === 'initialized',
           ).length;
           if (item.drives.length > 0)
-            nasVals.push(`Disky${NB}${okDrives}/${item.drives.length}${NB}v${NB}pořádku`);
+            nasVals.push({ text: `Disky${NB}${okDrives}/${item.drives.length}${NB}v${NB}pořádku` });
           const driveCount = item.drive_count ?? item.drives.length;
           const driveRole = `NAS${NB}· ${czCount(driveCount, 'disk', 'disky', 'disků')}`;
           return (
@@ -424,7 +451,7 @@ function DevicesCard({ snap }: { snap: ServerSnapshot }) {
               name={item.model ?? item.name}
               role={driveRole}
               tone={nt}
-              values={nasVals.slice(0, 3)}
+              values={prioritize(nasVals).slice(0, 3)}
               targetId={idx === 0 ? SERVER_ANCHORS.nas : `server-nas-${item.serial ?? idx}`}
               testId={`server-device-tile-nas-${idx}`}
             />
@@ -482,11 +509,11 @@ function DeviceSectionHeader({
           {role}
           {meta && (
             <>
-              {`${NB}· `}
+              {`\u00a0· `}
               <span className="srv-sh-meta">{meta}</span>
             </>
           )}
-          {extra && <span className="srv-meta-procs">{`${NB}· ${extra}`}</span>}
+          {extra && <span className="srv-meta-procs">{`\u00a0· ${extra}`}</span>}
         </p>
       </div>
       <span className="srv-sh-status">
@@ -667,50 +694,58 @@ function Disks({ snap, proxmox }: { snap: ServerSnapshot; proxmox?: ProxmoxSnaps
     <Card className="srv-panel" data-testid="server-disks" id={SERVER_ANCHORS.disk} tabIndex={-1}>
       <h3>{title}</h3>
       {hasGlancesDisks && (
-        <ul className="srv-list srv-disks">
-          {disks.map((d) => {
-            const tone = barTone(d.percent, limits);
-            return (
-              <li key={d.mount} data-testid="server-disk" data-tone={tone}>
+        <>
+          {proxmox?.storages.length ? <h4 className="srv-subheading">Disky hostitele</h4> : null}
+          <ul className="srv-list srv-disks">
+            {disks.map((d) => {
+              const tone = barTone(d.percent, limits);
+              return (
+                <li key={d.mount} data-testid="server-disk" data-tone={tone}>
+                  <div className="srv-row-head">
+                    <b>{diskName(d.mount)}</b>
+                    <span className="srv-row-val">{fmtPct(d.percent)}</span>
+                  </div>
+                  <Bar value={d.percent ?? 0} tone={tone} label={`Zaplnění ${diskName(d.mount)}`} />
+                  <small>
+                    využito{NB}
+                    {fmtBytes(
+                      d.used_bytes ??
+                        (d.size_bytes != null && d.free_bytes != null
+                          ? d.size_bytes - d.free_bytes
+                          : null),
+                      2,
+                    )}{' '}
+                    z{NB}
+                    {fmtBytes(d.size_bytes, 2)}
+                  </small>
+                </li>
+              );
+            })}
+            {swap?.total_bytes ? (
+              <li data-testid="server-swap">
                 <div className="srv-row-head">
-                  <b>{diskName(d.mount)}</b>
-                  <span className="srv-row-val">{fmtPct(d.percent)}</span>
+                  <b>Odkládací prostor</b>
+                  <span className="srv-row-val">{fmtPct(swap.percent)}</span>
                 </div>
-                <Bar value={d.percent ?? 0} tone={tone} label={`Zaplnění ${diskName(d.mount)}`} />
+                <Bar
+                  value={swap.percent ?? 0}
+                  tone="neutral"
+                  label="Využití odkládacího prostoru"
+                />
                 <small>
                   využito{NB}
-                  {fmtBytes(
-                    d.used_bytes ??
-                      (d.size_bytes != null && d.free_bytes != null
-                        ? d.size_bytes - d.free_bytes
-                        : null),
-                    2,
-                  )}{' '}
-                  z{NB}
-                  {fmtBytes(d.size_bytes, 2)}
+                  {fmtBytes(swap.used_bytes, 2)} z{NB}
+                  {fmtBytes(swap.total_bytes, 2)}
                 </small>
               </li>
-            );
-          })}
-          {swap?.total_bytes ? (
-            <li data-testid="server-swap">
-              <div className="srv-row-head">
-                <b>Odkládací prostor</b>
-                <span className="srv-row-val">{fmtPct(swap.percent)}</span>
-              </div>
-              <Bar value={swap.percent ?? 0} tone="neutral" label="Využití odkládacího prostoru" />
-              <small>
-                využito{NB}
-                {fmtBytes(swap.used_bytes, 2)} z{NB}
-                {fmtBytes(swap.total_bytes, 2)}
-              </small>
-            </li>
-          ) : null}
-        </ul>
+            ) : null}
+          </ul>
+        </>
       )}
       {proxmox && proxmox.storages.length > 0 && (
         <>
           {hasGlancesDisks && <hr className="srv-hairline" aria-hidden="true" />}
+          <h4 className="srv-subheading">Úložiště Proxmoxu</h4>
           <ProxmoxStorages proxmox={proxmox} />
         </>
       )}
@@ -897,6 +932,7 @@ function NasSection({
       data-testid="server-nas-dsm-link"
     >
       Otevřít DSM
+      <Icon name="arrow" size={14} aria-hidden={true} />
     </a>
   ) : null;
 
@@ -996,12 +1032,12 @@ export default function ServerView({ connection }: ModuleViewProps) {
     // Consumers block (5d): computed here and passed into ProxmoxGuests
     const consumers: HostConsumer[] = proxmoxOk ? hostConsumers(snap) : [];
 
-    // Guests section header meta: running count + sort (item 6)
+    // Guests section header meta: running count + sort (item 8)
     const guestCount = proxmoxOk?.guests.length ?? 0;
     const guestRunning = proxmoxOk?.guests.filter((g) => g.status === 'running').length ?? 0;
     const guestsMeta =
       proxmoxOk && guestCount > 0
-        ? `běží${NB}${guestRunning}${NB}z${NB}${guestCount}${NB}· podle CPU`
+        ? `${guestRunning}${NB}z${NB}${guestCount}${NB}spuštěno${NB}· řazeno podle CPU`
         : null;
 
     // Guests section: Proxmox guests section or Glances VMs (never both)
@@ -1017,7 +1053,7 @@ export default function ServerView({ connection }: ModuleViewProps) {
           id="server-guests-heading"
           kind="vm"
           name="Virtuální stroje"
-          role={proxmoxOk ? `běží na${NB}${hostName}` : 'Glances'}
+          role={proxmoxOk ? `na${NB}${hostName}` : 'Glances'}
           meta={guestsMeta}
           tone={gt}
         />

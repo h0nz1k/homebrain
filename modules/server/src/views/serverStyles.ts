@@ -46,7 +46,9 @@ export const serverStyles = `
   .srv-tile > .srv-trend { margin-top: 0; }
   .srv-tiles > .srv-note { grid-row: span 2; }
 }
-.srv-tile h3, .srv-panel h3 { font-size: 14px; font-weight: 600; color: var(--hb-t2); letter-spacing: 0; }
+.srv-tile h3 { font-size: 14px; font-weight: 600; color: var(--hb-t2); letter-spacing: 0; }
+.srv-panel h3 { font-size: 15px; font-weight: 600; color: var(--hb-t1); letter-spacing: 0; }
+.srv-subheading { font-size: 14px; font-weight: 600; color: var(--hb-t2); margin: 0; }
 .srv-value { font-size: 34px; line-height: 1.15; font-weight: 650; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .srv-value span { color: var(--hb-t2); font-weight: 500; margin-right: 4px; }
 .srv-value .srv-value-prefix { margin-right: 0; }
@@ -181,7 +183,7 @@ export const serverStyles = `
 .srv-guest-head b { font-weight: 600; font-size: 15px; overflow-wrap: anywhere; }
 .srv-guest-head small, .srv-guest-alloc { color: var(--hb-t2); font-size: 13px; font-variant-numeric: tabular-nums; }
 .srv-guest-head .srv-guest-state { margin-left: auto; align-self: center; }
-.srv-guest-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px 20px; }
+.srv-guest-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px 20px; align-items: end; }
 .srv-gm { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .srv-gm > small { color: var(--hb-t2); font-size: 12px; }
 .srv-gm-val { font-size: 14px; font-weight: 500; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
@@ -300,6 +302,8 @@ export const serverStyles = `
 .srv-dt-status { grid-row: 1; grid-column: 3; align-self: start; }
 .srv-dt-chevron { grid-row: 1 / 3; grid-column: 4; display: flex; align-items: center; padding-left: 4px; color: var(--hb-t2); }
 .srv-dt-values { grid-row: 2; grid-column: 2 / 4; display: flex; flex-wrap: wrap; gap: 2px 10px; font-size: 13px; color: var(--hb-t2); font-variant-numeric: tabular-nums; }
+.srv-dt-values span[data-tone='warn'] { color: var(--hb-warn); font-weight: 600; }
+.srv-dt-values span[data-tone='crit'] { color: var(--hb-crit); font-weight: 600; }
 
 /* ─── Device section header (above each device's cards) ─────────────────── */
 .srv-device-section { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
@@ -314,7 +318,7 @@ export const serverStyles = `
 /* Section header icon: 40 px on desktop, 32 px on phone (overridden below) */
 .srv-sh-icon svg { width: 40px; height: 40px; }
 .srv-sh-body { grid-column: 2; display: flex; flex-direction: column; gap: 1px; min-width: 0; }
-.srv-sh-name { font-size: 18px; font-weight: 650; letter-spacing: -0.01em; margin: 0; color: var(--hb-t1); }
+.srv-sh-name { font-size: 22px; font-weight: 650; letter-spacing: -0.01em; margin: 0; color: var(--hb-t1); }
 .srv-sh-role { font-size: 13px; color: var(--hb-t2); margin: 0; }
 .srv-sh-meta { font-weight: 400; }
 .srv-sh-status { grid-column: 3; align-self: start; }
@@ -336,7 +340,16 @@ export const serverStyles = `
   .srv-dt-icon svg { width: 40px !important; height: 40px !important; }
   /* Section header: smaller icon and tighter spacing on phone */
   .srv-sh-icon svg { width: 32px !important; height: 32px !important; }
-  .srv-device-section + .srv-device-section { padding-top: 24px; }
+  .srv-device-section + .srv-device-section { padding-top: 24px; margin-top: 0; }
+  /* NAS section header phone: status on row 2, DSM button on row 3, icon spans all */
+  .srv-section-header--nas { grid-template-columns: auto 1fr; row-gap: 6px; }
+  .srv-section-header--nas .srv-sh-status { grid-column: 2; grid-row: 2; align-self: start; }
+  .srv-section-header--nas .srv-sh-right { grid-column: 2; grid-row: 3; }
+  .srv-section-header--nas .srv-sh-icon { grid-row: 1 / 4; }
+  .srv-section-header--nas .srv-nas-dsm-link { width: 100%; min-height: 44px; }
+  /* Guest net metric: ↓/↑ always on separate lines on phone */
+  .srv-gm[data-metric='net'] .srv-gm-val { display: flex; flex-direction: column; gap: 1px; }
+  .srv-gm[data-metric='net'] .srv-gm-val span { white-space: nowrap; }
 }
 
 /* NAS (Synology DSM) */
@@ -364,7 +377,7 @@ export const serverStyles = `
 .srv-nas-bar-row { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .srv-nas-bar-row > :first-child { flex: 1; min-width: 0; }
 .srv-nas-forecast-inline { color: var(--hb-warn); font-weight: 600; font-size: 13px; white-space: nowrap; }
-.srv-nas-badge--warn { color: var(--hb-warn); }
+.srv-nas-badge--warn { color: var(--hb-warn); font-size: 13px; font-weight: 650; }
 .srv-nas-drives .srv-nas-badge--crit { font-size: 14px; font-weight: 700; }
 .srv-nas-warnings { display: flex; flex-wrap: wrap; gap: 4px 12px; }
 .srv-nas-warning { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; color: var(--hb-warn); font-weight: 600; }
@@ -373,15 +386,18 @@ export const serverStyles = `
 .srv-nas-badge--crit { color: var(--hb-crit); }
 .srv-nas-icon { font-style: normal; }
 .srv-nas-note--warn { color: var(--hb-warn); font-weight: 600; }
+.srv-nas-update-note { display: flex; align-items: center; gap: 5px; }
 .srv-nas-trends { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; gap: 8px 20px; }
 .srv-nas-trends > .srv-trend { margin-top: 0; }
+.srv-nas-chart { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.srv-nas-chart h3 { margin: 0; font-size: 14px; font-weight: 600; color: var(--hb-t2); }
 @media (max-width: 1050px) {
   .srv-nas-trends { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .srv-nas-trends > :last-child { grid-column: 1 / -1; }
 }
-.srv-nas-dsm-link { display: inline-flex; align-items: center; gap: 4px; font-size: 14px; color: var(--hb-ac); text-decoration: none; font-weight: 500; }
-.srv-nas-dsm-link:hover { text-decoration: underline; }
-.srv-nas-dsm-link:focus-visible { outline: 2px solid var(--hb-ac); outline-offset: 2px; border-radius: 4px; }
+.srv-nas-dsm-link { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 6px 12px; border-radius: 8px; min-height: 36px; border: 1.5px solid color-mix(in srgb, var(--hb-ac) 40%, transparent); font-size: 14px; color: var(--hb-ac); text-decoration: none; font-weight: 500; transition: background var(--hb-dur-1, 120ms); }
+.srv-nas-dsm-link:hover { text-decoration: none; background: color-mix(in srgb, var(--hb-ac) 8%, transparent); }
+.srv-nas-dsm-link:focus-visible { outline: 2px solid var(--hb-ac); outline-offset: 2px; border-radius: 8px; }
 @media (max-width: 560px) {
   .srv-nas-trends { grid-template-columns: minmax(0, 1fr); }
   .srv-nas-facts > div:nth-child(odd):last-child { grid-column: 1 / -1; }

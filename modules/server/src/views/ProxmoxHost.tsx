@@ -4,7 +4,7 @@ import {
   hostConsumers,
   hostCores,
   levelTone,
-  onCoresLabel,
+  coresLabel,
   SERVER_ANCHORS,
   type HostConsumer,
 } from '../format.js';
@@ -34,7 +34,7 @@ export function HostConsumersBlock({
     >
       <span className="srv-micro">Kdo vytěžuje hostitele</span>
       <small className="srv-consumers-hint" data-testid="server-host-consumers-hint">
-        {cores ? `podíl ${onCoresLabel(cores)} hostitele` : 'podíl na celém hostiteli'}
+        {cores ? `podíl na CPU hostitele (${coresLabel(cores)})` : 'podíl na CPU hostitele'}
       </small>
       {consumers.map((c) => (
         <span key={c.vmid} className="srv-consumer">

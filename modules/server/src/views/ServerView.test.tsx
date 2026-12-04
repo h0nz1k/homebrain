@@ -173,7 +173,7 @@ describe('Proxmox VE', () => {
     expect(storages.some((row) => row.textContent?.includes('pve'))).toBe(false);
     // Consumers (item 5d): moved into guests card
     expect(screen.getByTestId('server-host-consumers').textContent).toBe(
-      `Kdo vytěžuje hostitelepodíl na 4${NB}jádrech hostiteleweb 31${NB}%ha-vm 7${NB}%db 5${NB}%`,
+      `Kdo vytěžuje hostitelepodíl na CPU hostitele (4 jádra)web 31${NB}%ha-vm 7${NB}%db 5${NB}%`,
     );
     expect(screen.queryByTestId('server-vms')).toBeNull();
     // „Co s tím\" focuses the guest row
@@ -197,7 +197,7 @@ describe('Proxmox VE', () => {
     ]);
     const [web, ha, db, backup, lab] = guests;
     expect(web!.textContent).toContain(`VM 102`);
-    expect(web!.textContent).toContain(`31${NB}% · 4${NB}vCPU`);
+    expect(web!.textContent).toContain(`31${NB}% z 4${NB}vCPU`);
     expect(web!.textContent).toContain(`přiděleno 64,0${NB}GiB`);
     expect(web!.textContent).toContain(`↓${NB}640${NB}kB/s ↑${NB}150${NB}kB/s`);
     expect(web!.textContent).toContain(`běží 36${NB}dní`);
@@ -223,7 +223,7 @@ describe('Proxmox VE', () => {
     const sheet = screen.getByTestId('server-guest-sheet');
     expect(sheet.textContent).toContain('Virtuální stroj · VM 101');
     expect(screen.getByTestId('server-guest-cpu').textContent).toBe(
-      `14${NB}% · 2${NB}vCPU7${NB}% celého hostitele`,
+      `14${NB}% z 2${NB}vCPU7${NB}% celého hostitele`,
     );
     expect(screen.getByTestId('server-guest-disk').textContent).toBe(`přiděleno 32,0${NB}GiB`);
     const cpuTrend = await screen.findByTestId('server-guest-trend-cpu');
@@ -510,7 +510,7 @@ describe('By-device polish – hosté sekce (položka 6)', () => {
     const guestsSection = screen.getByTestId('server-guests-section');
     // The section header role text contains the count
     const roleEl = guestsSection.querySelector('.srv-sh-role');
-    expect(roleEl?.textContent).toContain('běží');
+    expect(roleEl?.textContent).toContain('spuštěno');
     expect(roleEl?.textContent).toMatch(/\d/);
   });
 });
