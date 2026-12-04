@@ -43,8 +43,8 @@ async function textContrast(page: Page, selector: string): Promise<TextContrast[
       return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
     };
     return roots.flatMap((root) =>
-      [root, ...root.querySelectorAll('*')].flatMap((el) => {
-        const own = Array.from(el.childNodes)
+      [root, ...Array.from(root.querySelectorAll('*'))].flatMap((el) => {
+        const own = Array.from<ChildNode>(el.childNodes)
           .filter((n) => n.nodeType === Node.TEXT_NODE)
           .map((n) => n.textContent!.trim())
           .join(' ')
