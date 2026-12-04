@@ -1,5 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
+const SCREENSHOT_DIR = 'test-results/server-nas-r4';
+
 // Server (dev mock: synthetic Proxmox host with 4 VMs, `?server=` scenario).
 
 async function noSidewaysScroll(page: Page) {
@@ -7,6 +9,32 @@ async function noSidewaysScroll(page: Page) {
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
   );
   expect(overflow).toBeLessThanOrEqual(0);
+}
+
+/** Check actual text lines and bounds in both the host and NAS charts. */
+async function expectChartLabelsToFit(page: Page) {
+  const issues = await page.locator('.srv-chart').evaluateAll((charts) =>
+    charts.flatMap((chart) => {
+      const bounds = chart.getBoundingClientRect();
+      return Array.from(
+        chart.querySelectorAll('.srv-chart-row > *, .srv-chart-times > *, .srv-chart-legend > *'),
+      ).flatMap((label) => {
+        const range = document.createRange();
+        range.selectNodeContents(label);
+        const rects = Array.from(range.getClientRects());
+        const wraps = new Set(rects.map((rect) => Math.round(rect.top))).size > 1;
+        const spills = rects.some(
+          (rect) => rect.left < bounds.left - 1 || rect.right > bounds.right + 1,
+        );
+        const overlaps =
+          label.nextElementSibling &&
+          label.getBoundingClientRect().right >
+            label.nextElementSibling.getBoundingClientRect().left + 1;
+        return wraps || spills || overlaps ? [label.textContent] : [];
+      });
+    }),
+  );
+  expect(issues).toEqual([]);
 }
 
 test.describe('Server', () => {
@@ -42,6 +70,9 @@ test.describe('Server', () => {
     });
     await expect(page.getByTestId('server-tile-ram')).toHaveAttribute('data-tone', 'warn');
     await expect(page.getByTestId('server-hero')).toHaveAttribute('data-server-state', 'warn');
+    const chart = page.getByTestId('server-trend-memory');
+    await expect(chart.getByText(/^limit 85\s%$/)).toBeVisible();
+    await expect(chart.locator('.srv-chart-limit')).toHaveAttribute('stroke-dasharray', '4 3');
   });
 
   test('nedostupný server je klidný stav', async ({ page }) => {
@@ -50,6 +81,8 @@ test.describe('Server', () => {
       timeout: 20_000,
     });
     await expect(page.getByTestId('server-tile-cpu')).toHaveCount(0);
+    await expect(page.getByTestId('server-tile-temp')).toHaveCount(0);
+    await expect(page.getByTestId('server-disks')).toHaveCount(0);
     await noSidewaysScroll(page);
   });
 
@@ -261,6 +294,32 @@ test.describe('NAS Synology', () => {
     await expect(page.getByTestId('server-nas-status')).toContainText('V pořádku');
     await expect(page.getByTestId('server-nas-dsm-link')).toBeVisible();
     await expect(page.getByTestId('server-nas-dsm-link')).toHaveAttribute('target', '_blank');
+    await expect(page.getByTestId('server-disk')).toHaveCount(3);
+    await expect(page.getByTestId('server-trend-temperature').getByRole('img')).toBeVisible();
+    const trends = page.getByTestId('server-nas-trends');
+    for (const [id, title] of [
+      ['cpu', 'Procesor NAS'],
+      ['memory', 'Paměť NAS'],
+      ['net', 'Síť NAS'],
+    ] as const) {
+      const trend = trends.getByTestId(`server-nas-trend-${id}`);
+      await expect(trend.getByText(`${title} · 24 h`)).toBeVisible();
+      await expect(trend.getByText(/^špička /)).toBeVisible();
+      await expect(trend.getByText('před 24 h')).toBeVisible();
+      await expect(trend.getByText('před 12 h')).toBeVisible();
+      await expect(trend.getByText('teď')).toBeVisible();
+    }
+    const network = trends.getByTestId('server-nas-trend-net');
+    await expect(network.getByRole('img', { name: /stahování.*odesílání/ })).toBeVisible();
+    await expect(network.locator('g[data-series] polyline')).toHaveCount(2);
+    await expect(network.locator('g[data-series="net_up"] polyline')).toHaveCSS(
+      'stroke-dasharray',
+      '4px, 3px',
+    );
+    await expect(network.locator('.srv-chart-legend > span')).toHaveText([
+      'stahování',
+      'odesílání',
+    ]);
     await noSidewaysScroll(page);
   });
 
@@ -293,8 +352,7 @@ test.describe('NAS Synology', () => {
 
   test('screenshoty NAS (360/800/1440, světlý i tmavý)', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'desktop', 'screenshots: desktop project only');
-    test.setTimeout(120_000);
-    const dir = 'test-results/server-nas-r3';
+    test.setTimeout(240_000);
     for (const scenario of ['nas-ok', 'nas-warn', 'nas-crit'] as const) {
       for (const theme of ['light', 'dark'] as const) {
         for (const [w, h] of [
@@ -305,8 +363,25 @@ test.describe('NAS Synology', () => {
           await page.setViewportSize({ width: w, height: h });
           await page.goto(`/homebrain-server?server=${scenario}&theme=${theme}`);
           await expect(page.getByTestId('server-nas-card')).toBeVisible({ timeout: 20_000 });
+          await expect(page.locator('.hb-shell')).toHaveAttribute('data-theme', theme);
+          await expect(page.getByTestId('server-nas-trend-net').getByRole('img')).toBeVisible();
+          await expect(page.getByTestId('server-trend-temperature').getByRole('img')).toBeVisible();
+          if (w === 360) {
+            await noSidewaysScroll(page);
+            await expectChartLabelsToFit(page);
+            const hero = (await page.getByTestId('server-hero').boundingBox())!;
+            const nas = (await page.getByTestId('server-nas-section').boundingBox())!;
+            const host = (await page.getByTestId('server-tile-cpu').boundingBox())!;
+            if (scenario !== 'nas-ok') {
+              expect(hero.y + hero.height).toBeLessThan(nas.y);
+              expect(nas.y + nas.height).toBeLessThan(host.y);
+            } else {
+              expect(hero.y + hero.height).toBeLessThan(host.y);
+              expect(host.y + host.height).toBeLessThan(nas.y);
+            }
+          }
           await page.screenshot({
-            path: `${dir}/${scenario}-${theme}-${w}x${h}.png`,
+            path: `${SCREENSHOT_DIR}/${scenario}-${theme}-${w}x${h}.png`,
             fullPage: true,
           });
         }
