@@ -335,10 +335,14 @@ describe('Gateway formatters', () => {
   });
 
   it('gatewayHistory returns series data for configured gateway', async () => {
-    const api = createMockNetworkApi({ role: 'owner', gateway: 'gw-ok' });
+    const api = createMockNetworkApi({ role: 'owner', gateway: 'gw-ok', now: () => 100_000 });
+    const { gateway } = await api.get();
     const hist = await api.gatewayHistory(24);
     expect(hist.hours).toBe(24);
     expect(hist.series.wan_down?.length).toBeGreaterThan(0);
     expect(hist.series.wan_up?.length).toBeGreaterThan(0);
+    expect(hist.series.wan_down?.at(-1)?.[1]).toBe(gateway?.wan_down_bps);
+    expect(hist.series.wan_up?.at(-1)?.[1]).toBe(gateway?.wan_up_bps);
+    expect(await api.gatewayHistory(24)).toEqual(hist);
   });
 });

@@ -460,6 +460,8 @@ const MOCK_WARN_OUTAGES = [
   { startAgo: 12 * 3600, endAgo: 12 * 3600 - 600 },
   { startAgo: 7200, endAgo: 6300 },
 ] as const;
+const MOCK_WAN_DOWN_BPS = 38_000_000;
+const MOCK_WAN_UP_BPS = 6_000_000;
 const MOCK_ROUTER_LIMIT_MS = 50;
 const MOCK_INTERNET_LIMIT_MS = 100;
 
@@ -483,8 +485,8 @@ function mockGatewaySnapshot(scenario: GatewayScenario, now: number): GatewaySna
     latency_ms: 1.2,
     latency_warn_ms: MOCK_ROUTER_LIMIT_MS,
     packet_loss_pct: 0,
-    wan_down_bps: 38_000_000,
-    wan_up_bps: 6_000_000,
+    wan_down_bps: MOCK_WAN_DOWN_BPS,
+    wan_up_bps: MOCK_WAN_UP_BPS,
     wan_down_pct: 38,
     wan_up_pct: 30,
     plan_down_mbps: 100,
@@ -572,25 +574,34 @@ function mockGatewaySnapshot(scenario: GatewayScenario, now: number): GatewaySna
 function mockGatewayHistory(scenario: GatewayScenario, now: number, hours = 24): GatewayHistory {
   if (scenario === 'gw-off') return { hours, series: {} };
   const pts = hours * 12;
-  // Deterministic, smooth pseudo-data: evening peak + per-series jitter + occasional bursts.
-  // `seed` changes phase/frequency so every series has its own shape.
+  // Smooth daily baseline and per-series jitter; seeded bursts vary in height and spacing.
   const gen = (
     base: number,
     noise: number,
     seed = 0,
     burst = 0,
     dayAmp = 0.5,
-  ): Array<[number, number]> =>
-    Array.from({ length: pts }, (_, i): [number, number] => {
+  ): Array<[number, number]> => {
+    let randomState = seed;
+    let burstHeight = 0;
+    let nextBurst = seed % 9;
+    const random = () => {
+      randomState = (Math.imul(randomState, 1664525) + 1013904223) >>> 0;
+      return randomState / 2 ** 32;
+    };
+    return Array.from({ length: pts }, (_, i): [number, number] => {
       const t = i / pts;
       const day = Math.sin(2 * Math.PI * (t - 0.35));
       const jitter = Math.sin(i * (0.21 + seed / 400) + seed) * Math.cos(i * 0.053 + seed * 1.7);
-      const spike = burst && (i * 13 + seed) % 41 === 0 ? burst : 0;
-      return [
-        now - (pts - i) * 300,
-        Math.max(0, base * (1 + dayAmp * day) + noise * jitter + spike),
-      ];
+      if (burst && i === nextBurst) {
+        burstHeight = burst * (0.35 + 0.65 * random());
+        nextBurst += 4 + Math.floor(random() * 22);
+      }
+      const value = Math.max(0, base * (1 + dayAmp * day) + noise * jitter + burstHeight);
+      burstHeight *= 0.35;
+      return [now - (pts - i) * 300, value];
     });
+  };
   const available = ([ts]: [number, number]) => {
     if (scenario === 'gw-internet-down') return ts < now - MOCK_OUTAGE_ONGOING_S;
     if (scenario === 'gw-warn') {
@@ -601,12 +612,19 @@ function mockGatewayHistory(scenario: GatewayScenario, now: number, hours = 24):
     return true;
   };
 
+  const wan = (points: Array<[number, number]>, live: number) => {
+    const samples = points.filter(available);
+    const latest = samples.at(-1);
+    if (latest && scenario !== 'gw-internet-down') latest[1] = live;
+    return samples;
+  };
+
   const router = gen(1.2, 0.3, 47, 0, 0.1);
   return {
     hours,
     series: {
-      wan_down: gen(6_000_000, 3_000_000, 3, 30_000_000).filter(available),
-      wan_up: gen(1_500_000, 800_000, 29, 8_000_000).filter(available),
+      wan_down: wan(gen(6_000_000, 3_000_000, 3, 28_000_000), MOCK_WAN_DOWN_BPS),
+      wan_up: wan(gen(1_500_000, 800_000, 29, 8_000_000), MOCK_WAN_UP_BPS),
       latency:
         scenario === 'gw-warn'
           ? router.map(([ts, value], i): [number, number] => {

@@ -424,7 +424,7 @@ export function GatewayCard({
           data-muted={speedtestBeforeOutage || undefined}
         >
           <span className="gw-stat-label">
-            {speedtestBeforeOutage ? 'Poslední test (před výpadkem)' : 'Test rychlosti'}
+            Test rychlosti linky{speedtestBeforeOutage && ' (před výpadkem)'}
           </span>
           <span className="gw-speedtest-items">
             <span className="gw-nowrap">
