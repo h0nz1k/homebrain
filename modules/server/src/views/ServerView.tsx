@@ -501,27 +501,25 @@ function DeviceSectionHeader({
       <span className="srv-sh-icon">
         <DeviceIcon kind={kind} bays={bays} size={32} />
       </span>
-      <div className="srv-sh-body">
-        <h2 id={id} className="srv-sh-name" data-testid={nameTestId}>
-          {name}
-        </h2>
-        <p className="srv-sh-role" data-testid={roleTestId}>
-          {role}
-          {meta && (
-            <>
-              {`\u00a0· `}
-              <span className="srv-sh-meta">{meta}</span>
-            </>
-          )}
-          {extra && <span className="srv-meta-procs">{`\u00a0· ${extra}`}</span>}
-        </p>
-      </div>
+      <h2 id={id} className="srv-sh-name" data-testid={nameTestId}>
+        {name}
+      </h2>
       <span className="srv-sh-status">
         <Pill tone={tone === 'neutral' ? 'neutral' : tone} size="sm" dot>
           {toneLabel(tone)}
         </Pill>
       </span>
       {right && <span className="srv-sh-right">{right}</span>}
+      <p className="srv-sh-role" data-testid={roleTestId}>
+        {role}
+        {meta && (
+          <>
+            {`\u00a0· `}
+            <span className="srv-sh-meta">{meta}</span>
+          </>
+        )}
+        {extra && <span className="srv-meta-procs">{`\u00a0· ${extra}`}</span>}
+      </p>
     </div>
   );
 }
@@ -948,31 +946,29 @@ function NasSection({
         <span className="srv-sh-icon">
           <DeviceIcon kind="nas" bays={nasBays(item.drive_count)} size={32} />
         </span>
-        <div className="srv-sh-body">
-          <h2 id={`${anchorId}-heading`} className="srv-sh-name" data-testid="server-nas-name">
-            {item.model ?? item.name}
-          </h2>
-          <p className="srv-sh-role">
-            <span data-testid="server-nas-model">
-              NAS{NB}Synology{dsmVersion ? ` · DSM${NB}${dsmVersion}` : ''}
-            </span>
-            {uptime && (
-              <>
-                {`${NB}· `}
-                <span className="srv-sh-meta" data-testid="server-nas-uptime-sh">
-                  běží{NB}
-                  {uptime}
-                </span>
-              </>
-            )}
-          </p>
-        </div>
+        <h2 id={`${anchorId}-heading`} className="srv-sh-name" data-testid="server-nas-name">
+          {item.model ?? item.name}
+        </h2>
         <span className="srv-sh-status">
           <Pill tone={nt === 'neutral' ? 'neutral' : nt} dot data-testid="server-nas-status">
             {nasStatusLabel(item.status)}
           </Pill>
         </span>
         {dsmLink && <span className="srv-sh-right">{dsmLink}</span>}
+        <p className="srv-sh-role">
+          <span data-testid="server-nas-model">
+            NAS{NB}Synology{dsmVersion ? ` · DSM${NB}${dsmVersion}` : ''}
+          </span>
+          {uptime && (
+            <>
+              {`${NB}· `}
+              <span className="srv-sh-meta" data-testid="server-nas-uptime-sh">
+                běží{NB}
+                {uptime}
+              </span>
+            </>
+          )}
+        </p>
       </div>
       <NasCard item={item} api={api} updatedAt={updatedAt} hideHeader />
     </section>

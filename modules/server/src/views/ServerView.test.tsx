@@ -197,7 +197,7 @@ describe('Proxmox VE', () => {
     ]);
     const [web, ha, db, backup, lab] = guests;
     expect(web!.textContent).toContain(`VM 102`);
-    expect(web!.textContent).toContain(`31${NB}% z 4${NB}vCPU`);
+    expect(web!.textContent).toContain(`31${NB}% · 4${NB}vCPU`);
     expect(web!.textContent).toContain(`přiděleno 64,0${NB}GiB`);
     expect(web!.textContent).toContain(`↓${NB}640${NB}kB/s ↑${NB}150${NB}kB/s`);
     expect(web!.textContent).toContain(`běží 36${NB}dní`);
@@ -223,7 +223,7 @@ describe('Proxmox VE', () => {
     const sheet = screen.getByTestId('server-guest-sheet');
     expect(sheet.textContent).toContain('Virtuální stroj · VM 101');
     expect(screen.getByTestId('server-guest-cpu').textContent).toBe(
-      `14${NB}% z 2${NB}vCPU7${NB}% celého hostitele`,
+      `14${NB}% · 2${NB}vCPU7${NB}% celého hostitele`,
     );
     expect(screen.getByTestId('server-guest-disk').textContent).toBe(`přiděleno 32,0${NB}GiB`);
     const cpuTrend = await screen.findByTestId('server-guest-trend-cpu');

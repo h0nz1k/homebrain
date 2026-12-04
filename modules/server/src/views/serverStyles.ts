@@ -310,19 +310,19 @@ export const serverStyles = `
 /* Hairline + 32 px gap above every section except the first */
 .srv-device-section + .srv-device-section { margin-top: 20px; padding-top: 32px; border-top: 1px solid var(--hb-edge, color-mix(in srgb, var(--hb-t1) 10%, transparent)); }
 .srv-section-header {
-  display: grid; grid-template-columns: auto 1fr auto; gap: 4px 12px;
+  display: grid; grid-template-columns: auto 1fr auto; gap: 2px 12px;
   align-items: center; padding: 4px 0; min-width: 0;
 }
 .srv-section-header--nas { grid-template-columns: auto 1fr auto auto; }
-.srv-sh-icon { display: flex; align-items: center; grid-row: 1 / 3; }
+/* Icon aligns with the title row only (item 4) */
+.srv-sh-icon { display: flex; align-items: center; grid-row: 1; }
 /* Section header icon: 40 px on desktop, 32 px on phone (overridden below) */
 .srv-sh-icon svg { width: 40px; height: 40px; }
-.srv-sh-body { grid-column: 2; display: flex; flex-direction: column; gap: 1px; min-width: 0; }
-.srv-sh-name { font-size: 22px; font-weight: 650; letter-spacing: -0.01em; margin: 0; color: var(--hb-t1); }
-.srv-sh-role { font-size: 13px; color: var(--hb-t2); margin: 0; }
+.srv-sh-name { grid-column: 2; grid-row: 1; align-self: center; font-size: 22px; font-weight: 650; letter-spacing: -0.01em; margin: 0; color: var(--hb-t1); }
+.srv-sh-role { grid-column: 2 / -1; grid-row: 2; font-size: 13px; color: var(--hb-t2); margin: 0; }
 .srv-sh-meta { font-weight: 400; }
-.srv-sh-status { grid-column: 3; align-self: start; }
-.srv-sh-right { grid-column: 4; align-self: start; }
+.srv-sh-status { grid-column: 3; grid-row: 1; align-self: center; }
+.srv-sh-right { grid-column: 4; grid-row: 1; align-self: center; }
 /* Disk I/O one-liner inside Disky a úložiště card */
 .srv-disk-io { margin-top: 8px; }
 /* Hairline separator between mounts and storages */
@@ -341,11 +341,9 @@ export const serverStyles = `
   /* Section header: smaller icon and tighter spacing on phone */
   .srv-sh-icon svg { width: 32px !important; height: 32px !important; }
   .srv-device-section + .srv-device-section { padding-top: 24px; margin-top: 0; }
-  /* NAS section header phone: status on row 2, DSM button on row 3, icon spans all */
-  .srv-section-header--nas { grid-template-columns: auto 1fr; row-gap: 6px; }
-  .srv-section-header--nas .srv-sh-status { grid-column: 2; grid-row: 2; align-self: start; }
-  .srv-section-header--nas .srv-sh-right { grid-column: 2; grid-row: 3; }
-  .srv-section-header--nas .srv-sh-icon { grid-row: 1 / 4; }
+  /* NAS section header phone: status pill inline with title (row 1), subtitle row 2, DSM button row 3 (items 3+4) */
+  .srv-section-header--nas { grid-template-columns: auto 1fr auto; row-gap: 6px; }
+  .srv-section-header--nas .srv-sh-right { grid-column: 2 / -1; grid-row: 3; }
   .srv-section-header--nas .srv-nas-dsm-link { width: 100%; min-height: 44px; }
   /* Guest net metric: ↓/↑ always on separate lines on phone */
   .srv-gm[data-metric='net'] .srv-gm-val { display: flex; flex-direction: column; gap: 1px; }
@@ -373,6 +371,8 @@ export const serverStyles = `
 .srv-nas-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 8px 12px; }
 .srv-nas-update { grid-column: 1 / -1; justify-self: start; }
 .srv-nas-update[data-blocked] { font-size: 13px; white-space: normal; }
+/* DSM update info row: normal-contrast (t1), 13 px, with info glyph (item 2) */
+.srv-nas-update-row { display: flex; align-items: center; gap: 5px; color: var(--hb-t1); font-size: 13px; margin: 0; }
 .srv-nas-head-actions { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; flex: none; }
 .srv-nas-bar-row { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .srv-nas-bar-row > :first-child { flex: 1; min-width: 0; }
@@ -386,7 +386,6 @@ export const serverStyles = `
 .srv-nas-badge--crit { color: var(--hb-crit); }
 .srv-nas-icon { font-style: normal; }
 .srv-nas-note--warn { color: var(--hb-warn); font-weight: 600; }
-.srv-nas-update-note { display: flex; align-items: center; gap: 5px; }
 .srv-nas-trends { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; gap: 8px 20px; }
 .srv-nas-trends > .srv-trend { margin-top: 0; }
 .srv-nas-chart { display: flex; flex-direction: column; gap: 4px; min-width: 0; }

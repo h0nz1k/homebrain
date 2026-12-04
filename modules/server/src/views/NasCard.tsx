@@ -219,6 +219,24 @@ export function NasCard({
         </ul>
       )}
 
+      {/* DSM update notice: directly under the volume block, above the disks (item 2) */}
+      {dsmUpdate &&
+        (updateBlocked ? (
+          <span
+            className="srv-micro srv-nas-update"
+            data-testid="server-nas-update"
+            data-blocked=""
+          >
+            Aktualizace DSM až po opravě svazku
+          </span>
+        ) : (
+          <p className="srv-nas-update-row" data-testid="server-nas-update">
+            <Icon name="info" size={14} aria-hidden={true} />
+            Aktualizace DSM{NB}
+            {dsmUpdate} k dispozici
+          </p>
+        ))}
+
       {/* Drive status and temperature, plus the action for a failed drive. */}
       {item.drives.length > 0 && (
         <ul className="srv-list srv-nas-drives" data-testid="server-nas-drives">
@@ -359,24 +377,6 @@ export function NasCard({
           </section>
         </div>
       )}
-
-      {/* DSM update notice: moved to bottom as muted info (item 5) */}
-      {dsmUpdate &&
-        (updateBlocked ? (
-          <span
-            className="srv-micro srv-nas-update"
-            data-testid="server-nas-update"
-            data-blocked=""
-          >
-            Aktualizace DSM až po opravě svazku
-          </span>
-        ) : (
-          <p className="srv-note srv-nas-update-note" data-testid="server-nas-update">
-            <Icon name="info" size={14} aria-hidden={true} />
-            Aktualizace DSM{NB}
-            {dsmUpdate} k dispozici
-          </p>
-        ))}
 
       {/* Info: security problem */}
       {item.security.problem && (

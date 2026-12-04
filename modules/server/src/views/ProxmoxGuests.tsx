@@ -42,7 +42,7 @@ function cpuText(guest: ProxmoxGuest) {
   const pct = fmtPct(guest.cpu_percent);
   const v = vcpu(guest.cpus);
   if (!v) return pct;
-  return `${pct} z ${v}`;
+  return `${pct} · ${v}`;
 }
 
 /** Net value as two inline spans (↓ / ↑) for consistent phone layout. */
@@ -114,8 +114,8 @@ function Metric({
           </span>
         )}
       </small>
-      {bar != null && <Bar value={bar} tone={tone ?? 'ok'} />}
       <span className="srv-gm-val">{value}</span>
+      {bar != null && <Bar value={bar} tone={tone ?? 'ok'} />}
     </span>
   );
 }
