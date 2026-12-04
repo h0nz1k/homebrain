@@ -137,8 +137,38 @@ describe('GatewayCard', () => {
     render(<NetworkView store={{} as never} bindings={{}} />);
     await screen.findByTestId('gateway-card');
     expect(screen.getByTestId('gateway-wan').textContent).toContain('Mbit/s');
-    expect(screen.getByTestId('gateway-month').textContent).toContain('Tento měsíc');
-    expect(screen.getByTestId('gateway-month').textContent).toContain('GB');
+    const month = screen.getByTestId('gateway-month');
+    expect(month.querySelector('.gw-stat-label')?.textContent).toBe('Přeneseno tento měsíc');
+    expect(month.querySelector('.gw-speedtest-items')?.textContent).toBe(
+      '↓\u00a0185,0\u00a0GB·↑\u00a042,0\u00a0GB',
+    );
+    // Same row structure as the speed test.
+    expect(month.className).toContain('gw-speedtest');
+  });
+
+  it('row labels: plain „Router“ with the hostname apart, „Provoz teď“, short outage box', async () => {
+    setNetworkApiFactory(() => createMockNetworkApi({ role: 'owner', gateway: 'gw-ok' }));
+    render(<NetworkView store={{} as never} bindings={{}} />);
+    const card = within(await screen.findByTestId('gateway-card'));
+    const labels = Array.from(
+      screen.getByTestId('gateway-rows').querySelectorAll('.gw-row-label'),
+      (label) => label.firstChild?.textContent,
+    );
+    expect(labels).toEqual(['Router', 'Internet', 'Provoz teď']);
+    expect(card.getByTestId('gateway-router-host').textContent).toBe('Router-TEST');
+    expect(card.queryByText(/Router \(/)).toBeNull();
+    const outages = screen.getByTestId('gateway-outages');
+    expect(outages.querySelector('.gw-stat-label')?.textContent).toBe(
+      'Dostupnost za\u00a07\u00a0dní',
+    );
+    expect(outages.querySelector('.gw-outage-counts')?.textContent).toBe('Bez výpadků');
+  });
+
+  it('gw-warn: outage counts instead of „Bez výpadků“', async () => {
+    setNetworkApiFactory(() => createMockNetworkApi({ role: 'owner', gateway: 'gw-warn' }));
+    render(<NetworkView store={{} as never} bindings={{}} />);
+    await screen.findByTestId('gateway-card');
+    expect(screen.getByTestId('gateway-outages').textContent).not.toContain('Bez výpadků');
   });
 
   it('gw-ok shows speedtest line', async () => {
@@ -169,7 +199,7 @@ describe('GatewayCard', () => {
     expect(screen.getByRole('region', { name: 'Router' }).contains(facts)).toBe(true);
     expect(facts.textContent).toContain('Doba běhu');
     expect(facts.textContent).toContain('Volná paměť');
-    expect(facts.textContent).toContain('Průměrná zátěž0,42');
+    expect(facts.textContent).toContain('Průměrná zátěž0,42 · nízká');
     expect(facts.textContent).toContain('Volná paměť256\u00a0MiB');
   });
 

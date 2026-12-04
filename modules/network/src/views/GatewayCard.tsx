@@ -5,6 +5,7 @@ import {
   fmtGb,
   fmtMbps,
   fmtMiB,
+  gatewayLoadLevel,
   gatewayUptimeLabel,
   glue,
   localTimeHM,
@@ -122,6 +123,8 @@ export function GatewayCard({
       ? inet.latency_ms
       : null;
   const routerOnlySlowInternetMs = routerSlow && routerLatency != null ? healthyInternetMs : null;
+  // The generic default names add nothing next to the „Router“ label.
+  const routerHost = ['Brána', 'Router'].includes(gateway.name) ? null : gateway.name;
   const routerSlowSince =
     routerSlow && gateway.router_latency_high_since
       ? localTimeHM(Date.parse(gateway.router_latency_high_since) / 1000)
@@ -197,7 +200,14 @@ export function GatewayCard({
       <div className="gw-rows" data-testid="gateway-rows">
         {/* Gateway reachability */}
         <div className="gw-row">
-          <span className="gw-row-label">{glue(`Router (${gateway.name})`)}</span>
+          <span className="gw-row-label">
+            Router
+            {routerHost && (
+              <small className="gw-row-host" data-testid="gateway-router-host">
+                {routerHost}
+              </small>
+            )}
+          </span>
           <span
             className="gw-row-value"
             data-ok={(gateway.reachable && !routerSlow) || undefined}
@@ -251,7 +261,7 @@ export function GatewayCard({
         {/* Live WAN traffic and link state */}
         {(internetDown || gateway.wan_down_bps != null || gateway.wan_up_bps != null) && (
           <div className="gw-row gw-row-wan">
-            <span className="gw-row-label">WAN</span>
+            <span className="gw-row-label">Provoz teď</span>
             <span
               className="gw-row-value"
               data-testid="gateway-wan"
@@ -299,8 +309,8 @@ export function GatewayCard({
             </div>
           )}
           <div className="gw-avail">
-            <span className="gw-stat-label">
-              Dostupnost internetu za{NBSP}7{NBSP}dní
+            <span className="gw-stat-label gw-nowrap">
+              Dostupnost za{NBSP}7{NBSP}dní
             </span>
             <strong data-testid="gateway-availability">
               {outages.availability_7d_pct.toLocaleString('cs-CZ', {
@@ -313,9 +323,7 @@ export function GatewayCard({
           {/* Outage counts: single line when zero; otherwise chips joined with · */}
           <div className="gw-outage-counts">
             {outages.count_24h === 0 && outages.count_7d === 0 ? (
-              <span className="gw-chip">
-                Bez výpadků za{NBSP}24{NBSP}h ani za{NBSP}7{NBSP}dní
-              </span>
+              <span className="gw-chip">Bez výpadků</span>
             ) : (
               <>
                 <span className="gw-chip">
@@ -428,16 +436,20 @@ export function GatewayCard({
 
       {/* Monthly traffic */}
       {(gateway.month_in_bytes != null || gateway.month_out_bytes != null) && (
-        <p className="gw-month" data-testid="gateway-month">
-          Tento měsíc
-          {gateway.month_in_bytes != null && (
-            <span className="gw-nowrap">{`\u00a0↓\u00a0${fmtGb(gateway.month_in_bytes)}`}</span>
-          )}
-          {gateway.month_in_bytes != null && gateway.month_out_bytes != null && <>{`\u00a0·`}</>}
-          {gateway.month_out_bytes != null && (
-            <span className="gw-nowrap">{`\u00a0↑\u00a0${fmtGb(gateway.month_out_bytes)}`}</span>
-          )}
-        </p>
+        <div className="gw-speedtest gw-month" data-testid="gateway-month">
+          <span className="gw-stat-label">Přeneseno tento měsíc</span>
+          <span className="gw-speedtest-items">
+            {gateway.month_in_bytes != null && (
+              <span className="gw-nowrap">{`↓${NBSP}${fmtGb(gateway.month_in_bytes)}`}</span>
+            )}
+            {gateway.month_in_bytes != null && gateway.month_out_bytes != null && (
+              <span aria-hidden="true">·</span>
+            )}
+            {gateway.month_out_bytes != null && (
+              <span className="gw-nowrap">{`↑${NBSP}${fmtGb(gateway.month_out_bytes)}`}</span>
+            )}
+          </span>
+        </div>
       )}
 
       {/* Speedtest – muted label when it predates an ongoing outage */}
@@ -497,6 +509,7 @@ export function GatewayCard({
                     minimumFractionDigits: 2,
                     maximumFractionDigits: 2,
                   })}
+                  {` · ${gatewayLoadLevel(gateway.load)}`}
                 </dd>
               </>
             )}

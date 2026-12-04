@@ -6,6 +6,7 @@ import {
   fmtGb,
   fmtMbps,
   fmtMiB,
+  gatewayLoadLevel,
   gatewayUptimeLabel,
   glue,
   heroModel,
@@ -282,6 +283,15 @@ describe('Gateway formatters', () => {
     expect(gatewayUptimeLabel(3 * 3600 + 42 * 60)).toBe('3\u00a0h\u00a042\u00a0min');
     expect(gatewayUptimeLabel(300)).toBe('5\u00a0min');
     expect(gatewayUptimeLabel(null)).toBeNull();
+  });
+
+  it('gatewayLoadLevel qualifies the load average: <0,7 nízká, <1,5 střední, else vysoká', () => {
+    expect(gatewayLoadLevel(0)).toBe('nízká');
+    expect(gatewayLoadLevel(0.42)).toBe('nízká');
+    expect(gatewayLoadLevel(0.7)).toBe('střední');
+    expect(gatewayLoadLevel(1.49)).toBe('střední');
+    expect(gatewayLoadLevel(1.5)).toBe('vysoká');
+    expect(gatewayLoadLevel(3.2)).toBe('vysoká');
   });
 
   it('outagesDurationLabel formats minutes and hours', () => {

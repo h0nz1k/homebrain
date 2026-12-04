@@ -352,6 +352,7 @@ export const networkStyles = `
 .gw-rows { display: flex; flex-direction: column; gap: 8px; }
 .gw-row { display: grid; grid-template-columns: 160px minmax(0, 1fr) auto; align-items: baseline; gap: 8px 16px; min-width: 0; }
 .gw-row-label { font-size: 13px; font-weight: 600; color: var(--hb-t2); white-space: nowrap; }
+.gw-row-host { display: block; font-size: 12px; font-weight: 400; overflow: hidden; text-overflow: ellipsis; }
 .gw-row-value { display: flex; align-items: center; gap: 5px; font-weight: 600; font-size: 15px; }
 .gw-row-value[data-ok] { color: var(--hb-ok, var(--hb-ac)); }
 .gw-row-value[data-warn] { color: var(--hb-warn); }
@@ -421,7 +422,6 @@ export const networkStyles = `
   .gw-chart { height: 92px; }
   .gw-trend-heading { font-size: 11px; }
 }
-.gw-month { font-size: 14px; color: var(--hb-t2); margin: 0; }
 .gw-speedtest { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; font-size: 14px; }
 .gw-speedtest-items { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
 .gw-nowrap { white-space: nowrap; }

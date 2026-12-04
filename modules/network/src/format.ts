@@ -576,6 +576,14 @@ export function gatewayUptimeLabel(seconds: number | null | undefined): string |
 }
 
 /**
+ * Display-only qualifier next to the router's load average: <0,7 nízká, <1,5 střední,
+ * else vysoká. Not a rule threshold – nothing raises a problem from it.
+ */
+export function gatewayLoadLevel(load: number): 'nízká' | 'střední' | 'vysoká' {
+  return load < 0.7 ? 'nízká' : load < 1.5 ? 'střední' : 'vysoká';
+}
+
+/**
  * Format epoch seconds as local time HH:MM in Europe/Prague.
  * Used for "Probíhající výpadek od HH:MM".
  */
