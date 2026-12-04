@@ -398,16 +398,19 @@ export const networkStyles = `
   font-weight: 600;
   white-space: nowrap;
 }
-.gw-trend-heading > :last-child { color: var(--hb-t2); text-align: right; font-weight: 400; }
-.gw-chart { display: block; width: 100%; height: 96px; }
+.gw-trend-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; min-width: 0; }
+.gw-trend-note { color: var(--hb-t2); font-weight: 400; }
+.gw-trend-note[data-off-scale] { font-style: italic; }
+.gw-trend-peak { color: var(--hb-t2); text-align: right; font-weight: 400; }
+/* Left margin holds the „0“ outside the plot. */
+.gw-chart { display: block; width: calc(100% - 14px); margin-left: 14px; height: 96px; overflow: visible; }
 .gw-chart text { fill: var(--hb-t2); font-size: 11px; }
-.gw-chart-scale, .gw-chart-reference-label {
+.gw-chart-scale {
   paint-order: stroke;
   stroke: var(--hb-s1);
   stroke-width: 3px;
   stroke-linejoin: round;
 }
-.gw-chart .gw-chart-reference-label[data-off-scale] { font-size: 10px; font-style: italic; stroke-width: 5px; }
 .gw-chart-grid { stroke: var(--hb-t2); stroke-opacity: 0.28; }
 .gw-chart-axis { stroke: var(--hb-t2); stroke-opacity: 0.5; }
 .gw-chart-reference { stroke: var(--hb-t2); stroke-opacity: 0.8; }
@@ -416,7 +419,7 @@ export const networkStyles = `
 .gw-chart-end { stroke: var(--hb-s1); stroke-width: 1px; }
 .gw-chart-outage { fill: var(--hb-crit); fill-opacity: 0.22; }
 .gw-chart-warn { color: var(--hb-warn); }
-.gw-chart .gw-chart-outage-label { fill: var(--hb-crit); font-size: 10px; }
+.gw-chart .gw-chart-outage-label { fill: var(--hb-crit); }
 .gw-chart-legend-swatch { fill: var(--hb-crit); }
 @media (max-width: 520px) {
   .gw-chart { height: 92px; }

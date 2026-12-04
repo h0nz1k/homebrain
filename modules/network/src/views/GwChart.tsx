@@ -12,8 +12,6 @@ type ChartReference = { kind: 'limit' | 'tarif'; value: number };
 
 const xLabel = ['před\u00a024\u00a0h', 'před\u00a012\u00a0h', 'teď'];
 const gridY = ['16%', '51%'];
-/** Between the gridlines, so an off-scale reference never reads as a gridline value. */
-const offScaleY = '33.5%';
 
 /** Round up the padded peak, using one display unit as the floor for quiet series. */
 function scaleMax(peak: number | null) {
@@ -27,7 +25,13 @@ function scaleMax(peak: number | null) {
 /**
  * Draws the raw five-minute history on a fixed 24-hour axis. Live values can
  * contribute to the peak, while the endpoint always marks a recorded sample.
- * A reference above the scale is named in words („mimo graf“), not drawn.
+ * The reference note („limit …“, „tarif … (mimo graf)“) sits in the header row, never
+ * over the plot; a reference above the scale is named in words, not drawn. The „0“
+ * stands left of the plot, in the chart's margin.
+ *
+ * `hideSamplesInOutages` (default) drops samples inside outage bands – right for series
+ * that depend on the internet link. The router's own latency keeps them: the router still
+ * answers during an internet outage, and that is the diagnosis.
  */
 export function GwChart({
   title,
@@ -37,6 +41,7 @@ export function GwChart({
   current,
   reference,
   outages = [],
+  hideSamplesInOutages = true,
   showOutageLegend = false,
   testId,
 }: {
@@ -47,6 +52,7 @@ export function GwChart({
   current?: number | null;
   reference?: ChartReference;
   outages?: readonly GatewayInterval[];
+  hideSamplesInOutages?: boolean;
   showOutageLegend?: boolean;
   testId: string;
 }) {
@@ -57,6 +63,7 @@ export function GwChart({
   const bands = outages
     .map(([from, to]): GatewayInterval => [Math.max(start, from), Math.min(now, to)])
     .filter(([from, to]) => from < to);
+  const maskBands = hideSamplesInOutages ? bands : [];
   const samples = points
     .filter(
       ([ts, value]) =>
@@ -64,7 +71,7 @@ export function GwChart({
         ts <= now &&
         Number.isFinite(value) &&
         value >= 0 &&
-        !bands.some(([from, to]) => ts >= from && ts < to),
+        !maskBands.some(([from, to]) => ts >= from && ts < to),
     )
     .sort(([a], [b]) => a - b);
   const segments: GatewayPoint[][] = [];
@@ -75,7 +82,7 @@ export function GwChart({
     if (
       last === undefined ||
       ts - last > 2 * GATEWAY_SAMPLE_S ||
-      bands.some(([from, to]) => last < to && ts >= from)
+      maskBands.some(([from, to]) => last < to && ts >= from)
     ) {
       segments.push([]);
     }
@@ -120,8 +127,19 @@ export function GwChart({
   return (
     <div className="gw-trend" data-testid={testId}>
       <div className="gw-trend-heading">
-        <span>{title}</span>
-        <span>{peakLabel}</span>
+        <span className="gw-trend-title">
+          <span>{title}</span>
+          {limitLabel && (
+            <span
+              className="gw-trend-note"
+              data-testid="gateway-chart-reference-label"
+              data-off-scale={visibleLimit === undefined || undefined}
+            >
+              {limitLabel}
+            </span>
+          )}
+        </span>
+        <span className="gw-trend-peak">{peakLabel}</span>
       </div>
       <svg className="gw-chart" role="img" aria-label={label}>
         {bands.map(([from, to]) => (
@@ -212,21 +230,9 @@ export function GwChart({
         <text x="2%" y="16%" dy="0.8em" className="gw-chart-scale">
           {format(max)}
         </text>
-        <text x="2%" y="86%" dy="-0.3em" className="gw-chart-scale">
+        <text x="0" y="86%" dx="-4" dy="0.35em" textAnchor="end" className="gw-chart-scale">
           0
         </text>
-        {limitLabel && (
-          <text
-            x="98%"
-            y={visibleLimit === undefined ? offScaleY : y(visibleLimit)}
-            dy="0.35em"
-            textAnchor="end"
-            className="gw-chart-reference-label"
-            data-off-scale={visibleLimit === undefined || undefined}
-          >
-            {limitLabel}
-          </text>
-        )}
         {bands.map(([from]) => (
           <text
             key={from}
@@ -242,7 +248,6 @@ export function GwChart({
           <text
             key={label}
             x={['2%', '50%', '98%'][index]}
-            dx={index === 0 ? '1.2em' : undefined}
             y="97%"
             textAnchor={(['start', 'middle', 'end'] as const)[index]}
           >

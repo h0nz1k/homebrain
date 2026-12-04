@@ -400,6 +400,8 @@ export function GatewayCard({
               {!!history.series.latency?.length && (
                 <GwChart
                   title="Odezva routeru"
+                  outages={chartOutages}
+                  hideSamplesInOutages={false}
                   now={now}
                   points={history.series.latency}
                   current={gateway.reachable ? gateway.latency_ms : null}

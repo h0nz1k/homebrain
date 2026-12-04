@@ -47,9 +47,12 @@ describe('GatewayCard', () => {
     expect(headline.textContent).toContain('Výpadek internetu od');
     await screen.findByTestId('gateway-chart-legend');
     const card = within(screen.getByTestId('gateway-card'));
-    expect(card.getAllByTestId('gateway-chart-outage')).toHaveLength(3);
+    // Same outage band on all four charts, router latency included; one shared legend.
+    expect(card.getAllByTestId('gateway-chart-outage')).toHaveLength(4);
+    expect(card.getAllByTestId('gateway-chart-legend')).toHaveLength(1);
     const router = within(card.getByTestId('gateway-chart-latency'));
-    expect(router.queryByTestId('gateway-chart-outage')).toBeNull();
+    expect(router.getAllByTestId('gateway-chart-outage')).toHaveLength(1);
+    expect(router.getByRole('img').getAttribute('aria-label')).toContain('vyznačený výpadek');
     const internet = within(card.getByTestId('gateway-chart-internet-latency'));
     expect(internet.getByRole('img').getAttribute('aria-label')).toContain('vyznačený výpadek');
     expect(card.getByTestId('gateway-chart-wan-down').textContent).toContain(
