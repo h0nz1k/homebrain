@@ -63,19 +63,26 @@ test.describe('Gateway card – gw-ok', () => {
 });
 
 test.describe('Gateway card – gw-internet-down', () => {
-  test('shows internet nefunguje, ongoing outage', async ({ page }) => {
+  test('shows internet nefunguje, ongoing outage with duration', async ({ page }) => {
     await gotoGw(page, 'gw-internet-down');
     await expect(page.getByTestId('gateway-card')).toBeVisible({ timeout: 20_000 });
     await expect(page.getByTestId('gateway-card')).toHaveAttribute('data-gw-status', 'crit');
     await expect(page.getByTestId('gateway-reachable')).toContainText('Dostupná');
     await expect(page.getByTestId('gateway-internet-reachable')).toContainText('Nefunguje');
-    // Ongoing outage shown
+    // Ongoing outage shown with clock time and duration in parens
     await expect(page.getByTestId('gateway-ongoing-outage')).toBeVisible();
     await expect(page.getByTestId('gateway-ongoing-outage')).toContainText('výpadek od');
+    await expect(page.getByTestId('gateway-ongoing-outage')).toContainText('min');
     // Network hero shows the problem
     await expect(page.getByTestId('network-headline')).toContainText('Internet');
     // No Czech-only colour: status text visible (not just colour)
     await expect(page.getByTestId('gateway-status-pill')).toContainText('Problém');
+    // Gateway card comes after the hero
+    const heroBox = await page.getByTestId('network-hero').boundingBox();
+    const cardBox = await page.getByTestId('gateway-card').boundingBox();
+    expect(heroBox).toBeTruthy();
+    expect(cardBox).toBeTruthy();
+    expect(cardBox!.y).toBeGreaterThan(heroBox!.y);
   });
 });
 
@@ -89,8 +96,9 @@ test.describe('Gateway card – gw-warn', () => {
     await expect(page.getByTestId('gateway-outages')).toContainText('2');
     // Availability 98.9 %
     await expect(page.getByTestId('gateway-availability')).toContainText('98');
-    // Warning problem note shown
-    await expect(page.getByTestId('gateway-problem-note').first()).toContainText('Odezva');
+    // Warning problem is shown once, in the page hero (card suppresses its own note)
+    await expect(page.getByTestId('gateway-problem-note')).toHaveCount(0);
+    await expect(page.getByText(/Odezva/).first()).toBeVisible();
   });
 });
 

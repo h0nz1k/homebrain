@@ -502,19 +502,27 @@ function mockGatewaySnapshot(scenario: GatewayScenario, now: number): GatewaySna
   };
   if (scenario === 'gw-ok') return base;
   if (scenario === 'gw-internet-down') {
+    // Ongoing outage: 40 min (2400 s). Two past outages in 7d each ~20 min (1200 s).
+    // Total outage time: 2400 + 1200 + 1200 = 4800 s / 604800 s = 0.794 %  → avail 99.2 %
+    const ongoingStart = now - 40 * 60; // 40 min ago
     return {
       ...base,
       status: 'crit',
+      // WAN is nearly zero during an internet outage (ISP link down)
+      wan_down_bps: 100_000, // 0.1 Mbit/s
+      wan_up_bps: 0,
+      wan_down_pct: null,
+      wan_up_pct: null,
       problems: [{ level: 'crit', text: 'Internet nefunguje, router odpovídá' }],
       internet: { reachable: false, latency_ms: null, public_ip: null },
       outages: {
-        count_7d: 3,
-        count_24h: 1,
-        longest_s_7d: 1800,
-        last_start: now - 2400,
+        count_7d: 3, // 2 past + 1 ongoing
+        count_24h: 1, // ongoing outage started today
+        longest_s_7d: 2400, // ongoing is the longest (40 min)
+        last_start: ongoingStart,
         last_end: null,
         ongoing: true,
-        availability_7d_pct: 98.6,
+        availability_7d_pct: 99.2,
       },
     };
   }
@@ -547,13 +555,32 @@ function mockGatewayHistory(scenario: GatewayScenario, now: number, hours = 24):
       now - (pts - i) * 300,
       Math.max(0, base + (((i * 7) % 100) / 100 - 0.5) * noise),
     ]);
+  if (scenario === 'gw-internet-down') {
+    // WAN drops to nearly 0 for the last 40 min (8 × 5-min samples) during outage
+    const outagePts = 8;
+    const wanDown = gen(90_000_000, 20_000_000);
+    const wanUp = gen(18_000_000, 5_000_000);
+    for (let i = pts - outagePts; i < pts; i++) {
+      wanDown[i] = [wanDown[i]![0], 50_000 + (i % 3) * 50_000]; // ~0–0.15 Mbit/s
+      wanUp[i] = [wanUp[i]![0], 0];
+    }
+    return {
+      hours,
+      series: {
+        wan_down: wanDown,
+        wan_up: wanUp,
+        latency: gen(1.2, 0.5),
+        internet_latency: [], // no internet during outage
+      },
+    };
+  }
   return {
     hours,
     series: {
       wan_down: gen(90_000_000, 20_000_000),
       wan_up: gen(18_000_000, 5_000_000),
       latency: scenario === 'gw-warn' ? gen(130, 30) : gen(1.2, 0.5),
-      internet_latency: scenario === 'gw-internet-down' ? [] : gen(18, 5),
+      internet_latency: gen(18, 5),
     },
   };
 }
@@ -569,8 +596,8 @@ function gatewayNetProblems(scenario: GatewayScenario, now: number): NetProblem[
         severity: 'critical',
         target: { kind: 'internet', id: 'internet' },
         title: 'Internet nefunguje, router odpovídá',
-        context: `Bez připojení ${Math.round(2400 / 60)}\u00a0min.`,
-        fix: 'Restartujte router a optický převodník (ONT). Když výpadek trvá přes 15\u00a0min, volejte poruchovou linku poskytovatele.',
+        context: `Bez připojení 40\u00a0min.`,
+        fix: 'Router b\u011b\u017e\u00ed, chyba je za n\u00edm. Zkontrolujte optick\u00fd p\u0159evodník (ONT) a jeho kontrolky; když výpadek trvá déle než 15\u00a0minut, volejte poruchovou linku poskytovatele.',
         since: now - 2400,
         important: false,
         actions: [],
@@ -646,7 +673,7 @@ export function createMockNetworkApi(opts: MockNetworkOptions = {}): NetworkApi 
       if (opts.gateway === 'gw-internet-down') {
         snap.internet = {
           online: false,
-          since: now() - 2400,
+          since: now() - 40 * 60,
           latency_ms: null,
           jitter_ms: null,
           loss_pct: null,

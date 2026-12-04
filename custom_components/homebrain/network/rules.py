@@ -567,7 +567,13 @@ def gateway_rules(snap: Snapshot, now: float) -> list[Problem]:
                 ("gateway", "gateway"),
                 text,
                 f"Brána: {name}",
-                "Zkontrolujte stav brány a dostupnost internetu.",
+                (
+                    "Router běží, chyba je za ním. Zkontrolujte optický převodník (ONT) "
+                    "a jeho kontrolky; když výpadek trvá déle než 15 minut, "
+                    "volejte poruchovou linku poskytovatele."
+                    if rule == "gateway_internet_down"
+                    else "Zkontrolujte stav brány a dostupnost internetu."
+                ),
             )
         )
     return out

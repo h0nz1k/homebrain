@@ -30,7 +30,7 @@ describe('GatewayCard', () => {
     expect(screen.getByTestId('gateway-internet-reachable').textContent).toContain('Funguje');
   });
 
-  it('gw-internet-down: shows internet nefunguje + ongoing outage', async () => {
+  it('gw-internet-down: shows internet nefunguje + ongoing outage with duration', async () => {
     setNetworkApiFactory(() =>
       createMockNetworkApi({ role: 'owner', scenario: 'ok', gateway: 'gw-internet-down' }),
     );
@@ -38,9 +38,10 @@ describe('GatewayCard', () => {
     await screen.findByTestId('gateway-card');
     // Internet row shows nefunguje
     expect(screen.getByTestId('gateway-internet-reachable').textContent).toContain('Nefunguje');
-    // Ongoing outage shown
+    // Ongoing outage shown with duration
     expect(screen.getByTestId('gateway-ongoing-outage')).toBeTruthy();
     expect(screen.getByTestId('gateway-ongoing-outage').textContent).toContain('výpadek od');
+    expect(screen.getByTestId('gateway-ongoing-outage').textContent).toContain('min');
     // Network hero also shows the problem (rolled up)
     const headline = await screen.findByTestId('network-headline');
     expect(headline.textContent).toContain('Internet');
@@ -89,6 +90,18 @@ describe('GatewayCard', () => {
     await screen.findByTestId('gateway-card');
     expect(screen.getByTestId('gateway-speedtest').textContent).toContain('Test rychlosti');
     expect(screen.getByTestId('gateway-speedtest').textContent).toContain('Mbit/s');
+  });
+
+  it('gw-internet-down: speedtest label is muted prefix (before outage)', async () => {
+    setNetworkApiFactory(() =>
+      createMockNetworkApi({ role: 'owner', scenario: 'ok', gateway: 'gw-internet-down' }),
+    );
+    render(<NetworkView store={{} as never} bindings={{}} />);
+    await screen.findByTestId('gateway-card');
+    // Speedtest was before the outage → shows muted label
+    const speedtest = screen.getByTestId('gateway-speedtest');
+    expect(speedtest.textContent).toContain('před výpadkem');
+    expect(speedtest.getAttribute('data-muted')).not.toBeNull();
   });
 
   it('gw-ok shows router facts (uptime, memory, load)', async () => {

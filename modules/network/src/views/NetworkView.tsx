@@ -258,6 +258,8 @@ function Overview({ snap, api, admin }: { snap: NetSnapshot; api: NetworkApi; ad
   const { serious, tips } = splitProblems(snap.problems);
   const heroId = heroModel(snap).topId;
   const now = nowS();
+  // Hero shows top problem; if it's a gateway problem, suppress duplicate note in GatewayCard
+  const heroIsGateway = heroId != null && heroId.startsWith('gateway_');
   const okAreas = [
     !snap.problems.some((p) => p.rule.startsWith('internet')) && 'internet',
     !snap.problems.some((p) => p.rule === 'client_imbalance' || p.rule.startsWith('device_high')) &&
@@ -267,8 +269,15 @@ function Overview({ snap, api, admin }: { snap: NetSnapshot; api: NetworkApi; ad
   ].filter(Boolean);
   return (
     <>
-      {snap.gateway?.configured && <GatewayCard gateway={snap.gateway} api={api} admin={admin} />}
       <Hero snap={snap} />
+      {snap.gateway?.configured && (
+        <GatewayCard
+          gateway={snap.gateway}
+          api={api}
+          admin={admin}
+          suppressProblems={heroIsGateway}
+        />
+      )}
       <div className="net-grid">
         <div className="net-col">
           <House snap={snap} />

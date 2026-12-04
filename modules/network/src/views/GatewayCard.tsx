@@ -16,6 +16,7 @@ import {
 import type { GatewayHistory, GatewaySnapshot } from '../types.js';
 
 const NBSP = '\u00a0';
+const nowS = () => Date.now() / 1000;
 
 /** Load 24h gateway history; refresh every 5 minutes. */
 function useGatewayHistory(api: NetworkApi) {
@@ -31,19 +32,21 @@ function useGatewayHistory(api: NetworkApi) {
   return history;
 }
 
-/** Mini sparkline with a 24h label and max value. */
+/** Mini sparkline with its own title and max value. */
 function GwTrend({
   history,
   seriesKey,
   format,
   current,
   testId,
+  title,
 }: {
   history: GatewayHistory | null;
   seriesKey: keyof GatewayHistory['series'];
   format: (v: number) => string;
   current?: number | null;
   testId: string;
+  title: string;
 }) {
   const raw = (history?.series[seriesKey] ?? []).map(([, v]) => v);
   const values = smoothSeriesGw(raw);
@@ -59,7 +62,7 @@ function GwTrend({
     <span className="gw-trend" data-testid={testId}>
       <Sparkline values={values} width={240} height={36} area />
       <small>
-        <span>24{NBSP}h</span>
+        <span>{title}</span>
         <span>
           max{NBSP}
           {peak == null ? '–' : format(peak)}
@@ -75,17 +78,23 @@ function GwTrend({
  *
  * Problems are only shown as compact pill notes here — the full NetProblem cards live in
  * the Overview section (they were merged into snap.problems on the backend).
+ *
+ * When `suppressProblems` is true (the page hero already shows the top gateway problem),
+ * the duplicate problem headline is hidden; only the status pill + rows are shown.
  */
 export function GatewayCard({
   gateway,
   api,
   admin,
+  suppressProblems = false,
 }: {
   gateway: GatewaySnapshot;
   api: NetworkApi;
   admin: boolean;
+  suppressProblems?: boolean;
 }) {
   const history = useGatewayHistory(api);
+  const now = nowS();
 
   const statusTone =
     gateway.status === 'crit'
@@ -116,6 +125,26 @@ export function GatewayCard({
   const speedtest = gateway.speedtest;
   const inet = gateway.internet;
 
+  // WAN styling: neutral when internet is down; warn only when util >= 90% AND internet OK
+  const internetDown = inet?.reachable === false;
+  const wanHighUtil =
+    !internetDown &&
+    ((gateway.wan_down_pct != null && gateway.wan_down_pct >= 90) ||
+      (gateway.wan_up_pct != null && gateway.wan_up_pct >= 90));
+
+  // Speedtest: show muted prefix when it was run before an ongoing outage
+  const speedtestBeforeOutage =
+    outages?.ongoing &&
+    outages.last_start != null &&
+    speedtest?.at != null &&
+    Date.parse(speedtest.at) / 1000 < outages.last_start;
+
+  // Ongoing outage duration label
+  const ongoingDuration =
+    outages?.ongoing && outages.last_start != null
+      ? outagesDurationLabel(now - outages.last_start)
+      : null;
+
   return (
     <Card
       className="net-card gw-card"
@@ -133,8 +162,8 @@ export function GatewayCard({
         </div>
       </header>
 
-      {/* Problem notes */}
-      {gateway.problems.length > 0 && (
+      {/* Problem notes – hidden when the page hero already shows the top gateway problem */}
+      {!suppressProblems && gateway.problems.length > 0 && (
         <ul className="gw-problems" aria-label="Problémy brány">
           {gateway.problems.map((p, i) => (
             <li
@@ -198,16 +227,21 @@ export function GatewayCard({
           </div>
         )}
 
-        {/* WAN speeds */}
+        {/* WAN speeds – neutral when internet is down, warn when utilization is high */}
         {(gateway.wan_down_bps != null || gateway.wan_up_bps != null) && (
           <div className="gw-row gw-row-wan">
             <span className="gw-row-label">WAN</span>
-            <span className="gw-row-value" data-testid="gateway-wan">
+            <span
+              className="gw-row-value"
+              data-testid="gateway-wan"
+              data-wan-warn={wanHighUtil || undefined}
+              data-wan-neutral={internetDown || undefined}
+            >
               {gateway.wan_down_bps != null && (
                 <span>
                   ↓{NBSP}
                   {fmtMbps(gateway.wan_down_bps)}
-                  {gateway.wan_down_pct != null
+                  {!internetDown && gateway.wan_down_pct != null
                     ? `${NBSP}(${Math.round(gateway.wan_down_pct)}${NBSP}%)`
                     : ''}
                 </span>
@@ -216,7 +250,7 @@ export function GatewayCard({
                 <span>
                   ↑{NBSP}
                   {fmtMbps(gateway.wan_up_bps)}
-                  {gateway.wan_up_pct != null
+                  {!internetDown && gateway.wan_up_pct != null
                     ? `${NBSP}(${Math.round(gateway.wan_up_pct)}${NBSP}%)`
                     : ''}
                 </span>
@@ -230,7 +264,9 @@ export function GatewayCard({
       {outages != null && (
         <div className="gw-outages" data-testid="gateway-outages">
           <div className="gw-avail">
-            <span className="gw-stat-label">Dostupnost 7{NBSP}dní</span>
+            <span className="gw-stat-label">
+              Dostupnost za{NBSP}7{NBSP}dní
+            </span>
             <strong data-testid="gateway-availability">
               {outages.availability_7d_pct.toLocaleString('cs-CZ', {
                 minimumFractionDigits: 1,
@@ -239,51 +275,60 @@ export function GatewayCard({
               {NBSP}%
             </strong>
           </div>
+          {/* Outage counts as flex chips to prevent dangling separators */}
           <div className="gw-outage-counts">
-            {czCount(outages.count_24h, 'výpadek', 'výpadky', 'výpadků')} dnes
-            {' · '}
-            {czCount(outages.count_7d, 'výpadek', 'výpadky', 'výpadků')} 7{NBSP}dní
+            <span className="gw-chip">
+              {czCount(outages.count_24h, 'výpadek', 'výpadky', 'výpadků')} za{NBSP}24{NBSP}h
+            </span>
+            <span className="gw-chip">
+              {czCount(outages.count_7d, 'výpadek', 'výpadky', 'výpadků')} za{NBSP}7{NBSP}dní
+            </span>
             {outages.longest_s_7d != null && outages.longest_s_7d > 0 && (
-              <>
-                {' '}
-                · nejdelší{NBSP}
+              <span className="gw-chip">
+                nejdelší{NBSP}
                 {outagesDurationLabel(outages.longest_s_7d)}
-              </>
+              </span>
             )}
           </div>
+          {/* Ongoing outage: clock time + duration */}
           {outages.ongoing && outages.last_start != null && (
             <div className="gw-ongoing" data-testid="gateway-ongoing-outage">
-              Probíhající výpadek od{NBSP}
+              Probíhá výpadek od{NBSP}
               {localTimeHM(outages.last_start)}
+              {ongoingDuration && `${NBSP}(${ongoingDuration})`}
             </div>
           )}
         </div>
       )}
 
-      {/* Trend charts */}
+      {/* Trend charts – each sparkline has its own title */}
       <div className="gw-trends">
         {history?.series.wan_down?.length || history?.series.wan_up?.length ? (
           <div className="gw-trend-group" data-testid="gateway-trend-wan">
-            <span className="gw-stat-label">WAN 24{NBSP}h</span>
-            <GwTrend
-              history={history}
-              seriesKey="wan_down"
-              format={fmtMbps}
-              current={gateway.wan_down_bps}
-              testId="gateway-sparkline-wan-down"
-            />
-            <GwTrend
-              history={history}
-              seriesKey="wan_up"
-              format={fmtMbps}
-              current={gateway.wan_up_bps}
-              testId="gateway-sparkline-wan-up"
-            />
+            {history?.series.wan_down?.length ? (
+              <GwTrend
+                history={history}
+                seriesKey="wan_down"
+                format={fmtMbps}
+                current={gateway.wan_down_bps}
+                testId="gateway-sparkline-wan-down"
+                title={`Stahování${NBSP}24${NBSP}h`}
+              />
+            ) : null}
+            {history?.series.wan_up?.length ? (
+              <GwTrend
+                history={history}
+                seriesKey="wan_up"
+                format={fmtMbps}
+                current={gateway.wan_up_bps}
+                testId="gateway-sparkline-wan-up"
+                title={`Odesílání${NBSP}24${NBSP}h`}
+              />
+            ) : null}
           </div>
         ) : null}
         {history?.series.latency?.length || history?.series.internet_latency?.length ? (
           <div className="gw-trend-group" data-testid="gateway-trend-latency">
-            <span className="gw-stat-label">Latence 24{NBSP}h</span>
             {history?.series.latency?.length ? (
               <GwTrend
                 history={history}
@@ -293,6 +338,7 @@ export function GatewayCard({
                 }
                 current={gateway.latency_ms}
                 testId="gateway-sparkline-latency"
+                title={`Odezva${NBSP}24${NBSP}h${history?.series.internet_latency?.length ? `${NBSP}(brána)` : ''}`}
               />
             ) : null}
             {history?.series.internet_latency?.length ? (
@@ -304,6 +350,7 @@ export function GatewayCard({
                 }
                 current={inet?.latency_ms}
                 testId="gateway-sparkline-internet-latency"
+                title={`Odezva${NBSP}24${NBSP}h${history?.series.latency?.length ? `${NBSP}(internet)` : ''}`}
               />
             ) : null}
           </div>
@@ -319,16 +366,28 @@ export function GatewayCard({
         </p>
       )}
 
-      {/* Speedtest */}
+      {/* Speedtest – muted label when it predates an ongoing outage */}
       {speedtest != null && (
-        <div className="gw-speedtest" data-testid="gateway-speedtest">
-          <span className="gw-stat-label">Test rychlosti</span>
-          <span>
-            {glue(
-              `↓${NBSP}${fmtMbps(speedtest.down_bps)} · ↑${NBSP}${fmtMbps(speedtest.up_bps)} · odezva${NBSP}${speedtest.ping_ms}${NBSP}ms`,
-            )}
+        <div
+          className="gw-speedtest"
+          data-testid="gateway-speedtest"
+          data-muted={speedtestBeforeOutage || undefined}
+        >
+          <span className="gw-stat-label">
+            {speedtestBeforeOutage ? 'Poslední test (před výpadkem)' : 'Test rychlosti'}
+          </span>
+          <span className="gw-speedtest-items">
+            <span className="gw-nowrap">
+              ↓{NBSP}
+              {fmtMbps(speedtest.down_bps)}
+            </span>
+            <span className="gw-nowrap">
+              ↑{NBSP}
+              {fmtMbps(speedtest.up_bps)}
+            </span>
+            <span className="gw-nowrap">{glue(`odezva${NBSP}${speedtest.ping_ms}${NBSP}ms`)}</span>
             {sinceIso(speedtest.at) && (
-              <small className="gw-speedtest-age"> · {sinceIso(speedtest.at)}</small>
+              <small className="gw-speedtest-age gw-nowrap">{sinceIso(speedtest.at)}</small>
             )}
           </span>
         </div>
