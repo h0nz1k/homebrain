@@ -1,3 +1,4 @@
+/** Layout and chart styles scoped to the Server view. */
 export const serverStyles = `
 .srv {
   color: var(--hb-t1);
@@ -22,6 +23,7 @@ export const serverStyles = `
   padding: 28px 32px;
 }
 .srv-hero-copy { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; flex: 1 1 320px; }
+.srv-hero-pills { display: flex; flex-wrap: wrap; gap: 6px; }
 .srv-hero h2 { font-size: var(--hb-type-display, 34px); line-height: 1.15; letter-spacing: -0.02em; font-weight: 650; }
 .srv-hero p { color: var(--hb-t2); font-size: 15px; }
 .srv-hero .srv-more { color: var(--hb-t1); }
@@ -251,11 +253,15 @@ export const serverStyles = `
 .srv-nas-card { gap: 16px; }
 .srv-nas-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; min-width: 0; }
 .srv-nas-title h3 { margin: 0; }
-.srv-nas-facts { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px 20px; margin: 0; }
-.srv-nas-facts > div { min-width: 0; grid-column: span 2; }
-.srv-nas-facts > div:nth-child(4):nth-last-child(2),
-.srv-nas-facts > div:nth-child(5) { grid-column: span 3; }
-.srv-nas-facts > div:nth-child(3n + 1):last-child { grid-column: 1 / -1; }
+.srv-nas-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 20px; margin: 0; }
+.srv-nas-facts > div { min-width: 0; }
+@media (min-width: 561px) {
+  .srv-nas-facts { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .srv-nas-facts > div { grid-column: span 2; }
+  .srv-nas-facts > div:nth-child(4):nth-last-child(2),
+  .srv-nas-facts > div:nth-child(5) { grid-column: span 3; }
+  .srv-nas-facts > div:nth-child(3n + 1):last-child { grid-column: 1 / -1; }
+}
 .srv-nas-facts dt { color: var(--hb-t2); font-size: 13px; }
 .srv-nas-facts dd { margin: 2px 0 0; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .srv-nas-drives { gap: 10px; }
@@ -288,8 +294,6 @@ export const serverStyles = `
 .srv-nas-dsm-link:focus-visible { outline: 2px solid var(--hb-ac); outline-offset: 2px; border-radius: 4px; }
 @media (max-width: 560px) {
   .srv-nas-trends { grid-template-columns: minmax(0, 1fr); }
-  .srv-nas-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .srv-nas-facts > div:nth-child(n) { grid-column: auto; }
   .srv-nas-facts > div:nth-child(odd):last-child { grid-column: 1 / -1; }
 }
 `;

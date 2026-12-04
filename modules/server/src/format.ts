@@ -110,7 +110,7 @@ function reasonText(r: ServerSnapshot['verdict']['reasons'][number], cores: numb
   if (r.kind === 'disk')
     return `${r.label === '/' ? 'systémový disk' : `disk ${r.label}`} ${fmtPct(r.value)}`;
   if (r.kind === 'storage') return `úložiště ${r.label} ${fmtPct(r.value)}`;
-  if (r.kind === 'node') return `uzel ${r.label} offline`;
+  if (r.kind === 'node') return `uzel ${r.label} je odpojen`;
   if (r.kind === 'backup') return 'záloha selhala';
   if (r.kind === 'backup_age') return `poslední záloha je stará ${daysLabel(r.value ?? 0)}`;
   if (r.kind === 'nas') return r.label;

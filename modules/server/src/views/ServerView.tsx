@@ -106,8 +106,8 @@ function Tile({
 }
 
 const nodeStates: Record<string, { label: string; tone: 'ok' | 'crit' }> = {
-  online: { label: 'Online', tone: 'ok' },
-  offline: { label: 'Offline', tone: 'crit' },
+  online: { label: 'Připojen', tone: 'ok' },
+  offline: { label: 'Odpojen', tone: 'crit' },
 };
 
 /** Show the verdict with the uptime of its source and gauges for the host. */
@@ -163,7 +163,7 @@ function Hero({ snap }: { snap: ServerSnapshot }) {
   const nodeState = node?.status
     ? (nodeStates[node.status] ?? { label: 'Jiný stav', tone: 'neutral' as const })
     : null;
-  // Online is the normal state: it rides on the „Živě“ badge, only a problem gets its own pill.
+  // The connected state rides on the live badge. An outage gets its own pill.
   const online = node?.status === 'online';
   const nasVerdict = hero.nasUptime !== undefined;
   const meta = [
@@ -194,16 +194,26 @@ function Hero({ snap }: { snap: ServerSnapshot }) {
       tabIndex={node ? -1 : undefined}
     >
       <div className="srv-hero-copy">
-        <Pill tone={hero.tone === 'neutral' ? 'neutral' : hero.tone} dot>
-          {hero.badge}
-          {online && nodeState && (
-            <span data-testid="server-node-state" data-merged="">
-              {' · '}
-              {nodeState.label}
-            </span>
+        <div className="srv-hero-pills">
+          <Pill tone={hero.badge === 'Živě' ? 'ok' : 'neutral'} dot>
+            {hero.badge}
+            {online && nodeState && (
+              <span data-testid="server-node-state" data-merged="">
+                {' · '}
+                {nodeState.label}
+              </span>
+            )}
+          </Pill>
+          {(hero.tone === 'warn' || hero.tone === 'crit') && (
+            <Pill tone={hero.tone}>{hero.tone === 'crit' ? 'Kritické' : 'Pozor'}</Pill>
           )}
-        </Pill>
+        </div>
         <h2 data-testid="server-headline">{hero.headline}</h2>
+        {hero.detail && (
+          <p className="srv-more" data-testid="server-hero-detail">
+            {hero.detail}
+          </p>
+        )}
         {meta.length > 0 && (
           <p
             className={nasVerdict ? 'srv-meta srv-meta-nas' : 'srv-meta'}
@@ -230,11 +240,6 @@ function Hero({ snap }: { snap: ServerSnapshot }) {
                 {nodeState.label}
               </Pill>
             )}
-          </p>
-        )}
-        {hero.detail && (
-          <p className="srv-more" data-testid="server-hero-detail">
-            {hero.detail}
           </p>
         )}
         {hero.more.length > 0 && (
@@ -470,10 +475,10 @@ function Disks({ snap }: { snap: ServerSnapshot }) {
         {swap?.total_bytes ? (
           <li data-testid="server-swap">
             <div className="srv-row-head">
-              <b>Swap</b>
+              <b>Odkládací prostor</b>
               <span className="srv-row-val">{fmtPct(swap.percent)}</span>
             </div>
-            <Bar value={swap.percent ?? 0} tone="neutral" label="Využití swapu" />
+            <Bar value={swap.percent ?? 0} tone="neutral" label="Využití odkládacího prostoru" />
             <small>
               volno {fmtBytes(swap.total_bytes - (swap.used_bytes ?? 0))} z{' '}
               {fmtBytes(swap.total_bytes)}

@@ -44,7 +44,10 @@ describe('ServerView', () => {
 
   it('bez Glances API vysvětlí, odkud se berou VM', async () => {
     show('noapi');
-    expect((await screen.findByTestId('server-vms-note')).textContent).toContain('Glances API');
+    expect((await screen.findByTestId('server-vms-note')).textContent).toBe(
+      'Virtuální stroje se zobrazí po zapnutí webového serveru Glances.',
+    );
+    expect(screen.queryByTestId('server-vms')).toBeNull();
   });
 
   it('při chybějících údajích o discích a teplotách ukáže stručné vysvětlení', async () => {
@@ -84,8 +87,8 @@ describe('Proxmox VE', () => {
     const hero = screen.getByTestId('server-hero');
     expect(hero.getAttribute('data-server-state')).toBe('warn');
     expect(screen.getByTestId('server-host-meta').textContent).toContain('Proxmox · pve');
-    // Online rides on the „Živě“ badge (no lone pill in the meta line).
-    expect(screen.getByTestId('server-node-state').textContent).toBe(' · Online');
+    // The connected state rides on the „Živě“ badge (no lone pill in the meta line).
+    expect(screen.getByTestId('server-node-state').textContent).toBe(' · Připojen');
     expect(screen.getByTestId('server-host-meta').querySelector('.hb-pill')).toBeNull();
     expect(hero.textContent).toContain(`běží 9${NB}dní`);
     expect(screen.queryByTestId('server-proxmox-node')).toBeNull(); // no second host card

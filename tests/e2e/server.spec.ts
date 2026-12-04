@@ -138,7 +138,7 @@ test.describe('Server', () => {
       await expect(page.getByTestId('server-headline')).toHaveText(
         /^1 upozornění · ha-vm má plnou paměť \(93\s%\)$/,
       );
-      await expect(page.getByTestId('server-node-state')).toHaveText(' · Online');
+      await expect(page.getByTestId('server-node-state')).toHaveText(' · Připojen');
       await expect(hero.getByTestId('server-proxmox-storage')).toHaveCount(2);
       await expect(page.getByTestId('server-host-consumers')).toContainText('web');
       await expect(page.getByTestId('server-proxmox-node')).toHaveCount(0);
@@ -350,6 +350,15 @@ test.describe('NAS Synology', () => {
       'Při současném tempu bude plný za ~25 dní.',
     );
     await expect(page.getByTestId('server-nas-forecast')).toContainText('25');
+    await expect(page.getByTestId('server-host-meta')).toContainText('běží 9 dní 6 h');
+    await expect(page.getByTestId('server-nas-uptime')).toHaveText('9 dní 6 h');
+    await expect(page.getByTestId('server-nas-volume')).toContainText('1,76 TiB z 2,00 TiB');
+    await expect(page.getByTestId('server-nas-drive-temp').first()).toContainText('44 °C');
+    await expect(page.getByTestId('server-hero').getByText('Tento server')).toBeVisible();
+    await expect(page.getByTestId('server-hero').getByText('Živě')).toHaveAttribute(
+      'data-tone',
+      'ok',
+    );
     await expect(page.getByTestId('server-nas-update')).toHaveText(
       'Aktualizace DSM 7.3 k dispozici',
     );
@@ -372,6 +381,7 @@ test.describe('NAS Synology', () => {
     const meter = page.getByTestId('server-nas-volume').getByRole('meter');
     await expect(meter).toHaveAttribute('aria-valuenow', '65');
     await expect(meter).toHaveAttribute('data-tone', 'ok');
+    await expect(page.getByTestId('server-nas-volume')).toContainText('1,30 TiB z 2,00 TiB');
     await noSidewaysScroll(page);
   });
 
@@ -397,6 +407,18 @@ test.describe('NAS Synology', () => {
           await expect(page.locator('.hb-shell')).toHaveAttribute('data-theme', theme);
           await expect(page.getByTestId('server-nas-trend-net').getByRole('img')).toBeVisible();
           await expect(page.getByTestId('server-trend-temperature').getByRole('img')).toBeVisible();
+          const factsPerRow = await page
+            .getByTestId('server-nas-facts')
+            .locator(':scope > div')
+            .evaluateAll((facts) => {
+              const rows = new Map<number, number>();
+              for (const fact of facts) {
+                const top = fact.getBoundingClientRect().top;
+                rows.set(top, (rows.get(top) ?? 0) + 1);
+              }
+              return [...rows.values()];
+            });
+          expect(factsPerRow).toEqual(w === 360 ? [2, 2, 1] : [3, 2]);
           if (w === 360) {
             await noSidewaysScroll(page);
             await expectChartLabelsToFit(page);
@@ -419,6 +441,15 @@ test.describe('NAS Synology', () => {
             const nas = (await page.getByTestId('server-nas-section').boundingBox())!;
             const host = (await page.getByTestId('server-tile-cpu').boundingBox())!;
             if (scenario !== 'nas-ok') {
+              const headlineLines = await page
+                .getByTestId('server-headline')
+                .evaluate((heading) => {
+                  const range = document.createRange();
+                  range.selectNodeContents(heading);
+                  return range.getClientRects().length;
+                });
+              expect(headlineLines).toBeLessThanOrEqual(2);
+              await expect(page.locator('.srv-meta-separator')).toBeHidden();
               expect(hero.y + hero.height).toBeLessThan(nas.y);
               expect(nas.y + nas.height).toBeLessThan(host.y);
             } else {

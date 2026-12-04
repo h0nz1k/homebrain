@@ -133,7 +133,8 @@ describe('NasCard – nas-crit', () => {
   it('hero je kritický a míří na nas sekci', async () => {
     show('nas-crit');
     const headline = await screen.findByTestId('server-headline');
-    expect(headline.textContent).toContain('Kritické');
+    expect(headline.textContent).toBe('Disk 1 na DS‑TEST selhal');
+    expect(screen.getByTestId('server-hero').getAttribute('data-server-state')).toBe('crit');
     // NAS section is the scroll target
     const heroFix = screen.queryByTestId('server-hero-fix');
     expect(heroFix).toBeTruthy();
