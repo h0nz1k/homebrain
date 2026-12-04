@@ -455,6 +455,15 @@ function baseSnapshot(scenario: NetworkScenario, now: number): NetSnapshot {
 
 /* ---------- Gateway mock helpers ---------- */
 
+const MOCK_OUTAGE_ONGOING_S = 40 * 60;
+const MOCK_WARN_OUTAGES = [
+  { startAgo: 12 * 3600, endAgo: 12 * 3600 - 600 },
+  { startAgo: 7200, endAgo: 6300 },
+] as const;
+const MOCK_ROUTER_LIMIT_MS = 50;
+const MOCK_INTERNET_LIMIT_MS = 100;
+
+/** Build a synthetic gateway snapshot whose limits match its problem messages. */
 function mockGatewaySnapshot(scenario: GatewayScenario, now: number): GatewaySnapshot {
   if (scenario === 'gw-off')
     return {
@@ -472,16 +481,24 @@ function mockGatewaySnapshot(scenario: GatewayScenario, now: number): GatewaySna
     online: true,
     reachable: true,
     latency_ms: 1.2,
+    latency_warn_ms: MOCK_ROUTER_LIMIT_MS,
     packet_loss_pct: 0,
     wan_down_bps: 38_000_000,
     wan_up_bps: 6_000_000,
     wan_down_pct: 38,
     wan_up_pct: 30,
+    plan_down_mbps: 100,
+    plan_up_mbps: 20,
     uptime_s: 14 * 24 * 3600 + 7200,
     memory_free_bytes: 268_435_456,
     load: 0.42,
     problems: [],
-    internet: { reachable: true, latency_ms: 18, public_ip: '203.0.113.42' },
+    internet: {
+      reachable: true,
+      latency_ms: 18,
+      latency_warn_ms: MOCK_INTERNET_LIMIT_MS,
+      public_ip: '203.0.113.42',
+    },
     speedtest: {
       down_bps: 94_000_000,
       up_bps: 18_000_000,
@@ -504,7 +521,7 @@ function mockGatewaySnapshot(scenario: GatewayScenario, now: number): GatewaySna
   if (scenario === 'gw-internet-down') {
     // Ongoing outage: 40 min (2400 s). Two past outages in 7d each ~20 min (1200 s).
     // Total outage time: 2400 + 1200 + 1200 = 4800 s / 604800 s = 0.794 %  → avail 99.2 %
-    const ongoingStart = now - 40 * 60; // 40 min ago
+    const ongoingStart = now - MOCK_OUTAGE_ONGOING_S; // 40 min ago
     return {
       ...base,
       status: 'crit',
@@ -514,7 +531,7 @@ function mockGatewaySnapshot(scenario: GatewayScenario, now: number): GatewaySna
       wan_down_pct: null,
       wan_up_pct: null,
       problems: [{ level: 'crit', text: 'Internet nefunguje, router odpovídá' }],
-      internet: { reachable: false, latency_ms: null, public_ip: null },
+      internet: { ...base.internet, reachable: false, latency_ms: null, public_ip: null },
       outages: {
         count_7d: 3, // 2 past + 1 ongoing
         count_24h: 1, // ongoing outage started today
@@ -531,13 +548,18 @@ function mockGatewaySnapshot(scenario: GatewayScenario, now: number): GatewaySna
       ...base,
       status: 'warn',
       latency_ms: 140,
-      problems: [{ level: 'warn', text: 'Router odpovídá pomalu (140\u00a0ms, limit 50\u00a0ms)' }],
+      problems: [
+        {
+          level: 'warn',
+          text: `Router odpovídá pomalu (140\u00a0ms, limit ${MOCK_ROUTER_LIMIT_MS}\u00a0ms)`,
+        },
+      ],
       outages: {
         count_7d: 5,
         count_24h: 2,
         longest_s_7d: 900,
-        last_start: now - 7200,
-        last_end: now - 6300,
+        last_start: now - MOCK_WARN_OUTAGES[1].startAgo,
+        last_end: now - MOCK_WARN_OUTAGES[1].endAgo,
         ongoing: false,
         availability_7d_pct: 99.6,
       },
@@ -546,6 +568,7 @@ function mockGatewaySnapshot(scenario: GatewayScenario, now: number): GatewaySna
   return base;
 }
 
+/** Generate timestamped history with the same outage windows as the gateway snapshot. */
 function mockGatewayHistory(scenario: GatewayScenario, now: number, hours = 24): GatewayHistory {
   if (scenario === 'gw-off') return { hours, series: {} };
   const pts = hours * 12;
@@ -568,40 +591,30 @@ function mockGatewayHistory(scenario: GatewayScenario, now: number, hours = 24):
         Math.max(0, base * (1 + dayAmp * day) + noise * jitter + spike),
       ];
     });
-  if (scenario === 'gw-internet-down') {
-    // WAN drops to nearly 0 for the last 40 min (8 × 5-min samples) during outage
-    const outagePts = 8;
-    const wanDown = gen(6_000_000, 3_000_000, 3, 30_000_000);
-    const wanUp = gen(1_500_000, 800_000, 29, 8_000_000);
-    // Internet ping has no samples during the outage: the series simply ends (no fake 0 ms).
-    const internetLat = gen(17, 3, 71, 0, 0.1).slice(0, pts - outagePts);
-    for (let i = pts - outagePts; i < pts; i++) {
-      wanDown[i] = [wanDown[i]![0], 0];
-      wanUp[i] = [wanUp[i]![0], 0];
+  const available = ([ts]: [number, number]) => {
+    if (scenario === 'gw-internet-down') return ts < now - MOCK_OUTAGE_ONGOING_S;
+    if (scenario === 'gw-warn') {
+      return !MOCK_WARN_OUTAGES.some(
+        ({ startAgo, endAgo }) => ts >= now - startAgo && ts < now - endAgo,
+      );
     }
-    return {
-      hours,
-      series: {
-        wan_down: wanDown,
-        wan_up: wanUp,
-        latency: gen(1.2, 0.3, 47, 0, 0.1),
-        internet_latency: internetLat,
-      },
-    };
-  }
+    return true;
+  };
+
+  const router = gen(1.2, 0.3, 47, 0, 0.1);
   return {
     hours,
     series: {
-      wan_down: gen(6_000_000, 3_000_000, 3, 30_000_000),
-      wan_up: gen(1_500_000, 800_000, 29, 8_000_000),
-      // Warn: router ping was fine, then rose to ~140 ms over the last 3 h.
+      wan_down: gen(6_000_000, 3_000_000, 3, 30_000_000).filter(available),
+      wan_up: gen(1_500_000, 800_000, 29, 8_000_000).filter(available),
       latency:
         scenario === 'gw-warn'
-          ? gen(1.2, 0.3, 47, 0, 0.1).map(([ts, v], i): [number, number] =>
-              i >= pts - 36 ? [ts, 130 + 12 * Math.sin(i * 0.7)] : [ts, v],
-            )
-          : gen(1.2, 0.3, 47, 0, 0.1),
-      internet_latency: gen(17, 3, 71, 0, 0.1),
+          ? router.map(([ts, value], i): [number, number] => {
+              const ramp = Math.max(0, Math.min(1, (i - (pts - 39)) / 9));
+              return [ts, value + ramp * (130 + 12 * Math.sin(i * 0.7) - value)];
+            })
+          : router,
+      internet_latency: gen(17, 3, 71, 0, 0.1).filter(available),
     },
   };
 }
@@ -610,7 +623,7 @@ function mockGatewayHistory(scenario: GatewayScenario, now: number, hours = 24):
 function gatewayNetProblems(scenario: GatewayScenario, now: number): NetProblem[] {
   if (scenario === 'gw-off' || scenario === 'gw-ok') return [];
   if (scenario === 'gw-internet-down') {
-    const ongoingStart = now - 40 * 60;
+    const ongoingStart = now - MOCK_OUTAGE_ONGOING_S;
     const startTime = new Date(ongoingStart * 1000).toLocaleTimeString('cs-CZ', {
       timeZone: 'Europe/Prague',
       hour: '2-digit',
@@ -701,7 +714,7 @@ export function createMockNetworkApi(opts: MockNetworkOptions = {}): NetworkApi 
       if (opts.gateway === 'gw-internet-down') {
         snap.internet = {
           online: false,
-          since: now() - 40 * 60,
+          since: now() - MOCK_OUTAGE_ONGOING_S,
           latency_ms: null,
           jitter_ms: null,
           loss_pct: null,
