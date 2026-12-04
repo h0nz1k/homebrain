@@ -187,6 +187,13 @@ Rollup stavu/titulku z gateway problémů, bez číselných dat, bez `month_*` k
 
 Nekonfigurované nebo datově prázdné entity vrátí prázdný list `[]`.
 
+#### Grafy brány za 24 hodin
+
+- Vodorovná osa odpovídá skutečnému času vzorku, s popisky „před 24 h“, „před 12 h“ a „teď“. Svislá osa začíná na nule a končí zaokrouhlenou hodnotou s jednotkou.
+- Graf ukazuje pětiminutové průměry bod po bodu. Mezera delší než deset minut rozdělí čáru na samostatné úseky, tečka označuje poslední dostupný vzorek a špička zohledňuje také aktuální hodnotu.
+- Čárkovaná čára ukazuje práh varování u odezvy a sjednanou rychlost tarifu u WAN. Horní mez grafu nechává nad referenční čárou místo.
+- Pásy výpadků vycházejí z posledního intervalu v přehledu výpadků. Starší ohlášené výpadky se odhadují z nulových nebo chybějících vzorků odezvy internetu. Probíhající výpadek sahá k „teď“. Pásy mají jednu společnou legendu a zobrazují se u odezvy internetu a obou směrů WAN.
+
 ### 5. Topologie
 
 Při nezastavení `gateway_label` se jako popisek použije `gateway.name` (z options).

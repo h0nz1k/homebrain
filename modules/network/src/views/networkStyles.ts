@@ -403,6 +403,7 @@ export const networkStyles = `
 .gw-chart text { fill: var(--hb-t2); font-size: 11px; }
 .gw-chart-scale, .gw-chart-reference-label { font-weight: 600; }
 .gw-chart-grid { stroke: var(--hb-t2); stroke-opacity: 0.28; }
+.gw-chart-axis { stroke: var(--hb-t2); stroke-opacity: 0.5; }
 .gw-chart-reference { stroke: var(--hb-t2); stroke-opacity: 0.8; }
 .gw-chart-line { fill: none; stroke: currentColor; stroke-width: 1.5px; stroke-linejoin: round; }
 .gw-chart-point { fill: currentColor; }

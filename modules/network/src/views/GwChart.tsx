@@ -11,7 +11,7 @@ type ChartReference = { kind: 'limit' | 'tarif'; value: number };
 type ChartTone = 'ok' | 'warn' | 'crit' | 'download' | 'neutral' | 'muted';
 
 const xLabel = ['před\u00a024\u00a0h', 'před\u00a012\u00a0h', 'teď'];
-const gridY = ['24%', '50%', '76%'];
+const gridY = ['24%', '50%'];
 
 /** Give the larger of the peak and the reference an upper tick at a round value. */
 function scaleMax(peak: number | null, reference: ChartReference | undefined) {
@@ -67,10 +67,11 @@ export function GwChart({
   let previous: number | undefined;
   for (const point of samples) {
     const [ts] = point;
+    const last = previous;
     if (
-      previous === undefined ||
-      ts - previous > 2 * GATEWAY_SAMPLE_S ||
-      bands.some(([from, to]) => previous! < to && ts >= from)
+      last === undefined ||
+      ts - last > 2 * GATEWAY_SAMPLE_S ||
+      bands.some(([from, to]) => last < to && ts >= from)
     ) {
       segments.push([]);
     }
@@ -130,6 +131,7 @@ export function GwChart({
         {gridY.map((row) => (
           <line key={row} className="gw-chart-grid" x1="2%" x2="98%" y1={row} y2={row} />
         ))}
+        <line className="gw-chart-axis" x1="2%" x2="98%" y1="76%" y2="76%" />
         {limit && (
           <line
             className="gw-chart-reference"
@@ -166,9 +168,10 @@ export function GwChart({
         </svg>
         {segments
           .filter((segment) => segment.length === 1 && segment[0] !== endpoint)
-          .map(([[ts, value]]) => (
-            <circle key={ts} className="gw-chart-point" cx={x(ts)} cy={y(value)} r="1.8" />
-          ))}
+          .map((segment) => {
+            const [ts, value] = segment[0]!;
+            return <circle key={ts} className="gw-chart-point" cx={x(ts)} cy={y(value)} r="1.8" />;
+          })}
         {endpoint && (
           <circle
             className="gw-chart-point gw-chart-end"

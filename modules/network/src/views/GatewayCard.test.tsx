@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { setNetworkApiFactory } from '../api.js';
 import { createMockNetworkApi } from '../mock.js';
@@ -45,6 +45,16 @@ describe('GatewayCard', () => {
     // Network hero also shows the problem (rolled up)
     const headline = await screen.findByTestId('network-headline');
     expect(headline.textContent).toContain('Internet');
+    await screen.findByTestId('gateway-chart-legend');
+    const card = within(screen.getByTestId('gateway-card'));
+    expect(card.getAllByTestId('gateway-chart-outage')).toHaveLength(3);
+    const router = within(card.getByTestId('gateway-chart-latency'));
+    expect(router.queryByTestId('gateway-chart-outage')).toBeNull();
+    const internet = within(card.getByTestId('gateway-chart-internet-latency'));
+    expect(internet.getByRole('img').getAttribute('aria-label')).toContain('vyznačený výpadek');
+    expect(card.getByTestId('gateway-chart-wan-down').textContent).toContain(
+      'tarif 100\u00a0Mbit/s',
+    );
   });
 
   it('gw-warn: shows warning status and 2 outages', async () => {
@@ -122,15 +132,24 @@ describe('GatewayCard', () => {
     expect(ipEl.textContent).toContain('203.0.113');
   });
 
-  it('history loads without crash (gatewayHistory resolves)', async () => {
+  it('loads four distinct history charts with their configured references', async () => {
     setNetworkApiFactory(() => createMockNetworkApi({ role: 'owner', gateway: 'gw-ok' }));
     render(<NetworkView store={{} as never} bindings={{}} />);
-    await screen.findByTestId('gateway-card');
-    // If history loads, the sparkline trend groups appear after a tick
-    await waitFor(() => {
-      const trends = screen.queryAllByTestId(/gateway-trend/);
-      // At least one trend group present
-      expect(trends.length).toBeGreaterThanOrEqual(0); // history may be async
-    });
+    const card = within(await screen.findByTestId('gateway-card'));
+    const charts = [
+      ['latency', 'Odezva routeru', 'limit 50 ms'],
+      ['internet-latency', 'Odezva internetu', 'limit 100 ms'],
+      ['wan-down', 'Stahování', 'tarif 100 Mbit/s'],
+      ['wan-up', 'Odesílání', 'tarif 20 Mbit/s'],
+    ];
+    for (const [id, title, reference] of charts) {
+      const chart = within(await card.findByTestId(`gateway-chart-${id}`));
+      const image = chart.getByRole('img');
+      const name = image.getAttribute('aria-label')?.replaceAll('\u00a0', ' ');
+      expect(name).toContain(`${title} za 24 h, špička`);
+      expect(name).toContain(reference);
+      expect(chart.getByTestId('gateway-chart-reference')).toBeTruthy();
+    }
+    expect(card.queryByTestId('gateway-chart-legend')).toBeNull();
   });
 });

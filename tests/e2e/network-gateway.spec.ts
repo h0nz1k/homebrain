@@ -3,10 +3,10 @@ import { expect, test, type Page } from '@playwright/test';
 /**
  * E2e tests for the Internetová brána (internet gateway) card in the Network module.
  * Four mock scenarios: gw-ok, gw-internet-down, gw-warn, gw-off.
- * Screenshots: test-results/network-gateway/<state>-<theme>-<w>x<h>.png
+ * Screenshots: test-results/network-gateway-r4/<state>-<theme>-<w>x<h>.png
  */
 
-const SCREENSHOT_DIR = 'test-results/network-gateway-r3';
+const SCREENSHOT_DIR = 'test-results/network-gateway-r4';
 
 function screenshotPath(state: string, theme: string, w: number, h: number): string {
   return `${SCREENSHOT_DIR}/${state}-${theme}-${w}x${h}.png`;
@@ -52,15 +52,59 @@ test.describe('Gateway card – gw-ok', () => {
     await expect(page.getByTestId('network-hero')).toBeVisible();
   });
 
-  test('no sideways scroll at 360px', async ({ page }) => {
-    await page.setViewportSize({ width: 360, height: 800 });
-    await gotoGw(page, 'gw-ok');
-    await expect(page.getByTestId('gateway-card')).toBeVisible({ timeout: 20_000 });
-    const overflow = await page.evaluate(
-      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-    );
-    expect(overflow).toBeLessThanOrEqual(0);
-  });
+  for (const theme of THEMES) {
+    test(`all charts fit at 360 px in ${theme} mode`, async ({ page }) => {
+      await page.setViewportSize({ width: 360, height: 800 });
+      await gotoGw(page, 'gw-ok', theme);
+      const card = page.getByTestId('gateway-card');
+      const charts = card.locator('.gw-trend');
+      await expect(charts).toHaveCount(4, { timeout: 20_000 });
+      await expect(card.getByTestId('gateway-chart-legend')).toHaveCount(0);
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      );
+      expect(overflow).toBeLessThanOrEqual(0);
+      for (const chart of await charts.all()) {
+        const image = chart.getByRole('img');
+        await expect(image.getByText('před 24 h')).toBeVisible();
+        await expect(image.getByText('před 12 h')).toBeVisible();
+        await expect(image.getByText('teď')).toBeVisible();
+        const layout = await chart.evaluate((element) => {
+          const svg = element.querySelector<SVGSVGElement>('svg.gw-chart')!;
+          const { left, right, top, bottom, height, width } = svg.getBoundingClientRect();
+          const title = Array.from(element.querySelectorAll('.gw-trend-heading > span'), (span) =>
+            span.getBoundingClientRect(),
+          );
+          const text = Array.from(svg.querySelectorAll('text'), (label) =>
+            label.getBoundingClientRect(),
+          );
+          const line = svg.querySelector('[data-testid="gateway-chart-reference"]')!;
+          return {
+            height,
+            fillsWidth: width === element.getBoundingClientRect().width,
+            titleFits: title[0]!.right < title[1]!.left && title[1]!.right <= right,
+            labelsFit: text.every(
+              (label) =>
+                label.left >= left - 0.5 &&
+                label.right <= right + 0.5 &&
+                label.top >= top - 0.5 &&
+                label.bottom <= bottom + 0.5,
+            ),
+            belowReference: Array.from(svg.querySelectorAll('polyline')).every(
+              (segment) => segment.getBoundingClientRect().top > line.getBoundingClientRect().top,
+            ),
+          };
+        });
+        expect(layout).toEqual({
+          height: 64,
+          fillsWidth: true,
+          titleFits: true,
+          labelsFit: true,
+          belowReference: true,
+        });
+      }
+    });
+  }
 });
 
 test.describe('Gateway card – gw-internet-down', () => {
@@ -78,6 +122,19 @@ test.describe('Gateway card – gw-internet-down', () => {
     await expect(page.getByTestId('network-headline')).toContainText('Internet');
     // No Czech-only colour: status text visible (not just colour)
     await expect(page.getByTestId('gateway-status-pill')).toContainText('Problém');
+    const card = page.getByTestId('gateway-card');
+    await expect(card.getByTestId('gateway-chart-legend')).toHaveText('výpadek');
+    await expect(card.getByTestId('gateway-chart-outage')).toHaveCount(3);
+    for (const id of ['internet-latency', 'wan-down', 'wan-up']) {
+      const chart = card.getByTestId(`gateway-chart-${id}`);
+      const band = chart.getByTestId('gateway-chart-outage');
+      await expect(band).toHaveCount(1);
+      const start = parseFloat((await band.getAttribute('x'))!);
+      const width = parseFloat((await band.getAttribute('width'))!);
+      expect(start + width).toBeCloseTo(98, 4);
+      const end = parseFloat((await chart.getByTestId('gateway-chart-end').getAttribute('cx'))!);
+      expect(end).toBeLessThan(start);
+    }
     // Gateway card comes after the hero
     const heroBox = await page.getByTestId('network-hero').boundingBox();
     const cardBox = await page.getByTestId('gateway-card').boundingBox();
@@ -100,6 +157,17 @@ test.describe('Gateway card – gw-warn', () => {
     // Warning problem is shown once, in the page hero (card suppresses its own note)
     await expect(page.getByTestId('gateway-problem-note')).toHaveCount(0);
     await expect(page.getByText(/odpovídá pomalu|Pomalá odezva/).first()).toBeVisible();
+    const router = page.getByTestId('gateway-chart-latency');
+    await expect(router.getByText('limit 50 ms')).toBeVisible();
+    await expect(router).toHaveAttribute('data-tone', 'warn');
+    const reference = parseFloat(
+      (await router.getByTestId('gateway-chart-reference').getAttribute('y1'))!,
+    );
+    const endpoint = parseFloat(
+      (await router.getByTestId('gateway-chart-end').getAttribute('cy'))!,
+    );
+    expect(endpoint).toBeLessThan(reference);
+    await expect(page.getByTestId('gateway-chart-outage')).toHaveCount(6);
   });
 });
 
@@ -125,10 +193,10 @@ for (const state of GW_STATES) {
         if (state === 'gw-off') {
           await expect(page.getByTestId('network-hero')).toBeVisible({ timeout: 20_000 });
         } else {
-          await expect(page.getByTestId('gateway-card')).toBeVisible({ timeout: 20_000 });
+          await expect(page.getByTestId('gateway-card').locator('.gw-chart')).toHaveCount(4, {
+            timeout: 20_000,
+          });
         }
-        // Let trends load
-        await page.waitForTimeout(500);
         await page.screenshot({ path: screenshotPath(state, theme, w, h), fullPage: true });
       });
     }
