@@ -252,7 +252,9 @@ export const serverStyles = `
   .srv-ring-long { display: none; }
   .srv-ring-short { display: inline; }
   .srv-tiles { gap: 12px; }
-  .srv-tile { padding: 16px 12px; container-type: inline-size; }
+  .srv-tile { padding: 16px 12px; }
+  /* Not on the tile: containment would stop it being a subgrid. */
+  .srv-tile-head { container-type: inline-size; }
   .srv-value { font-size: clamp(16px, 17cqw, 26px); }
   .srv-sub { font-size: 13px; }
   .srv-cores { display: none; }
