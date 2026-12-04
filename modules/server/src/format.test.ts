@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   barTone,
+  chartScaleMax,
   daysAgoLabel,
   daysLabel,
   diskName,
@@ -53,6 +54,15 @@ describe('formáty', () => {
     expect(volumeTone({ status: 'crashed', percent: 40 }, limits)).toBe('crit');
     expect(volumeTone({ status: 'failing', percent: null }, limits)).toBe('crit');
     expect(volumeTone({ status: null, percent: null }, limits)).toBe('neutral');
+  });
+  it('stupnice grafu sítě: hezký krok aspoň 1,2 × nad špičkou', () => {
+    expect(chartScaleMax(1_900_000)).toBe(2_500_000);
+    expect(chartScaleMax(5_300_000)).toBe(8_000_000);
+    expect(chartScaleMax(2_000_000)).toBe(2_500_000);
+    expect(chartScaleMax(212_000)).toBe(300_000);
+    expect(chartScaleMax(0)).toBe(1);
+    for (const peak of [1, 7, 830, 41_000, 1_284_000, 9_999_999])
+      expect(chartScaleMax(peak)).toBeGreaterThanOrEqual(peak * 1.2);
   });
   it('barva prstence: problém v barvě závažnosti, nikdy neutrální modrá', () => {
     expect(ringTone('warn')).toBe('warn');

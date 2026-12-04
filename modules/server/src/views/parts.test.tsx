@@ -1,6 +1,6 @@
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { fmtPct } from '../format.js';
+import { fmtPct, fmtRate } from '../format.js';
 import { Trend } from './parts.js';
 
 const END = Date.parse('2026-01-02T00:00:00Z');
@@ -58,8 +58,68 @@ describe('Trend', () => {
     const limit = chart.querySelector('.srv-chart-limit');
     expect(limit?.getAttribute('stroke-dasharray')).toBe('4 3');
     expect(limit?.getAttribute('y1')).toBe('10');
-    expect(screen.getByText(/^limit 90\s%$/)).toBeTruthy();
-    expect(screen.getByText(/^100\s%$/)).toBeTruthy();
+    const label = screen.getByText(/^limit 90\s%$/);
+    expect(label.closest('.srv-chart-plot')).toBeTruthy();
+    expect(label.style.top).toBe(`${((10 / 68) * 100).toFixed(2)}%`);
+    expect(screen.getByText(/^100\s%$/).parentElement!.children).toHaveLength(1);
+    expect(screen.getAllByText(/^špička /)).toHaveLength(1);
     expect(chart.querySelectorAll('.srv-chart-grid')[1]?.getAttribute('y1')).toBe('34');
+  });
+
+  it('čára končí přesně na aktuální hodnotě a bez svislé čáry uprostřed', () => {
+    render(
+      <Trend
+        title="Procesor"
+        history={{
+          hours: 24,
+          series: {
+            cpu: [
+              [END - 10 * MINUTE, 35],
+              [END - 5 * MINUTE, 40],
+              [END, 45],
+            ],
+          },
+        }}
+        metrics={[{ series: 'cpu', current: 50 }]}
+        format={fmtPct}
+        updatedAt={new Date(END).toISOString()}
+      />,
+    );
+
+    const chart = screen.getByRole('img', { name: /Procesor/ });
+    const points = chart.querySelector('polyline')!.getAttribute('points')!.split(' ');
+    expect(points).toHaveLength(3);
+    expect(points.at(-1)).toBe('1000.00,34.00');
+    expect(chart.querySelector('path')?.getAttribute('d')).toBe('M1000.00,34.00h0');
+    const grid = Array.from(chart.querySelectorAll('.srv-chart-grid'));
+    expect(grid).toHaveLength(3);
+    expect(grid.every((line) => line.getAttribute('y1') === line.getAttribute('y2'))).toBe(true);
+  });
+
+  it('síť: horní mez je hezký krok nad 1,2 × špičkou, žádná čára se nedotkne stropu', () => {
+    render(
+      <Trend
+        title="Síť"
+        history={{
+          hours: 24,
+          series: {
+            rx: [
+              [END - 10 * MINUTE, 1_900_000],
+              [END - 5 * MINUTE, 800_000],
+            ],
+            tx: [[END - 5 * MINUTE, 200_000]],
+          },
+        }}
+        metrics={[
+          { series: 'rx', current: 1_284_000, label: 'stahování' },
+          { series: 'tx', current: 212_000, label: 'odesílání' },
+        ]}
+        format={fmtRate}
+        updatedAt={new Date(END).toISOString()}
+      />,
+    );
+
+    expect(screen.getByText(/^2,5\sMB\/s$/)).toBeTruthy();
+    expect(screen.getByText(/^špička 1,9\sMB\/s$/)).toBeTruthy();
   });
 });

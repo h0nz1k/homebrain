@@ -77,7 +77,8 @@ export const serverStyles = `
 }
 .srv-chart-grid { stroke: var(--hb-t2); stroke-opacity: .65; stroke-width: 1; vector-effect: non-scaling-stroke; }
 .srv-chart-limit { stroke: var(--hb-warn); stroke-width: 1; vector-effect: non-scaling-stroke; }
-.srv-chart-limit-label { color: var(--hb-warn); }
+/* The limit names its own dashed line; the card colour masks the line behind the text. */
+.srv-trend small.srv-chart-limit-label { position: absolute; left: 16px; transform: translateY(-50%); padding: 0 4px; background: var(--hb-s1); color: var(--hb-warn); font-size: 11px; line-height: 1.2; white-space: nowrap; pointer-events: none; }
 .srv-chart-trace > * { fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
 .srv-chart-trace > .srv-chart-dot { stroke-width: 6; }
 .srv-chart-trace[data-secondary] { color: var(--hb-energy-grid); }
@@ -86,7 +87,11 @@ export const serverStyles = `
 .srv-chart-legend span { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
 .srv-chart-legend span::before { content: ''; width: 14px; border-top: 2px solid var(--hb-ac); }
 .srv-chart-legend span[data-secondary]::before { border-top: 2px dashed var(--hb-energy-grid); }
+/* Phone tiles: shorter line samples keep both legend words on one line. */
 @container (width < 170px) {
+  .srv-trend small.srv-chart-legend { column-gap: 8px; }
+  .srv-chart-legend span { gap: 3px; }
+  .srv-chart-legend span::before { width: 10px; }
   .srv-chart-legend span[data-short] { font-size: 0; }
   .srv-chart-legend span[data-short]::after { content: attr(data-short); font-size: 11px; }
 }

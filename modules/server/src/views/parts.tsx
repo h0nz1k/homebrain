@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { fmtPct, NB, seriesMax, smoothSeries, type BarTone } from '../format.js';
+import { chartScaleMax, fmtPct, NB, seriesMax, smoothSeries, type BarTone } from '../format.js';
 import type { Level, SeriesKey, ServerHistory } from '../types.js';
 
 export const worst = (levels: Level[]): Level =>
@@ -47,6 +47,7 @@ const TOP = 4;
 const BOTTOM = CHART_HEIGHT - 4;
 
 type Sample = [time: number, value: number];
+const RATE_SERIES = new Set<SeriesKey>(['rx', 'tx', 'net_up', 'net_down']);
 /** `short` replaces `label` in the legend of narrow charts, so it stays on one line. */
 type TrendMetric = { series: SeriesKey; current?: number | null; label?: string; short?: string };
 
@@ -97,10 +98,13 @@ export function Trend({
   const end = Number.isFinite(snapshotTime) ? snapshotTime : mountedAt;
   const start = end - DAY_MS;
   const traces = metrics.map(({ series, current, label, short }) => {
-    const samples = (history.series[series] ?? [])
+    let samples = (history.series[series] ?? [])
       .map(([time, value]): Sample => [timestampMs(time), value])
       .filter(([time, value]) => Number.isFinite(value) && time >= start && time <= end)
       .sort(([a], [b]) => a - b);
+    // The line ends at the value the tile states, not at the last 5-minute mean.
+    if (samples.length && current != null && Number.isFinite(current))
+      samples = [...samples.filter(([time]) => time < end), [end, current]];
     return {
       series,
       label,
@@ -128,7 +132,11 @@ export function Trend({
 
   const peak = Math.max(0, ...traces.map((trace) => trace.peak ?? 0));
   const isPercent = metrics[0].series === 'cpu' || metrics[0].series === 'memory';
-  const max = isPercent ? 100 : niceMax(Math.max(peak, warnLimit ?? 0));
+  const max = isPercent
+    ? 100
+    : RATE_SERIES.has(metrics[0].series)
+      ? chartScaleMax(peak)
+      : niceMax(Math.max(peak, warnLimit ?? 0));
   const limitLabel = warnLimit != null ? `limit ${format(warnLimit)}` : null;
   const x = (time: number) => ((time - start) / DAY_MS) * CHART_WIDTH;
   const y = (value: number) => BOTTOM - (Math.max(0, Math.min(max, value)) / max) * (BOTTOM - TOP);
@@ -146,12 +154,20 @@ export function Trend({
       </span>
       <small className="srv-chart-row" aria-hidden="true">
         <span>{format(max)}</span>
-        {limitLabel && <span className="srv-chart-limit-label">{limitLabel}</span>}
       </small>
       <span className="srv-chart-plot">
         <small className="srv-chart-zero" aria-hidden="true">
           0
         </small>
+        {limitLabel && (
+          <small
+            className="srv-chart-limit-label"
+            aria-hidden="true"
+            style={{ top: `${((y(warnLimit!) / CHART_HEIGHT) * 100).toFixed(2)}%` }}
+          >
+            {limitLabel}
+          </small>
+        )}
         <svg
           viewBox={`0 0 ${CHART_WIDTH} ${CHART_HEIGHT}`}
           preserveAspectRatio="none"
@@ -169,13 +185,6 @@ export function Trend({
               y2={y(value)}
             />
           ))}
-          <line
-            className="srv-chart-grid"
-            x1={CHART_WIDTH / 2}
-            x2={CHART_WIDTH / 2}
-            y1={TOP}
-            y2={BOTTOM}
-          />
           {warnLimit != null && (
             <line
               className="srv-chart-limit"

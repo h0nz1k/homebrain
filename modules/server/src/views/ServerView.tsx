@@ -450,7 +450,7 @@ function Tiles({ snap, history }: { snap: ServerSnapshot; history: ServerHistory
         >
           <Trend
             history={history}
-            metrics={[{ series: 'temperature', current: temps?.cpu_max }]}
+            metrics={[{ series: 'temperature', current: primaryTemp }]}
             format={fmtTemp}
             title="Teploty"
             updatedAt={snap.updated_at}
@@ -481,8 +481,8 @@ function Tiles({ snap, history }: { snap: ServerSnapshot; history: ServerHistory
         <Trend
           history={history}
           metrics={[
-            { series: 'rx', current: net?.rx_bps, label: 'stahování', short: '↓' },
-            { series: 'tx', current: net?.tx_bps, label: 'odesílání', short: '↑' },
+            { series: 'rx', current: net?.rx_bps, label: 'stahování' },
+            { series: 'tx', current: net?.tx_bps, label: 'odesílání' },
           ]}
           format={fmtRate}
           title="Síť"

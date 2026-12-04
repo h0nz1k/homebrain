@@ -458,6 +458,18 @@ export function uptimeShort(since: string | null | undefined, now = Date.now()):
   return `běží ${mins}${NB}min`;
 }
 
+const NICE_STEPS = [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10];
+
+/**
+ * Top of a rate chart (network): the next nice step at least `headroom` × the peak, so no
+ * line touches the top gridline (peak 1,9 MB/s → 2,5 MB/s). Percent charts keep 0–100 %.
+ */
+export function chartScaleMax(peak: number, headroom = 1.2): number {
+  const target = Math.max(1, peak * headroom);
+  const power = 10 ** Math.floor(Math.log10(target));
+  return (NICE_STEPS.find((step) => step * power >= target) ?? 10) * power;
+}
+
 /** 24 h peak from raw samples (not bucket means), never below the live value. */
 export function seriesMax(values: number[], current?: number | null): number | null {
   const all = current != null && Number.isFinite(current) ? [...values, current] : values;
