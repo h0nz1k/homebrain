@@ -192,6 +192,7 @@ export const networkStyles = `
 .net-budget-warn-text { font-size: 12px; color: var(--hb-warn); font-weight: 600; }
 /* Item 5: warning text and „limit 80 %" caption on the same line (warning left, caption right) */
 .net-budget-footer { display: flex; justify-content: space-between; align-items: baseline; margin-top: 2px; }
+.net-budget-footer .net-budget-tick-label { margin-left: auto; }
 /* Item 6: no-PoE placeholder row keeps card height consistent */
 .net-budget-none { display: flex; align-items: center; padding: 4px 0; }
 .net-budget-none small { font-size: 13px; color: var(--hb-t3); }
