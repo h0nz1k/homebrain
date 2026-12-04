@@ -417,7 +417,7 @@ describe('Switches tab (items 5–7)', () => {
     }
   });
 
-  it('port with null speed shows "bez spojení" not "—" (item 6)', async () => {
+  it('port with null speed shows "odpojeno" in small muted style (item 4)', async () => {
     setNetworkApiFactory(() => createMockNetworkApi({ role: 'owner', scenario: 'ok' }));
     render(
       <NetworkView
@@ -427,9 +427,52 @@ describe('Switches tab (items 5–7)', () => {
       />,
     );
     await screen.findAllByTestId('network-switch');
-    // sw-lite port 8 has speed_mbps: null → should show "bez spojení"
+    // sw-lite port 8 has speed_mbps: null → should show "odpojeno" in a <small> element (not bold)
     const ports = screen.getAllByTestId('network-port');
-    const noLink = ports.filter((p) => p.querySelector('strong')?.textContent === 'bez spojení');
-    expect(noLink.length).toBeGreaterThan(0);
+    // "odpojeno" must appear as text content (in a small, not strong)
+    const disconnected = ports.filter((p) => p.textContent?.includes('odpojeno'));
+    expect(disconnected.length).toBeGreaterThan(0);
+    // must NOT use a <strong> element for disconnected ports
+    for (const port of disconnected) {
+      expect(port.querySelector('strong')).toBeNull();
+    }
+  });
+});
+
+// ─── Item 3 (E6): AP on slow uplink gets warning border; switch shows reason ──
+
+describe('TopologyMap: slow-uplink AP warning and switch subtitle (item 3 E6)', () => {
+  it('ap-pracovna (slow=true uplink) gets data-severity=warning on its topo node', async () => {
+    // In the mock topology, ap-pracovna always has slow: true on its uplink edge.
+    const api = createMockNetworkApi({ role: 'owner', scenario: 'ok' });
+    const { container } = render(<TopologyMap api={api} onOpen={() => {}} />);
+    await screen.findByTestId('network-topo');
+    // ap-pracovna node should carry data-severity="warning" due to slow uplink
+    const apNode = container.querySelector(
+      '[data-testid="network-topo-node"][data-node-id="ap-pracovna"]',
+    );
+    expect(apNode).toBeTruthy();
+    expect(apNode!.getAttribute('data-severity')).toBe('warning');
+  });
+
+  it('sw-lite in problems scenario has a subtitle with its warning reason', async () => {
+    // sw-lite has a port_slow problem → subtitle should show "port 6: 100 Mb/s"
+    const api = createMockNetworkApi({ role: 'owner', scenario: 'problems' });
+    const { container } = render(
+      <TopologyMap
+        api={api}
+        onOpen={() => {}}
+        snap={await createMockNetworkApi({ role: 'owner', scenario: 'problems' }).get()}
+      />,
+    );
+    await screen.findByTestId('network-topo');
+    const swNode = container.querySelector(
+      '[data-testid="network-topo-node"][data-node-id="sw-lite"]',
+    );
+    expect(swNode).toBeTruthy();
+    // The subtitle <small> should contain the reason
+    const small = swNode!.querySelector('.net-topo-copy small');
+    expect(small).toBeTruthy();
+    expect(small!.textContent).toMatch(/port 6.*100|PoE \d+/);
   });
 });

@@ -4,7 +4,7 @@ import type { NetworkApi } from '../api.js';
 import { edgeLabel, edgeTone, layoutTopology, treeChildren } from '../topoLayout.js';
 import type { TopoEdge, TopoGraph, TopoNode } from '../types.js';
 import type { NetSnapshot } from '../types.js';
-import { deviceTone } from '../format.js';
+import { deviceTone, poeShare } from '../format.js';
 
 const POLL_MS = 30_000;
 const PHONE_QUERY = '(max-width: 720px)';
@@ -140,6 +140,7 @@ function NodeButton({
   style,
   link,
   snap,
+  uplinkEdge,
 }: {
   n: TopoNode;
   onOpen: (n: TopoNode) => void;
@@ -148,16 +149,44 @@ function NodeButton({
   link?: TopoEdge;
   /** When provided, deviceTone supplements n.severity with AP load flags. */
   snap?: NetSnapshot;
+  /** Uplink edge — used to propagate slow-link tone onto the AP/switch node border. */
+  uplinkEdge?: TopoEdge;
 }) {
   const chip = link ? edgeLabel(link) : null;
-  const sub = subLabel(n);
   const clickable = n.kind !== 'more' && n.kind !== 'internet';
   const label = n.kind === 'more' ? more(n.count ?? 0) : n.label;
   // For AP/switch nodes, combine the topology severity with live AP load tone.
-  const effectiveSeverity =
+  const baseSeverity =
     snap && n.ref?.id && (n.kind === 'ap' || n.kind === 'switch')
       ? (deviceTone(n.ref.id, snap) ?? n.severity)
       : n.severity;
+  // Item 3: an AP/switch whose uplink is a degraded (slow) link gets at least warning border.
+  const edge = uplinkEdge ?? link;
+  const isSlowUplink = edge != null && edgeTone(edge) === 'slow';
+  const effectiveSeverity =
+    isSlowUplink && (!baseSeverity || baseSeverity === 'info' || baseSeverity === 'notice')
+      ? 'warning'
+      : baseSeverity;
+  // Item 3: switch with warning shows a one-line subtitle with the reason (PoE / slow port).
+  const switchWarning = (() => {
+    if (n.kind !== 'switch' || !effectiveSeverity) return null;
+    // Slow uplink to this switch (edge.port carries the port number)
+    if (isSlowUplink && edge?.port != null) return `port ${edge.port}: 100 Mb/s`;
+    // port_slow problem on one of this switch's ports
+    const portProblem = snap?.problems.find(
+      (p) => p.rule === 'port_slow' && p.target.id.startsWith(`${n.ref?.id}:`),
+    );
+    if (portProblem) {
+      const portNum = portProblem.target.id.split(':').pop();
+      return `port ${portNum}: 100 Mb/s`;
+    }
+    // PoE budget near limit
+    const sw = snap?.switches.find((s) => s.id === n.ref?.id);
+    const share = sw ? poeShare(sw) : null;
+    if (share != null && share >= 0.8) return `PoE ${Math.round(share * 100)} %`;
+    return null;
+  })();
+  const sub = switchWarning ?? subLabel(n);
   return (
     <button
       type="button"
@@ -288,6 +317,7 @@ function DesktopMap({
             onOpen={onOpen}
             style={{ left: b.x, top: b.y, width: b.w, height: b.h }}
             snap={snap}
+            uplinkEdge={b.edge ?? undefined}
           />
         ))}
       </div>
@@ -336,6 +366,7 @@ function PhoneTree({
             onOpen={onOpen}
             link={chip && !isLeafKind(n) ? e : undefined}
             snap={snap}
+            uplinkEdge={e ?? undefined}
           />
           {leaves.length > 0 && (
             <button

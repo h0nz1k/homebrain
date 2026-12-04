@@ -178,7 +178,7 @@ export const networkStyles = `
   padding: 6px 10px;
   min-height: 36px;
 }
-.net-switches { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr)); gap: 16px; }
+.net-switches { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr)); gap: 16px; align-items: start; }
 .net-budget { display: flex; flex-direction: column; gap: 6px; }
 .net-budget-head { display: flex; justify-content: space-between; font-size: 14px; color: var(--hb-t2); }
 .net-budget-head strong { color: var(--hb-t1); }
@@ -188,8 +188,10 @@ export const networkStyles = `
 .net-budget[data-level='crit'] .net-budget-bar span { background: var(--hb-crit); }
 .net-budget-bar i { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--hb-t2); opacity: 0.55; }
 /* Item 7: visible tick label and warning text */
-.net-budget-tick-label { font-size: 11px; color: var(--hb-t3); text-align: right; margin-top: 2px; }
-.net-budget-warn-text { font-size: 12px; color: var(--hb-warn); font-weight: 600; margin-top: 2px; }
+.net-budget-tick-label { font-size: 11px; color: var(--hb-t3); text-align: right; }
+.net-budget-warn-text { font-size: 12px; color: var(--hb-warn); font-weight: 600; }
+/* Item 5: warning text and „limit 80 %" caption on the same line (warning left, caption right) */
+.net-budget-footer { display: flex; justify-content: space-between; align-items: baseline; margin-top: 2px; }
 /* Item 6: no-PoE placeholder row keeps card height consistent */
 .net-budget-none { display: flex; align-items: center; padding: 4px 0; }
 .net-budget-none small { font-size: 13px; color: var(--hb-t3); }

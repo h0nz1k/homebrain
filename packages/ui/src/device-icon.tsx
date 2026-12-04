@@ -24,11 +24,15 @@ const C = {
   edge: 'var(--hb-dev-edge)',
   led: 'var(--hb-dev-led)',
   accent: 'var(--hb-dev-accent)',
+  /** Router globe badge — ok/success green; never the accent blue used for mesh links. */
+  globe: 'var(--hb-dev-globe)',
   darkBody: 'var(--hb-dev-dark-body)',
   darkFace: 'var(--hb-dev-dark-face)',
   darkDetail: 'var(--hb-dev-dark-detail)',
   darkPort: 'var(--hb-dev-dark-port)',
   darkStroke: 'var(--hb-dev-dark-stroke)',
+  /** NAS bay tray fill — clearly lighter than darkBody (≥3:1 contrast in dark theme). */
+  darkBay: 'var(--hb-dev-dark-bay)',
   virtBody: 'var(--hb-dev-virt-body)',
   virtEdge: 'var(--hb-dev-virt-edge)',
 };
@@ -120,9 +124,9 @@ function NAS({ bays = 2, simple, gradId }: { bays?: 1 | 2 | 4 } & DeviceProps): 
   const footW = bw + 4;
 
   if (simple) {
-    // Simple: body silhouette + N vertical slot bands separated by visible gaps in a lighter tone
-    // Body is lighter (#4a525e after token update), tray fill is darkDetail (#5a6475)
-    // so the body-colour gaps between trays read as lighter than the trays.
+    // Simple: body silhouette + N vertical slot bands separated by visible gaps in a lighter tone.
+    // Tray fill (darkBay) is clearly lighter than the body (darkBody): ≥3:1 in dark theme.
+    // The body-colour gaps between trays read as the darker body background.
     return (
       <>
         <rect
@@ -144,7 +148,7 @@ function NAS({ bays = 2, simple, gradId }: { bays?: 1 | 2 | 4 } & DeviceProps): 
             width={t.w}
             height={t.h}
             rx="1.5"
-            fill={C.darkDetail}
+            fill={C.darkBay}
           />
         ))}
         {/* base foot */}
@@ -187,8 +191,8 @@ function NAS({ bays = 2, simple, gradId }: { bays?: 1 | 2 | 4 } & DeviceProps): 
       {/* drive trays */}
       {trays.map((t, i) => (
         <g key={i} data-bay>
-          {/* tray outer */}
-          <rect x={t.x} y={t.y} width={t.w} height={t.h} rx="1.5" fill={C.darkDetail} />
+          {/* tray outer — lighter than body for bay visibility (darkBay) */}
+          <rect x={t.x} y={t.y} width={t.w} height={t.h} rx="1.5" fill={C.darkBay} />
           {/* tray inset face */}
           <rect
             x={t.x + 1.5}
@@ -205,7 +209,7 @@ function NAS({ bays = 2, simple, gradId }: { bays?: 1 | 2 | 4 } & DeviceProps): 
             width="5"
             height="2"
             rx="1"
-            fill={C.darkDetail}
+            fill={C.darkBay}
           />
         </g>
       ))}
@@ -427,14 +431,14 @@ function Router({ simple, gradId }: DeviceProps): ReactElement {
           <circle cx="55.5" cy={by + 5} r="1.1" fill={C.darkDetail} />
         </>
       )}
-      {/* Globe badge (both variants) — accent circle + equator + meridian at top-right corner */}
+      {/* Globe badge (both variants) — ok/success stroke + equator + meridian at top-right corner */}
       <circle cx={gcx} cy={gcy} r={gr + 1.5} fill={C.darkBody} />
-      <circle cx={gcx} cy={gcy} r={gr} fill="none" stroke={C.accent} strokeWidth="1.5" />
-      <line x1={gcx - gr} y1={gcy} x2={gcx + gr} y2={gcy} stroke={C.accent} strokeWidth="1" />
+      <circle cx={gcx} cy={gcy} r={gr} fill="none" stroke={C.globe} strokeWidth="1.5" />
+      <line x1={gcx - gr} y1={gcy} x2={gcx + gr} y2={gcy} stroke={C.globe} strokeWidth="1" />
       <path
         d={`M${gcx} ${gcy - gr} Q${gcx + goff} ${gcy - Math.round(gr / 2)} ${gcx + goff} ${gcy} Q${gcx + goff} ${gcy + Math.round(gr / 2)} ${gcx} ${gcy + gr}`}
         fill="none"
-        stroke={C.accent}
+        stroke={C.globe}
         strokeWidth="1"
       />
     </>

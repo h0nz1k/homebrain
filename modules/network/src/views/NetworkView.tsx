@@ -721,14 +721,15 @@ function Switches({ snap }: { snap: NetSnapshot }) {
                   {/* Item 7: threshold tick with accessible label */}
                   <i style={{ left: '80%' }} role="img" aria-label="limit 80 %" />
                 </span>
-                {/* Items 5 & 7: visible warning text below bar (not colour only) */}
-                {isPoeWarn && (
-                  <small className="net-budget-warn-text" data-testid="network-switch-poe-warn">
-                    {poeWarnLabel}
-                  </small>
-                )}
-                {/* Item 7: tick label always visible */}
-                <small className="net-budget-tick-label">limit 80 %</small>
+                {/* Items 5 & 7: visible warning text and caption on the same line */}
+                <div className="net-budget-footer">
+                  {isPoeWarn && (
+                    <small className="net-budget-warn-text" data-testid="network-switch-poe-warn">
+                      {poeWarnLabel}
+                    </small>
+                  )}
+                  <small className="net-budget-tick-label">limit 80 %</small>
+                </div>
               </div>
             ) : !sw.poe ? (
               /* Item 6: no-PoE switch shows placeholder row so port grids align */
@@ -741,10 +742,12 @@ function Switches({ snap }: { snap: NetSnapshot }) {
                 {sw.ports.map((p) => (
                   <li key={p.n} data-slow={slow.has(p.n) || undefined} data-testid="network-port">
                     <span>{p.n}</span>
-                    {/* Item 6: null speed = no link, show explicit label */}
-                    <strong>
-                      {p.speed_mbps == null ? 'bez spojení' : speedLabel(p.speed_mbps)}
-                    </strong>
+                    {/* Item 4: null speed = disconnected port — show "odpojeno" in muted small style */}
+                    {p.speed_mbps == null ? (
+                      <small>odpojeno</small>
+                    ) : (
+                      <strong>{speedLabel(p.speed_mbps)}</strong>
+                    )}
                     <small>{p.poe_w ? `${p.poe_w.toFixed(1).replace('.', ',')} W` : ' '}</small>
                   </li>
                 ))}
