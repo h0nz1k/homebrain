@@ -476,7 +476,7 @@ function mockGatewaySnapshot(scenario: GatewayScenario, now: number): GatewaySna
     };
   const base: GatewaySnapshot = {
     configured: true,
-    name: 'EdgeRouter',
+    name: 'Router-TEST',
     status: 'ok',
     online: true,
     reachable: true,
