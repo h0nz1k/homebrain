@@ -91,7 +91,7 @@ describe('GatewayCard', () => {
     expect(plain(problem)).toContain('Od 03:58 (asi 3 h). Internet tím není ovlivněn (18 ms).');
     expect(plain(problem)).not.toContain('překračuje limit');
     expect(plain(problem)).toContain(
-      'Restartujte router. Pokud odezva zůstane vysoká, podívejte se níže na jeho zátěž a volnou paměť.',
+      'Restartujte router. Pokud odezva zůstane vysoká, podívejte se v kartě Internetová brána na jeho zátěž a volnou paměť.',
     );
     expect(plain(screen.getByTestId('network-ok-strip'))).toBe(
       'Ostatní v pořádku: zátěž, switche, důležitá zařízení. Internet teď funguje (2 výpadky za 24 h).',

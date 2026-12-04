@@ -135,7 +135,8 @@ def test_context_falls_back_to_gateway_name_when_nothing_is_known():
 def test_advice_points_only_at_what_the_card_shows():
     (problem,) = rules.gateway_rules(_latency_snap(), NOW)
     assert problem["fix"] == (
-        "Restartujte router. Pokud odezva zůstane vysoká, podívejte se níže na jeho zátěž "
+        "Restartujte router. Pokud odezva zůstane vysoká, podívejte se v kartě "
+        "Internetová brána na jeho zátěž "
         "a volnou paměť."
     )
     assert "firmware" not in problem["fix"] and "teplot" not in problem["fix"]

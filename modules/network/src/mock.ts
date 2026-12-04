@@ -703,7 +703,7 @@ function gatewayNetProblems(scenario: GatewayScenario, now: number): NetProblem[
         target: { kind: 'gateway', id: 'gateway' },
         title: `Odezva routeru 140\u00a0ms, limit ${MOCK_ROUTER_LIMIT_MS}\u00a0ms`,
         context: `${onset}Internet tím není ovlivněn (18 ms).`,
-        fix: 'Restartujte router. Pokud odezva zůstane vysoká, podívejte se níže na jeho zátěž a volnou paměť.',
+        fix: 'Restartujte router. Pokud odezva zůstane vysoká, podívejte se v kartě Internetová brána na jeho zátěž a volnou paměť.',
         since: null,
         important: false,
         actions: [],

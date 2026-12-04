@@ -115,7 +115,7 @@ Volitelná pole pro grafy v `snap.gateway`:
 Pokud je znám začátek probíhajícího výpadku, v „Co řešit“ se zobrazí „Výpadek internetu od HH:MM“.
 Rada „Co s tím“ u výpadku internetu se řídí délkou probíhajícího výpadku: do 15 min kontrola ONT, od 15 min rovnou poruchová linka poskytovatele.
 
-Pomalá odezva routeru: kontext problému je „Od HH:MM (asi N h). Internet tím není ovlivněn (X ms).“ Čas je místní, délka zaokrouhlená („asi 8 min“, „asi 40 min“, „asi 3 h“). Část o začátku chybí, když `router_latency_high_since` není znám; část o internetu jen když internet odpovídá v limitu. Bez obou zůstává „Brána: název“. Rada „Co s tím“ míří jen na to, co karta ukazuje: „Restartujte router. Pokud odezva zůstane vysoká, podívejte se níže na jeho zátěž a volnou paměť.“ Řádek routeru končí „· od HH:MM“.
+Pomalá odezva routeru: kontext problému je „Od HH:MM (asi N h). Internet tím není ovlivněn (X ms).“ Čas je místní, délka zaokrouhlená („asi 8 min“, „asi 40 min“, „asi 3 h“). Část o začátku chybí, když `router_latency_high_since` není znám; část o internetu jen když internet odpovídá v limitu. Bez obou zůstává „Brána: název“. Rada „Co s tím“ míří jen na to, co karta ukazuje: „Restartujte router. Pokud odezva zůstane vysoká, podívejte se v kartě Internetová brána na jeho zátěž a volnou paměť.“ Řádek routeru končí „· od HH:MM“.
 
 Minulé výpadky nejsou schované za „v pořádku“: když internet teď funguje a za 24 h vypadl, podtitul hero zní „Internet teď funguje, za 24 h 2× vypadl (nejdelší 15 min).“ a souhrn „Co řešit“ internet nevyjmenuje mezi oblastmi v pořádku, ale připojí „Internet teď funguje (2 výpadky za 24 h).“ Bez výpadků za 24 h zůstává původní znění.
 

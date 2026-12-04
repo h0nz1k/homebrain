@@ -550,7 +550,8 @@ def _gateway_fix(rule: str, outages: dict[str, Any], now: float) -> str:
         )
     if rule == "gateway_latency":
         return (
-            "Restartujte router. Pokud odezva zůstane vysoká, podívejte se níže na jeho zátěž "
+            "Restartujte router. Pokud odezva zůstane vysoká, podívejte se v kartě "
+            "Internetová brána na jeho zátěž "
             "a volnou paměť."
         )
     return "Zkontrolujte stav brány a dostupnost internetu."

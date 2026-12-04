@@ -258,7 +258,7 @@ test.describe('Gateway card – gw-warn', () => {
     const problem = page.getByTestId('network-problem');
     await expect(problem).toContainText('Od 03:58 (asi 3 h). Internet tím není ovlivněn (18 ms).');
     await expect(problem.locator('.net-fix p')).toHaveText(
-      'Restartujte router. Pokud odezva zůstane vysoká, podívejte se níže na jeho zátěž a volnou paměť.',
+      'Restartujte router. Pokud odezva zůstane vysoká, podívejte se v kartě Internetová brána na jeho zátěž a volnou paměť.',
     );
     await expect(page.getByTestId('gateway-router-only-slow')).toHaveText(
       'Provoz do internetu přes router běží normálně (18 ms) – pomalu odpovídá jen samotný router.',
