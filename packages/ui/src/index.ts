@@ -18,3 +18,5 @@ export * from './units.js';
 export * from './list-cell.js';
 export * from './callout.js';
 export * from './range-stepper.js';
+export * from './device-kind.js';
+export * from './device-icon.js';
