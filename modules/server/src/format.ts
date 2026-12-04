@@ -128,6 +128,8 @@ export interface HeroModel {
   badge: string;
   headline: string;
   more: string[];
+  /** Explanation immediately following a NAS headline. */
+  detail?: string;
   /** Override for the hero subtitle when the top reason is not from the Proxmox host. */
   source?: string;
   /** Uptime of the NAS described by the verdict. */
@@ -258,44 +260,54 @@ export function heroModel(snap: ServerSnapshot): HeroModel {
     const nasId = nasItem?.model ?? nasItem?.name;
     const source = nasId ? `NAS\u00a0${nasId} (Synology)` : undefined;
 
-    // Crit: combine drive crash + volume degraded into one headline line, drop from Dále (N1).
-    let headline: string;
-    let filteredRest: Reason[];
-    if (crit && rest.length > 0 && NAS_KINDS.has(rest[0]!.kind) && rest[0]!.level === 'critical') {
-      const secondRaw = reasonText(rest[0]!, cores);
-      // Strip device reference that duplicates the top label (e.g. "na DS-TEST").
-      const shortSecond = nasId
-        ? secondRaw.replace(new RegExp(` na ${nasId}`, 'g'), '')
-        : secondRaw;
-      headline = `${crit ? 'Kritické' : 'Pozor'}: ${reasonText(top, cores)}, ${shortSecond}`;
-      filteredRest = rest.slice(1);
-    } else {
-      headline = `${crit ? 'Kritické' : 'Pozor'}: ${reasonText(top, cores)}`;
-      filteredRest = rest;
-    }
-
-    // N3: for warn, append forecast to Dále line.
-    const forecast = nasItem?.volumes?.[0]?.forecast;
-    const forecastText =
-      !crit && forecast?.days_to_full != null
-        ? `zaplní se přibližně za ${Math.round(forecast.days_to_full)} dní`
-        : null;
-
-    // Keep the device name on one line (non-breaking hyphen, e.g. DS‑TEST).
-    if (nasId && nasId.includes('-')) {
-      headline = headline.split(nasId).join(nasId.replace(/-/g, '\u2011'));
-    }
-
+    const reasonIs = (reason: Reason, label: string, suffix = '') =>
+      [nasItem?.name, nasItem?.model].some(
+        (id) => id && reason.label === `${label} na ${id}${suffix}`,
+      );
+    const degraded = nasItem?.volumes.find(
+      (vol) =>
+        vol.status === 'degraded' &&
+        [top, ...rest].some(
+          (r) => r.kind === 'nas_volume' && reasonIs(r, vol.label, ' je degradovaný'),
+        ),
+    );
+    const failed = [top, ...rest].find(
+      (r) =>
+        r.kind === 'nas_drive' &&
+        nasItem?.drives.some(
+          (drv) => drv.status === 'crashed' && reasonIs(r, drv.label, ' selhal'),
+        ),
+    );
+    const degradedReason =
+      degraded &&
+      [top, ...rest].find(
+        (r) => r.kind === 'nas_volume' && reasonIs(r, degraded.label, ' je degradovaný'),
+      );
+    // The recorder can report the degraded volume before the failed disk.
+    const paired = crit && degraded && failed && (top === failed || top === degradedReason);
+    const primary = paired ? failed : top;
+    const forecast = nasItem?.volumes.find(
+      (vol) => top.kind === 'nas_volume' && top.value != null && reasonIs(top, vol.label),
+    )?.forecast;
+    const detail = paired
+      ? `${degraded.label} běží bez redundance – vyměňte disk.`
+      : !crit && forecast?.days_to_full != null
+        ? `Při současném tempu bude plný za ~${Math.round(forecast.days_to_full)}${NB}dní.`
+        : undefined;
+    // Keep hyphenated NAS identifiers intact when the headline wraps.
+    const headline = reasonText(primary, cores).replace(/(\S)-(?!\s)/g, '$1\u2011');
     const more = [
-      ...filteredRest.map((r) => reasonText(r, cores)),
+      ...[top, ...rest]
+        .filter((r) => r !== primary && (!paired || r !== degradedReason))
+        .map((r) => reasonText(r, cores)),
       ...guests.map((g) => g.text),
-      ...(forecastText ? [forecastText] : []),
     ];
 
     return {
       tone: crit ? 'crit' : 'warn',
       badge: 'Živě',
       headline,
+      detail,
       more,
       source,
       nasUptime: uptimeSecondsLabel(nasItem?.uptime_s),
@@ -303,10 +315,11 @@ export function heroModel(snap: ServerSnapshot): HeroModel {
     };
   }
 
+  const headline = reasonText(top, cores);
   return {
     tone: crit ? 'crit' : 'warn',
     badge: 'Živě',
-    headline: `${crit ? 'Kritické' : 'Pozor'}: ${reasonText(top, cores)}`,
+    headline: headline.charAt(0).toLocaleUpperCase('cs-CZ') + headline.slice(1),
     more: [...rest.map((r) => reasonText(r, cores)), ...guests.map((g) => g.text)],
     // The load evidence („Kdo vytěžuje hostitele“) exists only with Proxmox guests.
     target: top.kind === 'load' && !proxmoxLive ? undefined : reasonTarget[top.kind],

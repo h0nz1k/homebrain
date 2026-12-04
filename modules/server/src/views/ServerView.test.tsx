@@ -29,9 +29,7 @@ describe('ServerView', () => {
 
   it('pozor na paměť obarví hero i dlaždici RAM', async () => {
     show('warn');
-    expect((await screen.findByTestId('server-headline')).textContent).toBe(
-      `Pozor: paměť 87${NB}%`,
-    );
+    expect((await screen.findByTestId('server-headline')).textContent).toBe(`Paměť 87${NB}%`);
     expect(screen.getByTestId('server-tile-ram').getAttribute('data-tone')).toBe('warn');
   });
 
@@ -178,9 +176,7 @@ describe('Proxmox VE', () => {
 
   it('zátěž nad počtem jader = pozor v hero i v kartě hostitele', async () => {
     show('proxmox-load');
-    expect((await screen.findByTestId('server-headline')).textContent).toBe(
-      `Pozor: zátěž 4,7 na 4 jádra`,
-    );
+    expect((await screen.findByTestId('server-headline')).textContent).toBe(`Zátěž 4,7 na 4 jádra`);
     expect(screen.getByTestId('server-host-load').getAttribute('data-tone')).toBe('warn');
     expect(screen.getByTestId('server-host-load').textContent).toContain('5,31 / 4,92 / 4,70');
     const cpu = screen.getAllByTestId('server-proxmox-guest')[0]!;
@@ -215,9 +211,7 @@ describe('Proxmox VE', () => {
 
   it('propíše neúspěšnou zálohu do verdiktu', async () => {
     show('proxmox-backup-failed');
-    expect((await screen.findByTestId('server-headline')).textContent).toBe(
-      'Pozor: záloha selhala',
-    );
+    expect((await screen.findByTestId('server-headline')).textContent).toBe('Záloha selhala');
     expect(screen.getByTestId('server-backup-run').textContent).toBe('selhal');
     expect(screen.getByTestId('server-backup-title').textContent).toBe('Poslední záloha selhala');
     expect(screen.getByTestId('server-backup-stale').textContent).toBe('Pozor');
@@ -226,7 +220,7 @@ describe('Proxmox VE', () => {
   it('zastaralou zálohu ukáže relativně i absolutně a propíše do verdiktu', async () => {
     show('proxmox-backup-stale');
     expect((await screen.findByTestId('server-headline')).textContent).toBe(
-      `Kritické: poslední záloha je stará 395${NB}dní`,
+      `Poslední záloha je stará 395${NB}dní`,
     );
     const card = screen.getByTestId('server-proxmox-backup');
     expect(card.getAttribute('data-tone')).toBe('crit');
@@ -268,7 +262,7 @@ describe('Proxmox VE', () => {
   it('propíše kritické úložiště do verdiktu i pruhu', async () => {
     show('proxmox-storage-critical');
     expect((await screen.findByTestId('server-headline')).textContent).toBe(
-      `Kritické: úložiště local-lvm 96${NB}%`,
+      `Úložiště local-lvm 96${NB}%`,
     );
     expect(screen.getByRole('meter', { name: 'local-lvm' }).getAttribute('data-tone')).toBe('crit');
     fireEvent.click(screen.getByTestId('server-hero-fix'));

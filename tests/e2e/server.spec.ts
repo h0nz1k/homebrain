@@ -65,7 +65,7 @@ test.describe('Server', () => {
 
   test('paměť nad 85 % = „Pozor“ v hero i na dlaždici', async ({ page }) => {
     await page.goto('/homebrain-server?server=warn');
-    await expect(page.getByTestId('server-headline')).toHaveText(/^Pozor: paměť 87\s%$/, {
+    await expect(page.getByTestId('server-headline')).toHaveText(/^Paměť 87\s%$/, {
       timeout: 20_000,
     });
     await expect(page.getByTestId('server-tile-ram')).toHaveAttribute('data-tone', 'warn');
@@ -204,7 +204,7 @@ test.describe('Server', () => {
   }) => {
     await page.goto('/homebrain-server?server=proxmox-backup-stale&theme=light');
     await expect(page.getByTestId('server-headline')).toHaveText(
-      /^Kritické: poslední záloha je stará 395\sdní$/,
+      /^Poslední záloha je stará 395\sdní$/,
       { timeout: 20_000 },
     );
     const card = page.getByTestId('server-proxmox-backup');
@@ -326,7 +326,12 @@ test.describe('NAS Synology', () => {
   test('nas-warn: 88 % svazek a forecast v kartě + warn hero', async ({ page }) => {
     await page.goto('/homebrain-server?server=nas-warn');
     await expect(page.getByTestId('server-nas-card')).toBeVisible({ timeout: 20_000 });
-    await expect(page.getByTestId('server-headline')).toContainText('88');
+    await expect(page.getByTestId('server-headline')).toHaveText(
+      'Svazek 1 na DS‑TEST je zaplněn na 88 %',
+    );
+    await expect(page.getByTestId('server-hero-detail')).toHaveText(
+      'Při současném tempu bude plný za ~25 dní.',
+    );
     await expect(page.getByTestId('server-nas-forecast')).toContainText('25');
     await expect(page.getByTestId('server-nas-update')).toContainText('DSM 7.3.0-75000');
     // Update info must NOT turn the hero amber on its own (verdict has volume warn, not update)
@@ -338,7 +343,10 @@ test.describe('NAS Synology', () => {
   test('nas-crit: degradovaný svazek + crashed disk = kritické v hero', async ({ page }) => {
     await page.goto('/homebrain-server?server=nas-crit');
     await expect(page.getByTestId('server-nas-card')).toBeVisible({ timeout: 20_000 });
-    await expect(page.getByTestId('server-headline')).toContainText('Kritické');
+    await expect(page.getByTestId('server-headline')).toHaveText('Disk 1 na DS‑TEST selhal');
+    await expect(page.getByTestId('server-hero-detail')).toHaveText(
+      'Svazek 1 běží bez redundance – vyměňte disk.',
+    );
     await expect(page.getByTestId('server-nas-volume-status')).toContainText('degradovaný');
     await expect(page.getByTestId('server-nas-drive-status').first()).toContainText('selhal');
     await noSidewaysScroll(page);

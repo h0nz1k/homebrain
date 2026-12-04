@@ -81,12 +81,12 @@ describe('hero verdikt', () => {
   });
   it('pozor: paměť', () => {
     const hero = heroModel(createMockSnapshot('warn'));
-    expect(hero.headline).toBe(`Pozor: paměť 87${NB}%`);
+    expect(hero.headline).toBe(`Paměť 87${NB}%`);
     expect(hero.tone).toBe('warn');
   });
   it('kritické první, další důvody v kontextu', () => {
     const hero = heroModel(createMockSnapshot('crit'));
-    expect(hero.headline).toBe(`Kritické: systémový disk 96${NB}%`);
+    expect(hero.headline).toBe(`Systémový disk 96${NB}%`);
     expect(hero.more).toEqual([`paměť 88${NB}%`]);
   });
   it('server nedostupný', () => {
@@ -100,7 +100,7 @@ describe('hero verdikt', () => {
   });
   it('problém hostitele vede, hosté jdou do „Dále“', () => {
     const hero = heroModel(createMockSnapshot('proxmox-load'));
-    expect(hero.headline).toBe('Pozor: zátěž 4,7 na 4 jádra');
+    expect(hero.headline).toBe('Zátěž 4,7 na 4 jádra');
     expect(hero.more).toContain(`ha-vm má plnou paměť (93${NB}%)`);
     expect(hero.more).toContain(`web vytěžuje procesor (97${NB}%)`);
   });
@@ -211,15 +211,19 @@ describe('Proxmox a trendy', () => {
   it('NAS kritické – propíše do verdiktu se správným textem', () => {
     const hero = heroModel(createMockSnapshot('nas-crit'));
     expect(hero.tone).toBe('crit');
-    expect(hero.headline).toContain('Kritické');
-    expect(hero.headline).toMatch(/DS.TEST/);
+    expect(hero.headline).toBe(`Disk${NB}1 na DS‑TEST selhal`);
+    expect(hero.detail).toBe(`Svazek${NB}1 běží bez redundance – vyměňte disk.`);
+    const snap = createMockSnapshot('nas-crit');
+    snap.verdict.reasons.reverse();
+    expect(heroModel(snap)).toEqual(hero);
     expect(hero.target).toBe('server-nas-section');
   });
 
   it('NAS s varováním – svazek 88 % = warn hero', () => {
     const hero = heroModel(createMockSnapshot('nas-warn'));
     expect(hero.tone).toBe('warn');
-    expect(hero.headline).toContain('88');
+    expect(hero.headline).toBe(`Svazek${NB}1 na DS‑TEST je zaplněn na${NB}88${NB}%`);
+    expect(hero.detail).toBe(`Při současném tempu bude plný za ~25${NB}dní.`);
     expect(hero.nasUptime).toBe(`9${NB}dní 6${NB}h`);
     expect(hero.target).toBe('server-nas-section');
   });

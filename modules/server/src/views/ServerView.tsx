@@ -217,7 +217,17 @@ function Hero({ snap }: { snap: ServerSnapshot }) {
             )}
           </p>
         )}
-        {hero.more.length > 0 && <p className="srv-more">Dále: {hero.more.join(', ')}</p>}
+        {hero.detail && (
+          <p className="srv-more" data-testid="server-hero-detail">
+            {hero.detail}
+          </p>
+        )}
+        {hero.more.length > 0 && (
+          <p className="srv-more">
+            {hero.nasUptime === undefined && 'Dále: '}
+            {hero.more.join(', ')}
+          </p>
+        )}
         {hero.target && (
           <Button
             variant="primary"
