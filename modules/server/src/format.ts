@@ -128,6 +128,8 @@ export interface HeroModel {
   more: string[];
   /** Override for the hero subtitle when the top reason is not from the Proxmox host. */
   source?: string;
+  /** Uptime of the NAS described by the verdict. */
+  nasUptime?: string | null;
   /** Anchor id of the card that shows the evidence for the top reason. */
   target?: string;
 }
@@ -209,6 +211,7 @@ const NAS_KINDS = new Set<Reason['kind']>([
   'nas_drive_temp',
 ]);
 
+/** Present the highest-priority verdict and link to its supporting card. */
 export function heroModel(snap: ServerSnapshot): HeroModel {
   // Glances down but the same host reports through Proxmox: still a live verdict.
   const proxmoxLive = snap.proxmox?.status === 'ok';
@@ -238,7 +241,18 @@ export function heroModel(snap: ServerSnapshot): HeroModel {
 
   // NAS top reason: adjusted headline and source subtitle (N1, N2, N3).
   if (NAS_KINDS.has(top.kind)) {
-    const nasItem = snap.nas?.items?.[0];
+    const items = snap.nas?.items ?? [];
+    const nasItem =
+      items.find(({ name, model }) =>
+        [name, model].some(
+          (id) =>
+            id &&
+            (top.label === id ||
+              top.label.startsWith(`${id} `) ||
+              ` ${top.label} `.includes(` na ${id} `) ||
+              top.label.endsWith(` na NAS ${id}`)),
+        ),
+      ) ?? (items.length === 1 ? items[0] : undefined);
     const nasId = nasItem?.model ?? nasItem?.name;
     const source = nasId ? `NAS\u00a0${nasId} (Synology)` : undefined;
 
@@ -282,6 +296,7 @@ export function heroModel(snap: ServerSnapshot): HeroModel {
       headline,
       more,
       source,
+      nasUptime: uptimeSecondsLabel(nasItem?.uptime_s),
       target: reasonTarget[top.kind],
     };
   }

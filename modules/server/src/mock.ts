@@ -273,7 +273,7 @@ function mockNasItem(scenario: 'nas-ok' | 'nas-warn' | 'nas-crit' | 'nas-off'): 
     config_url: 'https://nas.example:5001',
     status: 'ok',
     temperature_c: 48,
-    uptime_s: 14 * 86400,
+    uptime_s: 9 * 86400 + 6 * 3600,
     recently_restarted: false,
     cpu_percent: 12,
     memory_percent: 42,

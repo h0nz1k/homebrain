@@ -218,6 +218,7 @@ describe('Proxmox a trendy', () => {
     const hero = heroModel(createMockSnapshot('nas-warn'));
     expect(hero.tone).toBe('warn');
     expect(hero.headline).toContain('88');
+    expect(hero.nasUptime).toBe(`9${NB}dní 6${NB}h`);
     expect(hero.target).toBe('server-nas-section');
   });
 

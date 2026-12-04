@@ -26,6 +26,7 @@ import {
   hostCores,
   levelTone,
   loadModel,
+  NB,
   SERVER_ANCHORS,
   uptimeLabel,
   vmRows,
@@ -109,12 +110,16 @@ const nodeStates: Record<string, { label: string; tone: 'ok' | 'crit' }> = {
   offline: { label: 'Offline', tone: 'crit' },
 };
 
+/** Show the verdict with the uptime of its source and gauges for the host. */
 function Hero({ snap }: { snap: ServerSnapshot }) {
   const hero = heroModel(snap);
   const proxmox = snap.proxmox?.status === 'ok' ? snap.proxmox : undefined;
   const node = proxmox?.node ?? null;
   // Glances runs on the hypervisor: one host card, titled as the Proxmox node.
-  const uptime = uptimeLabel(node?.up_since ?? snap.up_since);
+  const uptime =
+    hero.nasUptime === undefined
+      ? uptimeLabel(node?.up_since ?? snap.up_since)
+      : hero.nasUptime && `běží${NB}${hero.nasUptime}`;
   const limits = snap.thresholds ?? { memory: DEFAULT_LIMITS, disk: DEFAULT_LIMITS };
   const root = snap.disks?.[0];
   const temps = snap.temperatures?.sensors ?? [];
