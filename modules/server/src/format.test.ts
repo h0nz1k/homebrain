@@ -210,7 +210,7 @@ describe('Proxmox a trendy', () => {
     const hero = heroModel(createMockSnapshot('nas-crit'));
     expect(hero.tone).toBe('crit');
     expect(hero.headline).toContain('Kritické');
-    expect(hero.headline).toContain('NAS');
+    expect(hero.headline).toContain('DS-TEST');
     expect(hero.target).toBe('server-nas-section');
   });
 

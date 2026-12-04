@@ -161,7 +161,7 @@ function Hero({ snap }: { snap: ServerSnapshot }) {
   // Online is the normal state: it rides on the „Živě“ badge, only a problem gets its own pill.
   const online = node?.status === 'online';
   const meta = [
-    { text: node ? `Proxmox · ${node.name}` : snap.host?.title },
+    { text: hero.source ?? (node ? `Proxmox · ${node.name}` : snap.host?.title) },
     { text: uptime },
     {
       text:
@@ -591,6 +591,19 @@ export default function ServerView({ connection }: ModuleViewProps) {
         {snap.state === 'ok' && (
           <>
             <Tiles snap={snap} history={history} />
+            {snap.nas && snap.nas.status !== 'off' && (
+              <section
+                className="srv-nas-section"
+                id={SERVER_ANCHORS.nas}
+                aria-label="NAS Synology"
+                data-testid="server-nas-section"
+                tabIndex={-1}
+              >
+                {snap.nas.items.map((item, idx) => (
+                  <NasCard key={item.serial ?? idx} item={item} api={api} />
+                ))}
+              </section>
+            )}
             <div className={proxmox ? undefined : 'srv-columns'}>
               {!proxmox && <Vms snap={snap} />}
               <Disks snap={snap} />
@@ -598,19 +611,6 @@ export default function ServerView({ connection }: ModuleViewProps) {
           </>
         )}
         {proxmox && <Proxmox snap={snap} snapshot={proxmox} api={api} />}
-        {snap.nas && snap.nas.status !== 'off' && (
-          <section
-            className="srv-nas-section"
-            id={SERVER_ANCHORS.nas}
-            aria-label="NAS Synology"
-            data-testid="server-nas-section"
-            tabIndex={-1}
-          >
-            {snap.nas.items.map((item, idx) => (
-              <NasCard key={item.serial ?? idx} item={item} api={api} />
-            ))}
-          </section>
-        )}
       </>
     );
   }

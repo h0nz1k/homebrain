@@ -255,8 +255,9 @@ test.describe('NAS Synology', () => {
     await page.goto('/homebrain-server?server=nas-ok');
     const card = page.getByTestId('server-nas-card');
     await expect(card).toBeVisible({ timeout: 20_000 });
-    await expect(page.getByTestId('server-nas-name')).toHaveText('NAS');
-    await expect(page.getByTestId('server-nas-model')).toHaveText('DS-TEST');
+    // N5: title shows model, subtitle shows type + version
+    await expect(page.getByTestId('server-nas-name')).toHaveText('DS-TEST');
+    await expect(page.getByTestId('server-nas-model')).toContainText('Synology');
     await expect(page.getByTestId('server-nas-status')).toContainText('V pořádku');
     await expect(page.getByTestId('server-nas-dsm-link')).toBeVisible();
     await expect(page.getByTestId('server-nas-dsm-link')).toHaveAttribute('target', '_blank');
@@ -291,9 +292,9 @@ test.describe('NAS Synology', () => {
   });
 
   test('screenshoty NAS (360/800/1440, světlý i tmavý)', async ({ page }, testInfo) => {
-    test.skip(testInfo.project.name !== 'desktop', 'viewporty si nastavuje sám');
+    test.skip(testInfo.project.name !== 'desktop', 'screenshots: desktop project only');
     test.setTimeout(120_000);
-    const dir = 'test-results/server-nas';
+    const dir = 'test-results/server-nas-r3';
     for (const scenario of ['nas-ok', 'nas-warn', 'nas-crit'] as const) {
       for (const theme of ['light', 'dark'] as const) {
         for (const [w, h] of [

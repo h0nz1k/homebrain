@@ -21,9 +21,10 @@ describe('NasCard – nas-ok', () => {
     show('nas-ok');
     const card = await screen.findByTestId('server-nas-card');
     expect(card).toBeTruthy();
-    expect(screen.getByTestId('server-nas-name').textContent).toBe('NAS');
-    expect(screen.getByTestId('server-nas-model').textContent).toBe('DS-TEST');
-    expect(screen.getByTestId('server-nas-dsm').textContent).toBe('DSM 7.2.2-72806');
+    // N5: title shows model (DS-TEST), subtitle shows type · version
+    expect(screen.getByTestId('server-nas-name').textContent).toBe('DS-TEST');
+    expect(screen.getByTestId('server-nas-model').textContent).toContain('Synology');
+    expect(screen.getByTestId('server-nas-model').textContent).toContain('7.2.2');
     expect(screen.getByTestId('server-nas-status').textContent).toContain('V pořádku');
   });
 
@@ -51,7 +52,8 @@ describe('NasCard – nas-ok', () => {
     expect(screen.getByTestId('server-nas-temp').textContent).toContain('°C');
     expect(screen.getByTestId('server-nas-cpu').textContent).toContain('%');
     expect(screen.getByTestId('server-nas-ram').textContent).toContain('%');
-    expect(screen.getByTestId('server-nas-net').textContent).toContain('↑');
+    // N7: download (↓) first
+    expect(screen.getByTestId('server-nas-net').textContent).toContain('↓');
   });
 
   it('link Otevřít DSM je přítomen s rel=noopener', async () => {

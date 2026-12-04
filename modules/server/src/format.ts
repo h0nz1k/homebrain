@@ -1,5 +1,5 @@
 import { czCount, czPlural } from '@homebrain/ui';
-import type { Level, ProxmoxGuest, ServerSnapshot } from './types.js';
+import type { Level, ProxmoxGuest, Reason, ServerSnapshot } from './types.js';
 
 export const NB = '\u00a0';
 export type BarTone = 'ok' | 'warn' | 'crit' | 'neutral';
@@ -113,7 +113,7 @@ function reasonText(r: ServerSnapshot['verdict']['reasons'][number], cores: numb
   if (r.kind === 'backup_age') return `poslední záloha je stará ${daysLabel(r.value ?? 0)}`;
   if (r.kind === 'nas') return r.label;
   if (r.kind === 'nas_volume')
-    return r.value != null ? `${r.label} zaplněn z ${fmtPct(r.value)}` : r.label;
+    return r.value != null ? `${r.label} je zaplněný z ${fmtPct(r.value)}` : r.label;
   if (r.kind === 'nas_drive') return r.label;
   if (r.kind === 'nas_security') return 'NAS: bezpečnostní sken hlásí problém';
   if (r.kind === 'nas_temp') return `${r.label}: teplota ${fmtTemp(r.value)}`;
@@ -126,6 +126,8 @@ export interface HeroModel {
   badge: string;
   headline: string;
   more: string[];
+  /** Override for the hero subtitle when the top reason is not from the Proxmox host. */
+  source?: string;
   /** Anchor id of the card that shows the evidence for the top reason. */
   target?: string;
 }
@@ -198,6 +200,15 @@ export function guestIssues(snap: ServerSnapshot): GuestIssue[] {
   return out.sort((a, b) => (a.level === b.level ? 0 : a.level === 'critical' ? -1 : 1));
 }
 
+const NAS_KINDS = new Set<Reason['kind']>([
+  'nas',
+  'nas_volume',
+  'nas_drive',
+  'nas_security',
+  'nas_temp',
+  'nas_drive_temp',
+]);
+
 export function heroModel(snap: ServerSnapshot): HeroModel {
   // Glances down but the same host reports through Proxmox: still a live verdict.
   const proxmoxLive = snap.proxmox?.status === 'ok';
@@ -223,11 +234,58 @@ export function heroModel(snap: ServerSnapshot): HeroModel {
     };
   }
   const crit = top.level === 'critical';
+  const cores = hostCores(snap);
+
+  // NAS top reason: adjusted headline and source subtitle (N1, N2, N3).
+  if (NAS_KINDS.has(top.kind)) {
+    const nasItem = snap.nas?.items?.[0];
+    const nasId = nasItem?.model ?? nasItem?.name;
+    const source = nasId ? `NAS\u00a0${nasId} (Synology)` : undefined;
+
+    // Crit: combine drive crash + volume degraded into one headline line, drop from Dále (N1).
+    let headline: string;
+    let filteredRest: Reason[];
+    if (crit && rest.length > 0 && NAS_KINDS.has(rest[0]!.kind) && rest[0]!.level === 'critical') {
+      const secondRaw = reasonText(rest[0]!, cores);
+      // Strip device reference that duplicates the top label (e.g. "na DS-TEST").
+      const shortSecond = nasId
+        ? secondRaw.replace(new RegExp(` na ${nasId}`, 'g'), '')
+        : secondRaw;
+      headline = `${crit ? 'Kritické' : 'Pozor'}: ${reasonText(top, cores)}, ${shortSecond}`;
+      filteredRest = rest.slice(1);
+    } else {
+      headline = `${crit ? 'Kritické' : 'Pozor'}: ${reasonText(top, cores)}`;
+      filteredRest = rest;
+    }
+
+    // N3: for warn, append forecast to Dále line.
+    const forecast = nasItem?.volumes?.[0]?.forecast;
+    const forecastText =
+      !crit && forecast?.days_to_full != null
+        ? `Plný přibližně za ${Math.round(forecast.days_to_full)} dní`
+        : null;
+
+    const more = [
+      ...filteredRest.map((r) => reasonText(r, cores)),
+      ...guests.map((g) => g.text),
+      ...(forecastText ? [forecastText] : []),
+    ];
+
+    return {
+      tone: crit ? 'crit' : 'warn',
+      badge: 'Živě',
+      headline,
+      more,
+      source,
+      target: reasonTarget[top.kind],
+    };
+  }
+
   return {
     tone: crit ? 'crit' : 'warn',
     badge: 'Živě',
-    headline: `${crit ? 'Kritické' : 'Pozor'}: ${reasonText(top, hostCores(snap))}`,
-    more: [...rest.map((r) => reasonText(r, hostCores(snap))), ...guests.map((g) => g.text)],
+    headline: `${crit ? 'Kritické' : 'Pozor'}: ${reasonText(top, cores)}`,
+    more: [...rest.map((r) => reasonText(r, cores)), ...guests.map((g) => g.text)],
     // The load evidence („Kdo vytěžuje hostitele“) exists only with Proxmox guests.
     target: top.kind === 'load' && !proxmoxLive ? undefined : reasonTarget[top.kind],
   };

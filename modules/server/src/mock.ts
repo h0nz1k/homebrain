@@ -406,37 +406,38 @@ export function createMockSnapshot(scenario: ServerScenario = 'ok'): ServerSnaps
           level: 'warning',
         });
       } else {
+        const nasId = nasItem.model ?? nasItem.name;
+        for (const drv of nasItem.drives) {
+          if (drv.status && !['normal', 'initialized'].includes(drv.status)) {
+            reasons.push({
+              kind: 'nas_drive',
+              label: `${drv.label} na ${nasId} ${dsmStatusCz(drv.status)}`,
+              value: null,
+              level: 'critical',
+            });
+          }
+        }
         for (const vol of nasItem.volumes) {
           if (vol.status && vol.status !== 'normal') {
             reasons.push({
               kind: 'nas_volume',
-              label: `${vol.label} na NAS ${nasItem.name} ${dsmStatusCz(vol.status)}`,
+              label: `${vol.label} na ${nasId} ${dsmStatusCz(vol.status)}`,
               value: null,
               level: 'critical',
             });
           } else if (vol.percent != null && vol.percent >= 95) {
             reasons.push({
               kind: 'nas_volume',
-              label: `${vol.label} na NAS ${nasItem.name}`,
+              label: `${vol.label} na ${nasId}`,
               value: vol.percent,
               level: 'critical',
             });
           } else if (vol.percent != null && vol.percent >= 85) {
             reasons.push({
               kind: 'nas_volume',
-              label: `${vol.label} na NAS ${nasItem.name}`,
+              label: `${vol.label} na ${nasId}`,
               value: vol.percent,
               level: 'warning',
-            });
-          }
-        }
-        for (const drv of nasItem.drives) {
-          if (drv.status && !['normal', 'initialized'].includes(drv.status)) {
-            reasons.push({
-              kind: 'nas_drive',
-              label: `${drv.label} na NAS ${nasItem.name} ${dsmStatusCz(drv.status)}`,
-              value: null,
-              level: 'critical',
             });
           }
         }
@@ -631,12 +632,15 @@ export function createMockHistory(
   };
 }
 
-/** NAS history: cpu, memory, net_up, net_down for a synthetic Synology device. */
+/** NAS history: cpu, memory, net_up, net_down for a synthetic Synology device.
+ * Each series has a distinct shape so they don't look like four identical waves. */
 function nasHistory(): ServerHistory {
   const end = Math.floor(Date.now() / 300_000) * 300_000;
   const n = 288;
-  const wave = (i: number, base: number, amp: number, phase = 0) =>
-    base + amp * Math.sin((i / n) * Math.PI * 2 + phase) + amp * 0.1 * Math.sin(i * 0.5);
+  const wave = (i: number, base: number, amp: number, phase = 0, freq = 1, noise = 0.1) =>
+    base +
+    amp * Math.sin((i / n) * Math.PI * 2 * freq + phase) +
+    amp * noise * Math.sin(i * 0.5 + phase);
   const series = (fn: (i: number) => number): Array<[number, number]> =>
     Array.from({ length: n }, (_, i) => [
       end - (n - 1 - i) * 300_000,
@@ -645,10 +649,14 @@ function nasHistory(): ServerHistory {
   return {
     hours: 24,
     series: {
-      cpu: series((i) => wave(i, 12, 6, 1)),
-      memory: series((i) => wave(i, 42, 4, 0.5)),
-      net_up: series((i) => wave(i, 1_200_000, 600_000, 2)),
-      net_down: series((i) => wave(i, 3_400_000, 1_200_000, 1.5)),
+      // CPU: daily rhythm, one broad hump during working hours
+      cpu: series((i) => wave(i, 12, 7, 1.0, 1)),
+      // Memory: slow creep up then gradual release (two-cycle wave, small amplitude)
+      memory: series((i) => wave(i, 42, 3, 0.3, 2, 0.05)),
+      // Upload: short bursts, higher freq
+      net_up: series((i) => wave(i, 1_200_000, 700_000, 2.5, 3, 0.2)),
+      // Download: gentler and larger, out of phase with upload
+      net_down: series((i) => wave(i, 3_400_000, 1_500_000, 0.5, 1, 0.3)),
     },
   };
 }
