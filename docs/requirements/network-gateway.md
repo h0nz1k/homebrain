@@ -89,6 +89,7 @@ Volitelná pole pro grafy v `snap.gateway`:
 - `latency_warn_ms` a `internet.latency_warn_ms` přebírají prahy pravidel pro příslušné senzory.
 - `plan_down_mbps` a `plan_up_mbps` uvádějí nastavené rychlosti tarifu i při nulovém provozu.
 - `wan_down_history_bps_factor` a `wan_up_history_bps_factor` převádějí průměry recorderu z jednotek senzorů na bit/s. Chybějící koeficient má hodnotu 1.
+- `router_latency_high_since` (ISO 8601, volitelné) – začátek aktuálního souvislého běhu 5minutových průměrů odezvy routeru na limitu nebo nad ním (`>=`, stejně jako pravidlo). Počítá ho `homebrain/network/get` z 24h historie jen při aktivním varování (cache 5 min); běh končí prvním vzorkem pod limitem nebo mezerou delší než dva vzorky. Když je nejnovější vzorek pod limitem nebo starší než 15 min, pole chybí.
 
 #### Normalizace jednotek
 
@@ -114,6 +115,10 @@ Volitelná pole pro grafy v `snap.gateway`:
 Pokud je znám začátek probíhajícího výpadku, v „Co řešit“ se zobrazí „Výpadek internetu od HH:MM“.
 Rada „Co s tím“ u výpadku internetu se řídí délkou probíhajícího výpadku: do 15 min kontrola ONT, od 15 min rovnou poruchová linka poskytovatele.
 
+Pomalá odezva routeru: kontext problému je „Od HH:MM (asi N h). Internet tím není ovlivněn (X ms).“ Čas je místní, délka zaokrouhlená („asi 8 min“, „asi 40 min“, „asi 3 h“). Část o začátku chybí, když `router_latency_high_since` není znám; část o internetu jen když internet odpovídá v limitu. Bez obou zůstává „Brána: název“. Rada „Co s tím“ míří jen na to, co karta ukazuje: „Restartujte router. Pokud odezva zůstane vysoká, podívejte se níže na jeho zátěž a volnou paměť.“ Řádek routeru končí „· od HH:MM“.
+
+Minulé výpadky nejsou schované za „v pořádku“: když internet teď funguje a za 24 h vypadl, podtitul hero zní „Internet teď funguje, za 24 h 2× vypadl (nejdelší 15 min).“ a souhrn „Co řešit“ internet nevyjmenuje mezi oblastmi v pořádku, ale připojí „Internet teď funguje (2 výpadky za 24 h).“ Bez výpadků za 24 h zůstává původní znění.
+
 Limity: `latency_warn_ms` (výchozí 50 ms), `packet_loss_warn_pct` (výchozí 5 %),
 `internet_latency_warn_ms` (výchozí 100 ms).
 
@@ -136,12 +141,15 @@ Plný snapshot pro admin pohled. Synchronní snapshot (`_snapshot`) je rozšíř
   "count_7d": 2,
   "count_24h": 0,
   "longest_s_7d": 1800.0,
+  "longest_s_24h": 0.0,
   "last_start": 1700000000.0,
   "last_end": 1700001800.0,
   "ongoing": false,
   "availability_7d_pct": 99.7
 }
 ```
+
+`longest_s_24h` je celá délka nejdelšího výpadku započteného v `count_24h` (aditivní pole; starší backend ho neposílá, pak hero „nejdelší …“ vynechá).
 
 **Scope D – měsíční objem dat WAN:**
 - Zdroj: dlouhodobé statistiky recorderu (hodinový period, klíč `sum`) od začátku

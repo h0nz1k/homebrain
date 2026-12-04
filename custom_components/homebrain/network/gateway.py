@@ -176,6 +176,31 @@ def _worst(a: str, b: str) -> str:
 # ---------------------------------------------------------------------------
 
 
+HISTORY_SAMPLE_S: Final = 300.0
+
+
+def latency_high_since(rows: list[tuple[float, float]], limit: float, now: float) -> float | None:
+    """Start of the current continuous run of router-latency means at or above ``limit``.
+
+    ``rows`` are ``(start_ts, mean)`` 5-minute statistics.  The run is walked back from the
+    newest sample and ends at the first sample below the limit or at a gap longer than two
+    samples.  Uses the same ``>=`` comparison as the latency rule.  Returns ``None`` when the
+    newest sample is below the limit or older than three samples (the onset is unknown then);
+    it never guesses an onset from the live state alone.
+    """
+    since: float | None = None
+    newer: float | None = None
+    for ts, mean in sorted(rows, reverse=True):
+        if ts > now:
+            continue
+        if newer is None and now - ts > 3 * HISTORY_SAMPLE_S:
+            return None
+        if mean < limit or (newer is not None and newer - ts > 2 * HISTORY_SAMPLE_S):
+            break
+        since = newer = ts
+    return since
+
+
 def build_gateway(
     hass: HomeAssistant,
     opts: dict[str, Any],

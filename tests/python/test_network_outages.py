@@ -75,6 +75,7 @@ def test_single_outage_outside_24h():
     assert result["count_7d"] == 1
     assert result["count_24h"] == 0
     assert result["longest_s_7d"] == pytest.approx(3600.0, abs=1)
+    assert result["longest_s_24h"] == 0.0
     assert result["last_start"] == pytest.approx(outage_start, abs=1)
     assert result["last_end"] == pytest.approx(outage_end, abs=1)
     assert result["ongoing"] is False
@@ -141,6 +142,23 @@ def test_flapping_multiple_outages():
     assert result["count_7d"] == 5
     longest_expected = 5 * 60  # 5th outage
     assert result["longest_s_7d"] == pytest.approx(longest_expected, abs=1)
+
+
+def test_longest_24h_ignores_older_outages():
+    """The 24 h longest only looks at outages counted in count_24h, not the 7 d record."""
+    changes = [
+        (NOW - 3 * _24H, "off"),
+        (NOW - 3 * _24H + 3600, "on"),  # 1 h outage three days ago
+        (NOW - 12 * 3600, "off"),
+        (NOW - 12 * 3600 + 600, "on"),  # 10 min
+        (NOW - 7200, "off"),
+        (NOW - 6300, "on"),  # 15 min
+    ]
+    result = compute_outages(changes, NOW)
+    assert result is not None
+    assert result["count_24h"] == 2
+    assert result["longest_s_7d"] == pytest.approx(3600.0, abs=1)
+    assert result["longest_s_24h"] == pytest.approx(900.0, abs=1)
 
 
 # ---------------------------------------------------------------------------

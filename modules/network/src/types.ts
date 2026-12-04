@@ -216,6 +216,8 @@ export interface GatewayOutages {
   count_7d: number;
   count_24h: number;
   longest_s_7d: number | null;
+  /** Longest of the outages counted in `count_24h` (full length); absent on older backends. */
+  longest_s_24h?: number | null;
   last_start: number | null;
   last_end: number | null;
   /** True when the current outage is still ongoing (last_end is null). */
@@ -237,6 +239,8 @@ export interface GatewaySnapshot {
   reachable: boolean;
   latency_ms?: number | null;
   latency_warn_ms?: number;
+  /** ISO start of the current run of router-latency samples over the limit; absent when unknown. */
+  router_latency_high_since?: string | null;
   packet_loss_pct?: number | null;
   wan_down_bps?: number | null;
   wan_up_bps?: number | null;

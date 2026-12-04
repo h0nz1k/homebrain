@@ -12,6 +12,7 @@ import {
   loadRows,
   localTimeHM,
   outagesDurationLabel,
+  pastOutages24h,
   radioText,
   seriesMaxGw,
   signalBars,
@@ -53,6 +54,32 @@ describe('Síť format', () => {
     const down = heroModel(await snap('down'));
     expect(down).toMatchObject({ severity: 'critical', headline: 'Internet nefunguje' });
     expect(down.context).not.toContain('Internet je v pořádku');
+  });
+
+  it('past outages in 24 h are named instead of a plain „v pořádku“', async () => {
+    const gw = (gateway: 'gw-ok' | 'gw-warn' | 'gw-internet-down') =>
+      createMockNetworkApi({ scenario: 'ok', gateway, now: () => NOW }).get();
+    const plain = (text: string | undefined) => text?.replaceAll('\u00a0', ' ');
+    const warn = await gw('gw-warn');
+    const past = pastOutages24h(warn);
+    expect(plain(past?.hero)).toBe('Internet teď funguje, za 24 h 2× vypadl (nejdelší 15 min).');
+    expect(plain(past?.strip)).toBe('Internet teď funguje (2 výpadky za 24 h).');
+    expect(heroModel(warn).context).toBe(past?.hero);
+    const calm = heroModel({ ...warn, problems: [] });
+    expect(plain(calm.context)).toMatch(/^Internet teď funguje, za 24 h 2× vypadl .+ online\.$/);
+    // Zero outages keep the old wording; an ongoing outage is not a „past“ one.
+    expect(pastOutages24h(await gw('gw-ok'))).toBeNull();
+    expect(heroModel(await gw('gw-ok')).context).toMatch(/^Internet běží/);
+    expect(pastOutages24h(await gw('gw-internet-down'))).toBeNull();
+    // Older backends without longest_s_24h: no „nejdelší“ part.
+    const legacy = {
+      ...warn,
+      gateway: {
+        ...warn.gateway!,
+        outages: { ...warn.gateway!.outages!, longest_s_24h: undefined },
+      },
+    };
+    expect(plain(pastOutages24h(legacy)?.hero)).toBe('Internet teď funguje, za 24 h 2× vypadl.');
   });
 
   it('stat tiles: internet latency, APs online, devices split', async () => {

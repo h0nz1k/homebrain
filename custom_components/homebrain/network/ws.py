@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import time
 from collections.abc import Callable
+from datetime import UTC, datetime
 from functools import wraps
 from typing import Any, Final
 
@@ -22,7 +23,7 @@ from ..roles import NETWORK_QR_ROLES, NETWORK_SUMMARY_ROLES, entry_roles, resolv
 from . import rules
 from .discovery import FlapTracker, build_snapshot
 from .enrich import enrich_snapshot
-from .gateway import build_gateway
+from .gateway import build_gateway, latency_high_since
 from .outages import async_fetch_outages
 from .topology import build_topology
 from .unifi_poller import UnifiPoller
@@ -37,6 +38,8 @@ GW_OUTAGES_KEY: Final = "network_gateway_outages"
 GW_OUTAGES_TTL: Final = 300  # 5 minutes
 GW_MONTH_KEY: Final = "network_gateway_month"
 GW_MONTH_TTL: Final = 300  # 5 minutes
+GW_LATENCY_KEY: Final = "network_gateway_latency_since"
+GW_LATENCY_TTL: Final = 300  # 5 minutes
 
 # Counter entities that report in bits (not bytes) → divide by 8 to get bytes.
 _BIT_UNITS: Final = frozenset({"bit", "kbit", "Mbit", "Gbit", "Tbit"})
@@ -123,6 +126,8 @@ async def websocket_network_get(hass: HomeAssistant, connection: Any, msg: dict[
     Extends the synchronous snapshot with outage statistics (scope B) fetched from the
     recorder history of internet_reachable (or reachable as fallback).  Results are
     cached for 5 min in hass.data to avoid heavy recorder queries on every 10-s poll.
+    While the router latency is over its limit, ``router_latency_high_since`` (ISO) names
+    the onset of that run from the 5-minute latency history.
     """
     now = time.time()
     snap = _snapshot(hass, now)
@@ -149,6 +154,9 @@ async def websocket_network_get(hass: HomeAssistant, connection: Any, msg: dict[
             hass.data.setdefault(DOMAIN, {})[GW_MONTH_KEY] = {"ts": now, "data": month_stats}
         if month_stats:
             snap["gateway"].update(month_stats)
+
+    if since := await _async_router_latency_high_since(hass, gw_opts, snap.get("gateway"), now):
+        snap["gateway"]["router_latency_high_since"] = since
 
     problems = rules.evaluate(snap, now)
     connection.send_result(
@@ -298,6 +306,33 @@ async def _gw_statistics(hass: HomeAssistant, ids: list[str], hours: int) -> dic
     return await get_instance(hass).async_add_executor_job(
         statistics_during_period, hass, start, None, set(ids), "5minute", None, {"mean"}
     )
+
+
+async def _async_router_latency_high_since(
+    hass: HomeAssistant, opts: dict[str, Any], gw: dict[str, Any] | None, now: float
+) -> str | None:
+    """ISO onset of the current router-latency warning, from the 24 h 5-minute history.
+
+    Queried only while the live latency is at/above its limit; cached for 5 minutes like
+    the other recorder reads.  Returns ``None`` without a recorder or a usable history.
+    """
+    gw = gw or {}
+    latency, limit = gw.get("latency_ms"), gw.get("latency_warn_ms")
+    eid = opts.get("latency")
+    if not gw.get("configured") or not eid or latency is None or limit is None:
+        return None
+    if latency < limit or "recorder" not in hass.config.components:
+        return None
+    cache = hass.data.get(DOMAIN, {}).get(GW_LATENCY_KEY)
+    if cache and now - cache["ts"] < GW_LATENCY_TTL:
+        return cache["data"]
+    rows = (await _gw_statistics(hass, [eid], 24)).get(eid) or []
+    since_ts = latency_high_since(
+        [(row["start"], row["mean"]) for row in rows if row.get("mean") is not None], limit, now
+    )
+    since = None if since_ts is None else datetime.fromtimestamp(since_ts, UTC).isoformat()
+    hass.data.setdefault(DOMAIN, {})[GW_LATENCY_KEY] = {"ts": now, "data": since}
+    return since
 
 
 def _month_bytes_from_rows(rows: list[Any], factor: float = 1.0) -> float | None:

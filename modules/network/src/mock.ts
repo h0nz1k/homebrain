@@ -511,6 +511,7 @@ function mockGatewaySnapshot(scenario: GatewayScenario, now: number): GatewaySna
       count_7d: 0,
       count_24h: 0,
       longest_s_7d: null,
+      longest_s_24h: null,
       last_start: null,
       last_end: null,
       ongoing: false,
@@ -538,6 +539,7 @@ function mockGatewaySnapshot(scenario: GatewayScenario, now: number): GatewaySna
         count_7d: 3, // 2 past + 1 ongoing
         count_24h: 1, // ongoing outage started today
         longest_s_7d: 2400, // ongoing is the longest (40 min)
+        longest_s_24h: 2400,
         last_start: ongoingStart,
         last_end: null,
         ongoing: true,
@@ -546,10 +548,12 @@ function mockGatewaySnapshot(scenario: GatewayScenario, now: number): GatewaySna
     };
   }
   if (scenario === 'gw-warn') {
+    const since = mockLatencyHighSince(now);
     return {
       ...base,
       status: 'warn',
       latency_ms: 140,
+      ...(since == null ? {} : { router_latency_high_since: new Date(since * 1000).toISOString() }),
       problems: [
         {
           level: 'warn',
@@ -560,6 +564,7 @@ function mockGatewaySnapshot(scenario: GatewayScenario, now: number): GatewaySna
         count_7d: 5,
         count_24h: 2,
         longest_s_7d: 900,
+        longest_s_24h: 900,
         last_start: now - MOCK_WARN_OUTAGES[1].startAgo,
         last_end: now - MOCK_WARN_OUTAGES[1].endAgo,
         ongoing: false,
@@ -568,6 +573,24 @@ function mockGatewaySnapshot(scenario: GatewayScenario, now: number): GatewaySna
     };
   }
   return base;
+}
+
+/** Same onset rule as `latency_high_since` in gateway.py, over the mock's router history. */
+function mockLatencyHighSince(now: number): number | null {
+  const latency = mockGatewayHistory('gw-warn', now).series.latency ?? [];
+  let since: number | null = null;
+  for (let i = latency.length - 1; i >= 0 && latency[i]![1] >= MOCK_ROUTER_LIMIT_MS; i--) {
+    since = latency[i]![0];
+  }
+  return since;
+}
+
+/** Rounded duration like `_about` in rules.py: „asi 8 min“, „asi 40 min“, „asi 3 h“. */
+function mockAbout(seconds: number): string {
+  const minutes = Math.max(1, Math.round(seconds / 60));
+  if (minutes < 10) return `asi ${minutes} min`;
+  const five = 5 * Math.round(minutes / 5);
+  return five < 60 ? `asi ${five} min` : `asi ${Math.round(minutes / 60)} h`;
 }
 
 /** Generate timestamped history with the same outage windows as the gateway snapshot. */
@@ -662,7 +685,16 @@ function gatewayNetProblems(scenario: GatewayScenario, now: number): NetProblem[
       },
     ];
   }
-  if (scenario === 'gw-warn')
+  if (scenario === 'gw-warn') {
+    const since = mockLatencyHighSince(now);
+    const onset =
+      since == null
+        ? ''
+        : `Od ${new Date(since * 1000).toLocaleTimeString('cs-CZ', {
+            timeZone: 'Europe/Prague',
+            hour: '2-digit',
+            minute: '2-digit',
+          })} (${mockAbout(now - since)}). `;
     return [
       {
         id: 'gateway_latency',
@@ -670,13 +702,14 @@ function gatewayNetProblems(scenario: GatewayScenario, now: number): NetProblem[
         severity: 'warning',
         target: { kind: 'gateway', id: 'gateway' },
         title: `Odezva routeru 140\u00a0ms, limit ${MOCK_ROUTER_LIMIT_MS}\u00a0ms`,
-        context: `Odezva routeru překračuje limit ${MOCK_ROUTER_LIMIT_MS}\u00a0ms.`,
-        fix: `Restartujte router; pokud odezva zůstane vysoká, zkontrolujte jeho firmware a teplotu.`,
+        context: `${onset}Internet tím není ovlivněn (18 ms).`,
+        fix: 'Restartujte router. Pokud odezva zůstane vysoká, podívejte se níže na jeho zátěž a volnou paměť.',
         since: null,
         important: false,
         actions: [],
       },
     ];
+  }
   return [];
 }
 

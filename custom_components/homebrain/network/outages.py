@@ -27,7 +27,9 @@ def compute_outages(
     * Returns ``None`` when the input contains no usable data.
 
     Returns a dict:
-    ``{count_24h, count_7d, longest_s_7d, last_start, last_end, availability_7d_pct}``
+    ``{count_24h, count_7d, longest_s_7d, longest_s_24h, last_start, last_end,
+    availability_7d_pct}``; ``longest_s_24h`` is the full length of the longest outage
+    counted in ``count_24h`` (lets the hero say how long past outages lasted).
     """
     # Filter usable states and sort
     usable = [(ts, s) for ts, s in state_changes if s not in ("unavailable", "unknown")]
@@ -65,6 +67,7 @@ def compute_outages(
     count_7d = 0
     count_24h = 0
     longest_s_7d: float = 0.0
+    longest_s_24h: float = 0.0
     last_start: float | None = None
     last_end: float | None = None
     down_total_s: float = 0.0
@@ -81,6 +84,7 @@ def compute_outages(
         count_7d += 1
         if ts >= cutoff_24h or end_ts >= cutoff_24h:
             count_24h += 1
+            longest_s_24h = max(longest_s_24h, dur)
         if dur > longest_s_7d:
             longest_s_7d = dur
         last_start = ts
@@ -96,6 +100,7 @@ def compute_outages(
         "count_24h": count_24h,
         "count_7d": count_7d,
         "longest_s_7d": round(longest_s_7d, 1) if longest_s_7d else 0.0,
+        "longest_s_24h": round(longest_s_24h, 1) if longest_s_24h else 0.0,
         "last_start": last_start,
         "last_end": last_end,
         "ongoing": last_start is not None and last_end is None,

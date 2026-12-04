@@ -73,6 +73,40 @@ describe('GatewayCard', () => {
     );
   });
 
+  it('gw-warn: router row and „Co řešit“ name the onset; advice stays on the card', async () => {
+    const now = 1_782_795_180; // 2026-06-30 06:53 in Europe/Prague
+    setNetworkApiFactory(() =>
+      createMockNetworkApi({ role: 'owner', scenario: 'ok', gateway: 'gw-warn', now: () => now }),
+    );
+    render(<NetworkView store={{} as never} bindings={{}} />);
+    await screen.findByTestId('gateway-card');
+    const plain = (el: HTMLElement) => el.textContent?.replaceAll('\u00a0', ' ');
+    expect(plain(screen.getByTestId('gateway-reachable'))).toBe(
+      '⚠Pomalá odezva · 140 ms (limit 50 ms) · od 03:58',
+    );
+    const problem = screen.getByTestId('network-problem');
+    expect(plain(problem)).toContain('Od 03:58 (asi 3 h). Internet tím není ovlivněn (18 ms).');
+    expect(plain(problem)).not.toContain('překračuje limit');
+    expect(plain(problem)).toContain(
+      'Restartujte router. Pokud odezva zůstane vysoká, podívejte se níže na jeho zátěž a volnou paměť.',
+    );
+    expect(plain(screen.getByTestId('network-ok-strip'))).toBe(
+      'Ostatní v pořádku: zátěž, switche, důležitá zařízení. Internet teď funguje (2 výpadky za 24 h).',
+    );
+  });
+
+  it('gw-ok: no onset and internet listed as plainly OK without outages', async () => {
+    setNetworkApiFactory(() =>
+      createMockNetworkApi({ role: 'owner', scenario: 'ok', gateway: 'gw-ok' }),
+    );
+    render(<NetworkView store={{} as never} bindings={{}} />);
+    await screen.findByTestId('gateway-card');
+    expect(screen.getByTestId('gateway-reachable').textContent).not.toMatch(/od\u00a0\d/);
+    expect(screen.getByTestId('network-ok-strip').textContent).toBe(
+      'Vše v pořádku: router, internet, zátěž, switche, důležitá zařízení.',
+    );
+  });
+
   it('explains router-only slowness only when the router is slow and the internet is fine', async () => {
     for (const gateway of ['gw-ok', 'gw-internet-down'] as const) {
       setNetworkApiFactory(() => createMockNetworkApi({ role: 'owner', scenario: 'ok', gateway }));

@@ -122,6 +122,10 @@ export function GatewayCard({
       ? inet.latency_ms
       : null;
   const routerOnlySlowInternetMs = routerSlow && routerLatency != null ? healthyInternetMs : null;
+  const routerSlowSince =
+    routerSlow && gateway.router_latency_high_since
+      ? localTimeHM(Date.parse(gateway.router_latency_high_since) / 1000)
+      : null;
 
   const downTariff =
     gateway.plan_down_mbps ?? legacyTariffMbps(gateway.wan_down_bps, gateway.wan_down_pct);
@@ -205,7 +209,7 @@ export function GatewayCard({
             {gateway.reachable && routerLatency != null && (
               <span className={routerSlow ? 'gw-router-warning-detail' : 'gw-row-inline-detail'}>
                 {routerSlow
-                  ? ` · ${routerLatency}${NBSP}ms${gateway.latency_warn_ms == null ? '' : ` (limit ${chartValue(gateway.latency_warn_ms, 'ms')})`}`
+                  ? ` · ${routerLatency}${NBSP}ms${gateway.latency_warn_ms == null ? '' : ` (limit ${chartValue(gateway.latency_warn_ms, 'ms')})`}${routerSlowSince ? ` · od${NBSP}${routerSlowSince}` : ''}`
                   : `odezva routeru ${routerLatency}${NBSP}ms`}
               </span>
             )}

@@ -50,6 +50,25 @@ export function countLabel(summary: Pick<NetSummary, 'problems_count' | 'tips_co
   return parts.join(' · ') || 'Vše v pořádku';
 }
 
+/**
+ * Internet outages of the last 24 h while the internet works now, so a past outage never
+ * reads as plain „v pořádku“. `hero`: „Internet teď funguje, za 24 h 2× vypadl (nejdelší
+ * 15 min).“; `strip`: „Internet teď funguje (2 výpadky za 24 h).“ Null without outages in 24 h,
+ * during an ongoing outage or while the internet is down.
+ */
+export function pastOutages24h(snap: NetSnapshot): { hero: string; strip: string } | null {
+  const gw = snap.gateway;
+  const outages = gw?.configured ? gw.outages : null;
+  if (!outages || outages.ongoing || !(outages.count_24h > 0)) return null;
+  if (snap.internet?.online === false || gw?.internet?.reachable === false) return null;
+  const n = outages.count_24h;
+  const longest = outagesDurationLabel(outages.longest_s_24h);
+  return {
+    hero: `Internet teď funguje, za${NBSP}24${NBSP}h ${n}×${NBSP}vypadl${longest ? ` (nejdelší ${longest})` : ''}.`,
+    strip: `Internet teď funguje (${czCount(n, 'výpadek', 'výpadky', 'výpadků')} za${NBSP}24${NBSP}h).`,
+  };
+}
+
 export interface HeroModel {
   severity: 'critical' | 'warning' | 'ok';
   badge: string;
@@ -65,16 +84,21 @@ export function heroModel(snap: NetSnapshot): HeroModel {
   const internetOk = snap.internet?.online !== false;
   const top = serious[0];
   const badge = countLabel(snap.summary);
-  if (!top)
+  const past = pastOutages24h(snap);
+  if (!top) {
+    const aps = czCount(snap.aps.filter(isOnline).length, 'Wi-Fi bod', 'Wi-Fi body', 'Wi-Fi bodů');
     return {
       severity: 'ok',
       badge,
       headline: 'Síť v pořádku',
       topId: null,
-      context: internetOk
-        ? `Internet běží, ${czCount(snap.aps.filter(isOnline).length, 'Wi-Fi bod', 'Wi-Fi body', 'Wi-Fi bodů')} online.`
-        : 'Stav internetu neznáme.',
+      context: !internetOk
+        ? 'Stav internetu neznáme.'
+        : past
+          ? `${past.hero} ${aps} online.`
+          : `Internet běží, ${aps} online.`,
     };
+  }
   const rest =
     serious.length > 1
       ? ` Níže ${czCount(serious.length - 1, 'další problém', 'další problémy', 'dalších problémů')}.`
@@ -86,7 +110,7 @@ export function heroModel(snap: NetSnapshot): HeroModel {
   const context = behindRouter
     ? 'Router běží, porucha je za ním – modem/ONT nebo poskytovatel.'
     : !top.rule.startsWith('internet') && internetOk
-      ? 'Internet je v pořádku.'
+      ? (past?.hero ?? 'Internet je v pořádku.')
       : '';
   return {
     severity: top.severity === 'critical' ? 'critical' : 'warning',

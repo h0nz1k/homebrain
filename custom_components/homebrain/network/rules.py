@@ -550,9 +550,51 @@ def _gateway_fix(rule: str, outages: dict[str, Any], now: float) -> str:
         )
     if rule == "gateway_latency":
         return (
-            "Restartujte router; pokud odezva zůstane vysoká, zkontrolujte jeho firmware a teplotu."
+            "Restartujte router. Pokud odezva zůstane vysoká, podívejte se níže na jeho zátěž "
+            "a volnou paměť."
         )
     return "Zkontrolujte stav brány a dostupnost internetu."
+
+
+def _round_half_up(value: float) -> int:
+    return int(value + 0.5)
+
+
+def _about(seconds: float) -> str:
+    """Rounded duration for prose: „asi 8 min“, „asi 40 min“, „asi 3 h“."""
+    minutes = max(1, _round_half_up(seconds / 60))
+    if minutes < 10:
+        return f"asi {minutes} min"
+    if (five := 5 * _round_half_up(minutes / 5)) < 60:
+        return f"asi {five} min"
+    return f"asi {_round_half_up(minutes / 60)} h"
+
+
+def _ms(value: float) -> str:
+    """Milliseconds as the card shows them: one decimal below 10 ms, else whole."""
+    if value < 10:
+        return f"{round(value, 1):g}".replace(".", ",") + " ms"
+    return f"{_round_half_up(value)} ms"
+
+
+def _latency_context(gw: dict[str, Any], now: float) -> str | None:
+    """„Od 03:00 (asi 3 h). Internet tím není ovlivněn (18 ms).“ – parts only when known.
+
+    The onset comes from ``router_latency_high_since``; the internet sentence only while the
+    internet answers within its own limit.  ``None`` when neither part is known.
+    """
+    parts = []
+    try:
+        since = datetime.fromisoformat(gw["router_latency_high_since"]).timestamp()
+    except (KeyError, TypeError, ValueError):
+        since = None
+    if since is not None and since <= now:
+        parts.append(f"Od {datetime.fromtimestamp(since, _PRAGUE):%H:%M} ({_about(now - since)}).")
+    inet = gw.get("internet") or {}
+    ms, warn = inet.get("latency_ms"), inet.get("latency_warn_ms")
+    if inet.get("reachable") is True and ms is not None and (warn is None or ms <= warn):
+        parts.append(f"Internet tím není ovlivněn ({_ms(ms)}).")
+    return " ".join(parts) or None
 
 
 def gateway_rules(snap: Snapshot, now: float) -> list[Problem]:
@@ -591,13 +633,16 @@ def gateway_rules(snap: Snapshot, now: float) -> list[Problem]:
             rule = "gateway_restarted"
         else:
             rule = "gateway_unavailable"
+        context = (_latency_context(gw, now) if rule == "gateway_latency" else None) or (
+            f"Brána: {name}"
+        )
         out.append(
             _problem(
                 rule,
                 severity,
                 ("gateway", "gateway"),
                 text,
-                f"Brána: {name}",
+                context,
                 _gateway_fix(rule, outages, now),
             )
         )

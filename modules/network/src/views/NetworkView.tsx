@@ -17,6 +17,7 @@ import {
   floorRows,
   glue,
   heroModel,
+  pastOutages24h,
   dbmText,
   isOnline,
   signalBars,
@@ -270,14 +271,17 @@ function Overview({ snap, api, admin }: { snap: NetSnapshot; api: NetworkApi; ad
         p.rule !== 'gateway_internet_down' &&
         p.rule !== 'gateway_internet_latency',
     );
+  const internetOk =
+    snap.internet?.online !== false &&
+    snap.gateway?.internet?.reachable !== false &&
+    !snap.problems.some(
+      (p) => p.rule.startsWith('internet') || p.rule.startsWith('gateway_internet'),
+    );
+  // Outages earlier today: the internet gets its own sentence instead of a plain „v pořádku“.
+  const pastOutages = internetOk ? pastOutages24h(snap) : null;
   const okAreas = [
     routerOk && 'router',
-    snap.internet?.online !== false &&
-      snap.gateway?.internet?.reachable !== false &&
-      !snap.problems.some(
-        (p) => p.rule.startsWith('internet') || p.rule.startsWith('gateway_internet'),
-      ) &&
-      'internet',
+    internetOk && !pastOutages && 'internet',
     !snap.problems.some((p) => p.rule === 'client_imbalance' || p.rule.startsWith('device_high')) &&
       'zátěž',
     !snap.problems.some((p) => p.target.kind === 'switch' || p.target.kind === 'port') && 'switche',
@@ -330,9 +334,12 @@ function Overview({ snap, api, admin }: { snap: NetSnapshot; api: NetworkApi; ad
               ))}
             </Card>
           )}
-          {okAreas.length > 0 && (
-            <p className="net-ok-strip">
-              {serious.length > 0 ? 'Ostatní v pořádku' : 'Vše v pořádku'}: {okAreas.join(', ')}.
+          {(okAreas.length > 0 || pastOutages) && (
+            <p className="net-ok-strip" data-testid="network-ok-strip">
+              {okAreas.length > 0 &&
+                `${serious.length > 0 ? 'Ostatní v pořádku' : 'Vše v pořádku'}: ${okAreas.join(', ')}.`}
+              {okAreas.length > 0 && pastOutages && ' '}
+              {pastOutages?.strip}
             </p>
           )}
         </div>
