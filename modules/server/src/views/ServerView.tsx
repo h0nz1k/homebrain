@@ -27,9 +27,12 @@ import {
   levelTone,
   loadModel,
   NB,
+  ringTone,
   SERVER_ANCHORS,
   uptimeLabel,
   vmRows,
+  volumeTone,
+  worseTone,
   type BarTone,
 } from '../format.js';
 import type { Level, ProxmoxSnapshot, ServerHistory, ServerSnapshot } from '../types.js';
@@ -77,7 +80,6 @@ function useServer(api: ServerApi | null) {
   return { snap, error, history, reload: load };
 }
 
-const ringTone = (t: BarTone) => (t === 'neutral' ? 'muted' : t === 'ok' ? 'accent' : t);
 const cardTone = (t: BarTone) =>
   t === 'crit' ? 'critical' : t === 'warn' ? 'warning' : t === 'ok' ? 'calm' : 'notice';
 function Tile({
@@ -162,10 +164,18 @@ function Hero({ snap }: { snap: ServerSnapshot }) {
   // sensors when Glances is down (same machine, coarser data).
   let rings: Ring[] = [];
   if (nasItem) {
-    const volume = nasItem.volumes.reduce<number | null>(
-      (max, vol) => (vol.percent != null && (max == null || vol.percent > max) ? vol.percent : max),
-      null,
-    );
+    // The worst volume: severity first, then the fuller one.
+    const volume = nasItem.volumes
+      .map((vol) => ({ percent: vol.percent, tone: volumeTone(vol, limits.disk) }))
+      .reduce<{ percent: number | null; tone: BarTone } | null>(
+        (top, vol) =>
+          !top ||
+          worseTone(top.tone, vol.tone) !== top.tone ||
+          (vol.tone === top.tone && (vol.percent ?? -1) > (top.percent ?? -1))
+            ? vol
+            : top,
+        null,
+      );
     const tempLevel = snap.verdict.reasons.find(
       (r) => r.kind === 'nas_temp' && r.label === nasItem.name,
     )?.level;
@@ -176,7 +186,11 @@ function Hero({ snap }: { snap: ServerSnapshot }) {
         label: 'RAM',
         ...pctRing(nasItem.memory_percent, barTone(nasItem.memory_percent, limits.memory)),
       },
-      { id: 'volume', label: 'Svazek', ...pctRing(volume, barTone(volume, limits.disk)) },
+      {
+        id: 'volume',
+        label: 'Svazek',
+        ...pctRing(volume?.percent, volume?.tone ?? 'neutral'),
+      },
       {
         id: 'temp',
         label: 'Teplota',
@@ -253,7 +267,9 @@ function Hero({ snap }: { snap: ServerSnapshot }) {
             )}
           </Pill>
           {(hero.tone === 'warn' || hero.tone === 'crit') && (
-            <Pill tone={hero.tone}>{hero.tone === 'crit' ? 'Kritické' : 'Pozor'}</Pill>
+            <Pill tone={hero.tone} dot data-testid="server-hero-severity">
+              {hero.tone === 'crit' ? 'Kritické' : 'Pozor'}
+            </Pill>
           )}
         </div>
         <h2 data-testid="server-headline">{hero.headline}</h2>
@@ -520,9 +536,10 @@ function Disks({ snap }: { snap: ServerSnapshot }) {
                     (d.size_bytes != null && d.free_bytes != null
                       ? d.size_bytes - d.free_bytes
                       : null),
+                  2,
                 )}{' '}
                 z{NB}
-                {fmtBytes(d.size_bytes)}
+                {fmtBytes(d.size_bytes, 2)}
               </small>
             </li>
           );
@@ -536,8 +553,8 @@ function Disks({ snap }: { snap: ServerSnapshot }) {
             <Bar value={swap.percent ?? 0} tone="neutral" label="Využití odkládacího prostoru" />
             <small>
               využito{NB}
-              {fmtBytes(swap.used_bytes)} z{NB}
-              {fmtBytes(swap.total_bytes)}
+              {fmtBytes(swap.used_bytes, 2)} z{NB}
+              {fmtBytes(swap.total_bytes, 2)}
             </small>
           </li>
         ) : null}

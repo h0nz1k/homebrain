@@ -85,6 +85,9 @@ describe('NasCard – nas-warn', () => {
     await screen.findByTestId('server-nas-card');
     const forecast = screen.getByTestId('server-nas-forecast');
     expect(forecast.textContent).toContain('25');
+    expect(screen.getByRole('meter', { name: /Zaplnění Svazek/ }).getAttribute('data-tone')).toBe(
+      'warn',
+    );
   });
 
   it('disk 44 °C je ve sloupci teploty', async () => {
@@ -120,6 +123,44 @@ describe('NasCard – nas-crit', () => {
     await screen.findByTestId('server-nas-card');
     const volStatus = screen.getByTestId('server-nas-volume-status');
     expect(volStatus.textContent).toContain('degradovaný');
+  });
+
+  it('degradovaný svazek: pruh i prstenec v hero oranžově, ne neutrální modrou', async () => {
+    show('nas-crit');
+    await screen.findByTestId('server-nas-card');
+    const meter = screen.getByRole('meter', { name: /Zaplnění Svazek/ });
+    expect(meter.getAttribute('data-tone')).toBe('warn');
+    expect(screen.getByTestId('server-nas-volume').getAttribute('data-tone')).toBe('warn');
+    expect(
+      screen
+        .getByTestId('server-ring-volume')
+        .querySelector('[data-tone]')
+        ?.getAttribute('data-tone'),
+    ).toBe('warn');
+  });
+
+  it('aktualizace DSM při degradovaném svazku jen tlumeně, bez výzvy', async () => {
+    show('nas-crit');
+    await screen.findByTestId('server-nas-card');
+    const update = screen.getByTestId('server-nas-update');
+    expect(update.textContent).toBe('Aktualizace DSM až po opravě svazku');
+    expect(update.classList.contains('hb-pill')).toBe(false);
+  });
+
+  it('štítek závažnosti v hero a v kartě NAS vypadá stejně (s tečkou)', async () => {
+    show('nas-crit');
+    await screen.findByTestId('server-nas-card');
+    const hero = screen.getByTestId('server-hero-severity');
+    const card = screen.getByTestId('server-nas-status');
+    expect(hero.textContent).toBe(card.textContent);
+    for (const pill of [hero, card]) {
+      expect(pill.querySelector('.hb-dot')).toBeTruthy();
+      expect(pill.getAttribute('data-size')).toBeNull();
+      expect(pill.getAttribute('data-tone')).toBe('crit');
+    }
+    expect(screen.getByTestId('server-host-meta').textContent).toContain(
+      `DS‑TEST · NAS${'\u00a0'}Synology`,
+    );
   });
 
   it('crashed disk zobrazí status v češtině', async () => {

@@ -10,7 +10,15 @@
  */
 
 import type { ServerApi } from '../api.js';
-import { barTone, fmtBytes, fmtPct, fmtRate, fmtTemp, NB, uptimeSecondsLabel } from '../format.js';
+import {
+  fmtBytes,
+  fmtPct,
+  fmtRate,
+  fmtTemp,
+  NB,
+  uptimeSecondsLabel,
+  volumeTone,
+} from '../format.js';
 import type { NasItem, ServerHistory } from '../types.js';
 import { Bar, Trend } from './parts.js';
 
@@ -117,6 +125,10 @@ export function NasCard({
   const pillTone = nasPillTone(item.status);
   const dsmVersion = dsmMainVersion(item.dsm_version);
   const dsmUpdate = item.update.available ? dsmMainVersion(item.update.latest) : '';
+  // Updating DSM on a degraded or failing volume risks the data: no call to action until fixed.
+  const updateBlocked = item.volumes.some(
+    (vol) => !dsmStatusOk(vol.status) || volumeTone(vol, DISK_THRESHOLDS) === 'crit',
+  );
 
   return (
     <Card
@@ -134,7 +146,7 @@ export function NasCard({
           </span>
         </div>
         <div className="srv-nas-head-actions">
-          <Pill tone={pillTone} size="sm" dot data-testid="server-nas-status">
+          <Pill tone={pillTone} dot data-testid="server-nas-status">
             {nasStatusLabel(item.status)}
           </Pill>
           {item.config_url && (
@@ -149,41 +161,45 @@ export function NasCard({
             </a>
           )}
         </div>
-        {dsmUpdate && (
-          <Pill tone="neutral" size="sm" className="srv-nas-update" data-testid="server-nas-update">
-            Aktualizace DSM{NB}
-            {dsmUpdate} k dispozici
-          </Pill>
-        )}
+        {dsmUpdate &&
+          (updateBlocked ? (
+            <span
+              className="srv-micro srv-nas-update"
+              data-testid="server-nas-update"
+              data-blocked=""
+            >
+              Aktualizace DSM až po opravě svazku
+            </span>
+          ) : (
+            <Pill
+              tone="neutral"
+              size="sm"
+              className="srv-nas-update"
+              data-testid="server-nas-update"
+            >
+              Aktualizace DSM{NB}
+              {dsmUpdate} k dispozici
+            </Pill>
+          ))}
       </header>
 
       {/* Volumes – N4: status chip shows fill/degraded state; forecast in orange next to bar */}
       {item.volumes.length > 0 && (
         <ul className="srv-list" data-testid="server-nas-volumes">
           {item.volumes.map((vol) => {
-            const fillTone = barTone(vol.percent, DISK_THRESHOLDS);
+            const tone = volumeTone(vol, DISK_THRESHOLDS);
             const statusOk = dsmStatusOk(vol.status);
             // Status chip: when volume is structurally ok but fill is high, show fill warning.
-            let chipLabel: string;
-            let chipClass: string;
-            if (!statusOk) {
-              chipLabel = dsmStatusLabel(vol.status);
-              chipClass = 'srv-nas-badge srv-nas-badge--crit';
-            } else if (fillTone === 'crit') {
-              chipLabel = '⚠ dochází místo';
-              chipClass = 'srv-nas-badge srv-nas-badge--crit';
-            } else if (fillTone === 'warn') {
-              chipLabel = '⚠ dochází místo';
-              chipClass = 'srv-nas-badge srv-nas-badge--warn';
-            } else {
-              chipLabel = dsmStatusLabel(vol.status);
-              chipClass = 'srv-nas-badge srv-nas-badge--ok';
-            }
+            const chipLabel =
+              statusOk && (tone === 'warn' || tone === 'crit')
+                ? '⚠ dochází místo'
+                : dsmStatusLabel(vol.status);
+            const chipClass = `srv-nas-badge srv-nas-badge--${tone === 'warn' || tone === 'crit' ? tone : 'ok'}`;
             return (
               <li
                 key={vol.id}
                 data-testid="server-nas-volume"
-                data-tone={!statusOk ? 'crit' : fillTone !== 'ok' ? fillTone : undefined}
+                data-tone={tone === 'warn' || tone === 'crit' ? tone : undefined}
               >
                 <div className="srv-row-head">
                   <b>{vol.label}</b>
@@ -196,7 +212,7 @@ export function NasCard({
                   </span>
                 </div>
                 <div className="srv-nas-bar-row">
-                  <Bar value={vol.percent ?? 0} tone={fillTone} label={`Zaplnění ${vol.label}`} />
+                  <Bar value={vol.percent ?? 0} tone={tone} label={`Zaplnění ${vol.label}`} />
                   {/* N3: forecast in orange next to bar */}
                   {vol.forecast && vol.forecast.days_to_full != null && (
                     <span
@@ -276,7 +292,19 @@ export function NasCard({
       )}
 
       {/* System facts – N7: 'Procesor', 'Paměť'; network: download first, no '·' */}
-      <dl className="srv-nas-facts" data-testid="server-nas-facts">
+      <dl
+        className="srv-nas-facts"
+        data-testid="server-nas-facts"
+        data-count={
+          [
+            item.temperature_c,
+            item.cpu_percent,
+            item.memory_percent,
+            item.net_up_bps ?? item.net_down_bps,
+            item.uptime_s,
+          ].filter((v) => v != null).length
+        }
+      >
         {item.temperature_c != null && (
           <div>
             <dt>Teplota systému</dt>

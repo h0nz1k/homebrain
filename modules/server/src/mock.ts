@@ -322,10 +322,15 @@ function mockNasItem(scenario: 'nas-ok' | 'nas-warn' | 'nas-crit' | 'nas-off'): 
   }
 
   if (scenario === 'nas-crit') {
-    // Volume degraded + one drive crashed.
+    // Volume degraded + one drive crashed; the pending DSM update waits for the repair.
     return {
       ...base,
       status: 'crit',
+      update: {
+        available: true,
+        installed: 'DSM 7.3.1-86003',
+        latest: 'DSM 7.3.2',
+      },
       volumes: [
         mockNasVolume(65, {
           status: 'degraded',

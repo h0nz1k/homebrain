@@ -1,5 +1,5 @@
 import { czCount, czPlural } from '@homebrain/ui';
-import type { Level, NasItem, ProxmoxGuest, Reason, ServerSnapshot } from './types.js';
+import type { Level, NasItem, NasVolume, ProxmoxGuest, Reason, ServerSnapshot } from './types.js';
 
 export const NB = '\u00a0';
 export type BarTone = 'ok' | 'warn' | 'crit' | 'neutral';
@@ -7,8 +7,11 @@ export type BarTone = 'ok' | 'warn' | 'crit' | 'neutral';
 const num = (v: number, digits: number) =>
   v.toLocaleString('cs-CZ', { minimumFractionDigits: digits, maximumFractionDigits: digits });
 
-/** Format binary capacity, with optional extra precision for small TiB volumes. */
-export function fmtBytes(b: number | null | undefined, smallTibDigits = 1): string {
+/**
+ * Format binary capacity. `smallDigits` sets the decimals of GiB/TiB values below 10, so a
+ * capacity line can carry enough precision to match its percentage („1,13 TiB z 1,80 TiB“).
+ */
+export function fmtBytes(b: number | null | undefined, smallDigits = 1): string {
   if (b == null || !Number.isFinite(b)) return '–';
   const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB'];
   let v = b;
@@ -17,7 +20,7 @@ export function fmtBytes(b: number | null | undefined, smallTibDigits = 1): stri
     v /= 1024;
     i += 1;
   }
-  const digits = i === 4 && v < 10 ? smallTibDigits : i >= 3 && v < 100 ? 1 : 0;
+  const digits = i >= 3 && v < 10 ? smallDigits : i >= 3 && v < 100 ? 1 : 0;
   return `${num(v, digits)}${NB}${units[i]}`;
 }
 
@@ -102,6 +105,29 @@ export function barTone(v: number | null | undefined, [warn, crit]: [number, num
 
 export const levelTone = (l: Level): BarTone =>
   l === 'critical' ? 'crit' : l === 'warning' ? 'warn' : l === 'ok' ? 'ok' : 'neutral';
+
+const TONE_RANK: Record<BarTone, number> = { neutral: 0, ok: 1, warn: 2, crit: 3 };
+export const worseTone = (a: BarTone, b: BarTone): BarTone => (TONE_RANK[b] > TONE_RANK[a] ? b : a);
+
+const VOLUME_HEALTHY = new Set(['normal', 'initialized']);
+const VOLUME_FAILED = new Set(['crashed', 'failing']);
+
+/**
+ * Severity colour of a NAS volume for its bar and hero ring: a failed volume is critical, any
+ * other non-normal DSM state (degraded, repairing…) at least a warning, otherwise the fill
+ * decides. Colour only – the verdict and its reasons come from the backend rules.
+ */
+export function volumeTone(
+  vol: Pick<NasVolume, 'status' | 'percent'>,
+  limits: [number, number],
+): BarTone {
+  const fill = barTone(vol.percent, limits);
+  if (!vol.status || VOLUME_HEALTHY.has(vol.status)) return fill;
+  return VOLUME_FAILED.has(vol.status) ? 'crit' : worseTone(fill, 'warn');
+}
+
+/** Hero ring colour: a problem keeps its severity colour, a healthy value the accent. */
+export const ringTone = (t: BarTone) => (t === 'neutral' ? 'muted' : t === 'ok' ? 'accent' : t);
 
 function reasonText(r: ServerSnapshot['verdict']['reasons'][number], cores: number | null): string {
   if (r.kind === 'load')
@@ -260,7 +286,7 @@ export function heroModel(snap: ServerSnapshot): HeroModel {
         ),
       ) ?? (items.length === 1 ? items[0] : undefined);
     const nasId = nasItem?.model ?? nasItem?.name;
-    const source = nasId ? `NAS${NB}${nasId.replace(/-/g, '‑')} (Synology)` : undefined;
+    const source = nasId ? `${nasId.replace(/-/g, '‑')} · NAS${NB}Synology` : undefined;
 
     const reasonIs = (reason: Reason, label: string, suffix = '') =>
       [nasItem?.name, nasItem?.model].some(

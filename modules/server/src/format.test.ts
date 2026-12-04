@@ -9,7 +9,10 @@ import {
   fmtPct,
   fmtRate,
   heroModel,
+  ringTone,
   seriesMax,
+  volumeTone,
+  worseTone,
   smoothSeries,
   hostConsumers,
   hostShare,
@@ -31,6 +34,33 @@ describe('formáty', () => {
     expect(fmtBytes(1.76 * 1024 ** 4, 2)).toBe(`1,76${NB}TiB`);
     expect(fmtBytes(2 * 1024 ** 4, 2)).toBe(`2,00${NB}TiB`);
     expect(fmtBytes(null)).toBe('–');
+  });
+  it('kapacitní řádek: GiB i TiB pod 10 na dvě desetinná místa, jinak beze změny', () => {
+    expect(fmtBytes(1.13 * 1024 ** 4, 2)).toBe(`1,13${NB}TiB`);
+    expect(fmtBytes(1.8 * 1024 ** 4, 2)).toBe(`1,80${NB}TiB`);
+    expect(fmtBytes(7.5 * 1024 ** 3, 2)).toBe(`7,50${NB}GiB`);
+    expect(fmtBytes(38.5 * 1024 ** 3, 2)).toBe(`38,5${NB}GiB`);
+    expect(fmtBytes(7.5 * 1024 ** 3)).toBe(`7,5${NB}GiB`);
+  });
+  it('barva svazku: selhaný červeně, degradovaný aspoň oranžově, jinak podle zaplnění', () => {
+    const limits: [number, number] = [85, 95];
+    expect(volumeTone({ status: 'normal', percent: 55 }, limits)).toBe('ok');
+    expect(volumeTone({ status: 'normal', percent: 88 }, limits)).toBe('warn');
+    expect(volumeTone({ status: 'normal', percent: 96 }, limits)).toBe('crit');
+    expect(volumeTone({ status: 'degraded', percent: 65 }, limits)).toBe('warn');
+    expect(volumeTone({ status: 'repairing', percent: 65 }, limits)).toBe('warn');
+    expect(volumeTone({ status: 'degraded', percent: 97 }, limits)).toBe('crit');
+    expect(volumeTone({ status: 'crashed', percent: 40 }, limits)).toBe('crit');
+    expect(volumeTone({ status: 'failing', percent: null }, limits)).toBe('crit');
+    expect(volumeTone({ status: null, percent: null }, limits)).toBe('neutral');
+  });
+  it('barva prstence: problém v barvě závažnosti, nikdy neutrální modrá', () => {
+    expect(ringTone('warn')).toBe('warn');
+    expect(ringTone('crit')).toBe('crit');
+    expect(ringTone('ok')).toBe('accent');
+    expect(ringTone('neutral')).toBe('muted');
+    expect(worseTone('warn', 'crit')).toBe('crit');
+    expect(worseTone('crit', 'ok')).toBe('crit');
   });
   it('rychlost sítě', () => {
     expect(fmtRate(152_400)).toBe(`152${NB}kB/s`);
@@ -218,6 +248,7 @@ describe('Proxmox a trendy', () => {
     expect(heroModel(snap)).toEqual(hero);
     expect(hero.target).toBe('server-nas-section');
     expect(hero.nas?.model).toBe('DS-TEST');
+    expect(hero.source).toBe(`DS‑TEST · NAS${NB}Synology`);
   });
 
   it('NAS s varováním – svazek 88 % = warn hero', () => {

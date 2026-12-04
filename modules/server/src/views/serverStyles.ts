@@ -279,11 +279,14 @@ export const serverStyles = `
 .srv-nas-facts dt { color: var(--hb-t2); font-size: 13px; }
 .srv-nas-facts dd { margin: 2px 0 0; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .srv-nas-drives { gap: 10px; }
-.srv-nas-drives > [data-failed] { padding: 8px 10px; border-radius: 8px; background: var(--hb-crit-s); }
-.srv-nas-drives .srv-nas-drive-action { color: var(--hb-crit); }
+/* Plain crit text on the crit tint stays under 4.5:1 in both themes: deepen it toward the ink. */
+.srv-nas-drives > [data-failed] { --srv-crit-ink: color-mix(in srgb, var(--hb-crit) 80%, var(--hb-t1)); padding: 8px 10px; border-radius: 8px; background: var(--hb-crit-s); }
+.srv-nas-drives .srv-nas-drive-action { color: var(--srv-crit-ink, var(--hb-crit)); }
+.srv-nas-drives > [data-failed] .srv-nas-badge--crit { color: var(--srv-crit-ink); }
 .srv-nas-drive-temp { margin-left: 0; }
 .srv-nas-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 8px 12px; }
 .srv-nas-update { grid-column: 1 / -1; justify-self: start; }
+.srv-nas-update[data-blocked] { font-size: 13px; white-space: normal; }
 .srv-nas-head-actions { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; flex: none; }
 .srv-nas-bar-row { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .srv-nas-bar-row > :first-child { flex: 1; min-width: 0; }
@@ -309,5 +312,16 @@ export const serverStyles = `
 @media (max-width: 560px) {
   .srv-nas-trends { grid-template-columns: minmax(0, 1fr); }
   .srv-nas-facts > div:nth-child(odd):last-child { grid-column: 1 / -1; }
+}
+/* Five facts: one row on wide screens, otherwise 3 + 2 with the second row filling the width. */
+.srv-nas-facts[data-count='5'] { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.srv-nas-facts[data-count='5'] > div { grid-column: span 2; }
+.srv-nas-facts[data-count='5'] > div:nth-child(n + 4) { grid-column: span 3; }
+@media (max-width: 560px) {
+  .srv-nas-facts[data-count='5'] { column-gap: 12px; }
+}
+@media (min-width: 1200px) {
+  .srv-nas-facts[data-count='5'] { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .srv-nas-facts[data-count='5'] > div, .srv-nas-facts[data-count='5'] > div:nth-child(n + 4) { grid-column: auto; }
 }
 `;
