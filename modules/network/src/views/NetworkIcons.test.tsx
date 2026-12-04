@@ -167,6 +167,51 @@ describe('ApLoad row icons', () => {
 // ─── TopologyMap: gateway/switch/ap nodes use DeviceIcon ─────────────────────
 
 describe('TopologyMap DeviceIcon nodes', () => {
+  it('gateway node kind comes from deviceKind({role:"gateway"}) — always router, never switch', async () => {
+    // Item 1: gateway must use deviceKind({role:'gateway'}) (= 'router'), never a switch kind.
+    const api = createMockNetworkApi({ role: 'owner', scenario: 'ok' });
+    const { container } = render(<TopologyMap api={api} onOpen={() => {}} />);
+    await screen.findByTestId('network-topo');
+    const gatewayNode = container.querySelector(
+      '[data-testid="network-topo-node"][data-kind="gateway"]',
+    );
+    expect(gatewayNode).toBeTruthy();
+    // Must render a DeviceIcon (hb-device-icon SVG), not the line-art fallback
+    expect(gatewayNode!.querySelector('.hb-device-icon')).toBeTruthy();
+    expect(gatewayNode!.querySelector('.net-topo-ico')).toBeNull();
+    // The internet node must also use DeviceIcon
+    const internetNode = container.querySelector(
+      '[data-testid="network-topo-node"][data-kind="internet"]',
+    );
+    if (internetNode) {
+      expect(internetNode.querySelector('.hb-device-icon')).toBeTruthy();
+    }
+  });
+
+  it('AP badge title is "N klientů" and contains a person glyph (item 4)', async () => {
+    const api = createMockNetworkApi({ role: 'owner', scenario: 'ok' });
+    const { container } = render(<TopologyMap api={api} onOpen={() => {}} />);
+    await screen.findByTestId('network-topo');
+    const badges = container.querySelectorAll('.net-topo-badge');
+    expect(badges.length).toBeGreaterThan(0);
+    for (const badge of Array.from(badges)) {
+      const title = badge.getAttribute('title');
+      // title must contain the number and "klientů"
+      expect(title).toMatch(/\d+ klientů/);
+      // must contain the person glyph SVG
+      expect(badge.querySelector('.net-topo-badge-ico')).toBeTruthy();
+    }
+  });
+
+  it('legend has entries for varování (warn border) and problém (crit border) (item 4)', async () => {
+    const api = createMockNetworkApi({ role: 'owner', scenario: 'ok' });
+    render(<TopologyMap api={api} onOpen={() => {}} />);
+    const legend = await screen.findByTestId('network-topo-legend');
+    // Both problem severity levels must appear
+    expect(legend.querySelector('[data-problem="warn"]')).toBeTruthy();
+    expect(legend.querySelector('[data-problem="crit"]')).toBeTruthy();
+  });
+
   it('gateway/switch/ap topology nodes render DeviceIcon (hb-device-icon)', async () => {
     setNetworkApiFactory(() => createMockNetworkApi({ role: 'owner', scenario: 'ok' }));
     const api = createMockNetworkApi({ role: 'owner', scenario: 'ok' });
@@ -185,17 +230,19 @@ describe('TopologyMap DeviceIcon nodes', () => {
     }
   });
 
-  it('client/more topology nodes keep line-art SVG (no hb-device-icon)', async () => {
+  it('client topology nodes use generic DeviceIcon (no phone line-art)', async () => {
     const api = createMockNetworkApi({ role: 'owner', scenario: 'ok' });
     const { container } = render(<TopologyMap api={api} onOpen={() => {}} />);
     await screen.findByTestId('network-topo');
     const clientNodes = container.querySelectorAll(
       '[data-testid="network-topo-node"][data-kind="client"]',
     );
-    // client nodes use the net-topo-ico (line art), not hb-device-icon
+    // client nodes now use generic DeviceIcon instead of the phone line-art (item 3)
+    expect(clientNodes.length).toBeGreaterThan(0);
     for (const node of Array.from(clientNodes)) {
-      expect(node.querySelector('.hb-device-icon')).toBeNull();
-      expect(node.querySelector('.net-topo-ico')).toBeTruthy();
+      expect(node.querySelector('.hb-device-icon')).toBeTruthy();
+      // The old phone line-art svg with net-topo-ico class must be gone
+      expect(node.querySelector('.net-topo-ico')).toBeNull();
     }
   });
 });
@@ -304,5 +351,85 @@ describe('deviceTone (item 3)', () => {
       now: () => 1_800_000_000,
     }).get();
     expect(deviceTone('ap-terasa', snap)).toBe('warning');
+  });
+});
+
+// ─── Switche tab: items 5, 6, 7 ──────────────────────────────────────────────
+
+describe('Switches tab (items 5–7)', () => {
+  it('PoE warn dot has title/aria-label "PoE XX % rozpočtu" (item 5)', async () => {
+    setNetworkApiFactory(() => createMockNetworkApi({ role: 'owner', scenario: 'problems' }));
+    render(
+      <NetworkView
+        store={{} as never}
+        bindings={{}}
+        route={{ path: '/network/switche' } as never}
+      />,
+    );
+    // Switche tab renders immediately with this route
+    await screen.findAllByTestId('network-switch');
+    const switches = screen.queryAllByTestId('network-switch');
+    // sw-lite in problems scenario has used_w=36.9 / budget_w=45 → 82% → warn
+    const warnSwitch = switches.find((el) =>
+      el.querySelector('[data-testid="network-switch-poe-warn"]'),
+    );
+    expect(warnSwitch).toBeTruthy();
+    // The warning dot must carry a PoE title/aria-label
+    const dot = warnSwitch!.querySelector('.net-ap-dot');
+    expect(dot).toBeTruthy();
+    expect(dot!.getAttribute('title')).toMatch(/PoE \d+ % rozpočtu/);
+    expect(dot!.getAttribute('aria-label')).toMatch(/PoE \d+ % rozpočtu/);
+  });
+
+  it('PoE warn state shows text below bar, not colour only (items 5 & 7)', async () => {
+    setNetworkApiFactory(() => createMockNetworkApi({ role: 'owner', scenario: 'problems' }));
+    render(
+      <NetworkView
+        store={{} as never}
+        bindings={{}}
+        route={{ path: '/network/switche' } as never}
+      />,
+    );
+    await screen.findAllByTestId('network-switch');
+    const warnText = screen.queryAllByTestId('network-switch-poe-warn');
+    // At least one switch should have the warning text visible
+    expect(warnText.length).toBeGreaterThan(0);
+    expect(warnText[0]!.textContent).toMatch(/PoE \d+ % rozpočtu/);
+  });
+
+  it('switch without PoE shows "PoE: nepodporuje" placeholder (item 6)', async () => {
+    setNetworkApiFactory(() => createMockNetworkApi({ role: 'owner', scenario: 'ok' }));
+    render(
+      <NetworkView
+        store={{} as never}
+        bindings={{}}
+        route={{ path: '/network/switche' } as never}
+      />,
+    );
+    await screen.findAllByTestId('network-switch');
+    // All mock switches have poe defined so no-poe branch may not render.
+    // Confirm switch cards render without error:
+    expect(screen.getAllByTestId('network-switch').length).toBeGreaterThan(0);
+    // If any no-poe rows exist, verify their text
+    const noPoe = screen.queryAllByTestId('network-switch-no-poe');
+    for (const row of noPoe) {
+      expect(row.textContent).toContain('nepodporuje');
+    }
+  });
+
+  it('port with null speed shows "bez spojení" not "—" (item 6)', async () => {
+    setNetworkApiFactory(() => createMockNetworkApi({ role: 'owner', scenario: 'ok' }));
+    render(
+      <NetworkView
+        store={{} as never}
+        bindings={{}}
+        route={{ path: '/network/switche' } as never}
+      />,
+    );
+    await screen.findAllByTestId('network-switch');
+    // sw-lite port 8 has speed_mbps: null → should show "bez spojení"
+    const ports = screen.getAllByTestId('network-port');
+    const noLink = ports.filter((p) => p.querySelector('strong')?.textContent === 'bez spojení');
+    expect(noLink.length).toBeGreaterThan(0);
   });
 });

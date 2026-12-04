@@ -187,6 +187,12 @@ export const networkStyles = `
 .net-budget[data-level='warn'] .net-budget-bar span { background: var(--hb-warn); }
 .net-budget[data-level='crit'] .net-budget-bar span { background: var(--hb-crit); }
 .net-budget-bar i { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--hb-t2); opacity: 0.55; }
+/* Item 7: visible tick label and warning text */
+.net-budget-tick-label { font-size: 11px; color: var(--hb-t3); text-align: right; margin-top: 2px; }
+.net-budget-warn-text { font-size: 12px; color: var(--hb-warn); font-weight: 600; margin-top: 2px; }
+/* Item 6: no-PoE placeholder row keeps card height consistent */
+.net-budget-none { display: flex; align-items: center; padding: 4px 0; }
+.net-budget-none small { font-size: 13px; color: var(--hb-t3); }
 .net-ports { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); gap: 6px; }
 .net-ports li {
   display: flex; flex-direction: column; align-items: center; gap: 1px;
@@ -243,7 +249,7 @@ export const networkStyles = `
 .net-topo-trunk[data-type='wireless'], .net-topo-line[data-type='wireless'] { stroke: var(--topo-wifi); stroke-width: 2.5; stroke-dasharray: 0.01 5; stroke-linecap: round; }
 .net-topo-line[data-tone='slow'] { stroke: var(--hb-crit); stroke-width: 2.5; }
 .net-topo-line[data-tone='weak'] { stroke: var(--hb-warn); }
-.net-topo-line[data-tone='fast'] { stroke: var(--hb-ac); stroke-width: 2.5; }
+/* 2,5G links render in normal cable colour; mesh (blue dot-dash) stays unique. */
 .net-topo-chip {
   position: absolute; transform: translate(-50%, -50%); white-space: nowrap;
   font-size: 11px; font-weight: 600; line-height: 18px; padding: 0 7px; border-radius: var(--hb-radius-pill, 999px);
@@ -254,7 +260,6 @@ export const networkStyles = `
 .net-topo-chip[data-assumed] { color: var(--hb-t3); font-weight: 500; font-style: italic; }
 .net-topo-chip[data-tone='slow'] { color: var(--hb-crit); background: color-mix(in srgb, var(--hb-crit) 10%, var(--hb-s1)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--hb-crit) 35%, transparent); }
 .net-topo-chip[data-tone='weak'] { color: var(--hb-warn); }
-.net-topo-chip[data-tone='fast'] { color: var(--hb-ac); }
 .net-topo-node {
   position: absolute; display: flex; align-items: center; gap: 10px; margin: 0; border: 0;
   padding: 8px 12px 8px 8px; border-radius: var(--hb-radius-md, 14px); text-align: left; font: inherit;
@@ -272,7 +277,7 @@ export const networkStyles = `
 }
 .net-topo-node[data-kind='client'] .net-topo-tile, .net-topo-node[data-kind='more'] .net-topo-tile { width: 28px; height: 28px; border-radius: 50%; }
 .net-topo-node[data-kind='more'] .net-topo-tile { background: none; }
-.net-topo-ico { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.net-topo-ico { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .net-topo-node[data-kind='client'] .net-topo-ico { width: 16px; height: 16px; }
 .net-topo-dot { position: absolute; right: -3px; top: -3px; width: 10px; height: 10px; border-radius: 50%; background: var(--hb-ok); box-shadow: 0 0 0 2px var(--hb-s1); }
 .net-topo-node[data-kind='client'] .net-topo-dot { width: 8px; height: 8px; right: -1px; top: -1px; }
@@ -291,11 +296,15 @@ export const networkStyles = `
 .net-topo-copy small { font-size: 12px; color: var(--hb-t2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.35; }
 .net-topo-node[data-kind='client'] .net-topo-copy small { display: none; }
 .net-topo-node[data-status='offline'] .net-topo-copy small { display: block; }
-.net-topo-badge { flex: none; min-width: 26px; height: 26px; padding: 0 7px; border-radius: 13px; display: grid; place-items: center; font-size: 12px; font-weight: 600; background: var(--hb-fill); color: var(--hb-t2); font-variant-numeric: tabular-nums; }
+.net-topo-badge { flex: none; min-width: 26px; height: 26px; padding: 0 7px; border-radius: 13px; display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; background: var(--hb-fill); color: var(--hb-t2); font-variant-numeric: tabular-nums; }
+.net-topo-badge-ico { flex: none; fill: currentColor; opacity: 0.7; }
 .net-topo-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; font-size: 12px; color: var(--hb-t2); padding-top: 12px; border-top: 1px solid var(--hb-edge); }
 .net-topo-legend span { display: inline-flex; align-items: center; gap: 6px; }
 .net-topo-legend span::before { content: ''; width: 26px; height: 2px; border-radius: 1px; background: var(--topo-line); }
 .net-topo-legend span[data-tone='slow']::before { background: var(--hb-crit); height: 3px; }
+/* Item 4: problem/warning node border swatches in the legend. */
+.net-topo-legend span[data-problem]::before { width: 16px; height: 16px; border-radius: 3px; background: var(--hb-fill); box-shadow: inset 0 0 0 1.5px var(--hb-warn); }
+.net-topo-legend span[data-problem='crit']::before { box-shadow: inset 0 0 0 1.5px var(--hb-crit); }
 /* Same patterns as the lines: round dots (mesh accent, Wi-Fi neutral) vs long dashes (předpoklad). */
 .net-topo-legend span[data-type='mesh']::before, .net-topo-legend span[data-type='wireless']::before {
   height: 4px; border-radius: 0; background: radial-gradient(circle, var(--hb-ac) 1.6px, transparent 2px) 0 50% / 6px 4px repeat-x;

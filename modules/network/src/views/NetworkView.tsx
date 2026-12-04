@@ -672,6 +672,8 @@ function Switches({ snap }: { snap: NetSnapshot }) {
     <div className="net-switches">
       {snap.switches.map((sw) => {
         const share = poeShare(sw);
+        const isPoeWarn = share != null && share >= 0.8;
+        const poeWarnLabel = isPoeWarn ? `PoE ${Math.round(share * 100)} % rozpočtu` : undefined;
         const slow = new Set(
           snap.problems
             .filter((p) => p.rule === 'port_slow' && p.target.id.startsWith(`${sw.id}:`))
@@ -697,14 +699,20 @@ function Switches({ snap }: { snap: NetSnapshot }) {
                   size={40}
                   className="net-di-hdr"
                 />
-                <span className="net-ap-dot" aria-hidden="true" />
+                {/* Item 5: warning dot carries PoE-reason title/aria when warn state */}
+                <span
+                  className="net-ap-dot"
+                  aria-hidden={isPoeWarn ? undefined : 'true'}
+                  title={poeWarnLabel}
+                  aria-label={poeWarnLabel}
+                />
               </span>
               <header className="net-card-head">
                 <h3>{sw.name}</h3>
                 <span>{sw.model_label}</span>
               </header>
             </div>
-            {share != null && sw.poe && (
+            {share != null && sw.poe ? (
               <div
                 className="net-budget"
                 data-level={share >= 0.95 ? 'crit' : share >= 0.8 ? 'warn' : 'ok'}
@@ -715,16 +723,33 @@ function Switches({ snap }: { snap: NetSnapshot }) {
                 </div>
                 <span className="net-budget-bar">
                   <span style={{ width: `${share * 100}%` }} />
-                  <i style={{ left: '80%' }} aria-hidden="true" />
+                  {/* Item 7: threshold tick with accessible label */}
+                  <i style={{ left: '80%' }} role="img" aria-label="limit 80 %" />
                 </span>
+                {/* Items 5 & 7: visible warning text below bar (not colour only) */}
+                {isPoeWarn && (
+                  <small className="net-budget-warn-text" data-testid="network-switch-poe-warn">
+                    {poeWarnLabel}
+                  </small>
+                )}
+                {/* Item 7: tick label always visible */}
+                <small className="net-budget-tick-label">limit 80 %</small>
               </div>
-            )}
+            ) : !sw.poe ? (
+              /* Item 6: no-PoE switch shows placeholder row so port grids align */
+              <div className="net-budget-none" data-testid="network-switch-no-poe">
+                <small>PoE: nepodporuje</small>
+              </div>
+            ) : null}
             {sw.ports.length > 0 && (
               <ul className="net-ports" aria-label="Porty">
                 {sw.ports.map((p) => (
                   <li key={p.n} data-slow={slow.has(p.n) || undefined} data-testid="network-port">
                     <span>{p.n}</span>
-                    <strong>{speedLabel(p.speed_mbps)}</strong>
+                    {/* Item 6: null speed = no link, show explicit label */}
+                    <strong>
+                      {p.speed_mbps == null ? 'bez spojení' : speedLabel(p.speed_mbps)}
+                    </strong>
                     <small>{p.poe_w ? `${p.poe_w.toFixed(1).replace('.', ',')} W` : ' '}</small>
                   </li>
                 ))}

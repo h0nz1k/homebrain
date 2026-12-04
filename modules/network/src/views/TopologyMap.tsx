@@ -106,13 +106,17 @@ const GLYPH: Record<string, ReactNode> = {
 function topoDeviceKind(n: TopoNode): import('@homebrain/ui').DeviceKind | null {
   switch (n.kind) {
     case 'gateway':
-      return 'router';
+      // Always route through deviceKind so kind stays consistent with the rest of the UI.
+      return deviceKind({ role: 'gateway' });
     case 'internet':
       return deviceKind({ role: 'internet' });
     case 'switch':
       return deviceKind({ role: 'switch', model_label: n.model_label });
     case 'ap':
       return deviceKind({ role: 'ap', model_label: n.model_label });
+    case 'client':
+      // No name-based guessing; TopoNode carries no type/category field → generic.
+      return 'generic';
     default:
       return null;
   }
@@ -184,9 +188,20 @@ function NodeButton({
       {n.kind === 'ap' && n.clients != null && n.status !== 'offline' && (
         <span
           className="net-topo-badge"
-          title="připojení klienti"
+          title={`${n.clients} klientů`}
           aria-label={`${n.clients} klientů`}
         >
+          <svg
+            className="net-topo-badge-ico"
+            viewBox="0 0 10 10"
+            width="10"
+            height="10"
+            aria-hidden="true"
+            focusable="false"
+          >
+            <circle cx="5" cy="3.2" r="1.9" />
+            <path d="M1 10c0-2.2 1.8-4 4-4s4 1.8 4 4" />
+          </svg>
           {n.clients}
         </span>
       )}
@@ -418,6 +433,8 @@ export function TopologyMap({
         <span data-type="wired" data-assumed="true">
           předpoklad
         </span>
+        <span data-problem="warn">varování</span>
+        <span data-problem="crit">problém</span>
         {graph.meta.source === 'ha+unifi' ? (
           <small data-testid="network-topo-source">
             Podle HA a UniFi: porty, rychlosti linek a signál přímo z řadiče UniFi; připojení
