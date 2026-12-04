@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-const SCREENSHOT_DIR = 'test-results/server-nas-r4';
+const SCREENSHOT_DIR = 'test-results/server-nas-r5';
 
 // Server (dev mock: synthetic Proxmox host with 4 VMs, `?server=` scenario).
 
@@ -315,6 +315,7 @@ test.describe('NAS Synology', () => {
       await expect(trend.getByText('před 24 h')).toBeVisible();
       await expect(trend.getByText('před 12 h')).toBeVisible();
       await expect(trend.getByText('teď')).toBeVisible();
+      await expect(trend.getByText('0', { exact: true })).toBeVisible();
     }
     const network = trends.getByTestId('server-nas-trend-net');
     await expect(network.getByRole('img', { name: /stahování.*odesílání/ })).toBeVisible();

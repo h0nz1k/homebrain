@@ -146,60 +146,65 @@ export function Trend({
         <span>{format(max)}</span>
         {limitLabel && <span className="srv-chart-limit-label">{limitLabel}</span>}
       </small>
-      <svg
-        viewBox={`0 0 ${CHART_WIDTH} ${CHART_HEIGHT}`}
-        preserveAspectRatio="none"
-        role="img"
-        aria-label={`${title}, vývoj za 24${NB}h. ${[...summary, limitLabel].filter(Boolean).join('. ')}.`}
-        focusable="false"
-      >
-        {[max, max / 2, 0].map((value) => (
+      <span className="srv-chart-plot">
+        <small className="srv-chart-zero" aria-hidden="true">
+          0
+        </small>
+        <svg
+          viewBox={`0 0 ${CHART_WIDTH} ${CHART_HEIGHT}`}
+          preserveAspectRatio="none"
+          role="img"
+          aria-label={`${title}, vývoj za 24${NB}h. ${[...summary, limitLabel].filter(Boolean).join('. ')}.`}
+          focusable="false"
+        >
+          {[max, max / 2, 0].map((value) => (
+            <line
+              className="srv-chart-grid"
+              key={value}
+              x1={0}
+              x2={CHART_WIDTH}
+              y1={y(value)}
+              y2={y(value)}
+            />
+          ))}
           <line
             className="srv-chart-grid"
-            key={value}
-            x1={0}
-            x2={CHART_WIDTH}
-            y1={y(value)}
-            y2={y(value)}
+            x1={CHART_WIDTH / 2}
+            x2={CHART_WIDTH / 2}
+            y1={TOP}
+            y2={BOTTOM}
           />
-        ))}
-        <line
-          className="srv-chart-grid"
-          x1={CHART_WIDTH / 2}
-          x2={CHART_WIDTH / 2}
-          y1={TOP}
-          y2={BOTTOM}
-        />
-        {warnLimit != null && (
-          <line
-            className="srv-chart-limit"
-            strokeDasharray="4 3"
-            x1={0}
-            x2={CHART_WIDTH}
-            y1={y(warnLimit)}
-            y2={y(warnLimit)}
-          />
-        )}
-        {traces.map(({ series, runs }, index) => (
-          <g
-            key={series}
-            className="srv-chart-trace"
-            data-series={series}
-            data-secondary={index > 0 || undefined}
-          >
-            {runs.map((run) => (
-              <polyline key={run[0]![0]} points={run.map(coords).join(' ')} />
-            ))}
-            {runs.flatMap((run, i) => {
-              if (run.length > 1 && i < runs.length - 1) return [];
-              const endPoint = run.at(-1)!;
-              return (
-                <path className="srv-chart-dot" key={endPoint[0]} d={`M${coords(endPoint)}h0`} />
-              );
-            })}
-          </g>
-        ))}
-      </svg>
+          {warnLimit != null && (
+            <line
+              className="srv-chart-limit"
+              strokeDasharray="4 3"
+              x1={0}
+              x2={CHART_WIDTH}
+              y1={y(warnLimit)}
+              y2={y(warnLimit)}
+            />
+          )}
+          {traces.map(({ series, runs }, index) => (
+            <g
+              key={series}
+              className="srv-chart-trace"
+              data-series={series}
+              data-secondary={index > 0 || undefined}
+            >
+              {runs.map((run) => (
+                <polyline key={run[0]![0]} points={run.map(coords).join(' ')} />
+              ))}
+              {runs.flatMap((run, i) => {
+                if (run.length > 1 && i < runs.length - 1) return [];
+                const endPoint = run.at(-1)!;
+                return (
+                  <path className="srv-chart-dot" key={endPoint[0]} d={`M${coords(endPoint)}h0`} />
+                );
+              })}
+            </g>
+          ))}
+        </svg>
+      </span>
       <small className="srv-chart-times" aria-hidden="true">
         <span>před 24{NB}h</span>
         <span>před 12{NB}h</span>

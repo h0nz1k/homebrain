@@ -51,17 +51,21 @@ export const serverStyles = `
 
 .srv-trend.srv-chart { gap: 2px; min-width: 0; container-type: inline-size; }
 .srv-trend.srv-chart svg { height: 68px; overflow: visible; }
+.srv-chart-plot { display: block; position: relative; }
+.srv-trend small.srv-chart-zero { position: absolute; left: 0; bottom: 4px; transform: translateY(50%); font-size: 11px; line-height: 1; }
+.srv-chart-plot svg, .srv-chart-row[aria-hidden], .srv-trend small.srv-chart-times { margin-left: 12px; width: calc(100% - 12px); }
 .srv-chart-row { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; }
 .srv-chart-row b { color: var(--hb-t1); font-size: 13px; font-weight: 650; }
 .srv-chart-row .srv-chart-peak { margin-left: auto; }
 .srv-chart-row small, .srv-trend small.srv-chart-row, .srv-trend small.srv-chart-times { font-size: 11px; line-height: 1.3; white-space: nowrap; text-wrap: nowrap; font-variant-numeric: tabular-nums; }
 .srv-trend small.srv-chart-times { display: grid; grid-template-columns: 1fr auto 1fr; gap: 2px; }
 .srv-chart-times span:last-child { justify-self: end; }
-@container (width < 220px) {
+/* The chart reserves 12px for the baseline label. */
+@container (width < 232px) {
   .srv-trend small.srv-chart-times { grid-template-columns: 1fr 1fr; }
   .srv-chart-times > :nth-child(2) { display: none; }
 }
-.srv-chart-grid { stroke: var(--hb-t2); stroke-opacity: .28; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.srv-chart-grid { stroke: var(--hb-t2); stroke-opacity: .65; stroke-width: 1; vector-effect: non-scaling-stroke; }
 .srv-chart-limit { stroke: var(--hb-warn); stroke-width: 1; vector-effect: non-scaling-stroke; }
 .srv-chart-limit-label { color: var(--hb-warn); }
 .srv-chart-trace > * { fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
@@ -183,7 +187,7 @@ export const serverStyles = `
 .srv-pct-trend[data-tone='crit'] { color: var(--hb-crit); }
 .srv-pct-plot { position: relative; display: block; height: 64px; margin: 0 5px 0 26px; }
 .srv-pct-trend svg { width: 100%; height: 64px; display: block; overflow: visible; }
-.srv-grid { stroke: var(--hb-t2); stroke-opacity: 0.28; stroke-width: 1; stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
+.srv-grid { stroke: var(--hb-t2); stroke-opacity: 0.65; stroke-width: 1; stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
 .srv-pct-dot { position: absolute; right: -5px; width: 10px; height: 10px; border-radius: 50%; background: currentColor; transform: translateY(-50%); box-shadow: 0 0 0 2px var(--hb-s2); }
 .srv-trend small.srv-pct-axis { display: block; position: absolute; inset: 0 auto 0 -26px; width: 22px; pointer-events: none; font-size: 10px; }
 .srv-pct-axis > span { position: absolute; right: 0; line-height: 1; transform: translateY(-50%); }
