@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Card, EmptyState, Pill } from '@homebrain/ui';
+import { Card, DeviceIcon, EmptyState, Pill, deviceKind } from '@homebrain/ui';
 import type { NetworkApi } from '../api.js';
 import { edgeLabel, edgeTone, layoutTopology, treeChildren } from '../topoLayout.js';
 import type { TopoEdge, TopoGraph, TopoNode } from '../types.js';
@@ -90,31 +90,7 @@ function subLabel(n: TopoNode): string | null {
   }
 }
 
-const GLYPH: Record<TopoNode['kind'], ReactNode> = {
-  internet: (
-    <>
-      <circle cx="12" cy="12" r="8.5" />
-      <path d="M3.5 12h17M12 3.5c2.6 2.4 3.6 5.4 3.6 8.5S14.6 18.1 12 20.5M12 3.5C9.4 5.9 8.4 8.9 8.4 12s1 6.1 3.6 8.5" />
-    </>
-  ),
-  gateway: (
-    <>
-      <rect x="3.5" y="12" width="17" height="7" rx="2" />
-      <path d="M7 15.5h.01M10 15.5h.01M8 12l-2-6M16 12l2-6" />
-    </>
-  ),
-  switch: (
-    <>
-      <rect x="3" y="7" width="18" height="10" rx="2" />
-      <path d="M6.5 12h1.5M10 12h1.5M13.5 12h1.5M17 12h.5" />
-    </>
-  ),
-  ap: (
-    <>
-      <circle cx="12" cy="16" r="1.6" />
-      <path d="M8.2 12.6a5.4 5.4 0 0 1 7.6 0M5.3 9.7a9.5 9.5 0 0 1 13.4 0" />
-    </>
-  ),
+const GLYPH: Record<string, ReactNode> = {
   client: (
     <>
       <rect x="6" y="3.5" width="12" height="17" rx="2.5" />
@@ -124,7 +100,27 @@ const GLYPH: Record<TopoNode['kind'], ReactNode> = {
   more: <path d="M7 12h.01M12 12h.01M17 12h.01" />,
 };
 
-function Glyph({ kind }: { kind: TopoNode['kind'] }) {
+/** Resolve device kind for topology node kinds that map to DeviceIcon. */
+function topoDeviceKind(n: TopoNode): import('@homebrain/ui').DeviceKind | null {
+  switch (n.kind) {
+    case 'gateway':
+      return 'router';
+    case 'internet':
+      return deviceKind({ role: 'internet' });
+    case 'switch':
+      return deviceKind({ role: 'switch', model_label: n.model_label });
+    case 'ap':
+      return deviceKind({ role: 'ap', model_label: n.model_label });
+    default:
+      return null;
+  }
+}
+
+function Glyph({ kind, n }: { kind: TopoNode['kind']; n: TopoNode }) {
+  const devKind = topoDeviceKind(n);
+  if (devKind != null) {
+    return <DeviceIcon kind={devKind} size={24} data-kind={kind} />;
+  }
   return (
     <svg className="net-topo-ico" viewBox="0 0 24 24" aria-hidden="true">
       {GLYPH[kind]}
@@ -163,7 +159,7 @@ function NodeButton({
       aria-label={[label, sub, n.severity ? 'má problém' : null].filter(Boolean).join(', ')}
     >
       <span className="net-topo-tile">
-        <Glyph kind={n.kind} />
+        <Glyph kind={n.kind} n={n} />
         {n.kind !== 'more' && <i className="net-topo-dot" aria-hidden="true" />}
       </span>
       <span className="net-topo-copy">

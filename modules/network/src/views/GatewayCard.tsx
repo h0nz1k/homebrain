@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useState, type ReactNode } from 'react';
-import { Card, Pill, czCount } from '@homebrain/ui';
+import { Card, DeviceIcon, Pill, czCount } from '@homebrain/ui';
 import type { NetworkApi } from '../api.js';
 import {
   fmtGb,
@@ -217,11 +217,16 @@ export function GatewayCard({
     >
       {/* Header row */}
       <header className="net-card-head gw-header">
-        <h3>Internetová brána</h3>
-        <div className="gw-pills">
-          <Pill tone={pillTone} dot data-testid="gateway-status-pill">
-            {statusLabel}
-          </Pill>
+        <div className="net-card-head-with-icon">
+          <DeviceIcon kind="router" size={40} className="net-di-hdr" />
+          <header className="net-card-head">
+            <h3>Internetová brána</h3>
+            <div className="gw-pills">
+              <Pill tone={pillTone} dot data-testid="gateway-status-pill">
+                {statusLabel}
+              </Pill>
+            </div>
+          </header>
         </div>
       </header>
 

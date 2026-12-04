@@ -339,7 +339,47 @@ export const networkStyles = `
 .net-tree-toggle[aria-expanded='true'] svg { transform: rotate(180deg); }
 @media (prefers-reduced-motion: reduce) { .net-topo-node, .net-tree-toggle svg { transition: none !important; } }
 
-/* ---- Internetová brána card ---- */
+/* ---- Device icon size classes (chip 22 px · row 28 px · header 40 px, phone header 32 px) ---- */
+.net-di-chip { flex: none; width: 22px; height: 22px; }
+.net-di-row  { flex: none; width: 28px; height: 28px; }
+.net-di-hdr  { flex: none; width: 40px; height: 40px; }
+@media (max-width: 600px) { .net-di-hdr { width: 32px; height: 32px; } }
+
+/* AP icon wrapper in House: relative positioning for the status dot overlay */
+.net-ap-ico { position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center; }
+.net-ap-ico .net-ap-dot {
+  position: absolute; right: -2px; top: -2px;
+  width: 10px; height: 10px; border-radius: 50%;
+  background: var(--hb-ac);
+  box-shadow: 0 0 0 2px var(--hb-s1);
+  pointer-events: none;
+}
+.net-ap[data-problem='warning'] .net-ap-ico .net-ap-dot { background: var(--hb-warn); }
+.net-ap[data-problem='critical'] .net-ap-ico .net-ap-dot { background: var(--hb-crit); }
+
+/* Device chip in problem card head */
+.net-problem-dev-chip {
+  display: inline-flex; align-items: center; gap: 5px;
+  font-size: 13px; font-weight: 600; color: var(--hb-t2);
+  padding: 2px 8px 2px 5px;
+  border-radius: var(--hb-radius-pill, 999px);
+  background: var(--hb-fill);
+  white-space: nowrap;
+  max-width: 100%; overflow: hidden; text-overflow: ellipsis;
+}
+
+/* Switch chip in House floor row */
+.net-sw-chip { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; }
+.net-sw-chip-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 120px; }
+
+/* GatewayCard and switch card header icon alignment */
+.net-card-head-with-icon { display: flex; align-items: center; gap: 12px; }
+.net-card-head-with-icon .net-card-head { flex: 1 1 auto; min-width: 0; }
+
+/* Topology tile: DeviceIcon fills the tile at 24 px */
+.net-topo-tile .hb-device-icon { width: 24px; height: 24px; }
+
+
 .gw-card { gap: 14px; }
 .gw-header { align-items: center; }
 .gw-pills { display: flex; gap: 8px; flex-wrap: wrap; }

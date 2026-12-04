@@ -188,21 +188,28 @@ export interface FloorRow {
   id: string;
   name: string;
   aps: Array<NetDevice & { problem: NetSeverity | null }>;
+  /** Count of switches on this floor (kept for backwards compat). */
   switches: number;
+  /** Switch devices on this floor, ordered by name. */
+  switchDevices: NetDevice[];
 }
 
 /** Floors top-down with their APs (problem severity attached); empty floors are skipped. */
 export function floorRows(snap: NetSnapshot): FloorRow[] {
   const worst = (id: string) =>
     snap.problems.find((p) => p.target.kind === 'ap' && p.target.id === id)?.severity ?? null;
-  const rows = snap.floors.map((f) => ({
-    id: f.id,
-    name: floorLabel(f.name),
-    aps: snap.aps
-      .filter((a) => a.floor_id === f.id)
-      .map((a) => ({ ...a, problem: isOnline(a) ? worst(a.id) : ('critical' as const) })),
-    switches: snap.switches.filter((s) => s.floor_id === f.id).length,
-  }));
+  const rows = snap.floors.map((f) => {
+    const floorSwitches = snap.switches.filter((s) => s.floor_id === f.id);
+    return {
+      id: f.id,
+      name: floorLabel(f.name),
+      aps: snap.aps
+        .filter((a) => a.floor_id === f.id)
+        .map((a) => ({ ...a, problem: isOnline(a) ? worst(a.id) : ('critical' as const) })),
+      switches: floorSwitches.length,
+      switchDevices: floorSwitches,
+    };
+  });
   const unplaced = snap.aps.filter((a) => !snap.floors.some((f) => f.id === a.floor_id));
   if (unplaced.length)
     rows.push({
@@ -210,6 +217,7 @@ export function floorRows(snap: NetSnapshot): FloorRow[] {
       name: 'Bez patra',
       aps: unplaced.map((a) => ({ ...a, problem: worst(a.id) })),
       switches: 0,
+      switchDevices: [],
     });
   return rows.filter((r) => r.aps.length || r.switches);
 }
@@ -379,6 +387,12 @@ export interface ApLoadBand {
 export interface ApLoadRow {
   id: string;
   name: string;
+  /** Device model code (for deviceKind). */
+  model: string | null;
+  /** Display model label (for deviceKind). */
+  model_label: string | null;
+  /** Number of ports (for deviceKind). */
+  portsCount: number;
   online: boolean;
   clients: number;
   frac: number;
@@ -500,6 +514,9 @@ export function apLoadModel(snap: NetSnapshot): {
     return {
       id: a.id,
       name: a.name,
+      model: a.model,
+      model_label: a.model_label,
+      portsCount: a.ports.length,
       online,
       clients: online ? (a.clients ?? 0) : 0,
       frac: online ? (a.clients ?? 0) / max : 0,
