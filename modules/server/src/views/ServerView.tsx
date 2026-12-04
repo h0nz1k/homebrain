@@ -603,6 +603,7 @@ function Proxmox({
   );
 }
 
+/** Present the read-only server snapshot and prioritize NAS warnings after the verdict. */
 export default function ServerView({ connection }: ModuleViewProps) {
   const api = useMemo(() => getServerApi(connection), [connection]);
   const { snap, error, history, reload } = useServer(api);
@@ -633,6 +634,21 @@ export default function ServerView({ connection }: ModuleViewProps) {
   else {
     const proxmox = snap.proxmox?.status !== 'off' ? snap.proxmox : undefined;
     const glancesMissing = snap.state === 'unconfigured';
+    const nas = snap.nas;
+    const prioritizeNas = nas?.status === 'warn' || nas?.status === 'crit';
+    const nasSection = nas && nas.status !== 'off' && (
+      <section
+        className="srv-nas-section"
+        id={SERVER_ANCHORS.nas}
+        aria-label="NAS Synology"
+        data-testid="server-nas-section"
+        tabIndex={-1}
+      >
+        {nas.items.map((item, idx) => (
+          <NasCard key={item.serial ?? idx} item={item} api={api} updatedAt={snap.updated_at} />
+        ))}
+      </section>
+    );
     body = (
       <>
         {glancesMissing && (
@@ -646,20 +662,9 @@ export default function ServerView({ connection }: ModuleViewProps) {
         )}
         {snap.state === 'ok' && (
           <>
+            {prioritizeNas && nasSection}
             <Tiles snap={snap} history={history} />
-            {snap.nas && snap.nas.status !== 'off' && (
-              <section
-                className="srv-nas-section"
-                id={SERVER_ANCHORS.nas}
-                aria-label="NAS Synology"
-                data-testid="server-nas-section"
-                tabIndex={-1}
-              >
-                {snap.nas.items.map((item, idx) => (
-                  <NasCard key={item.serial ?? idx} item={item} api={api} />
-                ))}
-              </section>
-            )}
+            {!prioritizeNas && nasSection}
             <div className={proxmox ? undefined : 'srv-columns'}>
               {!proxmox && <Vms snap={snap} />}
               <Disks snap={snap} />

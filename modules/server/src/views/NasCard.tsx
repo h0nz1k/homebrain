@@ -90,7 +90,15 @@ function useNasHistory(api: ServerApi | null, serial: string | null): ServerHist
 }
 
 /** Show one NAS snapshot and request history for its own serial. */
-export function NasCard({ item, api }: { item: NasItem; api: ServerApi | null }) {
+export function NasCard({
+  item,
+  api,
+  updatedAt,
+}: {
+  item: NasItem;
+  api: ServerApi | null;
+  updatedAt?: string;
+}) {
   const history = useNasHistory(api, item.serial);
 
   if (item.status === 'unavailable') {
@@ -316,6 +324,7 @@ export function NasCard({ item, api }: { item: NasItem; api: ServerApi | null })
             format={fmtPct}
             title="Procesor NAS"
             testId="server-nas-trend-cpu"
+            updatedAt={updatedAt}
             showTitle
           />
           <Trend
@@ -324,6 +333,7 @@ export function NasCard({ item, api }: { item: NasItem; api: ServerApi | null })
             format={fmtPct}
             title="Paměť NAS"
             testId="server-nas-trend-memory"
+            updatedAt={updatedAt}
             showTitle
           />
           <div className="srv-nas-network">
@@ -336,6 +346,7 @@ export function NasCard({ item, api }: { item: NasItem; api: ServerApi | null })
               format={fmtRate}
               title="Síť NAS"
               testId="server-nas-trend-net"
+              updatedAt={updatedAt}
               showTitle
             />
           </div>
