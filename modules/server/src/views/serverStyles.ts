@@ -393,7 +393,10 @@ export const serverStyles = `
 @media (max-width: 560px) {
   .srv-nas-facts[data-count='5'] { column-gap: 12px; }
 }
+/* Four facts (uptime lives in the section header): 2 + 2, one row on wide screens. */
+.srv-nas-facts[data-count='4'] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @media (min-width: 1200px) {
+  .srv-nas-facts[data-count='4'] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .srv-nas-facts[data-count='5'] { grid-template-columns: repeat(5, minmax(0, 1fr)); }
   .srv-nas-facts[data-count='5'] > div, .srv-nas-facts[data-count='5'] > div:nth-child(n + 4) { grid-column: auto; }
 }

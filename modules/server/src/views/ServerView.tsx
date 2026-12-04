@@ -450,6 +450,7 @@ interface SectionHeaderProps {
   right?: ReactNode;
   testId?: string;
   nameTestId?: string;
+  roleTestId?: string;
 }
 
 /** Visually light header above a device section: icon + name (h2) + role + status pill. */
@@ -463,6 +464,7 @@ function DeviceSectionHeader({
   tone,
   right,
   nameTestId,
+  roleTestId,
 }: SectionHeaderProps) {
   return (
     <div className="srv-section-header">
@@ -473,7 +475,7 @@ function DeviceSectionHeader({
         <h2 id={id} className="srv-sh-name" data-testid={nameTestId}>
           {name}
         </h2>
-        <p className="srv-sh-role">
+        <p className="srv-sh-role" data-testid={roleTestId}>
           {role}
           {meta && (
             <>
@@ -917,8 +919,9 @@ function NasSection({
             </span>
             {uptime && (
               <>
-                {' · '}
+                {`${NB}· `}
                 <span className="srv-sh-meta" data-testid="server-nas-uptime-sh">
+                  běží{NB}
                   {uptime}
                 </span>
               </>
@@ -1060,6 +1063,7 @@ export default function ServerView({ connection }: ModuleViewProps) {
               meta={uptime}
               tone={ht}
               nameTestId="server-host-name"
+              roleTestId="server-host-meta"
             />
             {snap.state === 'ok' && <Tiles snap={snap} history={history} />}
             {(snap.state === 'ok' || proxmoxOk) && <Disks snap={snap} proxmox={proxmoxOk} />}

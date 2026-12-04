@@ -149,7 +149,9 @@ describe('Proxmox VE', () => {
     const hero = screen.getByTestId('server-hero');
     expect(hero.getAttribute('data-server-state')).toBe('warn');
     // Hero meta removed (Refs #208 item 1): node info lives in host section header, not hero
-    expect(screen.queryByTestId('server-host-meta')).toBeNull();
+    expect(
+      screen.getByTestId('server-hero').querySelector('[data-testid="server-host-meta"]'),
+    ).toBeNull();
     expect(screen.getByTestId('server-node-state').textContent).toBe(' · Připojen');
     expect(screen.queryByTestId('server-proxmox-node')).toBeNull();
     // Zátěž (item 5a): now in CPU tile sub line with data-testid="server-host-load"
@@ -426,7 +428,9 @@ describe('By-device polish – hero a dlaždice (položky 1–2)', () => {
     show('proxmox-ok');
     await screen.findByTestId('server-headline');
     // No host-meta in hero
-    expect(screen.queryByTestId('server-host-meta')).toBeNull();
+    expect(
+      screen.getByTestId('server-hero').querySelector('[data-testid="server-host-meta"]'),
+    ).toBeNull();
     // Device count subline present
     const subline = screen.getByTestId('server-hero-devices');
     expect(subline.textContent).toContain('zařízení');

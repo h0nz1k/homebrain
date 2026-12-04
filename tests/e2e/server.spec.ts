@@ -108,8 +108,8 @@ test.describe('Server', () => {
     const hero = page.getByTestId('server-hero');
     await expect(hero).toBeVisible({ timeout: 20_000 });
     await expect(page.getByTestId('server-headline')).toHaveText('V pořádku');
-    await expect(hero).toContainText(/běží 9\sdní/);
-    await expect(hero).toContainText('Proxmox (pve)');
+    await expect(hero).toContainText('zařízení');
+    await expect(page.getByTestId('server-host-meta')).toContainText(/běží 9\sdní/);
     for (const id of ['cpu', 'ram', 'temp', 'net'])
       await expect(page.getByTestId(`server-tile-${id}`)).toBeVisible();
     await expect(page.getByTestId('server-trend-cpu')).toBeVisible();
@@ -192,7 +192,7 @@ test.describe('Server', () => {
       await page.setViewportSize({ width: 1280, height: 900 });
       await page.goto(`/homebrain-server?server=proxmox-ok&theme=${theme}`);
       const hero = page.getByTestId('server-hero');
-      await expect(page.getByTestId('server-host-meta')).toContainText('Proxmox · pve', {
+      await expect(page.getByTestId('server-host-meta')).toContainText('Proxmox VE', {
         timeout: 20_000,
       });
       await expect(page.getByTestId('server-headline')).toHaveText(
@@ -309,7 +309,7 @@ test.describe('Server', () => {
     }
   });
 
-  test('desktop: hosté vedle zálohy, stav hostů jako odznak', async ({ page }) => {
+  test('desktop: záloha v sekci hostitele, stav hostů jako odznak', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto('/homebrain-server?server=proxmox-ok&theme=light');
     const guests = page.getByTestId('server-proxmox-guest');
@@ -321,13 +321,16 @@ test.describe('Server', () => {
       'Běží',
       'Vypnuto',
     ]);
-    const box = async (id: string) => (await page.getByTestId(id).boundingBox())!;
-    const backup = await box('server-proxmox-backup');
-    const list = await box('server-proxmox-guests');
-    // guests section is now a device-section wrapper
+    // By-device layout: the backup belongs to the host, the guest list to its own section.
+    await expect(
+      page.getByTestId('server-host-section').getByTestId('server-proxmox-backup'),
+    ).toBeVisible();
+    await expect(
+      page.getByTestId('server-guests-section').getByTestId('server-proxmox-guests'),
+    ).toBeVisible();
+    const list = (await page.getByTestId('server-proxmox-guests').boundingBox())!;
     const guestsSection = (await page.getByTestId('server-guests-section').boundingBox())!;
-    expect(list.width).toBeGreaterThan(guestsSection.width * 0.55);
-    expect(backup.x).toBeGreaterThan(list.x + list.width - 1);
+    expect(list.width).toBeGreaterThan(guestsSection.width * 0.9);
     // Guest warning in the verdict: „Co s tím“ focuses the guest's row.
     await page.getByTestId('server-hero-fix').click();
     await expect(page.getByRole('button', { name: /^ha-vm, VM 101/ })).toBeFocused();
@@ -431,8 +434,10 @@ test.describe('NAS Synology', () => {
     await expect(page.getByTestId('server-disk').first()).toContainText(
       'využito 38,5 GiB z 93,9 GiB',
     );
-    await expect(page.getByTestId('server-ring-disk')).toContainText('Systémový disk');
-    await expect(page.getByTestId('server-rings-caption')).toHaveCount(0);
+    await expect(page.getByTestId('server-host-section').getByTestId('server-disks')).toContainText(
+      'Systémový disk',
+    );
+    await expect(page.locator('.srv-ring')).toHaveCount(0);
     await expect(page.getByTestId('server-trend-temperature').getByRole('img')).toBeVisible();
     await expect(page.getByTestId('server-vms')).toHaveCount(0);
     await expect(page.getByTestId('server-vms-note')).toHaveText(
@@ -486,13 +491,14 @@ test.describe('NAS Synology', () => {
     );
     await expect(page.getByTestId('server-nas-forecast')).toContainText('25');
     await expect(page.getByTestId('server-host-meta')).toContainText('běží 9 dní 6 h');
-    await expect(page.getByTestId('server-nas-uptime')).toHaveText('9 dní 6 h');
+    await expect(page.getByTestId('server-nas-uptime-sh')).toHaveText('běží 9 dní 6 h');
     await expect(page.getByTestId('server-nas-volume')).toContainText('1,76 TiB z 2,00 TiB');
     await expect(page.getByTestId('server-nas-drive-temp').first()).toContainText('44 °C');
-    await expect(page.getByTestId('server-rings-caption')).toHaveText('DS‑TEST');
-    await expect(page.getByTestId('server-ring-volume')).toContainText('88 %');
-    await expect(page.getByTestId('server-ring-volume')).toContainText('Svazek');
-    await expect(page.getByTestId('server-ring-disk')).toHaveCount(0);
+    const nasTile = page.getByTestId('server-device-tile-nas-0');
+    await expect(nasTile).toContainText('DS-TEST');
+    await expect(nasTile).toContainText('Svazek 88 %');
+    await expect(nasTile).toHaveAttribute('data-tone', 'warn');
+    await expect(page.locator('.srv-ring')).toHaveCount(0);
     await expect(page.getByTestId('server-hero').getByText('Živě')).toHaveAttribute(
       'data-tone',
       'ok',
@@ -518,19 +524,17 @@ test.describe('NAS Synology', () => {
     await expect(page.getByTestId('server-nas-drive').first()).toContainText('vyměňte disk');
     const meter = page.getByTestId('server-nas-volume').getByRole('meter');
     await expect(meter).toHaveAttribute('aria-valuenow', '65');
-    // Degraded volume: amber bar and hero ring, never the neutral blue.
+    // Degraded volume: amber bar, never the neutral blue; the NAS tile carries the crit state.
     await expect(meter).toHaveAttribute('data-tone', 'warn');
-    await expect(page.getByTestId('server-ring-volume').locator('[data-tone]')).toHaveAttribute(
-      'data-tone',
-      'warn',
-    );
+    await expect(page.getByTestId('server-device-tile-nas-0')).toHaveAttribute('data-tone', 'crit');
     await expect(page.getByTestId('server-nas-volume')).toContainText('1,30 TiB z 2,00 TiB');
     await expect(page.getByTestId('server-nas-update')).toHaveText(
       'Aktualizace DSM až po opravě svazku',
     );
     await expect(page.getByTestId('server-hero-severity').locator('.hb-dot')).toHaveCount(1);
     await expect(page.getByTestId('server-nas-status').locator('.hb-dot')).toHaveCount(1);
-    await expect(page.getByTestId('server-host-meta')).toContainText('DS‑TEST · NAS Synology');
+    await expect(page.getByTestId('server-nas-name')).toHaveText('DS-TEST');
+    await expect(page.getByTestId('server-nas-model')).toContainText('NAS Synology');
     await noSidewaysScroll(page);
   });
 
@@ -568,7 +572,7 @@ test.describe('NAS Synology', () => {
               }
               return [...rows.values()];
             });
-          expect(factsPerRow).toEqual(w === 1440 ? [5] : [3, 2]);
+          expect(factsPerRow).toEqual(w === 1440 ? [4] : [2, 2]);
           const factEdges = await page
             .getByTestId('server-nas-facts')
             .locator(':scope > div')
@@ -580,8 +584,8 @@ test.describe('NAS Synology', () => {
             );
           // No empty slot: the second row starts and ends with the first one.
           if (w !== 1440) {
-            expect(factEdges[3]![0]).toBe(factEdges[0]![0]);
-            expect(factEdges[4]![1]).toBe(factEdges[2]![1]);
+            expect(factEdges[2]![0]).toBe(factEdges[0]![0]);
+            expect(factEdges[3]![1]).toBe(factEdges[1]![1]);
           }
           const chartTops = await page
             .locator('.srv-tile .srv-chart-plot')
