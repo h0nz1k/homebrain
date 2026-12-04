@@ -56,6 +56,8 @@ export const serverStyles = `
 .srv-trend small.srv-chart-times { display: grid; grid-template-columns: 1fr auto 1fr; gap: 2px; }
 .srv-chart-times span:last-child { justify-self: end; }
 .srv-chart-grid { stroke: var(--hb-t2); stroke-opacity: .28; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.srv-chart-limit { stroke: var(--hb-warn); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.srv-chart-limit-label { color: var(--hb-warn); }
 .srv-chart-trace > * { fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
 .srv-chart-trace > .srv-chart-dot { stroke-width: 6; }
 

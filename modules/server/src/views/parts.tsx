@@ -79,6 +79,7 @@ export function Trend({
   showTitle = false,
   testId = `server-trend-${metrics[0].series}`,
   updatedAt,
+  warnLimit,
 }: {
   history: ServerHistory | null;
   metrics: [TrendMetric, ...TrendMetric[]];
@@ -87,6 +88,7 @@ export function Trend({
   showTitle?: boolean;
   testId?: string;
   updatedAt?: string;
+  warnLimit?: number;
 }) {
   const [mountedAt] = useState(Date.now);
   if (!history) return <span className="srv-trend" data-empty="" aria-hidden="true" />;
@@ -123,7 +125,8 @@ export function Trend({
 
   const peak = Math.max(0, ...traces.map((trace) => trace.peak ?? 0));
   const isPercent = metrics[0].series === 'cpu' || metrics[0].series === 'memory';
-  const max = isPercent ? 100 : niceMax(peak);
+  const max = isPercent ? 100 : niceMax(Math.max(peak, warnLimit ?? 0));
+  const limitLabel = warnLimit != null ? `limit ${format(warnLimit)}` : null;
   const x = (time: number) => ((time - start) / DAY_MS) * CHART_WIDTH;
   const y = (value: number) => BOTTOM - (Math.max(0, Math.min(max, value)) / max) * (BOTTOM - TOP);
   const coords = ([time, value]: Sample) => `${x(time).toFixed(2)},${y(value).toFixed(2)}`;
@@ -140,12 +143,13 @@ export function Trend({
       </span>
       <small className="srv-chart-row" aria-hidden="true">
         <span>{format(max)}</span>
+        {limitLabel && <span className="srv-chart-limit-label">{limitLabel}</span>}
       </small>
       <svg
         viewBox={`0 0 ${CHART_WIDTH} ${CHART_HEIGHT}`}
         preserveAspectRatio="none"
         role="img"
-        aria-label={`${title}, vývoj za 24${NB}h. ${summary.join('. ')}.`}
+        aria-label={`${title}, vývoj za 24${NB}h. ${[...summary, limitLabel].filter(Boolean).join('. ')}.`}
         focusable="false"
       >
         {[max, max / 2, 0].map((value) => (
@@ -165,6 +169,16 @@ export function Trend({
           y1={TOP}
           y2={BOTTOM}
         />
+        {warnLimit != null && (
+          <line
+            className="srv-chart-limit"
+            strokeDasharray="4 3"
+            x1={0}
+            x2={CHART_WIDTH}
+            y1={y(warnLimit)}
+            y2={y(warnLimit)}
+          />
+        )}
         {traces.map(({ series, runs }, index) => (
           <g
             key={series}

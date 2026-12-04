@@ -320,6 +320,7 @@ function Tiles({ snap, history }: { snap: ServerSnapshot; history: ServerHistory
           format={fmtPct}
           title="Paměť"
           updatedAt={snap.updated_at}
+          warnLimit={limits.memory[0]}
         />
       </Tile>
       <Tile
