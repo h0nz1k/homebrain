@@ -27,6 +27,8 @@ export const serverStyles = `
 .srv-hero .srv-more { color: var(--hb-t1); }
 .srv-meta { display: flex; flex-wrap: wrap; column-gap: 0.35em; }
 .srv-meta > span { white-space: nowrap; }
+.srv-rings-group { min-width: 0; }
+.srv-hero .srv-rings-caption { font-size: 13px; margin-bottom: 8px; }
 .srv-rings { display: flex; gap: 20px; flex-wrap: wrap; }
 .srv-ring { display: flex; flex-direction: column; align-items: center; gap: 6px; }
 .srv-ring b { font-size: 16px; font-weight: 650; font-variant-numeric: tabular-nums; }
@@ -220,6 +222,7 @@ export const serverStyles = `
 @media (max-width: 560px) {
   .srv-hero { padding: 22px 20px; gap: 20px; }
   .srv-hero h2 { font-size: 26px; }
+  .srv-rings-group { width: 100%; }
   .srv-rings { width: 100%; justify-content: space-between; gap: 4px; flex-wrap: nowrap; }
   .srv-ring b { font-size: 14px; }
   .srv-tiles { gap: 12px; }

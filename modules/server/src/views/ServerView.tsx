@@ -263,35 +263,38 @@ function Hero({ snap }: { snap: ServerSnapshot }) {
         )}
       </div>
       {rings.length > 0 && (
-        <div className="srv-rings">
-          {rings.map((r) => (
-            <div key={r.id} className="srv-ring" data-testid={`server-ring-${r.id}`}>
-              <ProgressRing
-                value={(r.v ?? 0) / 100}
-                size={64}
-                thickness={6}
-                tone={ringTone(r.v == null ? 'neutral' : r.tone)}
-                label={`${r.label} ${fmtPct(r.v)}`}
-              >
-                <b>{fmtPct(r.v)}</b>
-              </ProgressRing>
-              <span>{r.label}</span>
-            </div>
-          ))}
-          {glances && (
-            <div className="srv-ring" data-testid="server-ring-temp">
-              <ProgressRing
-                value={Math.min(1, (snap.temperatures?.cpu_max ?? 0) / 100)}
-                size={64}
-                thickness={6}
-                tone={ringTone(tempTone)}
-                label={`Teplota ${fmtTemp(snap.temperatures?.cpu_max)}`}
-              >
-                <b>{fmtTemp(snap.temperatures?.cpu_max)}</b>
-              </ProgressRing>
-              <span>Teplota</span>
-            </div>
-          )}
+        <div className="srv-rings-group">
+          {nasVerdict && <p className="srv-rings-caption">Tento server</p>}
+          <div className="srv-rings">
+            {rings.map((r) => (
+              <div key={r.id} className="srv-ring" data-testid={`server-ring-${r.id}`}>
+                <ProgressRing
+                  value={(r.v ?? 0) / 100}
+                  size={64}
+                  thickness={6}
+                  tone={ringTone(r.v == null ? 'neutral' : r.tone)}
+                  label={`${r.label} ${fmtPct(r.v)}`}
+                >
+                  <b>{fmtPct(r.v)}</b>
+                </ProgressRing>
+                <span>{r.label}</span>
+              </div>
+            ))}
+            {glances && (
+              <div className="srv-ring" data-testid="server-ring-temp">
+                <ProgressRing
+                  value={Math.min(1, (snap.temperatures?.cpu_max ?? 0) / 100)}
+                  size={64}
+                  thickness={6}
+                  tone={ringTone(tempTone)}
+                  label={`Teplota ${fmtTemp(snap.temperatures?.cpu_max)}`}
+                >
+                  <b>{fmtTemp(snap.temperatures?.cpu_max)}</b>
+                </ProgressRing>
+                <span>Teplota</span>
+              </div>
+            )}
+          </div>
         </div>
       )}
       {proxmox && <ProxmoxHostFacts snap={snap} proxmox={proxmox} />}
