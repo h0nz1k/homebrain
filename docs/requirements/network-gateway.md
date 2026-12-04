@@ -207,6 +207,11 @@ Nekonfigurované nebo datově prázdné entity vrátí prázdný list `[]`.
 
 - Když má router pomalou odezvu a internet přitom funguje v limitu, pod řádkem routeru je tlumená věta „Provoz do internetu přes router běží normálně (X ms) – pomalu odpovídá jen samotný router.“ (X = aktuální odezva internetu).
 - Doba běhu, volná paměť, průměrná zátěž a veřejná IP mají podnadpis „Router“.
+- Řádek routeru má popisek jen „Router“; název z options (např. „Router-TEST“) je pod ním tlumeně, výchozí „Brána“/„Router“ se neopakuje. Řádek živého provozu WAN se jmenuje „Provoz teď“.
+- Průměrná zátěž má slovní hodnocení jen pro zobrazení: pod 0,7 „nízká“, pod 1,5 „střední“, jinak „vysoká“ (např. „0,42 · nízká“).
+- „Přeneseno tento měsíc“ má stejnou stavbu i velikost písma jako řádek testu rychlosti (tučný popisek, hodnoty „↓ 185,0 GB · ↑ 42,0 GB“ normálním řezem).
+- Box výpadků: popisek „Dostupnost za 7 dní“ na jednom řádku; „Bez výpadků“ jen bez výpadků za 24 h i 7 dní.
+- Na telefonu (≤ 600 px) jsou čtyři grafy v nativním `<details>` „Grafy za 24 h“: otevřené při problému brány (upozornění, výpadek, výpadky za 24 h), zavřené, když je vše v pořádku. Na širších displejích jsou grafy vždy vidět.
 - Pásy výpadků vycházejí z posledního intervalu v přehledu výpadků. Starší ohlášené výpadky se odhadují z nulových nebo chybějících vzorků odezvy internetu. Probíhající výpadek sahá k „teď“. Pásy mají popisek času začátku a jednu společnou legendu na řádku časové osy. Zobrazují se u všech čtyř grafů: odezvy routeru, odezvy internetu a obou směrů WAN. Graf odezvy routeru vzorky uvnitř pásu ponechává (router během výpadku internetu dál odpovídá), ostatní grafy je vynechávají.
 
 ### 5. Topologie
