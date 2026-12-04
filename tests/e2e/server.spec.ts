@@ -1,6 +1,68 @@
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 
-const SCREENSHOT_DIR = 'test-results/server-nas-r6';
+const SCREENSHOT_DIR = 'test-results/server-nas-r7';
+
+interface TextContrast {
+  text: string;
+  fontSize: number;
+  ratio: number;
+}
+
+/**
+ * WCAG contrast of every visible text element under `selector` against its composited
+ * background (ancestor background colours, normalised through a canvas so color-mix works).
+ */
+async function textContrast(page: Page, selector: string): Promise<TextContrast[]> {
+  return page.locator(selector).evaluateAll((roots) => {
+    const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
+    const rgba = (css: string): [number, number, number, number] => {
+      ctx.clearRect(0, 0, 1, 1);
+      ctx.fillStyle = '#000';
+      ctx.fillStyle = css;
+      ctx.fillRect(0, 0, 1, 1);
+      const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
+      return [r!, g!, b!, a! / 255];
+    };
+    const over = (top: number[], base: number[]) =>
+      base.map((c, i) => top[i]! * top[3]! + c * (1 - top[3]!));
+    const background = (el: Element) => {
+      const layers: number[][] = [];
+      for (let node: Element | null = el; node; node = node.parentElement) {
+        const color = rgba(getComputedStyle(node).backgroundColor);
+        if (color[3] > 0) layers.push(color);
+        if (color[3] >= 1) break;
+      }
+      return layers.reverse().reduce((base, layer) => over(layer, base), [255, 255, 255]);
+    };
+    const luminance = (rgb: number[]) => {
+      const [r, g, b] = rgb.map((c) => {
+        const s = c / 255;
+        return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+    };
+    return roots.flatMap((root) =>
+      [root, ...root.querySelectorAll('*')].flatMap((el) => {
+        const own = Array.from(el.childNodes)
+          .filter((n) => n.nodeType === Node.TEXT_NODE)
+          .map((n) => n.textContent!.trim())
+          .join(' ')
+          .trim();
+        const style = getComputedStyle(el);
+        const fontSize = parseFloat(style.fontSize);
+        if (!own || !fontSize || el.getClientRects().length === 0) return [];
+        if (style.visibility === 'hidden') return [];
+        const bg = background(el);
+        const fg = over(rgba(style.color), bg);
+        const [hi, lo] = [luminance(fg), luminance(bg)].sort((a, b) => b - a);
+        return [
+          { text: own, fontSize, ratio: Math.round(((hi! + 0.05) / (lo! + 0.05)) * 100) / 100 },
+        ];
+      }),
+    );
+  });
+}
 
 // Server (dev mock: synthetic Proxmox host with 4 VMs, `?server=` scenario).
 
@@ -388,8 +450,19 @@ test.describe('NAS Synology', () => {
     await expect(page.getByTestId('server-nas-drive').first()).toContainText('vyměňte disk');
     const meter = page.getByTestId('server-nas-volume').getByRole('meter');
     await expect(meter).toHaveAttribute('aria-valuenow', '65');
-    await expect(meter).toHaveAttribute('data-tone', 'ok');
+    // Degraded volume: amber bar and hero ring, never the neutral blue.
+    await expect(meter).toHaveAttribute('data-tone', 'warn');
+    await expect(page.getByTestId('server-ring-volume').locator('[data-tone]')).toHaveAttribute(
+      'data-tone',
+      'warn',
+    );
     await expect(page.getByTestId('server-nas-volume')).toContainText('1,30 TiB z 2,00 TiB');
+    await expect(page.getByTestId('server-nas-update')).toHaveText(
+      'Aktualizace DSM až po opravě svazku',
+    );
+    await expect(page.getByTestId('server-hero-severity').locator('.hb-dot')).toHaveCount(1);
+    await expect(page.getByTestId('server-nas-status').locator('.hb-dot')).toHaveCount(1);
+    await expect(page.getByTestId('server-host-meta')).toContainText('DS‑TEST · NAS Synology');
     await noSidewaysScroll(page);
   });
 
@@ -402,6 +475,7 @@ test.describe('NAS Synology', () => {
   test('screenshoty NAS (360/800/1440, světlý i tmavý)', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'desktop', 'screenshots: desktop project only');
     test.setTimeout(240_000);
+    const contrast: Record<string, { min: TextContrast | null; failedDisk?: TextContrast[] }> = {};
     for (const scenario of ['nas-ok', 'nas-warn', 'nas-crit'] as const) {
       for (const theme of ['light', 'dark'] as const) {
         for (const [w, h] of [
@@ -426,13 +500,21 @@ test.describe('NAS Synology', () => {
               }
               return [...rows.values()];
             });
-          expect(factsPerRow).toEqual(w === 360 ? [2, 2, 1] : [3, 2]);
-          const factLefts = await page
+          expect(factsPerRow).toEqual(w === 1440 ? [5] : [3, 2]);
+          const factEdges = await page
             .getByTestId('server-nas-facts')
             .locator(':scope > div')
-            .evaluateAll((facts) => facts.map((f) => Math.round(f.getBoundingClientRect().left)));
-          // „Doba běhu“ shares a column with the fact above it (no mid-width item).
-          expect(factLefts[4]).toBe(w === 360 ? factLefts[0] : factLefts[1]);
+            .evaluateAll((facts) =>
+              facts.map((f) => {
+                const { left, right } = f.getBoundingClientRect();
+                return [Math.round(left), Math.round(right)];
+              }),
+            );
+          // No empty slot: the second row starts and ends with the first one.
+          if (w !== 1440) {
+            expect(factEdges[3]![0]).toBe(factEdges[0]![0]);
+            expect(factEdges[4]![1]).toBe(factEdges[2]![1]);
+          }
           const chartTops = await page
             .locator('.srv-tile .srv-chart-plot')
             .evaluateAll((plots) => plots.map((p) => Math.round(p.getBoundingClientRect().top)));
@@ -449,6 +531,32 @@ test.describe('NAS Synology', () => {
               ),
             );
           expect(legendLines).toEqual([1, 1]);
+          await expect(page.getByTestId('server-trend-rx').locator('.srv-chart-legend')).toHaveText(
+            'stahováníodesílání',
+          );
+          // Chart micro text: at least 11 px and 4.5:1.
+          const chartText = await textContrast(page, '.srv-chart');
+          expect(chartText.length).toBeGreaterThan(20);
+          expect(chartText.filter((t) => t.fontSize < 11 || t.ratio < 4.5)).toEqual([]);
+          const key = `${scenario}-${theme}-${w}`;
+          contrast[key] = {
+            min: chartText.reduce<TextContrast | null>(
+              (min, t) => (!min || t.ratio < min.ratio ? t : min),
+              null,
+            ),
+          };
+          if (scenario === 'nas-crit') {
+            const failedDisk = await textContrast(
+              page,
+              '[data-testid="server-nas-drive"][data-failed]',
+            );
+            expect(failedDisk.map((t) => t.text)).toContain('vyměňte disk');
+            expect(failedDisk.filter((t) => t.ratio < 4.5)).toEqual([]);
+            contrast[key].failedDisk = failedDisk;
+          }
+          await expect(page.getByTestId('server-host-section').locator('h2')).toContainText(
+            'Tento server',
+          );
           const disks = (await page.getByTestId('server-disks').boundingBox())!;
           const tilesBox = (await page.locator('.srv-tiles').boundingBox())!;
           const vmNote = (await page.getByTestId('server-vms-note').boundingBox())!;
@@ -500,5 +608,7 @@ test.describe('NAS Synology', () => {
         }
       }
     }
+    mkdirSync(SCREENSHOT_DIR, { recursive: true });
+    writeFileSync(`${SCREENSHOT_DIR}/contrast.json`, JSON.stringify(contrast, null, 2));
   });
 });

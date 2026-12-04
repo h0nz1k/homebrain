@@ -93,8 +93,8 @@ export const serverStyles = `
 .srv-chart-legend span[data-secondary]::before { border-top: 2px dashed var(--hb-energy-grid); }
 /* Phone tiles: shorter line samples keep both legend words on one line. */
 @container (width < 170px) {
-  .srv-trend small.srv-chart-legend { column-gap: 8px; }
-  .srv-chart-legend span { gap: 3px; }
+  .srv-trend small.srv-chart-legend { column-gap: 6px; }
+  .srv-chart-legend span { gap: 2px; }
   .srv-chart-legend span::before { width: 10px; }
   .srv-chart-legend span[data-short] { font-size: 0; }
   .srv-chart-legend span[data-short]::after { content: attr(data-short); font-size: 11px; }
