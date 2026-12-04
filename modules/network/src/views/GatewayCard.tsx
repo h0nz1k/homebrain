@@ -13,6 +13,7 @@ import {
 } from '../format.js';
 import type { GatewayHistory, GatewaySnapshot } from '../types.js';
 import { GwChart } from './GwChart.js';
+import { gatewayChartOutages } from './gatewayChartOutages.js';
 
 const NBSP = '\u00a0';
 const nowS = () => Date.now() / 1000;
@@ -106,6 +107,18 @@ export function GatewayCard({
   const downTariff =
     gateway.plan_down_mbps ?? legacyTariffMbps(gateway.wan_down_bps, gateway.wan_down_pct);
   const upTariff = gateway.plan_up_mbps ?? legacyTariffMbps(gateway.wan_up_bps, gateway.wan_up_pct);
+
+  const chartOutages = gatewayChartOutages(
+    outages,
+    history?.series.internet_latency ?? [],
+    internetDown,
+    now,
+  );
+  const showOutageLegend =
+    chartOutages.length > 0 &&
+    (history?.series.internet_latency?.length ||
+      history?.series.wan_down?.length ||
+      history?.series.wan_up?.length);
 
   // Speedtest: show muted prefix when it was run before an ongoing outage
   const speedtestBeforeOutage =
@@ -310,6 +323,7 @@ export function GatewayCard({
               {!!history.series.wan_down?.length && (
                 <GwChart
                   title="Stahování"
+                  outages={chartOutages}
                   now={now}
                   points={history.series.wan_down.map(([ts, value]) => [
                     ts,
@@ -329,6 +343,7 @@ export function GatewayCard({
               {!!history.series.wan_up?.length && (
                 <GwChart
                   title="Odesílání"
+                  outages={chartOutages}
                   now={now}
                   points={history.series.wan_up.map(([ts, value]) => [
                     ts,
@@ -368,8 +383,9 @@ export function GatewayCard({
               {!!history.series.internet_latency?.length && (
                 <GwChart
                   title="Odezva internetu"
+                  outages={chartOutages}
                   now={now}
-                  points={history.series.internet_latency}
+                  points={history.series.internet_latency.filter(([, value]) => value > 0)}
                   current={inet?.reachable ? inet.latency_ms : null}
                   format={(value) => chartValue(value, 'ms')}
                   reference={
@@ -383,6 +399,11 @@ export function GatewayCard({
               )}
             </div>
           ) : null}
+          {!!showOutageLegend && (
+            <small className="gw-chart-legend" data-testid="gateway-chart-legend">
+              výpadek
+            </small>
+          )}
         </div>
       )}
 

@@ -408,6 +408,22 @@ export const networkStyles = `
 .gw-chart-point { fill: currentColor; }
 .gw-chart-end { stroke: var(--hb-s1); stroke-width: 1px; }
 .gw-chart-outage { fill: var(--hb-crit); fill-opacity: 0.22; }
+.gw-chart-legend {
+  display: flex;
+  align-items: center;
+  align-self: flex-end;
+  gap: 6px;
+  color: var(--hb-t2);
+  font-size: 11px;
+}
+.gw-chart-legend::before {
+  content: '';
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--hb-crit) 22%, transparent);
+  border: 1px solid color-mix(in srgb, var(--hb-crit) 55%, transparent);
+}
 @media (max-width: 520px) {
   .gw-chart { height: 64px; }
   .gw-trend-heading { font-size: 11px; }
