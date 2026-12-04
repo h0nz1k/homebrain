@@ -44,6 +44,18 @@ export interface Service {
   since?: string | null;
   last_ok?: string | null;
 }
+/** One prepaid reset or credit line from ``sensor.<prefix>_rezervy``. */
+export interface Reserve {
+  kind: string;
+  provider: string;
+  label: string;
+  count: number | null;
+  remaining_usd: number | null;
+  initial_usd: number | null;
+  expires_at: string | null;
+  actionable_by: string | null;
+  estimate: boolean;
+}
 export interface AgentsSnapshot {
   configured: boolean;
   status: {
@@ -72,6 +84,11 @@ export interface AgentsSnapshot {
     running: number | null;
     blocked: number | null;
     review: number | null;
+  };
+  reserves: {
+    available: boolean;
+    items: Reserve[];
+    nearest_expiry: string | null;
   };
   monitor_url: string | null;
   last_alert: string | null;

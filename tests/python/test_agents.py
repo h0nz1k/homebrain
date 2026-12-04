@@ -76,6 +76,38 @@ def install(hass: HomeAssistant, *, status: str = "ok", fresh: str = "on") -> No
         )
     for key, value in (("pending", 4), ("running", 2), ("blocked", 1), ("review", 3)):
         hass.states.async_set(f"sensor.{P}_fronta_{key}", str(value))
+    hass.states.async_set(
+        f"sensor.{P}_rezervy",
+        "2",
+        {
+            "polozky": [
+                {
+                    "kind": "reset",
+                    "provider": "provider_x",
+                    "label": "Poskytovatel X reset",
+                    "count": 2,
+                    "remaining_usd": None,
+                    "initial_usd": None,
+                    "expires_at": "2026-12-12T21:27:50+00:00",
+                    "actionable_by": "agent",
+                    "estimate": False,
+                },
+                {
+                    "kind": "credit",
+                    "provider": "provider_y_kredit",
+                    "label": "Poskytovatel Y kredit",
+                    "count": None,
+                    "remaining_usd": 100,
+                    "initial_usd": 100,
+                    "expires_at": "2026-12-30T19:16:00+00:00",
+                    "actionable_by": "agent",
+                    "estimate": True,
+                },
+            ],
+            "nejblizsi_vyprseni": "2026-12-12T21:27:50+00:00",
+            "odhad": True,
+        },
+    )
     hass.states.async_set(f"sensor.{P}_posledni_upozorneni", "2026-11-24T07:10:00+00:00")
 
 
@@ -188,6 +220,36 @@ async def test_all_ok(hass: HomeAssistant):
     assert snap["last_alert"] == "2026-11-24T07:10:00+00:00"
     assert snap["exhaust_forecast"] == {"available": True, "active": False, "items": []}
     assert snap["verdict"] == {"level": "ok", "reasons": []}
+
+
+@pytest.mark.asyncio
+async def test_reserves_discovery(hass: HomeAssistant) -> None:
+    """sensor.<prefix>_rezervy → snap.reserves.items parsed correctly."""
+    _entry(hass)
+    install(hass)
+    snap = build_snapshot(hass)
+    res = snap["reserves"]
+    assert res["available"] is True
+    assert len(res["items"]) == 2
+    reset_item = next(i for i in res["items"] if i["kind"] == "reset")
+    assert reset_item["count"] == 2
+    assert reset_item["expires_at"] == "2026-12-12T21:27:50+00:00"
+    assert reset_item["estimate"] is False
+    credit_item = next(i for i in res["items"] if i["kind"] == "credit")
+    assert credit_item["remaining_usd"] == 100.0
+    assert credit_item["estimate"] is True
+    assert res["nearest_expiry"] == "2026-12-12T21:27:50+00:00"
+
+
+@pytest.mark.asyncio
+async def test_reserves_unavailable(hass: HomeAssistant) -> None:
+    """Missing sensor → reserves.available = False."""
+    _entry(hass)
+    install(hass)
+    # Remove the reserves sensor.
+    hass.states.async_remove(f"sensor.{P}_rezervy")
+    snap = build_snapshot(hass)
+    assert snap["reserves"] == {"available": False, "items": [], "nearest_expiry": None}
 
 
 async def test_n_quotas_and_services_by_pattern(hass: HomeAssistant):

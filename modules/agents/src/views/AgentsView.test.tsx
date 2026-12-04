@@ -81,6 +81,29 @@ describe('AgentsView – redesign', () => {
     expect(screen.queryByTestId('agents-queue-blocked')).toBeNull();
   });
 
+  it('real: řádek Rezervy viditelný, label a vypršení', async () => {
+    show('real');
+    await screen.findByTestId('agents-headline');
+    expect(screen.getByTestId('agents-reserves')).toBeTruthy();
+    const rows = screen.getAllByTestId('agents-reserve');
+    expect(rows.length).toBeGreaterThanOrEqual(2);
+    // Reset row has count
+    const countEl = screen.getAllByTestId('agents-reserve-count');
+    expect(countEl.length).toBeGreaterThanOrEqual(1);
+    // Credit row has USD amount
+    const usdEl = screen.getAllByTestId('agents-reserve-usd');
+    expect(usdEl.length).toBeGreaterThanOrEqual(1);
+    // Expiry labels present
+    const expiries = screen.getAllByTestId('agents-reserve-expiry');
+    expect(expiries.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('ok: řádek Rezervy viditelný', async () => {
+    show('ok');
+    await screen.findByTestId('agents-headline');
+    expect(screen.getByTestId('agents-reserves')).toBeTruthy();
+  });
+
   it('stale: K řešení má data neaktuální; hero subline amber', async () => {
     show('stale');
     const headline = await screen.findByTestId('agents-headline');
