@@ -412,9 +412,12 @@ function Tiles({ snap, history }: { snap: ServerSnapshot; history: ServerHistory
       >
         <Trend
           history={history}
-          metrics={[{ series: 'rx', current: net?.rx_bps }]}
+          metrics={[
+            { series: 'rx', current: net?.rx_bps, label: 'stahování' },
+            { series: 'tx', current: net?.tx_bps, label: 'odesílání' },
+          ]}
           format={fmtRate}
-          title="Stahování"
+          title="Síť"
           updatedAt={snap.updated_at}
         />
       </Tile>

@@ -49,7 +49,7 @@ export const serverStyles = `
 .srv-trend small { display: flex; justify-content: space-between; color: var(--hb-t2); font-size: 12px; }
 .srv-trend[data-empty] { justify-content: flex-end; }
 
-.srv-trend.srv-chart { gap: 2px; min-width: 0; }
+.srv-trend.srv-chart { gap: 2px; min-width: 0; container-type: inline-size; }
 .srv-trend.srv-chart svg { height: 68px; overflow: visible; }
 .srv-chart-row { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; }
 .srv-chart-row b { color: var(--hb-t1); font-size: 13px; font-weight: 650; }
@@ -57,6 +57,10 @@ export const serverStyles = `
 .srv-chart-row small, .srv-trend small.srv-chart-row, .srv-trend small.srv-chart-times { font-size: 11px; line-height: 1.3; white-space: nowrap; text-wrap: nowrap; font-variant-numeric: tabular-nums; }
 .srv-trend small.srv-chart-times { display: grid; grid-template-columns: 1fr auto 1fr; gap: 2px; }
 .srv-chart-times span:last-child { justify-self: end; }
+@container (width < 220px) {
+  .srv-trend small.srv-chart-times { grid-template-columns: 1fr 1fr; }
+  .srv-chart-times > :nth-child(2) { display: none; }
+}
 .srv-chart-grid { stroke: var(--hb-t2); stroke-opacity: .28; stroke-width: 1; vector-effect: non-scaling-stroke; }
 .srv-chart-limit { stroke: var(--hb-warn); stroke-width: 1; vector-effect: non-scaling-stroke; }
 .srv-chart-limit-label { color: var(--hb-warn); }
@@ -64,7 +68,7 @@ export const serverStyles = `
 .srv-chart-trace > .srv-chart-dot { stroke-width: 6; }
 .srv-chart-trace[data-secondary] { color: var(--hb-energy-grid); }
 .srv-chart-trace[data-secondary] polyline { stroke-dasharray: 4 3; }
-.srv-trend small.srv-chart-legend { justify-content: flex-start; gap: 12px; margin-top: 4px; font-size: 11px; }
+.srv-trend small.srv-chart-legend { justify-content: flex-start; flex-wrap: wrap; gap: 2px 12px; margin-top: 4px; font-size: 11px; }
 .srv-chart-legend span { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
 .srv-chart-legend span::before { content: ''; width: 14px; border-top: 2px solid var(--hb-ac); }
 .srv-chart-legend span[data-secondary]::before { border-top: 2px dashed var(--hb-energy-grid); }
@@ -226,8 +230,8 @@ export const serverStyles = `
   .srv-rings { width: 100%; justify-content: space-between; gap: 4px; flex-wrap: nowrap; }
   .srv-ring b { font-size: 14px; }
   .srv-tiles { gap: 12px; }
-  .srv-tile { padding: 16px 14px; }
-  .srv-value { font-size: 26px; }
+  .srv-tile { padding: 16px 12px; container-type: inline-size; }
+  .srv-value { font-size: clamp(16px, 17cqw, 26px); }
   .srv-sub { font-size: 13px; }
   .srv-cores { display: none; }
   .srv-panel { padding: 18px 16px; }

@@ -28,8 +28,11 @@ async function expectChartLabelsToFit(page: Page) {
         );
         const overlaps =
           label.nextElementSibling &&
-          label.getBoundingClientRect().right >
-            label.nextElementSibling.getBoundingClientRect().left + 1;
+          (() => {
+            const current = label.getBoundingClientRect();
+            const next = label.nextElementSibling.getBoundingClientRect();
+            return next.width > 0 && current.bottom > next.top && current.right > next.left + 1;
+          })();
         return wraps || spills || overlaps ? [label.textContent] : [];
       });
     }),
@@ -316,6 +319,15 @@ test.describe('NAS Synology', () => {
       'stroke-dasharray',
       '4px, 3px',
     );
+    const hostNetwork = page.getByTestId('server-trend-rx');
+    await expect(hostNetwork.locator('g[data-series="tx"] polyline')).toHaveCSS(
+      'stroke-dasharray',
+      '4px, 3px',
+    );
+    await expect(hostNetwork.locator('.srv-chart-legend > span')).toHaveText([
+      'stahování',
+      'odesílání',
+    ]);
     await expect(network.locator('.srv-chart-legend > span')).toHaveText([
       'stahování',
       'odesílání',
@@ -383,6 +395,21 @@ test.describe('NAS Synology', () => {
           if (w === 360) {
             await noSidewaysScroll(page);
             await expectChartLabelsToFit(page);
+            const tile = page.getByTestId('server-tile-net');
+            await expect(tile.getByText('před 24 h')).toBeVisible();
+            await expect(tile.getByText('před 12 h')).toBeHidden();
+            await expect(tile.getByText('teď')).toBeVisible();
+            const [card, value] = await Promise.all([
+              tile.boundingBox(),
+              tile.locator('.srv-value').evaluate((el) => {
+                const range = document.createRange();
+                range.selectNodeContents(el);
+                const { left, right } = range.getBoundingClientRect();
+                return { left, right };
+              }),
+            ]);
+            expect(value.left - card!.x).toBeGreaterThanOrEqual(12);
+            expect(card!.x + card!.width - value.right).toBeGreaterThanOrEqual(12);
             const hero = (await page.getByTestId('server-hero').boundingBox())!;
             const nas = (await page.getByTestId('server-nas-section').boundingBox())!;
             const host = (await page.getByTestId('server-tile-cpu').boundingBox())!;
