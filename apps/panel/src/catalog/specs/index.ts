@@ -1,5 +1,6 @@
 import type { Spec } from '../types';
 import { controlSpecs } from './controls';
+import { deviceSpecs } from './devices';
 import { feedbackSpecs } from './feedback';
 import { liveSpecs } from './live';
 import { rowSpecs } from './rows';
@@ -18,4 +19,5 @@ export const specs: Spec[] = [
   ...feedbackSpecs,
   ...controlSpecs,
   ...liveSpecs,
+  ...deviceSpecs,
 ];

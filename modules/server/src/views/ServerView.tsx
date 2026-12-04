@@ -1,14 +1,26 @@
+/**
+ * ServerView — Server page regrouped by device (Refs #208).
+ *
+ * Layout: Hero (verdict, no rings) → Zařízení card (device tiles) → Host section
+ * → Guests section → NAS section(s).
+ *
+ * Does NOT modify packages/ui device-icon or tokens; consumes DeviceIcon/nasBays
+ * as-is from @homebrain/ui.
+ */
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { ModuleViewProps } from '@homebrain/ha-client';
 import {
   Button,
   Card,
+  DeviceIcon,
   EmptyState,
   ErrorState,
+  Icon,
+  nasBays,
   Pill,
-  ProgressRing,
   Skeleton,
   czCount,
+  type DeviceKind,
 } from '@homebrain/ui';
 import { getServerApi, type ServerApi } from '../api.js';
 import {
@@ -22,29 +34,41 @@ import {
   fmtPct,
   fmtRate,
   fmtTemp,
+  guestIssues,
   heroModel,
+  hostConsumers,
   hostCores,
   levelTone,
   loadModel,
   NB,
-  ringTone,
   SERVER_ANCHORS,
   uptimeLabel,
+  uptimeSecondsLabel,
   vmRows,
   volumeTone,
-  worseTone,
   type BarTone,
+  type HostConsumer,
 } from '../format.js';
-import type { Level, ProxmoxSnapshot, ServerHistory, ServerSnapshot } from '../types.js';
+import type { Level, NasItem, ProxmoxSnapshot, ServerHistory, ServerSnapshot } from '../types.js';
 import { Bar, revealCard, Trend, worst } from './parts.js';
 import { NasCard } from './NasCard.js';
 import { ProxmoxGuests } from './ProxmoxGuests.js';
-import { ProxmoxHostFacts } from './ProxmoxHost.js';
+import { ProxmoxStorages } from './ProxmoxHost.js';
 import { serverStyles } from './serverStyles.js';
 
 const POLL_MS = 10_000;
 const HISTORY_MS = 5 * 60_000;
 const DEFAULT_LIMITS: [number, number] = [85, 95];
+
+// NAS reason kinds — used to separate host issues from NAS issues
+const NAS_KINDS = new Set<ServerSnapshot['verdict']['reasons'][number]['kind']>([
+  'nas',
+  'nas_volume',
+  'nas_drive',
+  'nas_security',
+  'nas_temp',
+  'nas_drive_temp',
+]);
 
 function useServer(api: ServerApi | null) {
   const [snap, setSnap] = useState<ServerSnapshot | null>(null);
@@ -67,7 +91,6 @@ function useServer(api: ServerApi | null) {
   useEffect(() => {
     load();
     loadHistory();
-    // Live only while the panel is open and visible (no background polling of the server).
     const tick = setInterval(() => {
       if (typeof document === 'undefined' || !document.hidden) load();
     }, POLL_MS);
@@ -82,6 +105,8 @@ function useServer(api: ServerApi | null) {
 
 const cardTone = (t: BarTone) =>
   t === 'crit' ? 'critical' : t === 'warn' ? 'warning' : t === 'ok' ? 'calm' : 'notice';
+
+/** Tile for metric cards (CPU / RAM / Temp / Net). */
 function Tile({
   id,
   label,
@@ -96,7 +121,6 @@ function Tile({
   tone: BarTone;
   value: ReactNode;
   sub: ReactNode;
-  /** Shown under the value; part of the head so charts of all tiles start at one height. */
   meter?: ReactNode;
   children?: ReactNode;
 }) {
@@ -118,134 +142,74 @@ const nodeStates: Record<string, { label: string; tone: 'ok' | 'crit' }> = {
   offline: { label: 'Odpojen', tone: 'crit' },
 };
 
-interface Ring {
-  id: string;
-  label: string;
-  /** Label for phone widths, where the full one would push the rings onto two rows. */
-  short?: string;
-  text: string;
-  fraction: number;
-  tone: BarTone;
+/** Map BarTone to Czech pill text. */
+function toneLabel(t: BarTone): string {
+  if (t === 'crit') return 'Kritické';
+  if (t === 'warn') return 'Pozor';
+  if (t === 'ok') return 'V pořádku';
+  return 'Neznámý';
 }
-const pctRing = (v: number | null | undefined, tone: BarTone) => ({
-  text: fmtPct(v),
-  fraction: (v ?? 0) / 100,
-  tone: v == null ? ('neutral' as const) : tone,
-});
-const tempRing = (v: number | null | undefined, tone: BarTone) => ({
-  text: fmtTemp(v),
-  fraction: Math.min(1, (v ?? 0) / 100),
-  tone: v == null ? ('neutral' as const) : tone,
-});
 
-/** Show the verdict with the uptime of its source and gauges for the machine it is about. */
+/** Derive tile status for the host device: based on non-NAS verdict reasons + node offline. */
+function hostTone(snap: ServerSnapshot): BarTone {
+  const proxmox = snap.proxmox?.status === 'ok' ? snap.proxmox : undefined;
+  if (proxmox?.node?.status === 'offline') return 'crit';
+  const reasons = snap.verdict.reasons.filter((r) => !NAS_KINDS.has(r.kind));
+  if (reasons.some((r) => r.level === 'critical')) return 'crit';
+  if (reasons.some((r) => r.level === 'warning')) return 'warn';
+  return 'ok';
+}
+
+/** Derive tile status for the guests section: based on guestIssues. */
+function guestsTone(snap: ServerSnapshot): BarTone {
+  const issues = guestIssues(snap);
+  if (!issues.length) return 'ok';
+  return issues[0]!.level === 'critical' ? 'crit' : 'warn';
+}
+
+/** Map NAS item status to BarTone. */
+function nasTone(status: NasItem['status']): BarTone {
+  if (status === 'crit') return 'crit';
+  if (status === 'warn') return 'warn';
+  if (status === 'ok') return 'ok';
+  return 'neutral';
+}
+
+/** Count total devices and devices needing attention for the hero subline. */
+function deviceCounts(snap: ServerSnapshot): { total: number; warn: number } {
+  const proxmox = snap.proxmox?.status === 'ok' ? snap.proxmox : undefined;
+  const nasItems = snap.nas?.status !== 'off' ? (snap.nas?.items ?? []) : [];
+  const hasGlancesVms = (snap.vms?.items ?? []).length > 0;
+  const hasGuests = (proxmox?.guests.length ?? 0) > 0 || hasGlancesVms;
+
+  const total = 1 + (hasGuests ? 1 : 0) + nasItems.length;
+  const ht = hostTone(snap);
+  const gt = hasGuests ? guestsTone(snap) : 'ok';
+  const nasWarn = nasItems.filter((i) => i.status === 'warn' || i.status === 'crit').length;
+  const warn =
+    (ht === 'warn' || ht === 'crit' ? 1 : 0) + (gt === 'warn' || gt === 'crit' ? 1 : 0) + nasWarn;
+  return { total, warn };
+}
+
+/** Hero without rings — verdict, badge, subline with device count, „Co s tím". */
 function Hero({ snap }: { snap: ServerSnapshot }) {
   const hero = heroModel(snap);
   const proxmox = snap.proxmox?.status === 'ok' ? snap.proxmox : undefined;
   const node = proxmox?.node ?? null;
-  // Glances runs on the hypervisor: one host card, titled as the Proxmox node.
-  const uptime =
-    hero.nasUptime === undefined
-      ? uptimeLabel(node?.up_since ?? snap.up_since)
-      : hero.nasUptime && `běží${NB}${hero.nasUptime}`;
-  const limits = snap.thresholds ?? { memory: DEFAULT_LIMITS, disk: DEFAULT_LIMITS };
-  const root = snap.disks?.[0];
-  const temps = snap.temperatures?.sensors ?? [];
-  const tempTone = levelTone(worst(temps.map((t) => t.level)));
-  const glances = snap.state === 'ok';
-  const nasItem = hero.nas;
-  const hostDisk = (v: number | null): Ring => ({
-    id: 'disk',
-    label: 'Systémový disk',
-    short: 'Disk',
-    ...pctRing(v, barTone(v, limits.disk)),
-  });
-  // A NAS verdict shows that NAS's gauges. Otherwise the host: Glances, or the node's own
-  // sensors when Glances is down (same machine, coarser data).
-  let rings: Ring[] = [];
-  if (nasItem) {
-    // The worst volume: severity first, then the fuller one.
-    const volume = nasItem.volumes
-      .map((vol) => ({ percent: vol.percent, tone: volumeTone(vol, limits.disk) }))
-      .reduce<{ percent: number | null; tone: BarTone } | null>(
-        (top, vol) =>
-          !top ||
-          worseTone(top.tone, vol.tone) !== top.tone ||
-          (vol.tone === top.tone && (vol.percent ?? -1) > (top.percent ?? -1))
-            ? vol
-            : top,
-        null,
-      );
-    const tempLevel = snap.verdict.reasons.find(
-      (r) => r.kind === 'nas_temp' && r.label === nasItem.name,
-    )?.level;
-    rings = [
-      { id: 'cpu', label: 'CPU', ...pctRing(nasItem.cpu_percent, 'ok') },
-      {
-        id: 'ram',
-        label: 'RAM',
-        ...pctRing(nasItem.memory_percent, barTone(nasItem.memory_percent, limits.memory)),
-      },
-      {
-        id: 'volume',
-        label: 'Svazek',
-        ...pctRing(volume?.percent, volume?.tone ?? 'neutral'),
-      },
-      {
-        id: 'temp',
-        label: 'Teplota',
-        ...tempRing(nasItem.temperature_c, tempLevel ? levelTone(tempLevel) : 'ok'),
-      },
-    ];
-  } else if (glances)
-    rings = [
-      { id: 'cpu', label: 'CPU', ...pctRing(snap.cpu?.percent, 'ok') },
-      {
-        id: 'ram',
-        label: 'RAM',
-        ...pctRing(snap.memory?.percent, barTone(snap.memory?.percent, limits.memory)),
-      },
-      hostDisk(root?.percent ?? null),
-      {
-        id: 'temp',
-        label: 'Teplota',
-        ...tempRing(snap.temperatures?.cpu_max, tempTone),
-      },
-    ];
-  else if (node)
-    rings = [
-      { id: 'cpu', label: 'CPU', ...pctRing(node.cpu_percent, 'ok') },
-      {
-        id: 'ram',
-        label: 'RAM',
-        ...pctRing(node.mem_percent, barTone(node.mem_percent, limits.memory)),
-      },
-      hostDisk(node.disk_percent ?? null),
-    ];
+  const online = node?.status === 'online';
+
   const nodeState = node?.status
     ? (nodeStates[node.status] ?? { label: 'Jiný stav', tone: 'neutral' as const })
     : null;
-  // The connected state rides on the live badge. An outage gets its own pill.
-  const online = node?.status === 'online';
-  const nasVerdict = hero.nasUptime !== undefined;
-  const meta = [
-    {
-      text: nasVerdict
-        ? (hero.source ?? 'NAS Synology')
-        : node
-          ? `Proxmox · ${node.name}`
-          : snap.host?.title,
-    },
-    { text: uptime },
-    {
-      text:
-        !nasVerdict && snap.processes?.total != null
-          ? czCount(snap.processes.total, 'proces', 'procesy', 'procesů')
-          : null,
-      // Secondary detail: hidden on phones so it never wraps onto its own line.
-      className: 'srv-meta-procs',
-    },
-  ].filter((m) => m.text);
+
+  const { total, warn } = deviceCounts(snap);
+  const subline =
+    total >= 2
+      ? warn === 0
+        ? `${total}${NB}zařízení · Všechna zařízení v pořádku`
+        : `${total}${NB}zařízení · ${czCount(warn, 'potřebuje pozornost', 'potřebují pozornost', 'potřebují pozornost')}`
+      : null;
+
   return (
     <Card
       className="hb-hero srv-hero"
@@ -278,40 +242,12 @@ function Hero({ snap }: { snap: ServerSnapshot }) {
             {hero.detail}
           </p>
         )}
-        {meta.length > 0 && (
-          <p
-            className={nasVerdict ? 'srv-meta srv-meta-nas' : 'srv-meta'}
-            data-testid="server-host-meta"
-          >
-            {meta.map((m, i) => (
-              <span key={i} className={m.className}>
-                {i > 0 && !nasVerdict && `·${NB}`}
-                {m.text}
-                {nasVerdict && i === 0 && meta.length > 1 && (
-                  <span className="srv-meta-separator" aria-hidden="true">
-                    {NB}·
-                  </span>
-                )}
-              </span>
-            ))}
-            {nodeState && !online && (
-              <Pill
-                tone={nodeState.tone}
-                size="sm"
-                className="srv-node-state"
-                data-testid="server-node-state"
-              >
-                {nodeState.label}
-              </Pill>
-            )}
+        {subline && (
+          <p className="srv-hero-subline srv-meta" data-testid="server-hero-devices">
+            {subline}
           </p>
         )}
-        {hero.more.length > 0 && (
-          <p className="srv-more">
-            {!nasVerdict && 'Dále: '}
-            {hero.more.join(', ')}
-          </p>
-        )}
+        {hero.more.length > 0 && <p className="srv-more">{hero.more.join(', ')}</p>}
         {hero.target && (
           <Button
             variant="primary"
@@ -331,46 +267,265 @@ function Hero({ snap }: { snap: ServerSnapshot }) {
           </p>
         )}
       </div>
-      {rings.length > 0 && (
-        <div className="srv-rings-group" data-testid="server-rings">
-          {nasVerdict && (
-            <p className="srv-rings-caption" data-testid="server-rings-caption">
-              {nasItem ? (nasItem.model ?? nasItem.name).replace(/-/g, '\u2011') : 'Tento server'}
-            </p>
-          )}
-          <div className="srv-rings">
-            {rings.map((r) => (
-              <div key={r.id} className="srv-ring" data-testid={`server-ring-${r.id}`}>
-                <ProgressRing
-                  value={r.fraction}
-                  size={64}
-                  thickness={6}
-                  tone={ringTone(r.tone)}
-                  label={`${r.label} ${r.text}`}
-                >
-                  <b>{r.text}</b>
-                </ProgressRing>
-                {r.short ? (
-                  <span>
-                    <span className="srv-ring-long">{r.label}</span>
-                    <span className="srv-ring-short" aria-hidden="true">
-                      {r.short}
-                    </span>
-                  </span>
-                ) : (
-                  <span>{r.label}</span>
-                )}
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-      {proxmox && <ProxmoxHostFacts snap={snap} proxmox={proxmox} />}
     </Card>
   );
 }
 
-/** Host tiles use the Glances snapshot and recorder history. */
+// ─── Device tile (button in Zařízení card) ───────────────────────────────────
+
+type TileValue = { text: string; tone?: 'warn' | 'crit' };
+
+interface DeviceTileProps {
+  kind: DeviceKind;
+  bays?: 1 | 2 | 4;
+  name: string;
+  role: string;
+  tone: BarTone;
+  values: TileValue[];
+  targetId: string;
+  testId?: string;
+}
+
+function DeviceTile({ kind, bays, name, role, tone, values, targetId, testId }: DeviceTileProps) {
+  const statusText = toneLabel(tone);
+  return (
+    <button
+      type="button"
+      className="srv-device-tile"
+      data-tone={tone === 'ok' ? undefined : tone}
+      data-testid={testId}
+      aria-label={`${name}, ${statusText}`}
+      onClick={() => revealCard(targetId)}
+    >
+      <span className="srv-dt-icon">
+        <DeviceIcon kind={kind} bays={bays} size={48} />
+      </span>
+      <span className="srv-dt-body">
+        <span className="srv-dt-name">{name}</span>
+        <span className="srv-dt-role">{role}</span>
+      </span>
+      <span className="srv-dt-status">
+        <Pill tone={tone === 'neutral' ? 'neutral' : tone} size="sm" dot>
+          {statusText}
+        </Pill>
+      </span>
+      <span className="srv-dt-chevron" aria-hidden="true">
+        <Icon name="chevron" size={16} />
+      </span>
+      {values.length > 0 && (
+        <span className="srv-dt-values">
+          {values.map((v, i) => (
+            <span key={i} data-tone={v.tone}>
+              {v.text}
+            </span>
+          ))}
+        </span>
+      )}
+    </button>
+  );
+}
+
+/** Zařízení card: one tile per device, stable order host → guests → NAS. */
+function DevicesCard({ snap }: { snap: ServerSnapshot }) {
+  const proxmox = snap.proxmox?.status === 'ok' ? snap.proxmox : undefined;
+  const node = proxmox?.node ?? null;
+  const nasItems = snap.nas?.status !== 'off' ? (snap.nas?.items ?? []) : [];
+  const hasGlancesVms = (snap.vms?.items ?? []).length > 0;
+  const hasProxmoxGuests = (proxmox?.guests.length ?? 0) > 0;
+  const hasGuests = hasProxmoxGuests || hasGlancesVms;
+  const limits = snap.thresholds ?? { memory: DEFAULT_LIMITS, disk: DEFAULT_LIMITS };
+
+  // Helper: sort values so warning/crit come first
+  const prioritize = (vals: TileValue[]): TileValue[] =>
+    [...vals].sort((a, b) => TONE_RANK[b.tone ?? 'neutral'] - TONE_RANK[a.tone ?? 'neutral']);
+
+  // Host tile values: CPU %, RAM %, max temp — warning metrics first
+  const hostValues: TileValue[] = [];
+  const cpuPct = snap.cpu?.percent ?? node?.cpu_percent ?? null;
+  if (cpuPct != null) hostValues.push({ text: `CPU${NB}${fmtPct(cpuPct)}` });
+  const memPct = snap.memory?.percent ?? node?.mem_percent ?? null;
+  if (memPct != null) {
+    const mt = barTone(memPct, limits.memory);
+    hostValues.push({
+      text: `RAM${NB}${fmtPct(memPct)}`,
+      tone: mt === 'warn' || mt === 'crit' ? mt : undefined,
+    });
+  }
+  const tempVal = snap.temperatures?.cpu_max ?? snap.temperatures?.composite;
+  if (tempVal != null) {
+    const sensors = snap.temperatures?.sensors ?? [];
+    const tt = levelTone(worst(sensors.map((t) => t.level)));
+    hostValues.push({
+      text: `Teplota${NB}${fmtTemp(tempVal)}`,
+      tone: tt === 'warn' || tt === 'crit' ? tt : undefined,
+    });
+  }
+
+  // Guest tile values — warning issue first if any, then running count + RAM sum
+  const guestValues: TileValue[] = [];
+  if (hasProxmoxGuests) {
+    const guests = proxmox!.guests;
+    const runningGuests = guests.filter((g) => g.status === 'running');
+    const running = runningGuests.length;
+    const issues = guestIssues(snap);
+    if (issues[0]) {
+      const shortText =
+        issues[0].text.length > 40 ? issues[0].text.slice(0, 37) + '…' : issues[0].text;
+      guestValues.push({ text: shortText, tone: issues[0].level === 'critical' ? 'crit' : 'warn' });
+    }
+    guestValues.push({ text: `${running}${NB}z${NB}${guests.length}${NB}běží` });
+    const ramSum = runningGuests.reduce((s, g) => s + (g.mem_bytes ?? 0), 0);
+    if (ramSum > 0) guestValues.push({ text: `RAM${NB}${fmtBytes(ramSum)}` });
+  } else if (hasGlancesVms) {
+    const rows = vmRows(snap);
+    const running = rows.length;
+    guestValues.push({ text: `${running}${NB}VM` });
+  }
+
+  const hostName = node?.name ?? snap.host?.title ?? 'Server';
+  const ht = hostTone(snap);
+  const gt = guestsTone(snap);
+
+  return (
+    <Card className="srv-devices-card" data-testid="server-devices-card">
+      <h3 className="srv-devices-heading">Zařízení</h3>
+      <div className="srv-device-tiles">
+        {/* Host tile */}
+        <DeviceTile
+          kind="minipc"
+          name={hostName}
+          role={proxmox ? 'Proxmox VE' : 'Server'}
+          tone={ht}
+          values={prioritize(hostValues).slice(0, 3)}
+          targetId={SERVER_ANCHORS.host}
+          testId="server-device-tile-host"
+        />
+        {/* Guests tile */}
+        {hasGuests && (
+          <DeviceTile
+            kind="vm"
+            name="Virtuální stroje"
+            role={proxmox ? `běží na${NB}${hostName}` : 'Glances'}
+            tone={gt}
+            values={guestValues.slice(0, 3)}
+            targetId={SERVER_ANCHORS.guests}
+            testId="server-device-tile-guests"
+          />
+        )}
+        {/* NAS tiles */}
+        {nasItems.map((item, idx) => {
+          const nt = nasTone(item.status);
+          const nasVals: TileValue[] = [];
+          const worstVol = item.volumes
+            .map((vol) => ({ percent: vol.percent, tone: volumeTone(vol, limits.disk) }))
+            .reduce<{ percent: number | null; tone: BarTone } | null>(
+              (top, vol) =>
+                !top ||
+                TONE_RANK[vol.tone] > TONE_RANK[top.tone] ||
+                (vol.tone === top.tone && (vol.percent ?? -1) > (top.percent ?? -1))
+                  ? vol
+                  : top,
+              null,
+            );
+          if (worstVol?.percent != null) {
+            const vt = worstVol.tone;
+            nasVals.push({
+              text: `Svazek${NB}${fmtPct(worstVol.percent)}`,
+              tone: vt === 'warn' || vt === 'crit' ? vt : undefined,
+            });
+          }
+          if (item.temperature_c != null)
+            nasVals.push({ text: `Teplota${NB}${fmtTemp(item.temperature_c)}` });
+          const okDrives = item.drives.filter(
+            (d) => !d.status || d.status === 'normal' || d.status === 'initialized',
+          ).length;
+          if (item.drives.length > 0)
+            nasVals.push({ text: `Disky${NB}${okDrives}/${item.drives.length}${NB}v${NB}pořádku` });
+          const driveCount = item.drive_count ?? item.drives.length;
+          const driveRole = `NAS${NB}· ${czCount(driveCount, 'disk', 'disky', 'disků')}`;
+          return (
+            <DeviceTile
+              key={item.serial ?? idx}
+              kind="nas"
+              bays={nasBays(item.drive_count)}
+              name={item.model ?? item.name}
+              role={driveRole}
+              tone={nt}
+              values={prioritize(nasVals).slice(0, 3)}
+              targetId={idx === 0 ? SERVER_ANCHORS.nas : `server-nas-${item.serial ?? idx}`}
+              testId={`server-device-tile-nas-${idx}`}
+            />
+          );
+        })}
+      </div>
+    </Card>
+  );
+}
+
+const TONE_RANK: Record<BarTone, number> = { neutral: 0, ok: 1, warn: 2, crit: 3 };
+
+// ─── Section header ───────────────────────────────────────────────────────────
+
+interface SectionHeaderProps {
+  id: string;
+  kind: DeviceKind;
+  bays?: 1 | 2 | 4;
+  name: string;
+  role: string;
+  meta?: string | null;
+  /** Secondary detail after the meta, hidden on phones so it never wraps onto its own line. */
+  extra?: string | null;
+  tone: BarTone;
+  right?: ReactNode;
+  testId?: string;
+  nameTestId?: string;
+  roleTestId?: string;
+}
+
+/** Visually light header above a device section: icon + name (h2) + role + status pill. */
+function DeviceSectionHeader({
+  id,
+  kind,
+  bays,
+  name,
+  role,
+  meta,
+  extra,
+  tone,
+  right,
+  nameTestId,
+  roleTestId,
+}: SectionHeaderProps) {
+  return (
+    <div className="srv-section-header">
+      <span className="srv-sh-icon">
+        <DeviceIcon kind={kind} bays={bays} size={32} />
+      </span>
+      <h2 id={id} className="srv-sh-name" data-testid={nameTestId}>
+        {name}
+      </h2>
+      <span className="srv-sh-status">
+        <Pill tone={tone === 'neutral' ? 'neutral' : tone} size="sm" dot>
+          {toneLabel(tone)}
+        </Pill>
+      </span>
+      {right && <span className="srv-sh-right">{right}</span>}
+      <p className="srv-sh-role" data-testid={roleTestId}>
+        {role}
+        {meta && (
+          <>
+            {`\u00a0· `}
+            <span className="srv-sh-meta">{meta}</span>
+          </>
+        )}
+        {extra && <span className="srv-meta-procs">{`\u00a0· ${extra}`}</span>}
+      </p>
+    </div>
+  );
+}
+
+// ─── Metric tiles (host CPU / RAM / Temp / Net) ───────────────────────────────
+
 function Tiles({ snap, history }: { snap: ServerSnapshot; history: ServerHistory | null }) {
   const limits = snap.thresholds ?? { memory: DEFAULT_LIMITS, disk: DEFAULT_LIMITS };
   const mem = snap.memory;
@@ -383,154 +538,146 @@ function Tiles({ snap, history }: { snap: ServerSnapshot; history: ServerHistory
   const memTone = barTone(mem?.percent, limits.memory);
   const cpuCores = snap.cpu?.cores;
   const load = loadModel(snap);
-  // Names the machine behind these numbers, so they are not read as the NAS ones.
-  const hostName = snap.proxmox?.node?.name ?? snap.host?.title;
+
   return (
-    <section
-      className="srv-host-section"
-      aria-labelledby="server-host-heading"
-      data-testid="server-host-section"
-    >
-      <h2 className="srv-section-head" id="server-host-heading">
-        Tento server
-        {hostName && (
-          <span className="srv-section-sub" data-testid="server-host-name">
-            {hostName}
-          </span>
-        )}
-      </h2>
-      <div className="srv-tiles">
+    <div className="srv-tiles">
+      <Tile
+        id="cpu"
+        label="Procesor"
+        tone="neutral"
+        value={fmtPct(snap.cpu?.percent)}
+        sub={
+          load ? (
+            <span
+              data-tone={load.tone === 'warn' ? 'warn' : undefined}
+              data-testid="server-host-load"
+            >
+              zátěž {load.value}
+              {load.avg && <> · {load.avg}</>}
+            </span>
+          ) : (
+            <>
+              zátěž {fmtNum(snap.cpu?.load, 2)}
+              {cpuCores ? ` · ${czCount(cpuCores, 'jádro', 'jádra', 'jader')}` : ''}
+            </>
+          )
+        }
+      >
+        <Trend
+          history={history}
+          metrics={[{ series: 'cpu', current: snap.cpu?.percent }]}
+          format={fmtPct}
+          title="Procesor"
+          updatedAt={snap.updated_at}
+        />
+      </Tile>
+      <Tile
+        id="ram"
+        label="Paměť"
+        tone={memTone}
+        value={fmtPct(mem?.percent)}
+        sub={`${fmtBytes(mem?.used_bytes)} z ${fmtBytes(mem?.total_bytes)}`}
+        meter={<Bar value={mem?.percent ?? 0} tone={memTone} label="Využití paměti" />}
+      >
+        <Trend
+          history={history}
+          metrics={[{ series: 'memory', current: mem?.percent }]}
+          format={fmtPct}
+          title="Paměť"
+          updatedAt={snap.updated_at}
+          warnLimit={limits.memory[0]}
+        />
+      </Tile>
+      {primaryTemp != null ? (
         <Tile
-          id="cpu"
-          label="Procesor"
-          tone="neutral"
-          value={fmtPct(snap.cpu?.percent)}
-          sub={
-            load ? (
-              <span data-tone={load.tone === 'warn' ? 'warn' : undefined}>zátěž {load.value}</span>
-            ) : (
+          id="temp"
+          label="Teploty"
+          tone={levelTone(worst(sensors.map((t) => t.level)))}
+          value={
+            temps?.cpu_max != null ? (
               <>
-                zátěž {fmtNum(snap.cpu?.load, 2)}
-                {cpuCores ? ` · ${czCount(cpuCores, 'jádro', 'jádra', 'jader')}` : ''}
+                <span className="srv-value-prefix">max{NB}</span>
+                {fmtTemp(primaryTemp)}
               </>
+            ) : (
+              fmtTemp(primaryTemp)
             )
           }
-        >
-          <Trend
-            history={history}
-            metrics={[{ series: 'cpu', current: snap.cpu?.percent }]}
-            format={fmtPct}
-            title="Procesor"
-            updatedAt={snap.updated_at}
-          />
-        </Tile>
-        <Tile
-          id="ram"
-          label="Paměť"
-          tone={memTone}
-          value={fmtPct(mem?.percent)}
-          sub={`${fmtBytes(mem?.used_bytes)} z ${fmtBytes(mem?.total_bytes)}`}
-          meter={<Bar value={mem?.percent ?? 0} tone={memTone} label="Využití paměti" />}
-        >
-          <Trend
-            history={history}
-            metrics={[{ series: 'memory', current: mem?.percent }]}
-            format={fmtPct}
-            title="Paměť"
-            updatedAt={snap.updated_at}
-            warnLimit={limits.memory[0]}
-          />
-        </Tile>
-        {primaryTemp != null ? (
-          <Tile
-            id="temp"
-            label="Teploty"
-            tone={levelTone(worst(sensors.map((t) => t.level)))}
-            value={
-              temps?.cpu_max != null ? (
-                <>
-                  <span className="srv-value-prefix">max{NB}</span>
-                  {fmtTemp(primaryTemp)}
-                </>
-              ) : (
-                fmtTemp(primaryTemp)
-              )
-            }
-            sub={
-              <>
-                {disk
-                  ? `NVMe ${fmtTemp(disk.value)}`
-                  : cores.length
-                    ? 'nejteplejší jádro'
-                    : 'čidlo serveru'}
-                {cores.length > 0 && (
-                  <span className="srv-cores">
-                    {' · jádra '}
-                    {cores.map((c) => Math.round(c.value)).join(' · ')}
-                  </span>
-                )}
-              </>
-            }
-          >
-            <Trend
-              history={history}
-              metrics={[{ series: 'temperature', current: primaryTemp }]}
-              format={fmtTemp}
-              title="Teploty"
-              updatedAt={snap.updated_at}
-            />
-          </Tile>
-        ) : (
-          <p className="srv-note" data-testid="server-temperatures-note">
-            Teploty nejsou k dispozici – Glances neposílá data
-          </p>
-        )}
-        <Tile
-          id="net"
-          label="Síť"
-          tone="neutral"
-          value={
-            <>
-              <span aria-label="stahování">↓</span>
-              {fmtRate(net?.rx_bps)}
-            </>
-          }
           sub={
             <>
-              ↑ {fmtRate(net?.tx_bps)}
-              {net ? ` · ${net.name}` : ''}
+              {disk
+                ? `NVMe ${fmtTemp(disk.value)}`
+                : cores.length
+                  ? 'nejteplejší jádro'
+                  : 'čidlo serveru'}
+              {cores.length > 0 && (
+                <span className="srv-cores">
+                  {' · jádra '}
+                  {cores.map((c) => Math.round(c.value)).join(' · ')}
+                </span>
+              )}
             </>
           }
         >
           <Trend
             history={history}
-            metrics={[
-              { series: 'rx', current: net?.rx_bps, label: 'stahování' },
-              { series: 'tx', current: net?.tx_bps, label: 'odesílání' },
-            ]}
-            format={fmtRate}
-            title="Síť"
+            metrics={[{ series: 'temperature', current: primaryTemp }]}
+            format={fmtTemp}
+            title="Teploty"
             updatedAt={snap.updated_at}
           />
         </Tile>
-      </div>
-    </section>
+      ) : (
+        <p className="srv-note" data-testid="server-temperatures-note">
+          Teploty nejsou k dispozici – Glances neposílá data
+        </p>
+      )}
+      <Tile
+        id="net"
+        label="Síť"
+        tone="neutral"
+        value={
+          <>
+            <span aria-label="stahování">↓</span>
+            {fmtRate(net?.rx_bps)}
+          </>
+        }
+        sub={
+          <>
+            ↑ {fmtRate(net?.tx_bps)}
+            {net ? ` · ${net.name}` : ''}
+          </>
+        }
+      >
+        <Trend
+          history={history}
+          metrics={[
+            { series: 'rx', current: net?.rx_bps, label: 'stahování' },
+            { series: 'tx', current: net?.tx_bps, label: 'odesílání' },
+          ]}
+          format={fmtRate}
+          title="Síť"
+          updatedAt={snap.updated_at}
+        />
+      </Tile>
+    </div>
   );
 }
 
-/** Show host filesystem usage and swap when Glances reports them. */
-function Disks({ snap }: { snap: ServerSnapshot }) {
+function Disks({ snap, proxmox }: { snap: ServerSnapshot; proxmox?: ProxmoxSnapshot | null }) {
   const limits = snap.thresholds?.disk ?? DEFAULT_LIMITS;
   const swap = snap.swap;
   const disks = (snap.disks ?? []).filter(
     ({ mount }) => mount !== '/boot' && !mount.startsWith('/boot/'),
   );
-  if (
-    !swap?.total_bytes &&
-    !disks.some(
-      (disk) => disk.percent != null || disk.size_bytes != null || disk.free_bytes != null,
-    )
-  )
+  const hasGlancesDisks = !!(
+    swap?.total_bytes ||
+    disks.some((d) => d.percent != null || d.size_bytes != null || d.free_bytes != null)
+  );
+  const io = proxmox ? snap.diskio?.disks.find((d) => d.name === snap.diskio?.primary) : null;
+  const title = proxmox ? 'Disky a úložiště' : 'Disky';
+
+  if (!hasGlancesDisks && !proxmox?.storages.length && !io)
     return (
       <p
         className="srv-note"
@@ -543,52 +690,73 @@ function Disks({ snap }: { snap: ServerSnapshot }) {
     );
   return (
     <Card className="srv-panel" data-testid="server-disks" id={SERVER_ANCHORS.disk} tabIndex={-1}>
-      <h3>Disky</h3>
-      <ul className="srv-list srv-disks">
-        {disks.map((d) => {
-          const tone = barTone(d.percent, limits);
-          return (
-            <li key={d.mount} data-testid="server-disk" data-tone={tone}>
-              <div className="srv-row-head">
-                <b>{diskName(d.mount)}</b>
-                <span className="srv-row-val">{fmtPct(d.percent)}</span>
-              </div>
-              <Bar value={d.percent ?? 0} tone={tone} label={`Zaplnění ${diskName(d.mount)}`} />
-              <small>
-                využito{NB}
-                {fmtBytes(
-                  d.used_bytes ??
-                    (d.size_bytes != null && d.free_bytes != null
-                      ? d.size_bytes - d.free_bytes
-                      : null),
-                  2,
-                )}{' '}
-                z{NB}
-                {fmtBytes(d.size_bytes, 2)}
-              </small>
-            </li>
-          );
-        })}
-        {swap?.total_bytes ? (
-          <li data-testid="server-swap">
-            <div className="srv-row-head">
-              <b>Odkládací prostor</b>
-              <span className="srv-row-val">{fmtPct(swap.percent)}</span>
-            </div>
-            <Bar value={swap.percent ?? 0} tone="neutral" label="Využití odkládacího prostoru" />
-            <small>
-              využito{NB}
-              {fmtBytes(swap.used_bytes, 2)} z{NB}
-              {fmtBytes(swap.total_bytes, 2)}
-            </small>
-          </li>
-        ) : null}
-      </ul>
+      <h3>{title}</h3>
+      {hasGlancesDisks && (
+        <>
+          {proxmox?.storages.length ? <h4 className="srv-subheading">Disky hostitele</h4> : null}
+          <ul className="srv-list srv-disks">
+            {disks.map((d) => {
+              const tone = barTone(d.percent, limits);
+              return (
+                <li key={d.mount} data-testid="server-disk" data-tone={tone}>
+                  <div className="srv-row-head">
+                    <b>{diskName(d.mount)}</b>
+                    <span className="srv-row-val">{fmtPct(d.percent)}</span>
+                  </div>
+                  <Bar value={d.percent ?? 0} tone={tone} label={`Zaplnění ${diskName(d.mount)}`} />
+                  <small>
+                    využito{NB}
+                    {fmtBytes(
+                      d.used_bytes ??
+                        (d.size_bytes != null && d.free_bytes != null
+                          ? d.size_bytes - d.free_bytes
+                          : null),
+                      2,
+                    )}{' '}
+                    z{NB}
+                    {fmtBytes(d.size_bytes, 2)}
+                  </small>
+                </li>
+              );
+            })}
+            {swap?.total_bytes ? (
+              <li data-testid="server-swap">
+                <div className="srv-row-head">
+                  <b>Odkládací prostor</b>
+                  <span className="srv-row-val">{fmtPct(swap.percent)}</span>
+                </div>
+                <Bar
+                  value={swap.percent ?? 0}
+                  tone="neutral"
+                  label="Využití odkládacího prostoru"
+                />
+                <small>
+                  využito{NB}
+                  {fmtBytes(swap.used_bytes, 2)} z{NB}
+                  {fmtBytes(swap.total_bytes, 2)}
+                </small>
+              </li>
+            ) : null}
+          </ul>
+        </>
+      )}
+      {proxmox && proxmox.storages.length > 0 && (
+        <>
+          {hasGlancesDisks && <hr className="srv-hairline" aria-hidden="true" />}
+          <h4 className="srv-subheading">Úložiště Proxmoxu</h4>
+          <ProxmoxStorages proxmox={proxmox} />
+        </>
+      )}
+      {io && (
+        <p className="srv-disk-io srv-micro" data-testid="server-host-diskio">
+          Disk{NB}I/O: <span>{`čtení${NB}${fmtRate(io.read_bps)}`}</span>
+          {NB}· <span>{`zápis${NB}${fmtRate(io.write_bps)}`}</span> ({io.name})
+        </p>
+      )}
     </Card>
   );
 }
 
-/** List Glances VM usage, with a compact status when no rows are available. */
 function Vms({ snap }: { snap: ServerSnapshot }) {
   const rows = vmRows(snap);
   const status = snap.vms?.status ?? 'off';
@@ -647,7 +815,6 @@ function ProxmoxBackupCard({ backup }: { backup: ProxmoxSnapshot['backup'] }) {
   const ageLevel = backup?.age_level;
   const stale = ageLevel === 'warning' || ageLevel === 'critical';
   const failed = backup?.ok === false;
-  // Same severity as the hero verdict: stale age level, a failed run is at least a warning.
   const level: Level = stale ? ageLevel : failed ? 'warning' : 'ok';
   const problem = stale || failed;
   const tone = problem ? levelTone(level) : undefined;
@@ -724,31 +891,93 @@ function ProxmoxBackupCard({ backup }: { backup: ProxmoxSnapshot['backup'] }) {
   );
 }
 
-function Proxmox({
-  snap,
-  snapshot,
+// ─── NAS section header helpers ──────────────────────────────────────────────
+
+function nasStatusLabel(status: NasItem['status']): string {
+  if (status === 'ok') return 'V pořádku';
+  if (status === 'warn') return 'Pozor';
+  if (status === 'crit') return 'Kritické';
+  if (status === 'unavailable') return 'Nedostupný';
+  return 'Neznámý';
+}
+
+/** NAS section: section header + headerless NasCard. */
+function NasSection({
+  item,
   api,
+  updatedAt,
+  anchorId,
 }: {
-  snap: ServerSnapshot;
-  snapshot: ProxmoxSnapshot;
+  item: NasItem;
   api: ServerApi | null;
+  updatedAt?: string;
+  anchorId: string;
 }) {
-  if (snapshot.status === 'down') {
-    return (
-      <Card className="srv-panel">
-        <EmptyState title="Proxmox nedostupný" />
-      </Card>
-    );
-  }
+  const dsmMainVer = (v: string | null | undefined) => {
+    const stripped = (v ?? '').replace(/^DSM\s+/, '');
+    return stripped.split('-')[0] ?? stripped;
+  };
+  const dsmVersion = dsmMainVer(item.dsm_version);
+  const uptime = uptimeSecondsLabel(item.uptime_s);
+  const nt = nasTone(item.status);
+
+  const dsmLink = item.config_url ? (
+    <a
+      href={item.config_url}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="srv-nas-dsm-link"
+      data-testid="server-nas-dsm-link"
+    >
+      Otevřít DSM
+      <Icon name="arrow" size={14} aria-hidden={true} />
+    </a>
+  ) : null;
+
   return (
-    <section className="srv-proxmox" aria-label="Proxmox VE" data-testid="server-proxmox">
-      <ProxmoxGuests guests={snapshot.guests} cores={hostCores(snap)} api={api} />
-      <ProxmoxBackupCard backup={snapshot.backup} />
+    <section
+      id={anchorId}
+      className="srv-device-section srv-nas-section"
+      aria-labelledby={`${anchorId}-heading`}
+      data-testid="server-nas-section"
+      tabIndex={-1}
+    >
+      <div className="srv-section-header srv-section-header--nas">
+        <span className="srv-sh-icon">
+          <DeviceIcon kind="nas" bays={nasBays(item.drive_count)} size={32} />
+        </span>
+        <h2 id={`${anchorId}-heading`} className="srv-sh-name" data-testid="server-nas-name">
+          {item.model ?? item.name}
+        </h2>
+        <span className="srv-sh-status">
+          <Pill tone={nt === 'neutral' ? 'neutral' : nt} dot data-testid="server-nas-status">
+            {nasStatusLabel(item.status)}
+          </Pill>
+        </span>
+        {dsmLink && <span className="srv-sh-right">{dsmLink}</span>}
+        <p className="srv-sh-role">
+          <span data-testid="server-nas-model">
+            NAS{NB}Synology{dsmVersion ? ` · DSM${NB}${dsmVersion}` : ''}
+          </span>
+          {uptime && (
+            <>
+              {`${NB}· `}
+              <span className="srv-sh-meta" data-testid="server-nas-uptime-sh">
+                běží{NB}
+                {uptime}
+              </span>
+            </>
+          )}
+        </p>
+      </div>
+      <NasCard item={item} api={api} updatedAt={updatedAt} hideHeader />
     </section>
   );
 }
 
-/** Present the read-only server snapshot and prioritize NAS warnings after the verdict. */
+// ─── Main view ────────────────────────────────────────────────────────────────
+
+/** Present the read-only server snapshot regrouped by device (Refs #208). */
 export default function ServerView({ connection }: ModuleViewProps) {
   const api = useMemo(() => getServerApi(connection), [connection]);
   const { snap, error, history, reload } = useServer(api);
@@ -769,31 +998,78 @@ export default function ServerView({ connection }: ModuleViewProps) {
     body = (
       <div className="srv-loading" data-testid="server-loading">
         <Skeleton variant="block" height="168px" label="Načítám server…" />
-        <div className="srv-tiles">
-          {[0, 1, 2, 3].map((i) => (
-            <Skeleton key={i} variant="card" height="88px" lines={2} />
+        <div className="srv-device-tiles srv-device-tiles--skeleton">
+          {[0, 1, 2].map((i) => (
+            <Skeleton key={i} variant="card" height="96px" lines={2} />
           ))}
         </div>
       </div>
     );
   else {
     const proxmox = snap.proxmox?.status !== 'off' ? snap.proxmox : undefined;
+    const proxmoxOk = proxmox?.status === 'ok' ? proxmox : undefined;
     const glancesMissing = snap.state === 'unconfigured';
-    const nas = snap.nas;
-    const prioritizeNas = nas?.status === 'warn' || nas?.status === 'crit';
-    const nasSection = nas && nas.status !== 'off' && (
+    const nasItems = snap.nas?.status !== 'off' ? (snap.nas?.items ?? []) : [];
+    const hasGlancesVms = (snap.vms?.items ?? []).length > 0;
+    const hasProxmoxGuests = (proxmoxOk?.guests.length ?? 0) > 0;
+    // Show guests section when there are actual guests, Glances VMs, or Proxmox is down (to show error)
+    const hasGuests = hasProxmoxGuests || hasGlancesVms || proxmox?.status === 'down';
+    const hostName = proxmoxOk?.node?.name ?? snap.host?.title ?? 'Server';
+    const uptime = uptimeLabel(proxmoxOk?.node?.up_since ?? snap.up_since);
+    const ht = hostTone(snap);
+    const gt = hasGuests ? guestsTone(snap) : 'ok';
+
+    const { total } = deviceCounts(snap);
+    // Show host/guests sections when Glances is ok OR Proxmox is ok (proxmox-noglances case)
+    const showSections = snap.state === 'ok' || !!proxmoxOk;
+    // Show devices card when there are multiple devices visible (including proxmox-noglances)
+    const showDevicesCard = total >= 2 && showSections;
+
+    // Consumers block (5d): computed here and passed into ProxmoxGuests
+    const consumers: HostConsumer[] = proxmoxOk ? hostConsumers(snap) : [];
+
+    // Guests section header meta: running count + sort (item 8)
+    const guestCount = proxmoxOk?.guests.length ?? 0;
+    const guestRunning = proxmoxOk?.guests.filter((g) => g.status === 'running').length ?? 0;
+    const guestsMeta =
+      proxmoxOk && guestCount > 0
+        ? `${guestRunning}${NB}z${NB}${guestCount}${NB}spuštěno${NB}· řazeno podle CPU`
+        : null;
+
+    // Guests section: Proxmox guests section or Glances VMs (never both)
+    const guestsSection = hasGuests && showSections && (
       <section
-        className="srv-nas-section"
-        id={SERVER_ANCHORS.nas}
-        aria-label="NAS Synology"
-        data-testid="server-nas-section"
+        id={SERVER_ANCHORS.guests}
+        className="srv-device-section"
+        aria-labelledby="server-guests-heading"
+        data-testid="server-guests-section"
         tabIndex={-1}
       >
-        {nas.items.map((item, idx) => (
-          <NasCard key={item.serial ?? idx} item={item} api={api} updatedAt={snap.updated_at} />
-        ))}
+        <DeviceSectionHeader
+          id="server-guests-heading"
+          kind="vm"
+          name="Virtuální stroje"
+          role={proxmoxOk ? `na${NB}${hostName}` : 'Glances'}
+          meta={guestsMeta}
+          tone={gt}
+        />
+        {proxmox?.status === 'down' ? (
+          <Card className="srv-panel">
+            <EmptyState title="Proxmox nedostupný" />
+          </Card>
+        ) : proxmoxOk ? (
+          <ProxmoxGuests
+            guests={proxmoxOk.guests}
+            cores={hostCores(snap)}
+            api={api}
+            consumers={consumers}
+          />
+        ) : (
+          <Vms snap={snap} />
+        )}
       </section>
     );
+
     body = (
       <>
         {glancesMissing && (
@@ -805,19 +1081,50 @@ export default function ServerView({ connection }: ModuleViewProps) {
         {(!glancesMissing || snap.verdict.reasons.length > 0 || proxmox?.status === 'ok') && (
           <Hero snap={snap} />
         )}
-        {snap.state === 'ok' && (
-          <>
-            {prioritizeNas && nasSection}
-            <Tiles snap={snap} history={history} />
-            {!prioritizeNas && nasSection}
-            {/* Without VM rows only a one-line hint remains: Disky then takes the full row. */}
-            <div className={!proxmox && vmRows(snap).length ? 'srv-columns' : 'srv-stack'}>
-              {!proxmox && <Vms snap={snap} />}
-              <Disks snap={snap} />
-            </div>
-          </>
+        {showDevicesCard && <DevicesCard snap={snap} />}
+        {showSections && (
+          <section
+            id={SERVER_ANCHORS.host}
+            className="srv-device-section"
+            aria-labelledby="server-host-heading"
+            data-testid="server-host-section"
+            tabIndex={-1}
+          >
+            <DeviceSectionHeader
+              id="server-host-heading"
+              kind="minipc"
+              name={hostName}
+              role={proxmoxOk ? 'Proxmox VE' : 'Server'}
+              meta={uptime}
+              extra={
+                snap.processes?.total != null
+                  ? czCount(snap.processes.total, 'proces', 'procesy', 'procesů')
+                  : null
+              }
+              tone={ht}
+              nameTestId="server-host-name"
+              roleTestId="server-host-meta"
+            />
+            {snap.state === 'ok' && <Tiles snap={snap} history={history} />}
+            {(snap.state === 'ok' || proxmoxOk) && <Disks snap={snap} proxmox={proxmoxOk} />}
+            {proxmoxOk && <ProxmoxBackupCard backup={proxmoxOk.backup} />}
+            {/* When no Proxmox and no Glances VMs, show a one-line VM hint inside host section */}
+            {snap.state === 'ok' && !proxmoxOk && !hasGlancesVms && <Vms snap={snap} />}
+          </section>
         )}
-        {proxmox && <Proxmox snap={snap} snapshot={proxmox} api={api} />}
+        {/* Guests section — after host, before NAS */}
+        {!proxmoxOk && guestsSection}
+        {proxmoxOk && guestsSection}
+        {/* NAS sections — one per NAS item, stable order */}
+        {nasItems.map((item, idx) => (
+          <NasSection
+            key={item.serial ?? idx}
+            item={item}
+            api={api}
+            updatedAt={snap.updated_at}
+            anchorId={idx === 0 ? SERVER_ANCHORS.nas : `server-nas-${item.serial ?? idx}`}
+          />
+        ))}
       </>
     );
   }

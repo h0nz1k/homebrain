@@ -320,3 +320,122 @@ test.describe('Síť – Zátěž Wi-Fi bodů (?unifi=1)', () => {
     });
   }
 });
+
+// ─── Ikony zařízení (Refs #208) ───────────────────────────────────────────────
+
+const ICON_SCREENSHOT_DIR = 'test-results/network-device-icons';
+
+test.describe('ikony zařízení: Dům, Zátěž, Co řešit, Switche, Mapa', () => {
+  test('desktop: ikony na všech záložkách, žádný .net-card s vodorovným přetečením', async ({
+    page,
+  }, testInfo) => {
+    test.skip(testInfo.project.name !== 'desktop', 'desktop layout only');
+
+    // Přehled: AP icons in House and ApLoad, switch chips, problem card chips
+    await page.goto('/homebrain-sit?sit=problems&unifi=1&network=gw-ok');
+    await expect(page.getByTestId('network-hero')).toBeVisible({ timeout: 20_000 });
+
+    // House: each AP span has an hb-device-icon
+    const aps = page.getByTestId('network-ap');
+    await expect(aps).toHaveCount(7);
+    for (const ap of await aps.all()) {
+      await expect(ap.locator('.hb-device-icon')).toHaveCount(1);
+    }
+
+    // House: individual switch chips (3 switches ≤ 3 → show individually)
+    await expect(page.getByTestId('network-floor-switch')).toHaveCount(3);
+
+    // ApLoad: each AP row has an icon
+    const apLoadRows = page.getByTestId('network-ap-load');
+    for (const row of await apLoadRows.all()) {
+      await expect(row.locator('.hb-device-icon')).toHaveCount(1);
+    }
+
+    // Problem cards: AP/switch/gateway targets show device chip
+    const chips = page.getByTestId('network-problem-dev-chip');
+    await expect(chips.first()).toBeVisible();
+
+    // Gateway card header has router icon
+    await expect(page.getByTestId('gateway-card').locator('.hb-device-icon').first()).toBeVisible();
+
+    // Switche tab: each switch card header has icon
+    await page.goto('/homebrain-sit/switche?sit=problems&network=gw-ok');
+    await expect(page.getByTestId('network-switch').first()).toBeVisible({ timeout: 20_000 });
+    for (const sw of await page.getByTestId('network-switch').all()) {
+      await expect(sw.locator('.hb-device-icon').first()).toBeVisible();
+    }
+
+    // Mapa tab: gateway/switch/ap topology nodes have DeviceIcon
+    await page.goto('/homebrain-sit/mapa?sit=problems&network=gw-ok');
+    await expect(page.getByTestId('network-topo-desktop')).toBeVisible({ timeout: 20_000 });
+    for (const kind of ['gateway', 'switch', 'ap']) {
+      const nodes = page.locator(`[data-testid="network-topo-node"][data-kind="${kind}"]`);
+      await expect(nodes.first()).toBeVisible();
+      for (const node of await nodes.all()) {
+        await expect(node.locator('.hb-device-icon')).toHaveCount(1);
+      }
+    }
+
+    // No .net-card has horizontal overflow at 360 and 1440
+    for (const width of [360, 1440]) {
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto('/homebrain-sit?sit=problems&unifi=1&network=gw-ok');
+      await expect(page.getByTestId('network-hero')).toBeVisible({ timeout: 20_000 });
+      const overflow = await page.evaluate(() => {
+        const cards = Array.from(document.querySelectorAll('.net-card'));
+        return cards
+          .filter((c) => c.scrollWidth > c.clientWidth + 1)
+          .map((c) => c.getAttribute('data-testid') ?? c.className);
+      });
+      expect(overflow, `overflow at ${width}px`).toEqual([]);
+    }
+  });
+
+  // ─── Screenshot tests (desktop only) ────────────────────────────────────────
+
+  for (const [scenario, params] of [
+    ['problems', '?sit=problems&unifi=1&network=gw-ok'],
+    ['ok', '?sit=ok&unifi=1&network=gw-ok'],
+  ] as const) {
+    for (const theme of ['light', 'dark'] as const) {
+      for (const width of [360, 1440] as const) {
+        test(`screenshot Přehled ${scenario} ${theme} ${width}px`, async ({ page }, testInfo) => {
+          test.skip(testInfo.project.name !== 'desktop', 'desktop screenshots only');
+          await page.setViewportSize({ width, height: 900 });
+          const themeParam = theme === 'dark' ? '&theme=dark' : '&theme=light';
+          await page.goto(`/homebrain-sit${params}${themeParam}`);
+          await expect(page.getByTestId('network-hero')).toBeVisible({ timeout: 20_000 });
+          await page.screenshot({
+            path: `${ICON_SCREENSHOT_DIR}/prehled-${scenario}-${theme}-${width}x900.png`,
+            fullPage: true,
+          });
+        });
+      }
+    }
+  }
+
+  for (const [tab, path] of [
+    ['switche', '/homebrain-sit/switche'],
+    ['mapa', '/homebrain-sit/mapa'],
+  ] as const) {
+    for (const theme of ['light', 'dark'] as const) {
+      for (const width of [360, 1440] as const) {
+        test(`screenshot ${tab} ${theme} ${width}px`, async ({ page }, testInfo) => {
+          test.skip(testInfo.project.name !== 'desktop', 'desktop screenshots only');
+          await page.setViewportSize({ width, height: 900 });
+          const themeParam = theme === 'dark' ? '&theme=dark' : '&theme=light';
+          await page.goto(`${path}?unifi=1&network=gw-ok${themeParam}`);
+          const marker =
+            tab === 'switche'
+              ? page.getByTestId('network-switch').first()
+              : page.getByTestId('network-topo');
+          await expect(marker).toBeVisible({ timeout: 20_000 });
+          await page.screenshot({
+            path: `${ICON_SCREENSHOT_DIR}/${tab}-${theme}-${width}x900.png`,
+            fullPage: true,
+          });
+        });
+      }
+    }
+  }
+});

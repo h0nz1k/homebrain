@@ -10,19 +10,11 @@
  */
 
 import type { ServerApi } from '../api.js';
-import {
-  fmtBytes,
-  fmtPct,
-  fmtRate,
-  fmtTemp,
-  NB,
-  uptimeSecondsLabel,
-  volumeTone,
-} from '../format.js';
+import { fmtBytes, fmtPct, fmtRate, fmtTemp, NB, volumeTone } from '../format.js';
 import type { NasItem, ServerHistory } from '../types.js';
 import { Bar, Trend } from './parts.js';
 
-import { Card, Pill } from '@homebrain/ui';
+import { Card, Icon, Pill } from '@homebrain/ui';
 import { useCallback, useEffect, useState } from 'react';
 
 const DISK_THRESHOLDS: [number, number] = [85, 95];
@@ -102,10 +94,13 @@ export function NasCard({
   item,
   api,
   updatedAt,
+  hideHeader = false,
 }: {
   item: NasItem;
   api: ServerApi | null;
   updatedAt?: string;
+  /** When true the built-in name/model/status header is suppressed (caller provides a section header). */
+  hideHeader?: boolean;
 }) {
   const history = useNasHistory(api, item.serial);
 
@@ -136,54 +131,36 @@ export function NasCard({
       data-testid="server-nas-card"
       data-tone={item.status === 'ok' ? undefined : pillTone}
     >
-      {/* Header – N5: title = model, subtitle = type · DSM X.Y.Z, link in header */}
-      <header className="srv-panel-head srv-nas-head">
-        <div className="srv-nas-title">
-          <h3 data-testid="server-nas-name">{item.model ?? item.name}</h3>
-          <span className="srv-micro" data-testid="server-nas-model">
-            NAS{NB}Synology
-            {dsmVersion && ` · DSM${NB}${dsmVersion}`}
-          </span>
-        </div>
-        <div className="srv-nas-head-actions">
-          <Pill tone={pillTone} dot data-testid="server-nas-status">
-            {nasStatusLabel(item.status)}
-          </Pill>
-          {item.config_url && (
-            <a
-              href={item.config_url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="srv-nas-dsm-link"
-              data-testid="server-nas-dsm-link"
-            >
-              Otevřít DSM
-            </a>
-          )}
-        </div>
-        {dsmUpdate &&
-          (updateBlocked ? (
-            <span
-              className="srv-micro srv-nas-update"
-              data-testid="server-nas-update"
-              data-blocked=""
-            >
-              Aktualizace DSM až po opravě svazku
+      {!hideHeader && (
+        // Header – N5: title = model, subtitle = type · DSM X.Y.Z, link in header
+        <header className="srv-panel-head srv-nas-head">
+          <div className="srv-nas-title">
+            <h3 data-testid="server-nas-name">{item.model ?? item.name}</h3>
+            <span className="srv-micro" data-testid="server-nas-model">
+              NAS{NB}Synology
+              {dsmVersion && ` · DSM${NB}${dsmVersion}`}
             </span>
-          ) : (
-            <Pill
-              tone="neutral"
-              size="sm"
-              className="srv-nas-update"
-              data-testid="server-nas-update"
-            >
-              Aktualizace DSM{NB}
-              {dsmUpdate} k dispozici
+          </div>
+          <div className="srv-nas-head-actions">
+            <Pill tone={pillTone} dot data-testid="server-nas-status">
+              {nasStatusLabel(item.status)}
             </Pill>
-          ))}
-      </header>
+            {item.config_url && (
+              <a
+                href={item.config_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="srv-nas-dsm-link"
+                data-testid="server-nas-dsm-link"
+              >
+                Otevřít DSM
+              </a>
+            )}
+          </div>
+        </header>
+      )}
 
-      {/* Volumes – N4: status chip shows fill/degraded state; forecast in orange next to bar */}
+      {/* Volumes – volume block first (item 5) */}
       {item.volumes.length > 0 && (
         <ul className="srv-list" data-testid="server-nas-volumes">
           {item.volumes.map((vol) => {
@@ -211,20 +188,18 @@ export function NasCard({
                     {fmtPct(vol.percent)}
                   </span>
                 </div>
-                <div className="srv-nas-bar-row">
-                  <Bar value={vol.percent ?? 0} tone={tone} label={`Zaplnění ${vol.label}`} />
-                  {/* N3: forecast in orange next to bar */}
-                  {vol.forecast && vol.forecast.days_to_full != null && (
-                    <span
-                      className="srv-nas-forecast-inline"
-                      data-testid="server-nas-forecast"
-                      data-tone="warn"
-                    >
-                      plný za ~{Math.round(vol.forecast.days_to_full)}
-                      {NB}dní
-                    </span>
-                  )}
-                </div>
+                {/* Bar takes full row width; forecast on its own line below */}
+                <Bar value={vol.percent ?? 0} tone={tone} label={`Zaplnění ${vol.label}`} />
+                {vol.forecast && vol.forecast.days_to_full != null && (
+                  <span
+                    className="srv-nas-forecast-inline"
+                    data-testid="server-nas-forecast"
+                    data-tone="warn"
+                  >
+                    plný za ~{Math.round(vol.forecast.days_to_full)}
+                    {NB}dní
+                  </span>
+                )}
                 {/* N4: Capacity line without average temperature */}
                 <small>
                   Využito{NB}
@@ -243,6 +218,24 @@ export function NasCard({
           })}
         </ul>
       )}
+
+      {/* DSM update notice: directly under the volume block, above the disks (item 2) */}
+      {dsmUpdate &&
+        (updateBlocked ? (
+          <span
+            className="srv-micro srv-nas-update"
+            data-testid="server-nas-update"
+            data-blocked=""
+          >
+            Aktualizace DSM až po opravě svazku
+          </span>
+        ) : (
+          <p className="srv-nas-update-row" data-testid="server-nas-update">
+            <Icon name="info" size={14} aria-hidden={true} />
+            Aktualizace DSM{NB}
+            {dsmUpdate} k dispozici
+          </p>
+        ))}
 
       {/* Drive status and temperature, plus the action for a failed drive. */}
       {item.drives.length > 0 && (
@@ -301,7 +294,6 @@ export function NasCard({
             item.cpu_percent,
             item.memory_percent,
             item.net_up_bps ?? item.net_down_bps,
-            item.uptime_s,
           ].filter((v) => v != null).length
         }
       >
@@ -342,46 +334,47 @@ export function NasCard({
             </dd>
           </div>
         )}
-        {item.uptime_s != null && (
-          <div>
-            <dt>Doba běhu</dt>
-            <dd data-testid="server-nas-uptime">{uptimeSecondsLabel(item.uptime_s)}</dd>
-          </div>
-        )}
+        {/* Uptime shown in the section header meta (NasSection), not duplicated here. */}
       </dl>
 
       {item.serial && (
         <div className="srv-nas-trends" data-testid="server-nas-trends">
-          <Trend
-            history={history}
-            metrics={[{ series: 'cpu', current: item.cpu_percent }]}
-            format={fmtPct}
-            title="Procesor NAS"
-            testId="server-nas-trend-cpu"
-            updatedAt={updatedAt}
-            showTitle
-          />
-          <Trend
-            history={history}
-            metrics={[{ series: 'memory', current: item.memory_percent }]}
-            format={fmtPct}
-            title="Paměť NAS"
-            testId="server-nas-trend-memory"
-            updatedAt={updatedAt}
-            showTitle
-          />
-          <Trend
-            history={history}
-            metrics={[
-              { series: 'net_down', current: item.net_down_bps, label: 'stahování', short: '↓' },
-              { series: 'net_up', current: item.net_up_bps, label: 'odesílání', short: '↑' },
-            ]}
-            format={fmtRate}
-            title="Síť NAS"
-            testId="server-nas-trend-net"
-            updatedAt={updatedAt}
-            showTitle
-          />
+          <section className="srv-nas-chart">
+            <Trend
+              history={history}
+              metrics={[{ series: 'cpu', current: item.cpu_percent }]}
+              format={fmtPct}
+              title="Procesor NAS"
+              testId="server-nas-trend-cpu"
+              updatedAt={updatedAt}
+              showTitle
+            />
+          </section>
+          <section className="srv-nas-chart">
+            <Trend
+              history={history}
+              metrics={[{ series: 'memory', current: item.memory_percent }]}
+              format={fmtPct}
+              title="Paměť NAS"
+              testId="server-nas-trend-memory"
+              updatedAt={updatedAt}
+              showTitle
+            />
+          </section>
+          <section className="srv-nas-chart">
+            <Trend
+              history={history}
+              metrics={[
+                { series: 'net_down', current: item.net_down_bps, label: 'stahování', short: '↓' },
+                { series: 'net_up', current: item.net_up_bps, label: 'odesílání', short: '↑' },
+              ]}
+              format={fmtRate}
+              title="Síť NAS"
+              testId="server-nas-trend-net"
+              updatedAt={updatedAt}
+              showTitle
+            />
+          </section>
         </div>
       )}
 

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Card, EmptyState, Icon, Pill, Sheet } from '@homebrain/ui';
 import type { ServerApi } from '../api.js';
 import {
@@ -8,13 +8,16 @@ import {
   guestAnchor,
   hostShare,
   levelTone,
+  NB,
   sortGuests,
   uptimeLabel,
   uptimeShort,
   type BarTone,
+  type HostConsumer,
 } from '../format.js';
 import type { ProxmoxGuest, ServerHistory } from '../types.js';
 import { Bar, PctTrend } from './parts.js';
+import { HostConsumersBlock } from './ProxmoxHost.js';
 
 const guestStates: Record<string, { label: string; tone: 'ok' | 'neutral' | 'warn' }> = {
   running: { label: 'Běží', tone: 'ok' },
@@ -36,7 +39,28 @@ const metricTone = (level: ProxmoxGuest['cpu_level']): BarTone | undefined =>
 const vcpu = (cpus: number | null | undefined) => (cpus ? `${cpus}${' '}vCPU` : null);
 
 function cpuText(guest: ProxmoxGuest) {
-  return [fmtPct(guest.cpu_percent), vcpu(guest.cpus)].filter(Boolean).join(' · ');
+  const pct = fmtPct(guest.cpu_percent);
+  const v = vcpu(guest.cpus);
+  if (!v) return pct;
+  return `${pct} · ${v}`;
+}
+
+/** Net value as two inline spans (↓ / ↑) for consistent phone layout. */
+function netValue(guest: ProxmoxGuest): ReactNode | null {
+  if (guest.netin_bps == null && guest.netout_bps == null)
+    return guest.netin_bytes != null || guest.netout_bytes != null ? 'měří se…' : null;
+  return (
+    <>
+      <span>
+        ↓{NB}
+        {fmtRate(guest.netin_bps)}
+      </span>{' '}
+      <span>
+        ↑{NB}
+        {fmtRate(guest.netout_bps)}
+      </span>
+    </>
+  );
 }
 
 function memText(guest: ProxmoxGuest) {
@@ -69,16 +93,18 @@ function Metric({
   value,
   bar,
   flag,
+  metricId,
 }: {
   label: string;
   tone?: BarTone;
-  value: string;
+  value: ReactNode;
   bar?: number | null;
   flag?: string;
+  metricId?: string;
 }) {
   const alarm = tone === 'warn' || tone === 'crit';
   return (
-    <span className="srv-gm" data-tone={tone}>
+    <span className="srv-gm" data-tone={tone} data-metric={metricId}>
       <small>
         {label}
         {alarm && flag && (
@@ -88,8 +114,8 @@ function Metric({
           </span>
         )}
       </small>
-      {bar != null && <Bar value={bar} tone={tone ?? 'ok'} />}
       <span className="srv-gm-val">{value}</span>
+      {bar != null && <Bar value={bar} tone={tone ?? 'ok'} />}
     </span>
   );
 }
@@ -160,7 +186,7 @@ function GuestRow({ guest, onOpen }: { guest: ProxmoxGuest; onOpen: () => void }
                 bar={guest.disk_percent}
               />
             )}
-            {net && <Metric label="Síť" value={net} />}
+            {net && <Metric label="Síť" value={netValue(guest)} metricId="net" />}
           </span>
         ) : (
           allocated.length > 0 && <small className="srv-guest-alloc">{allocated.join(' · ')}</small>
@@ -314,25 +340,19 @@ export function ProxmoxGuests({
   guests,
   cores,
   api,
+  consumers = [],
 }: {
   guests: ProxmoxGuest[];
   cores: number | null;
   api: ServerApi | null;
+  consumers?: HostConsumer[];
 }) {
   const [open, setOpen] = useState<string | null>(null);
   const rows = sortGuests(guests);
   const selected = rows.find((g) => `${g.kind}-${g.vmid}` === open) ?? null;
-  const running = rows.filter((g) => g.status === 'running').length;
   return (
     <Card className="srv-panel srv-proxmox-guests" data-testid="server-proxmox-guests">
-      <div className="srv-panel-head">
-        <h3>Virtuální stroje a kontejnery</h3>
-        {rows.length > 0 && (
-          <span className="srv-micro">
-            běží {running} z {rows.length} · podle CPU
-          </span>
-        )}
-      </div>
+      <HostConsumersBlock consumers={consumers} cores={cores} />
       {rows.length === 0 ? (
         <EmptyState title="Žádné virtuální stroje ani kontejnery" />
       ) : (

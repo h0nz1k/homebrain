@@ -97,13 +97,13 @@ export function edgeLabel(edge: TopoEdge): string | null {
   return parts.length ? parts.join(' · ') : null;
 }
 
-export type EdgeTone = 'slow' | 'weak' | 'fast' | null;
+export type EdgeTone = 'slow' | 'weak' | null;
 
-/** Line colour = link quality only (node status lives on the node). */
+/** Line colour = link quality only (node status lives on the node).
+ *  2,5G links render in normal cable colour – the edge chip already shows "2,5G". */
 export function edgeTone(edge: TopoEdge): EdgeTone {
   if (edge.slow) return 'slow';
   if (edge.signal_dbm != null && edge.signal_dbm <= -70) return 'weak';
-  if ((edge.speed_mbps ?? 0) >= 2500) return 'fast';
   return null;
 }
 

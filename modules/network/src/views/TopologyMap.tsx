@@ -1,8 +1,10 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Card, EmptyState, Pill } from '@homebrain/ui';
+import { Card, DeviceIcon, EmptyState, Pill, deviceKind } from '@homebrain/ui';
 import type { NetworkApi } from '../api.js';
 import { edgeLabel, edgeTone, layoutTopology, treeChildren } from '../topoLayout.js';
 import type { TopoEdge, TopoGraph, TopoNode } from '../types.js';
+import type { NetSnapshot } from '../types.js';
+import { deviceTone, poeShare } from '../format.js';
 
 const POLL_MS = 30_000;
 const PHONE_QUERY = '(max-width: 720px)';
@@ -90,31 +92,7 @@ function subLabel(n: TopoNode): string | null {
   }
 }
 
-const GLYPH: Record<TopoNode['kind'], ReactNode> = {
-  internet: (
-    <>
-      <circle cx="12" cy="12" r="8.5" />
-      <path d="M3.5 12h17M12 3.5c2.6 2.4 3.6 5.4 3.6 8.5S14.6 18.1 12 20.5M12 3.5C9.4 5.9 8.4 8.9 8.4 12s1 6.1 3.6 8.5" />
-    </>
-  ),
-  gateway: (
-    <>
-      <rect x="3.5" y="12" width="17" height="7" rx="2" />
-      <path d="M7 15.5h.01M10 15.5h.01M8 12l-2-6M16 12l2-6" />
-    </>
-  ),
-  switch: (
-    <>
-      <rect x="3" y="7" width="18" height="10" rx="2" />
-      <path d="M6.5 12h1.5M10 12h1.5M13.5 12h1.5M17 12h.5" />
-    </>
-  ),
-  ap: (
-    <>
-      <circle cx="12" cy="16" r="1.6" />
-      <path d="M8.2 12.6a5.4 5.4 0 0 1 7.6 0M5.3 9.7a9.5 9.5 0 0 1 13.4 0" />
-    </>
-  ),
+const GLYPH: Record<string, ReactNode> = {
   client: (
     <>
       <rect x="6" y="3.5" width="12" height="17" rx="2.5" />
@@ -124,7 +102,31 @@ const GLYPH: Record<TopoNode['kind'], ReactNode> = {
   more: <path d="M7 12h.01M12 12h.01M17 12h.01" />,
 };
 
-function Glyph({ kind }: { kind: TopoNode['kind'] }) {
+/** Resolve device kind for topology node kinds that map to DeviceIcon. */
+function topoDeviceKind(n: TopoNode): import('@homebrain/ui').DeviceKind | null {
+  switch (n.kind) {
+    case 'gateway':
+      // Always route through deviceKind so kind stays consistent with the rest of the UI.
+      return deviceKind({ role: 'gateway' });
+    case 'internet':
+      return deviceKind({ role: 'internet' });
+    case 'switch':
+      return deviceKind({ role: 'switch', model_label: n.model_label });
+    case 'ap':
+      return deviceKind({ role: 'ap', model_label: n.model_label });
+    case 'client':
+      // No name-based guessing; TopoNode carries no type/category field → generic.
+      return 'generic';
+    default:
+      return null;
+  }
+}
+
+function Glyph({ kind, n }: { kind: TopoNode['kind']; n: TopoNode }) {
+  const devKind = topoDeviceKind(n);
+  if (devKind != null) {
+    return <DeviceIcon kind={devKind} size={24} data-kind={kind} />;
+  }
   return (
     <svg className="net-topo-ico" viewBox="0 0 24 24" aria-hidden="true">
       {GLYPH[kind]}
@@ -137,33 +139,70 @@ function NodeButton({
   onOpen,
   style,
   link,
+  snap,
+  uplinkEdge,
 }: {
   n: TopoNode;
   onOpen: (n: TopoNode) => void;
   style?: React.CSSProperties;
   /** Phone: the uplink chip rides in the sub line (no room beside the node). */
   link?: TopoEdge;
+  /** When provided, deviceTone supplements n.severity with AP load flags. */
+  snap?: NetSnapshot;
+  /** Uplink edge — used to propagate slow-link tone onto the AP/switch node border. */
+  uplinkEdge?: TopoEdge;
 }) {
   const chip = link ? edgeLabel(link) : null;
-  const sub = subLabel(n);
   const clickable = n.kind !== 'more' && n.kind !== 'internet';
   const label = n.kind === 'more' ? more(n.count ?? 0) : n.label;
+  // For AP/switch nodes, combine the topology severity with live AP load tone.
+  const baseSeverity =
+    snap && n.ref?.id && (n.kind === 'ap' || n.kind === 'switch')
+      ? (deviceTone(n.ref.id, snap) ?? n.severity)
+      : n.severity;
+  // Item 3: an AP/switch whose uplink is a degraded (slow) link gets at least warning border.
+  const edge = uplinkEdge ?? link;
+  const isSlowUplink = edge != null && edgeTone(edge) === 'slow';
+  const effectiveSeverity =
+    isSlowUplink && (!baseSeverity || baseSeverity === 'info' || baseSeverity === 'notice')
+      ? 'warning'
+      : baseSeverity;
+  // Item 3: switch with warning shows a one-line subtitle with the reason (PoE / slow port).
+  const switchWarning = (() => {
+    if (n.kind !== 'switch' || !effectiveSeverity) return null;
+    // Slow uplink to this switch (edge.port carries the port number)
+    if (isSlowUplink && edge?.port != null) return `port ${edge.port}: 100 Mb/s`;
+    // port_slow problem on one of this switch's ports
+    const portProblem = snap?.problems.find(
+      (p) => p.rule === 'port_slow' && p.target.id.startsWith(`${n.ref?.id}:`),
+    );
+    if (portProblem) {
+      const portNum = portProblem.target.id.split(':').pop();
+      return `port ${portNum}: 100 Mb/s`;
+    }
+    // PoE budget near limit
+    const sw = snap?.switches.find((s) => s.id === n.ref?.id);
+    const share = sw ? poeShare(sw) : null;
+    if (share != null && share >= 0.8) return `PoE ${Math.round(share * 100)} %`;
+    return null;
+  })();
+  const sub = switchWarning ?? subLabel(n);
   return (
     <button
       type="button"
       className="net-topo-node"
       data-kind={n.kind}
       data-status={n.status}
-      data-severity={n.severity ?? undefined}
+      data-severity={effectiveSeverity ?? undefined}
       data-node-id={n.id}
       data-testid="network-topo-node"
       disabled={!clickable}
       style={style}
       onClick={() => clickable && onOpen(n)}
-      aria-label={[label, sub, n.severity ? 'má problém' : null].filter(Boolean).join(', ')}
+      aria-label={[label, sub, effectiveSeverity ? 'má problém' : null].filter(Boolean).join(', ')}
     >
       <span className="net-topo-tile">
-        <Glyph kind={n.kind} />
+        <Glyph kind={n.kind} n={n} />
         {n.kind !== 'more' && <i className="net-topo-dot" aria-hidden="true" />}
       </span>
       <span className="net-topo-copy">
@@ -178,9 +217,20 @@ function NodeButton({
       {n.kind === 'ap' && n.clients != null && n.status !== 'offline' && (
         <span
           className="net-topo-badge"
-          title="připojení klienti"
+          title={`${n.clients} klientů`}
           aria-label={`${n.clients} klientů`}
         >
+          <svg
+            className="net-topo-badge-ico"
+            viewBox="0 0 10 10"
+            width="10"
+            height="10"
+            aria-hidden="true"
+            focusable="false"
+          >
+            <circle cx="5" cy="3.2" r="1.9" />
+            <path d="M1 10c0-2.2 1.8-4 4-4s4 1.8 4 4" />
+          </svg>
           {n.clients}
         </span>
       )}
@@ -196,7 +246,15 @@ const linkAttrs = (e: TopoEdge) => ({
   'data-tone': edgeTone(e) ?? undefined,
 });
 
-function DesktopMap({ graph, onOpen }: { graph: TopoGraph; onOpen: (n: TopoNode) => void }) {
+function DesktopMap({
+  graph,
+  onOpen,
+  snap,
+}: {
+  graph: TopoGraph;
+  onOpen: (n: TopoNode) => void;
+  snap?: NetSnapshot;
+}) {
   const [ref, avail] = useWidth<HTMLDivElement>();
   const { boxes, links, junctions, width, height } = useMemo(
     () => layoutTopology(graph, { width: avail }),
@@ -258,6 +316,8 @@ function DesktopMap({ graph, onOpen }: { graph: TopoGraph; onOpen: (n: TopoNode)
             n={b.node}
             onOpen={onOpen}
             style={{ left: b.x, top: b.y, width: b.w, height: b.h }}
+            snap={snap}
+            uplinkEdge={b.edge ?? undefined}
           />
         ))}
       </div>
@@ -265,7 +325,15 @@ function DesktopMap({ graph, onOpen }: { graph: TopoGraph; onOpen: (n: TopoNode)
   );
 }
 
-function PhoneTree({ graph, onOpen }: { graph: TopoGraph; onOpen: (n: TopoNode) => void }) {
+function PhoneTree({
+  graph,
+  onOpen,
+  snap,
+}: {
+  graph: TopoGraph;
+  onOpen: (n: TopoNode) => void;
+  snap?: NetSnapshot;
+}) {
   const kids = useMemo(() => treeChildren(graph), [graph]);
   const edgeTo = useMemo(() => new Map(graph.edges.map((e) => [e.to, e])), [graph]);
   // APs start collapsed (only devices); a problem client keeps its AP open.
@@ -293,7 +361,13 @@ function PhoneTree({ graph, onOpen }: { graph: TopoGraph; onOpen: (n: TopoNode) 
         {...(e ? linkAttrs(e) : {})}
       >
         <div className="net-tree-row">
-          <NodeButton n={n} onOpen={onOpen} link={chip && !isLeafKind(n) ? e : undefined} />
+          <NodeButton
+            n={n}
+            onOpen={onOpen}
+            link={chip && !isLeafKind(n) ? e : undefined}
+            snap={snap}
+            uplinkEdge={e ?? undefined}
+          />
           {leaves.length > 0 && (
             <button
               type="button"
@@ -328,7 +402,7 @@ function PhoneTree({ graph, onOpen }: { graph: TopoGraph; onOpen: (n: TopoNode) 
         .flatMap((root) => [
           <li key={root.id} className="net-tree-item">
             <div className="net-tree-row">
-              <NodeButton n={root} onOpen={onOpen} />
+              <NodeButton n={root} onOpen={onOpen} snap={snap} />
             </div>
           </li>,
           ...(kids.get(root.id) ?? []).map(render),
@@ -337,7 +411,15 @@ function PhoneTree({ graph, onOpen }: { graph: TopoGraph; onOpen: (n: TopoNode) 
   );
 }
 
-export function TopologyMap({ api, onOpen }: { api: NetworkApi; onOpen: (n: TopoNode) => void }) {
+export function TopologyMap({
+  api,
+  onOpen,
+  snap,
+}: {
+  api: NetworkApi;
+  onOpen: (n: TopoNode) => void;
+  snap?: NetSnapshot;
+}) {
   const { graph, error } = useTopology(api);
   const phone = usePhone();
   if (error && !graph)
@@ -368,9 +450,9 @@ export function TopologyMap({ api, onOpen }: { api: NetworkApi; onOpen: (n: Topo
         )}
       </div>
       {phone ? (
-        <PhoneTree graph={graph} onOpen={onOpen} />
+        <PhoneTree graph={graph} onOpen={onOpen} snap={snap} />
       ) : (
-        <DesktopMap graph={graph} onOpen={onOpen} />
+        <DesktopMap graph={graph} onOpen={onOpen} snap={snap} />
       )}
       <footer className="net-topo-legend" data-testid="network-topo-legend">
         <span data-type="wired">kabel</span>
@@ -382,6 +464,8 @@ export function TopologyMap({ api, onOpen }: { api: NetworkApi; onOpen: (n: Topo
         <span data-type="wired" data-assumed="true">
           předpoklad
         </span>
+        <span data-problem="warn">varování</span>
+        <span data-problem="crit">problém</span>
         {graph.meta.source === 'ha+unifi' ? (
           <small data-testid="network-topo-source">
             Podle HA a UniFi: porty, rychlosti linek a signál přímo z řadiče UniFi; připojení
