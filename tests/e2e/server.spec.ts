@@ -351,6 +351,10 @@ test.describe('NAS Synology', () => {
     );
     await expect(page.getByTestId('server-nas-volume-status')).toContainText('degradovaný');
     await expect(page.getByTestId('server-nas-drive-status').first()).toContainText('selhal');
+    await expect(page.getByTestId('server-nas-drive').first()).toContainText('vyměňte disk');
+    const meter = page.getByTestId('server-nas-volume').getByRole('meter');
+    await expect(meter).toHaveAttribute('aria-valuenow', '65');
+    await expect(meter).toHaveAttribute('data-tone', 'ok');
     await noSidewaysScroll(page);
   });
 

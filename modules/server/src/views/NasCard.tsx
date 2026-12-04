@@ -163,8 +163,6 @@ export function NasCard({
           {item.volumes.map((vol) => {
             const fillTone = barTone(vol.percent, DISK_THRESHOLDS);
             const statusOk = dsmStatusOk(vol.status);
-            // Bar colour: degraded/crashed = crit (red), fill warn = warn (orange), else ok.
-            const barColor = !statusOk ? 'crit' : fillTone;
             // Status chip: when volume is structurally ok but fill is high, show fill warning.
             let chipLabel: string;
             let chipClass: string;
@@ -198,7 +196,7 @@ export function NasCard({
                   </span>
                 </div>
                 <div className="srv-nas-bar-row">
-                  <Bar value={vol.percent ?? 0} tone={barColor} label={`Zaplnění ${vol.label}`} />
+                  <Bar value={vol.percent ?? 0} tone={fillTone} label={`Zaplnění ${vol.label}`} />
                   {/* N3: forecast in orange next to bar */}
                   {vol.forecast && vol.forecast.days_to_full != null && (
                     <span
@@ -230,38 +228,39 @@ export function NasCard({
         </ul>
       )}
 
-      {/* Drives – N6: temperature inline after status; failed disk shows '—' */}
+      {/* Drive status and temperature, plus the action for a failed drive. */}
       {item.drives.length > 0 && (
         <ul className="srv-list srv-nas-drives" data-testid="server-nas-drives">
           {item.drives.map((drv) => {
-            const crashed = drv.status != null && !['normal', 'initialized'].includes(drv.status);
+            const crashed = drv.status === 'crashed';
+            const statusOk = dsmStatusOk(drv.status);
             const drvWarn =
               drv.bad_sectors || drv.life_low || (drv.smart != null && drv.smart !== 'normal');
             return (
               <li
                 key={drv.id}
                 data-testid="server-nas-drive"
-                data-tone={crashed ? 'crit' : drvWarn ? 'warn' : undefined}
+                data-tone={!statusOk ? 'crit' : drvWarn ? 'warn' : undefined}
+                data-failed={crashed || undefined}
               >
                 <div className="srv-row-head">
                   <b>{drv.label}</b>
                   <span
-                    className={`srv-nas-badge${crashed ? ' srv-nas-badge--crit' : ' srv-nas-badge--ok'}`}
+                    className={`srv-nas-badge${statusOk ? ' srv-nas-badge--ok' : ' srv-nas-badge--crit'}`}
                     data-testid="server-nas-drive-status"
                   >
                     {dsmStatusLabel(drv.status)}
                   </span>
-                  {/* N6: temperature inline; crashed = '—' */}
+
                   <span
                     className="srv-micro srv-nas-drive-temp"
                     data-testid="server-nas-drive-temp"
                   >
-                    {crashed ? '' : drv.temp_c != null ? `· ${fmtTemp(drv.temp_c)}` : ''}
+                    {!statusOk ? '' : drv.temp_c != null ? `· ${fmtTemp(drv.temp_c)}` : ''}
                   </span>
                 </div>
-                {(drv.bad_sectors ||
-                  drv.life_low ||
-                  (drv.smart != null && drv.smart !== 'normal')) && (
+                {crashed && <small className="srv-nas-drive-action">vyměňte disk</small>}
+                {drvWarn && (
                   <div className="srv-nas-warnings" data-testid="server-nas-drive-warnings">
                     {drv.bad_sectors && <span className="srv-nas-warning">⚠ vadné sektory</span>}
                     {drv.life_low && <span className="srv-nas-warning">⚠ nízká životnost</span>}

@@ -87,12 +87,11 @@ describe('NasCard – nas-warn', () => {
     expect(forecast.textContent).toContain('25');
   });
 
-  it('disk 52 °C je ve sloupci teploty', async () => {
+  it('disk 44 °C je ve sloupci teploty', async () => {
     show('nas-warn');
     await screen.findByTestId('server-nas-card');
     const temps = screen.getAllByTestId('server-nas-drive-temp');
-    const tempTexts = temps.map((t) => t.textContent ?? '');
-    expect(tempTexts.some((t) => t.includes('52'))).toBe(true);
+    expect(temps[0]?.textContent).toContain('44 °C');
   });
 
   it('update dostupný – informační řádek bez změny stavu hero', async () => {

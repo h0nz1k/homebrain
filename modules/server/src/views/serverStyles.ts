@@ -251,6 +251,8 @@ export const serverStyles = `
 .srv-nas-facts dt { color: var(--hb-t2); font-size: 13px; }
 .srv-nas-facts dd { margin: 2px 0 0; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .srv-nas-drives { gap: 10px; }
+.srv-nas-drives > [data-failed] { padding: 8px 10px; border-radius: 8px; background: var(--hb-crit-s); }
+.srv-nas-drives .srv-nas-drive-action { color: var(--hb-crit); }
 .srv-nas-drive-temp { margin-left: 0; }
 .srv-nas-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 8px 12px; }
 .srv-nas-update { grid-column: 1 / -1; justify-self: start; }

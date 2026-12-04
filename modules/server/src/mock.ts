@@ -293,7 +293,7 @@ function mockNasItem(scenario: 'nas-ok' | 'nas-warn' | 'nas-crit' | 'nas-off'): 
   };
 
   if (scenario === 'nas-warn') {
-    // Volume 88 %, drive 52 °C (warn threshold ≥ 50), forecast 25 days, update available.
+    // Volume 88 %, drive 44 °C, forecast 25 days, update available.
     const forecast: NasForecast = {
       growth_bpd: Math.round(1.5 * 1024 ** 3),
       days_to_full: 25,
@@ -305,12 +305,12 @@ function mockNasItem(scenario: 'nas-ok' | 'nas-warn' | 'nas-crit' | 'nas-off'): 
       dsm_version: 'DSM 7.2.2-72806',
       volumes: [
         mockNasVolume(88, {
-          temp_avg_c: 45,
+          temp_avg_c: 41,
           forecast,
         }),
       ],
       drives: [
-        mockNasDrive({ id: 'sata1', label: 'Disk 1', temp_c: 52 }),
+        mockNasDrive({ id: 'sata1', label: 'Disk 1', temp_c: 44 }),
         mockNasDrive({ id: 'sata2', label: 'Disk 2' }),
       ],
       update: {
