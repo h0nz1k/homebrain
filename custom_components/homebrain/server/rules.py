@@ -16,6 +16,21 @@ BACKUP_MAX_AGE: Final = "backup_max_age_days"
 # Last Proxmox backup older than this many days = warning, twice as old = critical.
 BACKUP_MAX_AGE_DAYS: Final = 8
 BACKUP_MAX_AGE_RANGE: Final = (1, 365)
+# Drive disk temperature: warn and critical thresholds (°C).
+DRIVE_TEMP: Final = (50.0, 60.0)
+# NAS system temperature: warn threshold (°C); crit inherits TEMPERATURE defaults.
+NAS_TEMP_WARN: Final = 70.0
+# Czech description of a DSM volume/drive status code for hero text.
+_DSM_STATUS_CZ: Final = {
+    "degraded": "je degradovaný",
+    "crashed": "selhal",
+    "repairing": "se opravuje",
+    "initializing": "se připravuje",
+    "background_initializing": "se připravuje",
+    "not_initialized": "není inicializovaný",
+    "warning": "má varování",
+    "failing": "selhává",
+}
 _ORDER: Final = {"critical": 0, "warning": 1}
 _KIND: Final = {
     "node": 0,
@@ -26,6 +41,12 @@ _KIND: Final = {
     "backup": 5,
     "backup_age": 6,
     "load": 7,
+    "nas": 8,
+    "nas_volume": 9,
+    "nas_drive": 10,
+    "nas_security": 11,
+    "nas_temp": 12,
+    "nas_drive_temp": 13,
 }
 
 
@@ -96,6 +117,52 @@ def verdict(snap: dict[str, Any]) -> dict[str, Any]:
         add("backup", node.get("name", ""), None, "warning")
     if backup.get("age_days") is not None:
         add("backup_age", node.get("name", ""), backup["age_days"], backup.get("age_level", ""))
+    # NAS (Synology DSM)
+    nas = snap.get("nas") or {}
+    for nas_item in nas.get("items") or []:
+        nas_name = nas_item.get("name", "NAS")
+        if nas_item.get("status") == "unavailable":
+            add("nas", f"{nas_name} nedostupný", None, "warning")
+            continue
+        for vol in nas_item.get("volumes") or []:
+            vol_label = vol.get("label") or vol.get("id", "")
+            vol_st = vol.get("status")
+            if vol_st and vol_st != "normal":
+                cz = _DSM_STATUS_CZ.get(vol_st, f"je v stavu {vol_st}")
+                add("nas_volume", f"{vol_label} na {nas_name} {cz}", None, "critical")
+            pct = vol.get("percent")
+            if pct is not None:
+                add("nas_volume", f"{vol_label} na {nas_name}", pct, level(pct, *DISK))
+        for drv in nas_item.get("drives") or []:
+            drv_label = drv.get("label") or drv.get("id", "")
+            drv_st = drv.get("status")
+            if drv_st and drv_st not in ("normal", "initialized"):
+                cz = _DSM_STATUS_CZ.get(drv_st, f"je v stavu {drv_st}")
+                add("nas_drive", f"{drv_label} na {nas_name} {cz}", None, "critical")
+            if drv.get("bad_sectors") or drv.get("life_low"):
+                add("nas_drive", f"{drv_label} na {nas_name} má problémy", None, "warning")
+            smart = drv.get("smart")
+            if smart is not None and smart != "normal":
+                add(
+                    "nas_drive",
+                    f"{drv_label} na {nas_name} S.M.A.R.T. {smart}",
+                    None,
+                    "warning",
+                )
+        if (nas_item.get("security") or {}).get("problem"):
+            add("nas_security", "Bezpečnostní kontrola DSM hlásí problém", None, "warning")
+        # NAS system temperature (warn >= NAS_TEMP_WARN).
+        temp_c = nas_item.get("temperature_c")
+        add("nas_temp", nas_name, temp_c, level(temp_c, NAS_TEMP_WARN, TEMPERATURE[1]))
+        # Drive temperatures (DRIVE_TEMP thresholds).
+        for drv in nas_item.get("drives") or []:
+            drv_label = drv.get("label") or drv.get("id", "")
+            add(
+                "nas_drive_temp",
+                f"{drv_label} na NAS {nas_name}",
+                drv.get("temp_c"),
+                level(drv.get("temp_c"), *DRIVE_TEMP),
+            )
     reasons.sort(key=lambda r: (_ORDER[r["level"]], _KIND[r["kind"]], -(r["value"] or 0)))
     # One temperature line is enough (all cores heat up together).
     seen_temp = False
