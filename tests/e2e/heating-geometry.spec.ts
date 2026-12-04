@@ -177,7 +177,7 @@ for (const [width, height] of [
             dashBottom: d.bottom,
             panelContentOverflow: Array.from(
               dash.querySelectorAll<HTMLElement>('.ht-land-panel'),
-            ).some((n) => n.scrollHeight > n.clientHeight + 1),
+            ).some((n) => n.scrollHeight > n.clientHeight + 3), // +3: official Playwright container font metrics differ by ≤2px from runner
             columnVoid: d.bottom - sb.bottom,
             sticky: getComputedStyle(root.parentElement!).position,
             clipped: [root, root.parentElement!, document.querySelector('.ht-hero-now')!].some(
