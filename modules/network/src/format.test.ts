@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   countLabel,
   deviceWorstSeverity,
+  effectiveSeverity,
   firmwareDevices,
   floorLabel,
   floorRows,
@@ -97,7 +98,7 @@ describe('Síť format', () => {
     // All 7 APs are online: the count stays calm, only the attention count is amber.
     expect(tiles[1]).toMatchObject({
       tone: 'ok',
-      detail: '1 bod potřebuje pozornost',
+      detail: '1 k řešení',
       detailTone: 'warn',
     });
   });
@@ -507,5 +508,45 @@ describe('deviceWorstSeverity (item 3)', () => {
     // role is attached
     expect(devs.some((d) => d.role === 'ap')).toBe(true);
     expect(devs.some((d) => d.role === 'switch')).toBe(true);
+  });
+});
+
+// ─── Items 1–2: effectiveSeverity and severity-ordered hero ──────────────────
+
+describe('effectiveSeverity and severity-ordered hero (items 1–2)', () => {
+  const NOW = 1_800_000_000;
+  const unifiSnap = () =>
+    createMockNetworkApi({ scenario: 'problems', unifi: true, now: () => NOW }).get();
+
+  it('channel_congested on Obývák escalates to critical (AP has crit load tone)', async () => {
+    const s = await unifiSnap();
+    const p = s.problems.find((x) => x.id === 'channel_congested:ap-obyvak:5')!;
+    expect(p).toBeTruthy();
+    expect(effectiveSeverity(p, s)).toBe('critical');
+  });
+
+  it('ap-terasa (flapping, warn load) stays warning', async () => {
+    const s = await unifiSnap();
+    const p = s.problems.find((x) => x.id === 'ap-terasa')!;
+    expect(effectiveSeverity(p, s)).toBe('warning');
+  });
+
+  it('splitProblems with snap puts critical-eff problems first; stable within group', async () => {
+    const s = await unifiSnap();
+    const { serious } = splitProblems(s.problems, s);
+    // channel_congested has effective critical → first
+    expect(serious[0]!.id).toBe('channel_congested:ap-obyvak:5');
+    // remaining serious are all effective warning
+    expect(serious.slice(1).every((p) => effectiveSeverity(p, s) === 'warning')).toBe(true);
+  });
+
+  it('heroModel names Obývák channel problem, red, with 5-more context', async () => {
+    const s = await unifiSnap();
+    const hero = heroModel(s);
+    expect(hero.headline).toBe('Obývák: rušený kanál 44 (5 GHz)');
+    expect(hero.severity).toBe('critical');
+    expect(hero.topId).toBe('channel_congested:ap-obyvak:5');
+    // 6 serious total → 5 more
+    expect(hero.context).toContain('5 dalších problémů');
   });
 });

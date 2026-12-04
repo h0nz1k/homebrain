@@ -67,8 +67,12 @@ export function firmwareDevices(snap: NetSnapshot): Array<NetDevice & { role: 'a
 }
 
 /** Problems (critical before warning) and tips, each ordered by severity (stable). */
-export function splitProblems(problems: NetProblem[]) {
-  const sorted = [...problems].sort((a, b) => SEV_RANK[a.severity] - SEV_RANK[b.severity]);
+export function splitProblems(problems: NetProblem[], snap?: NetSnapshot) {
+  const eff = (p: NetProblem): number => {
+    if (!snap || !SERIOUS.has(p.severity)) return SEV_RANK[p.severity];
+    return SEV_RANK[effectiveSeverity(p, snap)];
+  };
+  const sorted = [...problems].sort((a, b) => eff(a) - eff(b));
   return {
     serious: sorted.filter((p) => SERIOUS.has(p.severity)),
     tips: sorted.filter((p) => !SERIOUS.has(p.severity)),
@@ -133,7 +137,7 @@ export interface HeroModel {
 
 /** The hero answers „Je v síti problém?“ in one sentence. */
 export function heroModel(snap: NetSnapshot): HeroModel {
-  const { serious } = splitProblems(snap.problems);
+  const { serious } = splitProblems(snap.problems, snap);
   const internetOk = snap.internet?.online !== false;
   const top = serious[0];
   const badge = countLabel(snap.summary);
@@ -166,7 +170,7 @@ export function heroModel(snap: NetSnapshot): HeroModel {
       ? (past?.hero ?? 'Internet je v pořádku.')
       : '';
   return {
-    severity: top.severity === 'critical' ? 'critical' : 'warning',
+    severity: effectiveSeverity(top, snap),
     badge,
     headline: top.title,
     topId: top.id,
@@ -214,12 +218,7 @@ export function statTiles(snap: NetSnapshot): StatTile[] {
       label: 'Wi-Fi body',
       value: `${apsOn} / ${snap.aps.length}`,
       detail: apNeedAttention
-        ? czCount(
-            apNeedAttention,
-            'bod potřebuje pozornost',
-            'body potřebují pozornost',
-            'bodů potřebuje pozornost',
-          )
+        ? `${apNeedAttention} k řešení`
         : apsOn === snap.aps.length
           ? 'vše online'
           : 'některé offline',
@@ -645,6 +644,22 @@ export function deviceTone(id: string, snap: NetSnapshot): 'critical' | 'warning
   if (probSev === 'critical' || fromLoad === 'critical') return 'critical';
   if (probSev === 'warning' || fromLoad === 'warning') return 'warning';
   return null;
+}
+
+/**
+ * Effective severity for a problem: critical when the backend says critical OR when
+ * the problem's device has a critical deviceTone (AP load, offline, etc.). Else warning.
+ * Used everywhere a problem's severity colour is shown so the visual always matches the
+ * worst indicator on the problem's device.
+ */
+export function effectiveSeverity(p: NetProblem, snap: NetSnapshot): 'critical' | 'warning' {
+  if (p.severity === 'critical') return 'critical';
+  const dev = problemDevice(p, snap);
+  if (dev) {
+    const dt = deviceTone(dev.id, snap);
+    if (dt === 'critical') return 'critical';
+  }
+  return 'warning';
 }
 
 /* ---------- Gateway formatters ---------- */

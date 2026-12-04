@@ -41,7 +41,7 @@ export const networkStyles = `
 .net-hero-copy { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; min-width: 0; }
 .net-hero h2 { font-size: var(--hb-type-display, 30px); line-height: 1.15; letter-spacing: var(--hb-tracking-display, -0.02em); }
 .net-hero-headline-with-icon { display: flex; align-items: center; gap: 10px; }
-.net-hero-dev-icon { flex: none; opacity: 0.85; }
+.net-hero-dev-icon { flex: none; }
 .net-hero p { color: var(--hb-t2); line-height: var(--hb-leading-body, 1.45); }
 .net-summary-grid { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 16px; align-items: stretch; }
 .net-summary-grid .net-hero { grid-template-columns: minmax(0, 1fr); align-content: center; }

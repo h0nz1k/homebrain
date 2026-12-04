@@ -33,6 +33,8 @@ import {
   problemDevice,
   deviceTone,
   firmwareDevices,
+  effectiveSeverity,
+  apFlags,
 } from '../format.js';
 import type {
   GuestQr,
@@ -138,8 +140,8 @@ function Hero({ snap }: { snap: NetSnapshot }) {
           {topDeviceKind && (
             <DeviceIcon
               kind={topDeviceKind}
-              size={28}
-              className="net-di-row net-hero-dev-icon"
+              size={32}
+              className="net-di-hdr net-hero-dev-icon"
               aria-hidden={true}
             />
           )}
@@ -342,7 +344,7 @@ function ProblemCard({
 }
 
 function Overview({ snap, api, admin }: { snap: NetSnapshot; api: NetworkApi; admin: boolean }) {
-  const { serious, tips } = splitProblems(snap.problems);
+  const { serious, tips } = splitProblems(snap.problems, snap);
   const heroId = heroModel(snap).topId;
   const now = nowS();
   // Hero shows top problem; if it's a gateway problem, suppress duplicate note in GatewayCard
@@ -369,6 +371,7 @@ function Overview({ snap, api, admin }: { snap: NetSnapshot; api: NetworkApi; ad
     routerOk && 'router',
     internetOk && !pastOutages && 'internet',
     !snap.problems.some((p) => p.rule === 'client_imbalance' || p.rule.startsWith('device_high')) &&
+      !snap.aps.some((a) => apFlags(a).length > 0) &&
       'zátěž',
     !snap.problems.some((p) => p.target.kind === 'switch' || p.target.kind === 'port') && 'switche',
     !snap.problems.some((p) => p.rule.startsWith('important')) && 'důležitá zařízení',
@@ -425,15 +428,7 @@ function Overview({ snap, api, admin }: { snap: NetSnapshot; api: NetworkApi; ad
   };
 
   /** Effective severity for a problem card: use deviceTone when it's stronger than p.severity. */
-  const effectiveSev = (p: NetProblem): 'critical' | 'warning' => {
-    const dev = problemDevice(p, snap);
-    if (dev) {
-      const dt = deviceTone(dev.id, snap);
-      if (dt === 'critical') return 'critical';
-      if (dt === 'warning') return 'warning';
-    }
-    return p.severity === 'critical' ? 'critical' : 'warning';
-  };
+  const effectiveSev = (p: NetProblem): 'critical' | 'warning' => effectiveSeverity(p, snap);
 
   return (
     <>
