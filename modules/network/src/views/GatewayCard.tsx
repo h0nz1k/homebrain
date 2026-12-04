@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Card, Pill, Sparkline, czCount } from '@homebrain/ui';
+import { Card, Pill, czCount } from '@homebrain/ui';
 import type { NetworkApi } from '../api.js';
 import {
   fmtGb,
@@ -9,11 +9,10 @@ import {
   glue,
   localTimeHM,
   outagesDurationLabel,
-  seriesMaxGw,
   sinceIso,
-  smoothSeriesGw,
 } from '../format.js';
 import type { GatewayHistory, GatewaySnapshot } from '../types.js';
+import { GwChart } from './GwChart.js';
 
 const NBSP = '\u00a0';
 const nowS = () => Date.now() / 1000;
@@ -32,47 +31,16 @@ function useGatewayHistory(api: NetworkApi) {
   return history;
 }
 
-/** Mini sparkline with its own title and max value. */
-function GwTrend({
-  history,
-  seriesKey,
-  format,
-  current,
-  testId,
-  title,
-}: {
-  history: GatewayHistory | null;
-  seriesKey: keyof GatewayHistory['series'];
-  format: (v: number) => string;
-  current?: number | null;
-  testId: string;
-  title: string;
-}) {
-  const raw = (history?.series[seriesKey] ?? []).map(([, v]) => v);
-  const values = smoothSeriesGw(raw);
-  const peak = seriesMaxGw(raw, current);
-  if (!history) return <span className="gw-trend" data-empty="" aria-hidden="true" />;
-  if (values.length < 2)
-    return (
-      <span className="gw-trend" data-empty="">
-        <small>Historie zatím není</small>
-      </span>
-    );
-  return (
-    <span className="gw-trend" data-testid={testId}>
-      <small>
-        <span>
-          {title}
-          {NBSP}·{NBSP}24{NBSP}h
-        </span>
-        <span>
-          špička{NBSP}
-          {peak == null ? '–' : format(peak)}
-        </span>
-      </small>
-      <Sparkline values={values} width={240} height={36} area />
-    </span>
-  );
+/** Format chart values in their display units, retaining decimals for small values. */
+function chartValue(value: number, unit: 'ms' | 'Mbit/s'): string {
+  return `${value.toLocaleString('cs-CZ', { maximumFractionDigits: value < 10 ? 2 : 1 })}${NBSP}${unit}`;
+}
+
+/** Recover a tariff estimate for older snapshots with a usable live utilization. */
+function legacyTariffMbps(bps?: number | null, pct?: number | null): number | undefined {
+  return bps != null && pct != null && pct > 0
+    ? Math.round(bps / (pct / 100) / 1_000_000)
+    : undefined;
 }
 
 /**
@@ -134,6 +102,10 @@ export function GatewayCard({
     !internetDown &&
     ((gateway.wan_down_pct != null && gateway.wan_down_pct >= 90) ||
       (gateway.wan_up_pct != null && gateway.wan_up_pct >= 90));
+
+  const downTariff =
+    gateway.plan_down_mbps ?? legacyTariffMbps(gateway.wan_down_bps, gateway.wan_down_pct);
+  const upTariff = gateway.plan_up_mbps ?? legacyTariffMbps(gateway.wan_up_bps, gateway.wan_up_pct);
 
   // Speedtest: show muted prefix when it was run before an ongoing outage
   const speedtestBeforeOutage =
@@ -253,7 +225,7 @@ export function GatewayCard({
               ) : (
                 <>
                   {gateway.wan_down_bps != null && (
-                    <span>
+                    <span className="gw-wan-download">
                       ↓{NBSP}
                       {fmtMbps(gateway.wan_down_bps)}
                       {gateway.wan_down_pct != null
@@ -331,89 +303,88 @@ export function GatewayCard({
         </div>
       )}
 
-      {/* Trend charts – each sparkline has its own title */}
-      <div className="gw-trends">
-        {history?.series.wan_down?.length || history?.series.wan_up?.length ? (
-          <div className="gw-trend-group" data-testid="gateway-trend-wan">
-            {history?.series.wan_down?.length ? (
-              <GwTrend
-                history={history}
-                seriesKey="wan_down"
-                format={(v) => {
-                  const mbps = v / 1_000_000;
-                  const f = mbps.toLocaleString('cs-CZ', { maximumFractionDigits: 0 });
-                  if (
-                    gateway.wan_down_pct != null &&
-                    gateway.wan_down_bps != null &&
-                    gateway.wan_down_bps > 0
-                  ) {
-                    const planMbps = Math.round(
-                      gateway.wan_down_bps / (gateway.wan_down_pct / 100) / 1_000_000,
-                    );
-                    return `${f}${NBSP}z${NBSP}${planMbps}${NBSP}Mbit/s`;
+      {history && (
+        <div className="gw-trends">
+          {history.series.wan_down?.length || history.series.wan_up?.length ? (
+            <div className="gw-trend-group" data-testid="gateway-trend-wan">
+              {!!history.series.wan_down?.length && (
+                <GwChart
+                  title="Stahování"
+                  now={now}
+                  points={history.series.wan_down.map(([ts, value]) => [
+                    ts,
+                    (value * (gateway.wan_down_history_bps_factor ?? 1)) / 1_000_000,
+                  ])}
+                  current={
+                    internetDown || gateway.wan_down_bps == null
+                      ? null
+                      : gateway.wan_down_bps / 1_000_000
                   }
-                  return `${f}${NBSP}Mbit/s`;
-                }}
-                current={gateway.wan_down_bps}
-                testId="gateway-sparkline-wan-down"
-                title="Stahování"
-              />
-            ) : null}
-            {history?.series.wan_up?.length ? (
-              <GwTrend
-                history={history}
-                seriesKey="wan_up"
-                format={(v) => {
-                  const mbps = v / 1_000_000;
-                  const f = mbps.toLocaleString('cs-CZ', { maximumFractionDigits: 0 });
-                  if (
-                    gateway.wan_up_pct != null &&
-                    gateway.wan_up_bps != null &&
-                    gateway.wan_up_bps > 0
-                  ) {
-                    const planMbps = Math.round(
-                      gateway.wan_up_bps / (gateway.wan_up_pct / 100) / 1_000_000,
-                    );
-                    return `${f}${NBSP}z${NBSP}${planMbps}${NBSP}Mbit/s`;
+                  format={(value) => chartValue(value, 'Mbit/s')}
+                  reference={downTariff == null ? undefined : { kind: 'tarif', value: downTariff }}
+                  tone={internetDown ? 'muted' : wanHighUtil ? 'warn' : 'download'}
+                  testId="gateway-chart-wan-down"
+                />
+              )}
+              {!!history.series.wan_up?.length && (
+                <GwChart
+                  title="Odesílání"
+                  now={now}
+                  points={history.series.wan_up.map(([ts, value]) => [
+                    ts,
+                    (value * (gateway.wan_up_history_bps_factor ?? 1)) / 1_000_000,
+                  ])}
+                  current={
+                    internetDown || gateway.wan_up_bps == null
+                      ? null
+                      : gateway.wan_up_bps / 1_000_000
                   }
-                  return `${f}${NBSP}Mbit/s`;
-                }}
-                current={gateway.wan_up_bps}
-                testId="gateway-sparkline-wan-up"
-                title="Odesílání"
-              />
-            ) : null}
-          </div>
-        ) : null}
-        {history?.series.latency?.length || history?.series.internet_latency?.length ? (
-          <div className="gw-trend-group" data-testid="gateway-trend-latency">
-            {history?.series.latency?.length ? (
-              <GwTrend
-                history={history}
-                seriesKey="latency"
-                format={(v) =>
-                  `${v.toLocaleString('cs-CZ', { maximumFractionDigits: v < 10 ? 1 : 0 })}${NBSP}ms`
-                }
-                current={gateway.latency_ms}
-                testId="gateway-sparkline-latency"
-                title="Odezva routeru"
-              />
-            ) : null}
-            {history?.series.internet_latency?.length ? (
-              <GwTrend
-                history={history}
-                seriesKey="internet_latency"
-                format={(v) =>
-                  `${v.toLocaleString('cs-CZ', { maximumFractionDigits: v < 10 ? 1 : 0 })}${NBSP}ms`
-                }
-                current={inet?.latency_ms}
-                testId="gateway-sparkline-internet-latency"
-                title="Odezva internetu"
-              />
-            ) : null}
-          </div>
-        ) : null}
-      </div>
+                  format={(value) => chartValue(value, 'Mbit/s')}
+                  reference={upTariff == null ? undefined : { kind: 'tarif', value: upTariff }}
+                  tone={internetDown ? 'muted' : wanHighUtil ? 'warn' : 'neutral'}
+                  testId="gateway-chart-wan-up"
+                />
+              )}
+            </div>
+          ) : null}
+          {history.series.latency?.length || history.series.internet_latency?.length ? (
+            <div className="gw-trend-group" data-testid="gateway-trend-latency">
+              {!!history.series.latency?.length && (
+                <GwChart
+                  title="Odezva routeru"
+                  now={now}
+                  points={history.series.latency}
+                  current={gateway.reachable ? gateway.latency_ms : null}
+                  format={(value) => chartValue(value, 'ms')}
+                  reference={
+                    gateway.latency_warn_ms == null
+                      ? undefined
+                      : { kind: 'limit', value: gateway.latency_warn_ms }
+                  }
+                  tone={gateway.reachable ? (gateway.status === 'warn' ? 'warn' : 'ok') : 'crit'}
+                  testId="gateway-chart-latency"
+                />
+              )}
+              {!!history.series.internet_latency?.length && (
+                <GwChart
+                  title="Odezva internetu"
+                  now={now}
+                  points={history.series.internet_latency}
+                  current={inet?.reachable ? inet.latency_ms : null}
+                  format={(value) => chartValue(value, 'ms')}
+                  reference={
+                    inet?.latency_warn_ms == null
+                      ? undefined
+                      : { kind: 'limit', value: inet.latency_warn_ms }
+                  }
+                  tone={inet?.reachable ? 'ok' : 'crit'}
+                  testId="gateway-chart-internet-latency"
+                />
+              )}
+            </div>
+          ) : null}
+        </div>
+      )}
 
       {/* Monthly traffic */}
       {(gateway.month_in_bytes != null || gateway.month_out_bytes != null) && (

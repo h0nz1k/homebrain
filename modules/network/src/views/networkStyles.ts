@@ -379,12 +379,39 @@ export const networkStyles = `
 .gw-outage-counts { display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: 13px; color: var(--hb-t2); }
 .gw-chip { white-space: nowrap; }
 .gw-ongoing { font-size: 13px; font-weight: 600; color: var(--hb-crit); margin-top: 2px; }
+.gw-row-wan .gw-row-value:not([data-wan-warn]) .gw-wan-download { color: var(--hb-ac); }
 .gw-trends { display: flex; flex-direction: column; gap: 12px; }
-.gw-trend-group { display: flex; flex-direction: column; gap: 8px; }
-.gw-trend { display: flex; flex-direction: column; gap: 2px; color: var(--hb-ac); }
-.gw-trend svg { width: 100%; height: 36px; display: block; }
-.gw-trend small { display: flex; justify-content: space-between; color: var(--hb-t2); font-size: 12px; }
-.gw-trend[data-empty] { justify-content: flex-end; }
+.gw-trend-group { display: flex; flex-direction: column; gap: 10px; }
+.gw-trend { display: flex; flex-direction: column; min-width: 0; color: var(--hb-t1); }
+.gw-trend[data-tone="download"] { color: var(--hb-ac); }
+.gw-trend[data-tone="ok"] { color: var(--hb-ok, var(--hb-ac)); }
+.gw-trend[data-tone="warn"] { color: var(--hb-warn); }
+.gw-trend[data-tone="crit"] { color: var(--hb-crit); }
+.gw-trend[data-tone="muted"] { color: var(--hb-t3); }
+.gw-trend-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 6px;
+  color: var(--hb-t1);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.gw-trend-heading > :last-child { color: var(--hb-t2); text-align: right; font-weight: 400; }
+.gw-chart { display: block; width: 100%; height: 72px; }
+.gw-chart text { fill: var(--hb-t2); font-size: 11px; }
+.gw-chart-scale, .gw-chart-reference-label { font-weight: 600; }
+.gw-chart-grid { stroke: var(--hb-t2); stroke-opacity: 0.28; }
+.gw-chart-reference { stroke: var(--hb-t2); stroke-opacity: 0.8; }
+.gw-chart-line { fill: none; stroke: currentColor; stroke-width: 1.5px; stroke-linejoin: round; }
+.gw-chart-point { fill: currentColor; }
+.gw-chart-end { stroke: var(--hb-s1); stroke-width: 1px; }
+.gw-chart-outage { fill: var(--hb-crit); fill-opacity: 0.22; }
+@media (max-width: 520px) {
+  .gw-chart { height: 64px; }
+  .gw-trend-heading { font-size: 11px; }
+}
 .gw-month { font-size: 14px; color: var(--hb-t2); margin: 0; }
 .gw-speedtest { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; font-size: 14px; }
 .gw-speedtest-items { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
