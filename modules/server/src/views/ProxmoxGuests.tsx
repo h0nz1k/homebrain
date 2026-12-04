@@ -12,9 +12,11 @@ import {
   uptimeLabel,
   uptimeShort,
   type BarTone,
+  type HostConsumer,
 } from '../format.js';
 import type { ProxmoxGuest, ServerHistory } from '../types.js';
 import { Bar, PctTrend } from './parts.js';
+import { HostConsumersBlock } from './ProxmoxHost.js';
 
 const guestStates: Record<string, { label: string; tone: 'ok' | 'neutral' | 'warn' }> = {
   running: { label: 'Běží', tone: 'ok' },
@@ -314,25 +316,19 @@ export function ProxmoxGuests({
   guests,
   cores,
   api,
+  consumers = [],
 }: {
   guests: ProxmoxGuest[];
   cores: number | null;
   api: ServerApi | null;
+  consumers?: HostConsumer[];
 }) {
   const [open, setOpen] = useState<string | null>(null);
   const rows = sortGuests(guests);
   const selected = rows.find((g) => `${g.kind}-${g.vmid}` === open) ?? null;
-  const running = rows.filter((g) => g.status === 'running').length;
   return (
     <Card className="srv-panel srv-proxmox-guests" data-testid="server-proxmox-guests">
-      <div className="srv-panel-head">
-        <h3>Virtuální stroje a kontejnery</h3>
-        {rows.length > 0 && (
-          <span className="srv-micro">
-            běží {running} z {rows.length} · podle CPU
-          </span>
-        )}
-      </div>
+      <HostConsumersBlock consumers={consumers} cores={cores} />
       {rows.length === 0 ? (
         <EmptyState title="Žádné virtuální stroje ani kontejnery" />
       ) : (

@@ -154,9 +154,8 @@ describe('NasCard – nas-crit', () => {
       expect(pill.getAttribute('data-size')).toBeNull();
       expect(pill.getAttribute('data-tone')).toBe('crit');
     }
-    expect(screen.getByTestId('server-host-meta').textContent).toContain(
-      `DS‑TEST · NAS${'\u00a0'}Synology`,
-    );
+    // Hero meta removed in by-device polish (Refs #208 item 1); name appears in NAS section header.
+    expect(screen.getByTestId('server-nas-name').textContent).toContain('DS');
   });
 
   it('crashed disk zobrazí status v češtině', async () => {

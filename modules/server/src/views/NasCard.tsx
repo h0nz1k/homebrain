@@ -10,15 +10,7 @@
  */
 
 import type { ServerApi } from '../api.js';
-import {
-  fmtBytes,
-  fmtPct,
-  fmtRate,
-  fmtTemp,
-  NB,
-  uptimeSecondsLabel,
-  volumeTone,
-} from '../format.js';
+import { fmtBytes, fmtPct, fmtRate, fmtTemp, NB, volumeTone } from '../format.js';
 import type { NasItem, ServerHistory } from '../types.js';
 import { Bar, Trend } from './parts.js';
 
@@ -303,7 +295,6 @@ export function NasCard({
             item.cpu_percent,
             item.memory_percent,
             item.net_up_bps ?? item.net_down_bps,
-            item.uptime_s,
           ].filter((v) => v != null).length
         }
       >
@@ -344,12 +335,7 @@ export function NasCard({
             </dd>
           </div>
         )}
-        {item.uptime_s != null && (
-          <div>
-            <dt>Doba běhu</dt>
-            <dd data-testid="server-nas-uptime">{uptimeSecondsLabel(item.uptime_s)}</dd>
-          </div>
-        )}
+        {/* Uptime shown in the section header meta (NasSection), not duplicated here. */}
       </dl>
 
       {item.serial && (

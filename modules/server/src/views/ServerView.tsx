@@ -15,6 +15,7 @@ import {
   DeviceIcon,
   EmptyState,
   ErrorState,
+  Icon,
   nasBays,
   Pill,
   Skeleton,
@@ -35,6 +36,7 @@ import {
   fmtTemp,
   guestIssues,
   heroModel,
+  hostConsumers,
   hostCores,
   levelTone,
   loadModel,
@@ -45,12 +47,13 @@ import {
   vmRows,
   volumeTone,
   type BarTone,
+  type HostConsumer,
 } from '../format.js';
 import type { Level, NasItem, ProxmoxSnapshot, ServerHistory, ServerSnapshot } from '../types.js';
 import { Bar, revealCard, Trend, worst } from './parts.js';
 import { NasCard } from './NasCard.js';
 import { ProxmoxGuests } from './ProxmoxGuests.js';
-import { ProxmoxHostFacts } from './ProxmoxHost.js';
+import { ProxmoxStorages } from './ProxmoxHost.js';
 import { serverStyles } from './serverStyles.js';
 
 const POLL_MS = 10_000;
@@ -194,34 +197,10 @@ function Hero({ snap }: { snap: ServerSnapshot }) {
   const proxmox = snap.proxmox?.status === 'ok' ? snap.proxmox : undefined;
   const node = proxmox?.node ?? null;
   const online = node?.status === 'online';
-  const nasVerdict = hero.nasUptime !== undefined;
-
-  const uptime =
-    hero.nasUptime === undefined
-      ? uptimeLabel(node?.up_since ?? snap.up_since)
-      : hero.nasUptime && `běží${NB}${hero.nasUptime}`;
 
   const nodeState = node?.status
     ? (nodeStates[node.status] ?? { label: 'Jiný stav', tone: 'neutral' as const })
     : null;
-
-  const meta = [
-    {
-      text: nasVerdict
-        ? (hero.source ?? 'NAS Synology')
-        : node
-          ? `Proxmox · ${node.name}`
-          : snap.host?.title,
-    },
-    { text: uptime },
-    {
-      text:
-        !nasVerdict && snap.processes?.total != null
-          ? czCount(snap.processes.total, 'proces', 'procesy', 'procesů')
-          : null,
-      className: 'srv-meta-procs',
-    },
-  ].filter((m) => m.text);
 
   const { total, warn } = deviceCounts(snap);
   const subline =
@@ -263,45 +242,12 @@ function Hero({ snap }: { snap: ServerSnapshot }) {
             {hero.detail}
           </p>
         )}
-        {meta.length > 0 && (
-          <p
-            className={nasVerdict ? 'srv-meta srv-meta-nas' : 'srv-meta'}
-            data-testid="server-host-meta"
-          >
-            {meta.map((m, i) => (
-              <span key={i} className={m.className}>
-                {i > 0 && !nasVerdict && `·${NB}`}
-                {m.text}
-                {nasVerdict && i === 0 && meta.length > 1 && (
-                  <span className="srv-meta-separator" aria-hidden="true">
-                    {NB}·
-                  </span>
-                )}
-              </span>
-            ))}
-            {nodeState && !online && (
-              <Pill
-                tone={nodeState.tone}
-                size="sm"
-                className="srv-node-state"
-                data-testid="server-node-state"
-              >
-                {nodeState.label}
-              </Pill>
-            )}
-          </p>
-        )}
         {subline && (
           <p className="srv-hero-subline srv-meta" data-testid="server-hero-devices">
             {subline}
           </p>
         )}
-        {hero.more.length > 0 && (
-          <p className="srv-more">
-            {!nasVerdict && 'Dále: '}
-            {hero.more.join(', ')}
-          </p>
-        )}
+        {hero.more.length > 0 && <p className="srv-more">{hero.more.join(', ')}</p>}
         {hero.target && (
           <Button
             variant="primary"
@@ -361,6 +307,9 @@ function DeviceTile({ kind, bays, name, role, tone, values, targetId, testId }: 
           {statusText}
         </Pill>
       </span>
+      <span className="srv-dt-chevron" aria-hidden="true">
+        <Icon name="chevron" size={16} />
+      </span>
       {values.length > 0 && (
         <span className="srv-dt-values">
           {values.map((v, i) => (
@@ -382,21 +331,24 @@ function DevicesCard({ snap }: { snap: ServerSnapshot }) {
   const hasGuests = hasProxmoxGuests || hasGlancesVms;
   const limits = snap.thresholds ?? { memory: DEFAULT_LIMITS, disk: DEFAULT_LIMITS };
 
-  // Host tile values: CPU %, RAM %, max temp
+  // Host tile values: CPU %, RAM %, max temp — all with labels
   const hostValues: string[] = [];
   if (snap.cpu?.percent != null) hostValues.push(`CPU${NB}${fmtPct(snap.cpu.percent)}`);
   else if (node?.cpu_percent != null) hostValues.push(`CPU${NB}${fmtPct(node.cpu_percent)}`);
   if (snap.memory?.percent != null) hostValues.push(`RAM${NB}${fmtPct(snap.memory.percent)}`);
   else if (node?.mem_percent != null) hostValues.push(`RAM${NB}${fmtPct(node.mem_percent)}`);
   const tempVal = snap.temperatures?.cpu_max ?? snap.temperatures?.composite;
-  if (tempVal != null) hostValues.push(fmtTemp(tempVal));
+  if (tempVal != null) hostValues.push(`Teplota${NB}${fmtTemp(tempVal)}`);
 
-  // Guest tile values
+  // Guest tile values — running count · RAM sum · worst issue (warning state)
   const guestValues: string[] = [];
   if (hasProxmoxGuests) {
     const guests = proxmox!.guests;
-    const running = guests.filter((g) => g.status === 'running').length;
-    guestValues.push(`${running}${NB}z${NB}${guests.length} běží`);
+    const runningGuests = guests.filter((g) => g.status === 'running');
+    const running = runningGuests.length;
+    guestValues.push(`${running}${NB}z${NB}${guests.length}${NB}běží`);
+    const ramSum = runningGuests.reduce((s, g) => s + (g.mem_bytes ?? 0), 0);
+    if (ramSum > 0) guestValues.push(`RAM${NB}${fmtBytes(ramSum)}`);
     const issues = guestIssues(snap);
     if (issues[0]) {
       const shortText =
@@ -434,7 +386,7 @@ function DevicesCard({ snap }: { snap: ServerSnapshot }) {
             name="Virtuální stroje"
             role={proxmox ? `běží na${NB}${hostName}` : 'Glances'}
             tone={gt}
-            values={guestValues.slice(0, 2)}
+            values={guestValues.slice(0, 3)}
             targetId={SERVER_ANCHORS.guests}
             testId="server-device-tile-guests"
           />
@@ -455,18 +407,22 @@ function DevicesCard({ snap }: { snap: ServerSnapshot }) {
               null,
             );
           if (worstVol?.percent != null) nasVals.push(`Svazek${NB}${fmtPct(worstVol.percent)}`);
-          if (item.temperature_c != null) nasVals.push(fmtTemp(item.temperature_c));
+          if (item.temperature_c != null)
+            nasVals.push(`Teplota${NB}${fmtTemp(item.temperature_c)}`);
           const okDrives = item.drives.filter(
             (d) => !d.status || d.status === 'normal' || d.status === 'initialized',
           ).length;
-          if (item.drives.length > 0) nasVals.push(`${okDrives}/${item.drives.length}${NB}disků`);
+          if (item.drives.length > 0)
+            nasVals.push(`Disky${NB}${okDrives}/${item.drives.length}${NB}v${NB}pořádku`);
+          const driveCount = item.drive_count ?? item.drives.length;
+          const driveRole = `NAS${NB}· ${czCount(driveCount, 'disk', 'disky', 'disků')}`;
           return (
             <DeviceTile
               key={item.serial ?? idx}
               kind="nas"
               bays={nasBays(item.drive_count)}
-              name={item.name}
-              role="NAS"
+              name={item.model ?? item.name}
+              role={driveRole}
               tone={nt}
               values={nasVals.slice(0, 3)}
               targetId={idx === 0 ? SERVER_ANCHORS.nas : `server-nas-${item.serial ?? idx}`}
@@ -561,7 +517,13 @@ function Tiles({ snap, history }: { snap: ServerSnapshot; history: ServerHistory
         value={fmtPct(snap.cpu?.percent)}
         sub={
           load ? (
-            <span data-tone={load.tone === 'warn' ? 'warn' : undefined}>zátěž {load.value}</span>
+            <span
+              data-tone={load.tone === 'warn' ? 'warn' : undefined}
+              data-testid="server-host-load"
+            >
+              zátěž {load.value}
+              {load.avg && <> · {load.avg}</>}
+            </span>
           ) : (
             <>
               zátěž {fmtNum(snap.cpu?.load, 2)}
@@ -671,18 +633,20 @@ function Tiles({ snap, history }: { snap: ServerSnapshot; history: ServerHistory
   );
 }
 
-function Disks({ snap }: { snap: ServerSnapshot }) {
+function Disks({ snap, proxmox }: { snap: ServerSnapshot; proxmox?: ProxmoxSnapshot | null }) {
   const limits = snap.thresholds?.disk ?? DEFAULT_LIMITS;
   const swap = snap.swap;
   const disks = (snap.disks ?? []).filter(
     ({ mount }) => mount !== '/boot' && !mount.startsWith('/boot/'),
   );
-  if (
-    !swap?.total_bytes &&
-    !disks.some(
-      (disk) => disk.percent != null || disk.size_bytes != null || disk.free_bytes != null,
-    )
-  )
+  const hasGlancesDisks = !!(
+    swap?.total_bytes ||
+    disks.some((d) => d.percent != null || d.size_bytes != null || d.free_bytes != null)
+  );
+  const io = proxmox ? snap.diskio?.disks.find((d) => d.name === snap.diskio?.primary) : null;
+  const title = proxmox ? 'Disky a úložiště' : 'Disky';
+
+  if (!hasGlancesDisks && !proxmox?.storages.length && !io)
     return (
       <p
         className="srv-note"
@@ -695,47 +659,62 @@ function Disks({ snap }: { snap: ServerSnapshot }) {
     );
   return (
     <Card className="srv-panel" data-testid="server-disks" id={SERVER_ANCHORS.disk} tabIndex={-1}>
-      <h3>Disky</h3>
-      <ul className="srv-list srv-disks">
-        {disks.map((d) => {
-          const tone = barTone(d.percent, limits);
-          return (
-            <li key={d.mount} data-testid="server-disk" data-tone={tone}>
+      <h3>{title}</h3>
+      {hasGlancesDisks && (
+        <ul className="srv-list srv-disks">
+          {disks.map((d) => {
+            const tone = barTone(d.percent, limits);
+            return (
+              <li key={d.mount} data-testid="server-disk" data-tone={tone}>
+                <div className="srv-row-head">
+                  <b>{diskName(d.mount)}</b>
+                  <span className="srv-row-val">{fmtPct(d.percent)}</span>
+                </div>
+                <Bar value={d.percent ?? 0} tone={tone} label={`Zaplnění ${diskName(d.mount)}`} />
+                <small>
+                  využito{NB}
+                  {fmtBytes(
+                    d.used_bytes ??
+                      (d.size_bytes != null && d.free_bytes != null
+                        ? d.size_bytes - d.free_bytes
+                        : null),
+                    2,
+                  )}{' '}
+                  z{NB}
+                  {fmtBytes(d.size_bytes, 2)}
+                </small>
+              </li>
+            );
+          })}
+          {swap?.total_bytes ? (
+            <li data-testid="server-swap">
               <div className="srv-row-head">
-                <b>{diskName(d.mount)}</b>
-                <span className="srv-row-val">{fmtPct(d.percent)}</span>
+                <b>Odkládací prostor</b>
+                <span className="srv-row-val">{fmtPct(swap.percent)}</span>
               </div>
-              <Bar value={d.percent ?? 0} tone={tone} label={`Zaplnění ${diskName(d.mount)}`} />
+              <Bar value={swap.percent ?? 0} tone="neutral" label="Využití odkládacího prostoru" />
               <small>
                 využito{NB}
-                {fmtBytes(
-                  d.used_bytes ??
-                    (d.size_bytes != null && d.free_bytes != null
-                      ? d.size_bytes - d.free_bytes
-                      : null),
-                  2,
-                )}{' '}
-                z{NB}
-                {fmtBytes(d.size_bytes, 2)}
+                {fmtBytes(swap.used_bytes, 2)} z{NB}
+                {fmtBytes(swap.total_bytes, 2)}
               </small>
             </li>
-          );
-        })}
-        {swap?.total_bytes ? (
-          <li data-testid="server-swap">
-            <div className="srv-row-head">
-              <b>Odkládací prostor</b>
-              <span className="srv-row-val">{fmtPct(swap.percent)}</span>
-            </div>
-            <Bar value={swap.percent ?? 0} tone="neutral" label="Využití odkládacího prostoru" />
-            <small>
-              využito{NB}
-              {fmtBytes(swap.used_bytes, 2)} z{NB}
-              {fmtBytes(swap.total_bytes, 2)}
-            </small>
-          </li>
-        ) : null}
-      </ul>
+          ) : null}
+        </ul>
+      )}
+      {proxmox && proxmox.storages.length > 0 && (
+        <>
+          {hasGlancesDisks && <hr className="srv-hairline" aria-hidden="true" />}
+          <ProxmoxStorages proxmox={proxmox} />
+        </>
+      )}
+      {io && (
+        <p className="srv-disk-io srv-micro" data-testid="server-host-diskio">
+          Disk{NB}I/O: čtení{NB}
+          {fmtRate(io.read_bps)} · zápis{NB}
+          {fmtRate(io.write_bps)} ({io.name})
+        </p>
+      )}
     </Card>
   );
 }
@@ -1008,6 +987,17 @@ export default function ServerView({ connection }: ModuleViewProps) {
     // Show devices card when there are multiple devices visible (including proxmox-noglances)
     const showDevicesCard = total >= 2 && showSections;
 
+    // Consumers block (5d): computed here and passed into ProxmoxGuests
+    const consumers: HostConsumer[] = proxmoxOk ? hostConsumers(snap) : [];
+
+    // Guests section header meta: running count + sort (item 6)
+    const guestCount = proxmoxOk?.guests.length ?? 0;
+    const guestRunning = proxmoxOk?.guests.filter((g) => g.status === 'running').length ?? 0;
+    const guestsMeta =
+      proxmoxOk && guestCount > 0
+        ? `běží${NB}${guestRunning}${NB}z${NB}${guestCount}${NB}· podle CPU`
+        : null;
+
     // Guests section: Proxmox guests section or Glances VMs (never both)
     const guestsSection = hasGuests && showSections && (
       <section
@@ -1022,6 +1012,7 @@ export default function ServerView({ connection }: ModuleViewProps) {
           kind="vm"
           name="Virtuální stroje"
           role={proxmoxOk ? `běží na${NB}${hostName}` : 'Glances'}
+          meta={guestsMeta}
           tone={gt}
         />
         {proxmox?.status === 'down' ? (
@@ -1029,7 +1020,12 @@ export default function ServerView({ connection }: ModuleViewProps) {
             <EmptyState title="Proxmox nedostupný" />
           </Card>
         ) : proxmoxOk ? (
-          <ProxmoxGuests guests={proxmoxOk.guests} cores={hostCores(snap)} api={api} />
+          <ProxmoxGuests
+            guests={proxmoxOk.guests}
+            cores={hostCores(snap)}
+            api={api}
+            consumers={consumers}
+          />
         ) : (
           <Vms snap={snap} />
         )}
@@ -1066,8 +1062,7 @@ export default function ServerView({ connection }: ModuleViewProps) {
               nameTestId="server-host-name"
             />
             {snap.state === 'ok' && <Tiles snap={snap} history={history} />}
-            {snap.state === 'ok' && <Disks snap={snap} />}
-            {proxmoxOk && <ProxmoxHostFacts snap={snap} proxmox={proxmoxOk} />}
+            {(snap.state === 'ok' || proxmoxOk) && <Disks snap={snap} proxmox={proxmoxOk} />}
             {proxmoxOk && <ProxmoxBackupCard backup={proxmoxOk.backup} />}
             {/* When no Proxmox and no Glances VMs, show a one-line VM hint inside host section */}
             {snap.state === 'ok' && !proxmoxOk && !hasGlancesVms && <Vms snap={snap} />}

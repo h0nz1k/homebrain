@@ -148,30 +148,33 @@ describe('Proxmox VE', () => {
     );
     const hero = screen.getByTestId('server-hero');
     expect(hero.getAttribute('data-server-state')).toBe('warn');
-    expect(screen.getByTestId('server-host-meta').textContent).toContain('Proxmox · pve');
+    // Hero meta removed (Refs #208 item 1): node info lives in host section header, not hero
+    expect(screen.queryByTestId('server-host-meta')).toBeNull();
     expect(screen.getByTestId('server-node-state').textContent).toBe(' · Připojen');
-    expect(screen.getByTestId('server-host-meta').querySelector('.hb-pill')).toBeNull();
-    expect(hero.textContent).toContain(`běží 9${NB}dní`);
     expect(screen.queryByTestId('server-proxmox-node')).toBeNull();
+    // Zátěž (item 5a): now in CPU tile sub line with data-testid="server-host-load"
     expect(screen.getByTestId('server-host-load').textContent).toContain(`1,2 na 4 jádra`);
     expect(screen.getByTestId('server-host-load').getAttribute('data-tone')).toBeNull();
-    expect(
-      [...screen.getByTestId('server-host-diskio').querySelectorAll('dd > span')].map(
-        (s) => s.textContent,
-      ),
-    ).toEqual([`čtení 2,4${NB}MB/s`, `zápis 862${NB}kB/s`]);
-    expect(screen.getByTestId('server-host-backup').textContent).toBe('dnes · úspěšná');
+    // Disk I/O (item 5c): one-liner inside Disky a úložiště card
+    const diskioEl = screen.getByTestId('server-host-diskio');
+    expect(diskioEl.textContent).toContain(`čtení`);
+    expect(diskioEl.textContent).toContain(`2,4`);
+    expect(diskioEl.textContent).toContain(`zápis`);
+    expect(diskioEl.textContent).toContain(`862`);
+    // Záloha (item 5b): removed from host facts dl; backup card still present
+    expect(screen.queryByTestId('server-host-backup')).toBeNull();
     const storages = screen.getAllByTestId('server-proxmox-storage');
     expect(storages).toHaveLength(2);
-    // Storages are inside the host section (ProxmoxHostFacts), not in hero
+    // Storages are inside host section (now in Disky a úložiště card)
     const hostSection = screen.getByTestId('server-host-section');
     expect(hostSection.contains(storages[0]!)).toBe(true);
     expect(storages.some((row) => row.textContent?.includes('pve'))).toBe(false);
+    // Consumers (item 5d): moved into guests card
     expect(screen.getByTestId('server-host-consumers').textContent).toBe(
       `Kdo vytěžuje hostitelepodíl na 4${NB}jádrech hostiteleweb 31${NB}%ha-vm 7${NB}%db 5${NB}%`,
     );
     expect(screen.queryByTestId('server-vms')).toBeNull();
-    // „Co s tím" focuses the guest row
+    // „Co s tím\" focuses the guest row
     fireEvent.click(screen.getByTestId('server-hero-fix'));
     expect(document.activeElement).toBe(screen.getByRole('button', { name: /^ha-vm, VM 101/ }));
     expect(screen.getByTestId('server-backup-run').textContent).toBe('úspěšný');
@@ -413,5 +416,111 @@ describe('NAS Synology', () => {
     show('nas-off');
     await screen.findByTestId('server-hero');
     expect(screen.queryByTestId('server-nas-section')).toBeNull();
+  });
+});
+
+// ─── New tests: by-device polish (Refs #208 checklist items 1,2,5c/5d,6,7) ──
+
+describe('By-device polish – hero a dlaždice (položky 1–2)', () => {
+  it('položka 1: hero nemá meta řádek s Proxmox/uptime, jen subline se zařízeními', async () => {
+    show('proxmox-ok');
+    await screen.findByTestId('server-headline');
+    // No host-meta in hero
+    expect(screen.queryByTestId('server-host-meta')).toBeNull();
+    // Device count subline present
+    const subline = screen.getByTestId('server-hero-devices');
+    expect(subline.textContent).toContain('zařízení');
+  });
+
+  it('položka 1: full-ok hero má 3 zařízení · všechna v pořádku', async () => {
+    show('full-ok');
+    await screen.findByTestId('server-headline');
+    const subline = screen.getByTestId('server-hero-devices');
+    expect(subline.textContent).toContain('3');
+    expect(subline.textContent.toLowerCase()).toContain('v pořádku');
+  });
+
+  it('položka 2: NAS dlaždice má název položky a roli NAS · N disk(y/ů)', async () => {
+    show('nas-ok');
+    await screen.findByTestId('server-headline');
+    const nasTile = screen.getByTestId('server-device-tile-nas-0');
+    // Name = item name (DS-TEST)
+    expect(nasTile.querySelector('.srv-dt-name')?.textContent).toBe('DS-TEST');
+    // Role contains 'NAS' and disk count
+    const role = nasTile.querySelector('.srv-dt-role')?.textContent ?? '';
+    expect(role).toContain('NAS');
+    expect(role).toMatch(/disk|disky|disků/);
+  });
+
+  it('položka 4: dlaždice mají chevron (tappable)', async () => {
+    show('nas-ok');
+    await screen.findByTestId('server-headline');
+    // All device tiles have a chevron span
+    const hostTile = screen.getByTestId('server-device-tile-host');
+    expect(hostTile.querySelector('.srv-dt-chevron')).toBeTruthy();
+    const nasTile = screen.getByTestId('server-device-tile-nas-0');
+    expect(nasTile.querySelector('.srv-dt-chevron')).toBeTruthy();
+  });
+});
+
+describe('By-device polish – pve sekce (položka 5)', () => {
+  it('položka 5c: SERVER_ANCHORS.storage kotví na ul uvnitř Disky a úložiště karty', async () => {
+    show('proxmox-ok');
+    await screen.findByTestId('server-headline');
+    // The storage anchor element (server-proxmox-storages) exists inside host section
+    const storagesEl = screen.getByTestId('server-proxmox-storages');
+    expect(storagesEl).toBeTruthy();
+    const hostSection = screen.getByTestId('server-host-section');
+    expect(hostSection.contains(storagesEl)).toBe(true);
+    // Disks card heading says 'Disky a úložiště'
+    const disksCard = screen.getByTestId('server-disks');
+    expect(disksCard.querySelector('h3')?.textContent).toBe('Disky a úložiště');
+    // Disk I/O one-liner is present
+    expect(screen.getByTestId('server-host-diskio')).toBeTruthy();
+  });
+
+  it('položka 5d: SERVER_ANCHORS.consumers kotví uvnitř ProxmoxGuests karty', async () => {
+    show('proxmox-ok');
+    await screen.findByTestId('server-headline');
+    const consumers = screen.getByTestId('server-host-consumers');
+    expect(consumers).toBeTruthy();
+    // Consumers block is inside the proxmox-guests card
+    const guestsCard = screen.getByTestId('server-proxmox-guests');
+    expect(guestsCard.contains(consumers)).toBe(true);
+  });
+});
+
+describe('By-device polish – hosté sekce (položka 6)', () => {
+  it('položka 6: ProxmoxGuests karta nemá nadpis "Virtuální stroje a kontejnery"', async () => {
+    show('proxmox-ok');
+    await screen.findByTestId('server-headline');
+    const guestsCard = screen.getByTestId('server-proxmox-guests');
+    // No h3 heading inside the card
+    const h3 = guestsCard.querySelector('h3');
+    expect(h3).toBeNull();
+  });
+
+  it('položka 6: počet běžících hostů je v meta sekce header (ne v kartě)', async () => {
+    show('proxmox-ok');
+    await screen.findByTestId('server-headline');
+    const guestsSection = screen.getByTestId('server-guests-section');
+    // The section header role text contains the count
+    const roleEl = guestsSection.querySelector('.srv-sh-role');
+    expect(roleEl?.textContent).toContain('běží');
+    expect(roleEl?.textContent).toMatch(/\d/);
+  });
+});
+
+describe('By-device polish – NAS uptime (položka 7)', () => {
+  it('položka 7: uptime je jen v záhlaví sekce, ne v dl fakt NAS karty', async () => {
+    show('nas-ok');
+    await screen.findByTestId('server-nas-card');
+    // Section header has uptime
+    expect(screen.getByTestId('server-nas-uptime-sh')).toBeTruthy();
+    // NasCard facts dl does NOT have uptime dt/dd
+    const nasCard = screen.getByTestId('server-nas-card');
+    const facts = nasCard.querySelector('.srv-nas-facts');
+    const dts = [...(facts?.querySelectorAll('dt') ?? [])].map((el) => el.textContent);
+    expect(dts.some((t) => t?.toLowerCase().includes('běh'))).toBe(false);
   });
 });
