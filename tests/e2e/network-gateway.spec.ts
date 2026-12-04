@@ -3,10 +3,10 @@ import { expect, test, type Page } from '@playwright/test';
 /**
  * E2e tests for the Internetová brána (internet gateway) card in the Network module.
  * Four mock scenarios: gw-ok, gw-internet-down, gw-warn, gw-off.
- * Screenshots: test-results/network-gateway-r5/<state>-<theme>-<w>x<h>.png
+ * Screenshots: test-results/network-gateway-r6/<state>-<theme>-<w>x<h>.png
  */
 
-const SCREENSHOT_DIR = 'test-results/network-gateway-r5';
+const SCREENSHOT_DIR = 'test-results/network-gateway-r6';
 
 function screenshotPath(state: string, theme: string, w: number, h: number): string {
   return `${SCREENSHOT_DIR}/${state}-${theme}-${w}x${h}.png`;
@@ -55,6 +55,8 @@ test.describe('Gateway card – gw-ok', () => {
     await expect(page.getByTestId('gateway-month')).toContainText('GB');
     // Router facts
     await expect(page.getByTestId('gateway-facts')).toContainText('Doba běhu');
+    await expect(page.getByTestId('gateway-facts-title')).toHaveText('Router');
+    await expect(page.getByTestId('gateway-router-only-slow')).toHaveCount(0);
     // Public IP shown (admin)
     await expect(page.getByTestId('gateway-public-ip')).toContainText('203.0.113');
     // Network hero still present
@@ -79,7 +81,7 @@ test.describe('Gateway card – gw-ok', () => {
         await expect(image.getByText('před 12 h')).toBeVisible();
         await expect(image.getByText('teď')).toBeVisible();
         await expect(image.getByText('0', { exact: true })).toBeVisible();
-        await expect(image.getByText(/(?:limit|tarif).*↑/)).toBeVisible();
+        await expect(image.getByText(/^(?:limit|tarif) .+ \(mimo graf\)$/)).toBeVisible();
         await expect(image.getByTestId('gateway-chart-reference')).toHaveCount(0);
         const layout = await chart.evaluate((element) => {
           const svg = element.querySelector<SVGSVGElement>('svg.gw-chart')!;
@@ -90,7 +92,17 @@ test.describe('Gateway card – gw-ok', () => {
           const text = Array.from(svg.querySelectorAll('text'), (label) =>
             label.getBoundingClientRect(),
           );
+          const labelRect = (match: (text: string) => boolean) =>
+            Array.from(svg.querySelectorAll('text'))
+              .find((label) => match(label.textContent ?? ''))!
+              .getBoundingClientRect();
+          const zero = labelRect((value) => value === '0');
+          const oldest = labelRect((value) => value.startsWith('před'));
+          const hint = labelRect((value) => value.endsWith('(mimo graf)'));
+          const topGrid = svg.querySelector('.gw-chart-grid')!.getBoundingClientRect().top;
           return {
+            zeroClearOfTime: zero.bottom <= oldest.top,
+            hintBelowTopGrid: hint.top > topGrid + 1,
             height,
             fillsWidth: width === element.getBoundingClientRect().width,
             titleFits: title[0]!.right < title[1]!.left && title[1]!.right <= right,
@@ -104,6 +116,8 @@ test.describe('Gateway card – gw-ok', () => {
           };
         });
         expect(layout).toEqual({
+          zeroClearOfTime: true,
+          hintBelowTopGrid: true,
           height: 92,
           fillsWidth: true,
           titleFits: true,
@@ -180,6 +194,9 @@ test.describe('Gateway card – gw-warn', () => {
     await expect(page.getByTestId('gateway-problem-note')).toHaveCount(0);
     await expect(page.getByTestId('gateway-reachable')).toContainText(
       'Pomalá odezva · 140 ms (limit 50 ms)',
+    );
+    await expect(page.getByTestId('gateway-router-only-slow')).toHaveText(
+      'Provoz do internetu přes router běží normálně (18 ms) – pomalu odpovídá jen samotný router.',
     );
     await expect(page.getByTestId('network-problem').getByRole('heading', { level: 4 })).toHaveText(
       'Odezva routeru 140 ms, limit 50 ms',

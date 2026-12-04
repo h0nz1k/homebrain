@@ -37,20 +37,32 @@ describe('GwChart', () => {
     expect(screen.getByTestId('gateway-chart-end').getAttribute('cx')).toBe('98%');
   });
 
-  it('shows off-scale references with an arrow and summarizes them in Czech', () => {
+  it('names off-scale references in words, away from the top gridline', () => {
     render(
       <GwChart {...chartProps} reference={{ kind: 'limit', value: 50 }} points={[[now, 10]]} />,
     );
 
     const image = screen.getByRole('img', {
-      name: 'Odezva routeru za 24\u00a0h, špička\u00a010\u00a0ms, limit 50\u00a0ms',
+      name: 'Odezva routeru za 24\u00a0h, špička\u00a010\u00a0ms, limit 50\u00a0ms (mimo graf)',
     });
     expect(image.textContent).toContain('15\u00a0ms');
     expect(image.textContent).toContain('před\u00a024\u00a0h');
     expect(image.textContent).toContain('před\u00a012\u00a0h');
     expect(image.textContent).toContain('teď');
-    expect(image.textContent).toContain('limit 50\u00a0ms\u00a0↑');
+    expect(image.textContent).not.toContain('↑');
+    const hint = screen.getByText('limit 50 ms (mimo graf)');
+    expect(hint.getAttribute('data-off-scale')).toBe('true');
+    expect(parseFloat(hint.getAttribute('y')!)).toBeGreaterThan(16);
+    expect(parseFloat(hint.getAttribute('y')!)).toBeLessThan(51);
     expect(screen.queryByTestId('gateway-chart-reference')).toBeNull();
+  });
+
+  it('lifts the zero label above the axis, clear of the time labels', () => {
+    render(<GwChart {...chartProps} points={[[now, 10]]} />);
+
+    const zero = screen.getByText('0', { exact: true });
+    expect(zero.getAttribute('y')).toBe('86%');
+    expect(zero.getAttribute('dy')).toBe('-0.3em');
   });
 
   it('draws the limit on the axis and clips the warning stroke to the area above it', () => {

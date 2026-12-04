@@ -359,6 +359,7 @@ export const networkStyles = `
 .gw-row-inline-detail { color: var(--hb-t2); font-size: 13px; font-weight: 400; white-space: nowrap; }
 .gw-row-value { flex-wrap: wrap; row-gap: 2px; }
 .gw-router-warning-detail { font-size: 13px; }
+.gw-row-note { grid-column: 2 / -1; margin: 0; color: var(--hb-t2); font-size: 13px; line-height: 1.4; }
 .gw-row-inline-detail::before { content: '· '; }
 @media (max-width: 520px) {
   .gw-row-inline-detail { flex-basis: 100%; }
@@ -405,6 +406,7 @@ export const networkStyles = `
   stroke-width: 3px;
   stroke-linejoin: round;
 }
+.gw-chart .gw-chart-reference-label[data-off-scale] { font-size: 10px; font-style: italic; }
 .gw-chart-grid { stroke: var(--hb-t2); stroke-opacity: 0.28; }
 .gw-chart-axis { stroke: var(--hb-t2); stroke-opacity: 0.5; }
 .gw-chart-reference { stroke: var(--hb-t2); stroke-opacity: 0.8; }
@@ -425,6 +427,8 @@ export const networkStyles = `
 .gw-nowrap { white-space: nowrap; }
 .gw-speedtest[data-muted] .gw-stat-label { color: var(--hb-t3); font-weight: 500; }
 .gw-speedtest-age { color: var(--hb-t2); }
+.gw-facts-block { display: flex; flex-direction: column; gap: 4px; }
+.net .gw-facts-title { font-size: 13px; font-weight: 700; color: var(--hb-t1); }
 .gw-facts { display: grid; grid-template-columns: 160px 1fr; gap: 2px 16px; margin: 0; font-size: 13px; }
 .gw-facts dt { color: var(--hb-t2); font-weight: 600; }
 .gw-facts dd { margin: 0; font-variant-numeric: tabular-nums; }
@@ -432,6 +436,6 @@ export const networkStyles = `
 .gw-public-ip code { font-family: var(--hb-font-mono, monospace); background: var(--hb-fill); padding: 1px 5px; border-radius: 4px; }
 @media (max-width: 600px) {
   .gw-row { grid-template-columns: 1fr 1fr; }
-  .gw-row-detail { grid-column: 1 / -1; text-align: left; padding-left: 0; }
+  .gw-row-detail, .gw-row-note { grid-column: 1 / -1; text-align: left; padding-left: 0; }
 }
 `;

@@ -68,6 +68,19 @@ describe('GatewayCard', () => {
     expect(screen.getByTestId('gateway-availability').textContent).toContain('99,6');
     // 2 outages shown
     expect(screen.getByTestId('gateway-outages').textContent).toContain('2');
+    expect(screen.getByTestId('gateway-router-only-slow').textContent).toBe(
+      'Provoz do internetu přes router běží normálně (18\u00a0ms) – pomalu odpovídá jen samotný router.',
+    );
+  });
+
+  it('explains router-only slowness only when the router is slow and the internet is fine', async () => {
+    for (const gateway of ['gw-ok', 'gw-internet-down'] as const) {
+      setNetworkApiFactory(() => createMockNetworkApi({ role: 'owner', scenario: 'ok', gateway }));
+      render(<NetworkView store={{} as never} bindings={{}} />);
+      await screen.findByTestId('gateway-card');
+      expect(screen.queryByTestId('gateway-router-only-slow')).toBeNull();
+      cleanup();
+    }
   });
 
   it('gw-off: gateway card is NOT rendered', async () => {
@@ -119,6 +132,7 @@ describe('GatewayCard', () => {
     render(<NetworkView store={{} as never} bindings={{}} />);
     await screen.findByTestId('gateway-card');
     const facts = screen.getByTestId('gateway-facts');
+    expect(screen.getByRole('region', { name: 'Router' }).contains(facts)).toBe(true);
     expect(facts.textContent).toContain('Doba běhu');
     expect(facts.textContent).toContain('Volná paměť');
     expect(facts.textContent).toContain('Průměrná zátěž0,42');
@@ -149,7 +163,7 @@ describe('GatewayCard', () => {
       const name = image.getAttribute('aria-label')?.replaceAll('\u00a0', ' ');
       expect(name).toContain(`${title} za 24 h, špička`);
       expect(name).toContain(reference);
-      expect(chart.getByText(`${reference} ↑`)).toBeTruthy();
+      expect(chart.getByText(`${reference} (mimo graf)`)).toBeTruthy();
       expect(chart.queryByTestId('gateway-chart-reference')).toBeNull();
     }
     expect(card.queryByTestId('gateway-chart-legend')).toBeNull();

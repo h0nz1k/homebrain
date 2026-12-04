@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useId, useState } from 'react';
 import { Card, Pill, czCount } from '@homebrain/ui';
 import type { NetworkApi } from '../api.js';
 import {
@@ -37,6 +37,11 @@ function chartValue(value: number, unit: 'ms' | 'Mbit/s'): string {
   return `${value.toLocaleString('cs-CZ', { maximumFractionDigits: value < 10 ? 2 : 1 })}${NBSP}${unit}`;
 }
 
+/** Latency in whole milliseconds, with one decimal below 10 ms. */
+function latencyLabel(ms: number): string {
+  return `${ms.toLocaleString('cs-CZ', { maximumFractionDigits: ms < 10 ? 1 : 0 })}${NBSP}ms`;
+}
+
 /** Recover a tariff estimate for older snapshots with a usable live utilization. */
 function legacyTariffMbps(bps?: number | null, pct?: number | null): number | undefined {
   return bps != null && pct != null && pct > 0
@@ -66,6 +71,7 @@ export function GatewayCard({
   suppressProblems?: boolean;
 }) {
   const history = useGatewayHistory(api);
+  const factsHeadingId = useId();
   const now = nowS();
 
   const statusTone =
@@ -108,6 +114,14 @@ export function GatewayCard({
   const routerLatency = gateway.latency_ms?.toLocaleString('cs-CZ', {
     maximumFractionDigits: gateway.latency_ms < 10 ? 1 : 0,
   });
+  // A slow router with a healthy internet path: say the slowness is only the router itself.
+  const healthyInternetMs =
+    inet?.reachable === true &&
+    inet.latency_ms != null &&
+    (inet.latency_warn_ms == null || inet.latency_ms <= inet.latency_warn_ms)
+      ? inet.latency_ms
+      : null;
+  const routerOnlySlowInternetMs = routerSlow && routerLatency != null ? healthyInternetMs : null;
 
   const downTariff =
     gateway.plan_down_mbps ?? legacyTariffMbps(gateway.wan_down_bps, gateway.wan_down_pct);
@@ -203,6 +217,11 @@ export function GatewayCard({
                 </span>
               )}
           </span>
+          {routerOnlySlowInternetMs != null && (
+            <p className="gw-row-note" data-testid="gateway-router-only-slow">
+              {`Provoz do internetu přes router běží normálně (${latencyLabel(routerOnlySlowInternetMs)}) – pomalu odpovídá jen samotný router.`}
+            </p>
+          )}
         </div>
 
         {/* Internet reachability */}
@@ -218,7 +237,7 @@ export function GatewayCard({
               {inet.reachable ? 'Funguje' : 'Nefunguje'}
               {inet.reachable && inet.latency_ms != null && (
                 <span className="gw-row-inline-detail">
-                  {`odezva internetu ${inet.latency_ms.toLocaleString('cs-CZ', { maximumFractionDigits: inet.latency_ms < 10 ? 1 : 0 })}${NBSP}ms`}
+                  {`odezva internetu ${latencyLabel(inet.latency_ms)}`}
                 </span>
               )}
             </span>
@@ -449,39 +468,44 @@ export function GatewayCard({
         gateway.memory_free_bytes != null ||
         gateway.load != null ||
         (admin && inet?.public_ip)) && (
-        <dl className="gw-facts" data-testid="gateway-facts">
-          {gateway.uptime_s != null && gatewayUptimeLabel(gateway.uptime_s) != null && (
-            <>
-              <dt>Doba běhu</dt>
-              <dd>{glue(gatewayUptimeLabel(gateway.uptime_s)!)}</dd>
-            </>
-          )}
-          {gateway.memory_free_bytes != null && (
-            <>
-              <dt>Volná paměť</dt>
-              <dd>{fmtMiB(gateway.memory_free_bytes)}</dd>
-            </>
-          )}
-          {gateway.load != null && (
-            <>
-              <dt>Průměrná zátěž</dt>
-              <dd>
-                {gateway.load.toLocaleString('cs-CZ', {
-                  minimumFractionDigits: 2,
-                  maximumFractionDigits: 2,
-                })}
-              </dd>
-            </>
-          )}
-          {admin && inet?.public_ip && (
-            <>
-              <dt>Veřejná IP</dt>
-              <dd data-testid="gateway-public-ip">
-                <code>{inet.public_ip}</code>
-              </dd>
-            </>
-          )}
-        </dl>
+        <section className="gw-facts-block" aria-labelledby={factsHeadingId}>
+          <h4 className="gw-facts-title" id={factsHeadingId} data-testid="gateway-facts-title">
+            Router
+          </h4>
+          <dl className="gw-facts" data-testid="gateway-facts">
+            {gateway.uptime_s != null && gatewayUptimeLabel(gateway.uptime_s) != null && (
+              <>
+                <dt>Doba běhu</dt>
+                <dd>{glue(gatewayUptimeLabel(gateway.uptime_s)!)}</dd>
+              </>
+            )}
+            {gateway.memory_free_bytes != null && (
+              <>
+                <dt>Volná paměť</dt>
+                <dd>{fmtMiB(gateway.memory_free_bytes)}</dd>
+              </>
+            )}
+            {gateway.load != null && (
+              <>
+                <dt>Průměrná zátěž</dt>
+                <dd>
+                  {gateway.load.toLocaleString('cs-CZ', {
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 2,
+                  })}
+                </dd>
+              </>
+            )}
+            {admin && inet?.public_ip && (
+              <>
+                <dt>Veřejná IP</dt>
+                <dd data-testid="gateway-public-ip">
+                  <code>{inet.public_ip}</code>
+                </dd>
+              </>
+            )}
+          </dl>
+        </section>
       )}
     </Card>
   );

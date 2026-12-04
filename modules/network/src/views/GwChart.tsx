@@ -12,6 +12,8 @@ type ChartReference = { kind: 'limit' | 'tarif'; value: number };
 
 const xLabel = ['před\u00a024\u00a0h', 'před\u00a012\u00a0h', 'teď'];
 const gridY = ['16%', '51%'];
+/** Between the gridlines, so an off-scale reference never reads as a gridline value. */
+const offScaleY = '33.5%';
 
 /** Round up the padded peak, using one display unit as the floor for quiet series. */
 function scaleMax(peak: number | null) {
@@ -25,6 +27,7 @@ function scaleMax(peak: number | null) {
 /**
  * Draws the raw five-minute history on a fixed 24-hour axis. Live values can
  * contribute to the peak, while the endpoint always marks a recorded sample.
+ * A reference above the scale is named in words („mimo graf“), not drawn.
  */
 export function GwChart({
   title,
@@ -89,7 +92,9 @@ export function GwChart({
   const visibleLimit = limit && limit.value <= max ? limit.value : undefined;
   const valuePercent = (value: number) => 100 - (value / max) * 100;
   const y = (value: number) => `${16 + 0.7 * valuePercent(value)}%`;
-  const limitLabel = limit && `${limit.kind} ${format(limit.value)}`;
+  const limitLabel =
+    limit &&
+    `${limit.kind} ${format(limit.value)}${visibleLimit === undefined ? ' (mimo graf)' : ''}`;
   const peakLabel = peak == null ? 'špička –' : `špička${NBSP}${format(peak)}`;
   const label = [
     `${title} za 24${NBSP}h`,
@@ -207,19 +212,19 @@ export function GwChart({
         <text x="2%" y="16%" dy="0.8em" className="gw-chart-scale">
           {format(max)}
         </text>
-        <text x="2%" y="86%" className="gw-chart-scale">
+        <text x="2%" y="86%" dy="-0.3em" className="gw-chart-scale">
           0
         </text>
         {limitLabel && (
           <text
             x="98%"
-            y={visibleLimit === undefined ? '16%' : y(visibleLimit)}
-            dy={visibleLimit === undefined ? '0.8em' : '0.35em'}
+            y={visibleLimit === undefined ? offScaleY : y(visibleLimit)}
+            dy="0.35em"
             textAnchor="end"
             className="gw-chart-reference-label"
+            data-off-scale={visibleLimit === undefined || undefined}
           >
             {limitLabel}
-            {visibleLimit === undefined && `${NBSP}↑`}
           </text>
         )}
         {bands.map(([from]) => (

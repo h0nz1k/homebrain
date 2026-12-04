@@ -192,7 +192,12 @@ Nekonfigurované nebo datově prázdné entity vrátí prázdný list `[]`.
 
 - Vodorovná osa odpovídá skutečnému času vzorku, s popisky „před 24 h“, „před 12 h“ a „teď“. Svislá osa začíná na nule a končí zaokrouhlenou hodnotou s jednotkou.
 - Graf ukazuje pětiminutové průměry bod po bodu. Mezera delší než deset minut rozdělí čáru na samostatné úseky, tečka označuje poslední dostupný vzorek a špička zohledňuje také aktuální hodnotu.
-- Čárkovaná čára ukazuje limit odezvy nebo sjednanou rychlost tarifu u WAN. Horní mez grafu vychází ze špičky s rezervou 25 %. Pokud reference leží nad stupnicí, ukazuje její popisek šipku nahoru. Úseky nad referencí mají barvu upozornění.
+- Čárkovaná čára ukazuje limit odezvy nebo sjednanou rychlost tarifu u WAN. Horní mez grafu vychází ze špičky s rezervou 25 %. Pokud reference leží nad stupnicí, nekreslí se; její popisek „… (mimo graf)“ stojí vpravo mezi mřížkami, aby se nečetl jako hodnota horní mřížky. Popisek „0“ stojí těsně nad osou, odděleně od časových popisků. Úseky nad referencí mají barvu upozornění.
+
+#### Karta brány – vysvětlivky
+
+- Když má router pomalou odezvu a internet přitom funguje v limitu, pod řádkem routeru je tlumená věta „Provoz do internetu přes router běží normálně (X ms) – pomalu odpovídá jen samotný router.“ (X = aktuální odezva internetu).
+- Doba běhu, volná paměť, průměrná zátěž a veřejná IP mají podnadpis „Router“.
 - Pásy výpadků vycházejí z posledního intervalu v přehledu výpadků. Starší ohlášené výpadky se odhadují z nulových nebo chybějících vzorků odezvy internetu. Probíhající výpadek sahá k „teď“. Pásy mají popisek času začátku a jednu společnou legendu na řádku časové osy. Zobrazují se u odezvy internetu a obou směrů WAN.
 
 ### 5. Topologie
