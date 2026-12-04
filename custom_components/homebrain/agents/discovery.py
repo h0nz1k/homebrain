@@ -26,6 +26,8 @@ _SERVICE: Final = re.compile(r"_sluzba_([a-z0-9_]+)$")
 _RESERVES_SUFFIX: Final = "_rezervy"
 # „Agenti – HumanAgentWiki“: the shared head before the dash is dropped for display.
 _NAME_SPLIT: Final = re.compile(r"\s+[–—-]\s+")
+# „Agenti – kvóta Codex 5 h" → strip head + „kvóta " to get „Codex 5 h".
+_QUOTA_PREFIX: Final = re.compile(r"kvóta\s+", re.IGNORECASE)
 
 
 def _entry(hass: HomeAssistant):
@@ -135,11 +137,33 @@ def _data(fresh: State | None, status: State | None, status_info: dict) -> dict[
     return {"current": None, "since": None}
 
 
+def _quota_label(state: State) -> str | None:
+    """Czech display name from ``friendly_name``, head-stripped.
+
+    E.g. ``'Agenti – kvóta Codex 5 h'`` → ``'Codex 5 h'``.
+    Read unconditionally so unavailable sensors still yield a label.
+    """
+    fn = state.attributes.get("friendly_name")
+    if not isinstance(fn, str) or not fn.strip():
+        return None
+    fn = fn.strip()
+    # Drop the shared head before the dash (e.g. "Agenti – …" → "…").
+    parts = _NAME_SPLIT.split(fn, maxsplit=1)
+    tail = parts[1] if len(parts) == 2 else parts[0]
+    # Strip leading "kvóta " token if present.
+    m = _QUOTA_PREFIX.match(tail)
+    if m:
+        result = tail[m.end() :].strip()
+        return result or None
+    return tail.strip() or None
+
+
 def _quota(state: State, quota_id: str) -> dict[str, Any]:
     attrs = state.attributes if _ok(state) else {}
     raw_window = attrs.get("okno")
     quota = {
         "id": quota_id,
+        "label": _quota_label(state),
         "available": _ok(state),
         "provider": attrs.get("provider") if isinstance(attrs.get("provider"), str) else None,
         "window": raw_window if isinstance(raw_window, str) else None,
