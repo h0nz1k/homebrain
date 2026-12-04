@@ -1,5 +1,8 @@
 import type { NetworkApi } from './api.js';
 import type {
+  GatewayHistory,
+  GatewayScenario,
+  GatewaySnapshot,
   GuestQr,
   NetClient,
   NetDevice,
@@ -15,7 +18,6 @@ import type {
 /** Dev/e2e scenarios (`?sit=`): synthetic house, 7 APs, 3 switches – no real data. */
 export type NetworkScenario = 'problems' | 'ok' | 'down' | 'empty';
 export const NETWORK_SCENARIOS: NetworkScenario[] = ['problems', 'ok', 'down', 'empty'];
-
 const FLOORS = [
   { id: 'f2', name: '2. patro', level: 2 },
   { id: 'f1', name: '1. patro', level: 1 },
@@ -451,6 +453,266 @@ function baseSnapshot(scenario: NetworkScenario, now: number): NetSnapshot {
   };
 }
 
+/* ---------- Gateway mock helpers ---------- */
+
+const MOCK_OUTAGE_ONGOING_S = 40 * 60;
+const MOCK_WARN_OUTAGES = [
+  { startAgo: 12 * 3600, endAgo: 12 * 3600 - 600 },
+  { startAgo: 7200, endAgo: 6300 },
+] as const;
+const MOCK_WAN_DOWN_BPS = 38_000_000;
+const MOCK_WAN_UP_BPS = 6_000_000;
+const MOCK_ROUTER_LIMIT_MS = 50;
+const MOCK_INTERNET_LIMIT_MS = 100;
+
+/** Build a synthetic gateway snapshot whose limits match its problem messages. */
+function mockGatewaySnapshot(scenario: GatewayScenario, now: number): GatewaySnapshot {
+  if (scenario === 'gw-off')
+    return {
+      configured: false,
+      name: 'Brána',
+      status: 'unknown',
+      online: false,
+      reachable: false,
+      problems: [],
+    };
+  const base: GatewaySnapshot = {
+    configured: true,
+    name: 'Router-TEST',
+    status: 'ok',
+    online: true,
+    reachable: true,
+    latency_ms: 1.2,
+    latency_warn_ms: MOCK_ROUTER_LIMIT_MS,
+    packet_loss_pct: 0,
+    wan_down_bps: MOCK_WAN_DOWN_BPS,
+    wan_up_bps: MOCK_WAN_UP_BPS,
+    wan_down_pct: 38,
+    wan_up_pct: 30,
+    plan_down_mbps: 100,
+    plan_up_mbps: 20,
+    uptime_s: 14 * 24 * 3600 + 7200,
+    memory_free_bytes: 268_435_456,
+    load: 0.42,
+    problems: [],
+    internet: {
+      reachable: true,
+      latency_ms: 18,
+      latency_warn_ms: MOCK_INTERNET_LIMIT_MS,
+      public_ip: '203.0.113.42',
+    },
+    speedtest: {
+      down_bps: 94_000_000,
+      up_bps: 18_000_000,
+      ping_ms: 11,
+      at: new Date((now - 4 * 3600) * 1000).toISOString(),
+    },
+    outages: {
+      count_7d: 0,
+      count_24h: 0,
+      longest_s_7d: null,
+      longest_s_24h: null,
+      last_start: null,
+      last_end: null,
+      ongoing: false,
+      availability_7d_pct: 100,
+    },
+    month_in_bytes: 185_000_000_000,
+    month_out_bytes: 42_000_000_000,
+  };
+  if (scenario === 'gw-ok') return base;
+  if (scenario === 'gw-internet-down') {
+    // Ongoing outage: 40 min (2400 s). Two past outages in 7d each ~20 min (1200 s).
+    // Total outage time: 2400 + 1200 + 1200 = 4800 s / 604800 s = 0.794 %  → avail 99.2 %
+    const ongoingStart = now - MOCK_OUTAGE_ONGOING_S; // 40 min ago
+    return {
+      ...base,
+      status: 'crit',
+      // WAN is nearly zero during an internet outage (ISP link down)
+      wan_down_bps: 100_000, // 0.1 Mbit/s
+      wan_up_bps: 0,
+      wan_down_pct: null,
+      wan_up_pct: null,
+      problems: [{ level: 'crit', text: 'Internet nefunguje, router odpovídá' }],
+      internet: { ...base.internet, reachable: false, latency_ms: null, public_ip: null },
+      outages: {
+        count_7d: 3, // 2 past + 1 ongoing
+        count_24h: 1, // ongoing outage started today
+        longest_s_7d: 2400, // ongoing is the longest (40 min)
+        longest_s_24h: 2400,
+        last_start: ongoingStart,
+        last_end: null,
+        ongoing: true,
+        availability_7d_pct: 99.2,
+      },
+    };
+  }
+  if (scenario === 'gw-warn') {
+    const since = mockLatencyHighSince(now);
+    return {
+      ...base,
+      status: 'warn',
+      latency_ms: 140,
+      ...(since == null ? {} : { router_latency_high_since: new Date(since * 1000).toISOString() }),
+      problems: [
+        {
+          level: 'warn',
+          text: `Odezva routeru 140\u00a0ms, limit ${MOCK_ROUTER_LIMIT_MS}\u00a0ms`,
+        },
+      ],
+      outages: {
+        count_7d: 5,
+        count_24h: 2,
+        longest_s_7d: 900,
+        longest_s_24h: 900,
+        last_start: now - MOCK_WARN_OUTAGES[1].startAgo,
+        last_end: now - MOCK_WARN_OUTAGES[1].endAgo,
+        ongoing: false,
+        availability_7d_pct: 99.6,
+      },
+    };
+  }
+  return base;
+}
+
+/** Same onset rule as `latency_high_since` in gateway.py, over the mock's router history. */
+function mockLatencyHighSince(now: number): number | null {
+  const latency = mockGatewayHistory('gw-warn', now).series.latency ?? [];
+  let since: number | null = null;
+  for (let i = latency.length - 1; i >= 0 && latency[i]![1] >= MOCK_ROUTER_LIMIT_MS; i--) {
+    since = latency[i]![0];
+  }
+  return since;
+}
+
+/** Rounded duration like `_about` in rules.py: „asi 8 min“, „asi 40 min“, „asi 3 h“. */
+function mockAbout(seconds: number): string {
+  const minutes = Math.max(1, Math.round(seconds / 60));
+  if (minutes < 10) return `asi ${minutes} min`;
+  const five = 5 * Math.round(minutes / 5);
+  return five < 60 ? `asi ${five} min` : `asi ${Math.round(minutes / 60)} h`;
+}
+
+/** Generate timestamped history with the same outage windows as the gateway snapshot. */
+function mockGatewayHistory(scenario: GatewayScenario, now: number, hours = 24): GatewayHistory {
+  if (scenario === 'gw-off') return { hours, series: {} };
+  const pts = hours * 12;
+  // Smooth daily baseline and per-series jitter; seeded bursts vary in height and spacing.
+  const gen = (
+    base: number,
+    noise: number,
+    seed = 0,
+    burst = 0,
+    dayAmp = 0.5,
+  ): Array<[number, number]> => {
+    let randomState = seed;
+    let burstHeight = 0;
+    let nextBurst = seed % 9;
+    const random = () => {
+      randomState = (Math.imul(randomState, 1664525) + 1013904223) >>> 0;
+      return randomState / 2 ** 32;
+    };
+    return Array.from({ length: pts }, (_, i): [number, number] => {
+      const t = i / pts;
+      const day = Math.sin(2 * Math.PI * (t - 0.35));
+      const jitter = Math.sin(i * (0.21 + seed / 400) + seed) * Math.cos(i * 0.053 + seed * 1.7);
+      if (burst && i === nextBurst) {
+        burstHeight = burst * (0.35 + 0.65 * random());
+        nextBurst += 4 + Math.floor(random() * 22);
+      }
+      const value = Math.max(0, base * (1 + dayAmp * day) + noise * jitter + burstHeight);
+      burstHeight *= 0.35;
+      return [now - (pts - i) * 300, value];
+    });
+  };
+  const available = ([ts]: [number, number]) => {
+    if (scenario === 'gw-internet-down') return ts < now - MOCK_OUTAGE_ONGOING_S;
+    if (scenario === 'gw-warn') {
+      return !MOCK_WARN_OUTAGES.some(
+        ({ startAgo, endAgo }) => ts >= now - startAgo && ts < now - endAgo,
+      );
+    }
+    return true;
+  };
+
+  const wan = (points: Array<[number, number]>, live: number) => {
+    const samples = points.filter(available);
+    const latest = samples.at(-1);
+    if (latest && scenario !== 'gw-internet-down') latest[1] = live;
+    return samples;
+  };
+
+  const router = gen(1.2, 0.3, 47, 0, 0.1);
+  return {
+    hours,
+    series: {
+      wan_down: wan(gen(6_000_000, 3_000_000, 3, 28_000_000), MOCK_WAN_DOWN_BPS),
+      wan_up: wan(gen(1_500_000, 800_000, 29, 8_000_000), MOCK_WAN_UP_BPS),
+      latency:
+        scenario === 'gw-warn'
+          ? router.map(([ts, value], i): [number, number] => {
+              const ramp = Math.max(0, Math.min(1, (i - (pts - 39)) / 9));
+              return [ts, value + ramp * (130 + 12 * Math.sin(i * 0.7) - value)];
+            })
+          : router,
+      internet_latency: gen(17, 3, 71, 0, 0.1).filter(available),
+    },
+  };
+}
+
+/** Build gateway problems as NetProblem entries for snap.problems (backend contract). */
+function gatewayNetProblems(scenario: GatewayScenario, now: number): NetProblem[] {
+  if (scenario === 'gw-off' || scenario === 'gw-ok') return [];
+  if (scenario === 'gw-internet-down') {
+    const ongoingStart = now - MOCK_OUTAGE_ONGOING_S;
+    const startTime = new Date(ongoingStart * 1000).toLocaleTimeString('cs-CZ', {
+      timeZone: 'Europe/Prague',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+    return [
+      {
+        id: 'gateway_internet_down',
+        rule: 'gateway_internet_down',
+        severity: 'critical',
+        target: { kind: 'gateway', id: 'gateway' },
+        title: `Výpadek internetu od\u00a0${startTime}`,
+        context: `Probíhající výpadek 40\u00a0min.`,
+        fix: `Výpadek trvá už 40\u00a0min\u00a0– volejte poruchovou linku poskytovatele.`,
+        since: now - 2400,
+        important: false,
+        actions: [],
+      },
+    ];
+  }
+  if (scenario === 'gw-warn') {
+    const since = mockLatencyHighSince(now);
+    const onset =
+      since == null
+        ? ''
+        : `Od ${new Date(since * 1000).toLocaleTimeString('cs-CZ', {
+            timeZone: 'Europe/Prague',
+            hour: '2-digit',
+            minute: '2-digit',
+          })} (${mockAbout(now - since)}). `;
+    return [
+      {
+        id: 'gateway_latency',
+        rule: 'gateway_latency',
+        severity: 'warning',
+        target: { kind: 'gateway', id: 'gateway' },
+        title: `Odezva routeru 140\u00a0ms, limit ${MOCK_ROUTER_LIMIT_MS}\u00a0ms`,
+        context: `${onset}Internet tím není ovlivněn (18 ms).`,
+        fix: 'Restartujte router. Pokud odezva zůstane vysoká, podívejte se v kartě Internetová brána na jeho zátěž a volnou paměť.',
+        since: null,
+        important: false,
+        actions: [],
+      },
+    ];
+  }
+  return [];
+}
+
 export interface MockNetworkOptions {
   scenario?: NetworkScenario;
   role?: NetRole;
@@ -459,6 +721,8 @@ export interface MockNetworkOptions {
   /** `true` = V2: the optional own read-only UniFi account is configured (`?unifi=1`). */
   unifi?: boolean;
   now?: () => number;
+  /** Gateway scenario (`?network=`): adds a synthetic gateway to the snapshot. */
+  gateway?: GatewayScenario;
 }
 
 export function createMockNetworkApi(opts: MockNetworkOptions = {}): NetworkApi & {
@@ -490,6 +754,39 @@ export function createMockNetworkApi(opts: MockNetworkOptions = {}): NetworkApi 
       important: important.has(c.id),
       expected_floor_id: important.get(c.id)?.expected_floor_id ?? null,
     }));
+    // Inject gateway data and roll its problems into snap.problems (no double-count).
+    if (opts.gateway) {
+      const gwSnap = mockGatewaySnapshot(opts.gateway, now());
+      snap.gateway = gwSnap;
+      const extraProblems = gatewayNetProblems(opts.gateway, now());
+      const existingIds = new Set(snap.problems.map((p) => p.id));
+      snap.problems = [...snap.problems, ...extraProblems.filter((p) => !existingIds.has(p.id))];
+      // Update summary to include gateway problems
+      if (opts.gateway === 'gw-internet-down') {
+        snap.internet = {
+          online: false,
+          since: now() - MOCK_OUTAGE_ONGOING_S,
+          latency_ms: null,
+          jitter_ms: null,
+          loss_pct: null,
+        };
+      } else if (gwSnap.internet?.latency_ms != null && snap.internet != null) {
+        // Align hero Internet KPI with gateway card value for consistency
+        snap.internet = { ...snap.internet, latency_ms: gwSnap.internet.latency_ms };
+      }
+      const serious = snap.problems.filter(
+        (p) => p.severity === 'critical' || p.severity === 'warning',
+      );
+      snap.summary = {
+        ...snap.summary,
+        status: serious.length ? 'problem' : 'ok',
+        headline: serious[0]?.title ?? 'Síť v pořádku',
+        severity: serious[0]?.severity ?? null,
+        problems_count: serious.length,
+        tips_count: snap.problems.length - serious.length,
+        internet_online: snap.internet?.online ?? null,
+      };
+    }
     return snap;
   };
   return {
@@ -525,6 +822,11 @@ export function createMockNetworkApi(opts: MockNetworkOptions = {}): NetworkApi 
         )
       );
     },
+    gatewayHistory: (hours = 24) =>
+      admin() ??
+      Promise.resolve(
+        opts.gateway ? mockGatewayHistory(opts.gateway, now(), hours) : { hours, series: {} },
+      ),
   };
 }
 

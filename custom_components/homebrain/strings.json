@@ -26,6 +26,7 @@
           "recipes": "Recipes",
           "modules": "Modules (on/off)",
           "network_unifi": "Network – UniFi (optional)",
+          "network_gateway": "Network – internet gateway",
           "meals": "Show meal plan (Mealie)",
           "roles": "Users and roles",
           "coffee": "Today – Coffee invitation",
@@ -275,6 +276,34 @@
           "username": "Username (View Only recommended)",
           "password": "Password",
           "verify_ssl": "Verify certificate (off for self-signed)"
+        }
+      },
+      "network_gateway": {
+        "title": "Network – internet gateway",
+        "description": "Optional entity bindings for a router outside UniFi management (SNMP/ping sensors). All fields are optional – leave empty to disable. Speed sensors are normalised to bit/s using their unit_of_measurement attribute.",
+        "data": {
+          "name": "Gateway name (default Brana)",
+          "reachable": "Reachable – binary_sensor (ping / connectivity)",
+          "latency": "Latency (ms)",
+          "packet_loss": "Packet loss (%)",
+          "wan_down": "WAN download speed (any unit: bit/s to MB/s)",
+          "wan_up": "WAN upload speed (any unit: bit/s to MB/s)",
+          "uptime": "Uptime (d/h/min/s or timestamp/duration device_class)",
+          "memory_free": "Free memory (MB/MiB/GB/GiB)",
+          "load": "CPU / system load (plain number)",
+          "latency_warn_ms": "Latency warning threshold (ms)",
+          "packet_loss_warn_pct": "Packet-loss warning threshold (%)",
+          "internet_reachable": "Internet – reachable (binary_sensor)",
+          "internet_latency": "Internet latency (ms)",
+          "public_ip": "Public IP address (sensor)",
+          "internet_latency_warn_ms": "Internet latency warning threshold (ms)",
+          "plan_down_mbps": "Plan download speed (Mbit/s)",
+          "plan_up_mbps": "Plan upload speed (Mbit/s)",
+          "wan_in_total": "WAN total inbound counter (sensor)",
+          "wan_out_total": "WAN total outbound counter (sensor)",
+          "speedtest_down": "Speedtest download (speed sensor)",
+          "speedtest_up": "Speedtest upload (speed sensor)",
+          "speedtest_ping": "Speedtest ping (ms sensor)"
         }
       },
       "meals": {
