@@ -120,6 +120,43 @@ describe('GatewayCard', () => {
     }
   });
 
+  it('phones fold the charts into „Grafy za 24 h“, open only with a problem', async () => {
+    const original = window.matchMedia;
+    window.matchMedia = ((query: string) => ({
+      matches: query === '(max-width: 600px)',
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    })) as unknown as typeof window.matchMedia;
+    try {
+      for (const [gateway, open] of [
+        ['gw-ok', false],
+        ['gw-warn', true],
+        ['gw-internet-down', true],
+      ] as const) {
+        setNetworkApiFactory(() =>
+          createMockNetworkApi({ role: 'owner', scenario: 'ok', gateway }),
+        );
+        render(<NetworkView store={{} as never} bindings={{}} />);
+        const fold = await screen.findByTestId('gateway-charts-fold');
+        expect(fold.tagName).toBe('DETAILS');
+        expect(fold.querySelector('summary')?.textContent).toBe('Grafy za\u00a024\u00a0h');
+        expect((fold as HTMLDetailsElement).open).toBe(open);
+        expect(within(fold).getByTestId('gateway-chart-latency')).toBeTruthy();
+        cleanup();
+      }
+    } finally {
+      window.matchMedia = original;
+    }
+  });
+
+  it('desktop shows the charts without a fold', async () => {
+    setNetworkApiFactory(() => createMockNetworkApi({ role: 'owner', gateway: 'gw-ok' }));
+    render(<NetworkView store={{} as never} bindings={{}} />);
+    await screen.findByTestId('gateway-chart-latency');
+    expect(screen.queryByTestId('gateway-charts-fold')).toBeNull();
+  });
+
   it('gw-off: gateway card is NOT rendered', async () => {
     setNetworkApiFactory(() => createMockNetworkApi({ role: 'owner', gateway: 'gw-off' }));
     render(<NetworkView store={{} as never} bindings={{}} />);

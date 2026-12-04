@@ -386,6 +386,8 @@ export const networkStyles = `
 .gw-ongoing + .gw-avail strong { font-size: 14px; }
 .gw-wan-speed { white-space: nowrap; }
 .gw-trends { display: flex; flex-direction: column; gap: 12px; }
+.gw-charts-fold > summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--hb-t1); padding: 4px 0; }
+.gw-charts-fold[open] > summary { margin-bottom: 8px; }
 .gw-trend-group { display: flex; flex-direction: column; gap: 10px; }
 .gw-trend { display: flex; flex-direction: column; min-width: 0; color: var(--hb-t1); }
 .gw-trend-heading {

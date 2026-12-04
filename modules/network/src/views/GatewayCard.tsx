@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useState, type ReactNode } from 'react';
 import { Card, Pill, czCount } from '@homebrain/ui';
 import type { NetworkApi } from '../api.js';
 import {
@@ -33,6 +33,25 @@ function useGatewayHistory(api: NetworkApi) {
   return history;
 }
 
+const MOBILE_QUERY = '(max-width: 600px)';
+
+/** True on phones (≤ 600 px), where the four charts fold into „Grafy za 24 h“. */
+function useMobile(): boolean {
+  const query = () =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia(MOBILE_QUERY).matches
+      : false;
+  const [mobile, setMobile] = useState(query);
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia(MOBILE_QUERY);
+    const on = () => setMobile(mq.matches);
+    mq.addEventListener?.('change', on);
+    return () => mq.removeEventListener?.('change', on);
+  }, []);
+  return mobile;
+}
+
 /** Format chart values in their display units, retaining decimals for small values. */
 function chartValue(value: number, unit: 'ms' | 'Mbit/s'): string {
   return `${value.toLocaleString('cs-CZ', { maximumFractionDigits: value < 10 ? 2 : 1 })}${NBSP}${unit}`;
@@ -48,6 +67,30 @@ function legacyTariffMbps(bps?: number | null, pct?: number | null): number | un
   return bps != null && pct != null && pct > 0
     ? Math.round(bps / (pct / 100) / 1_000_000)
     : undefined;
+}
+
+/**
+ * Phones only: a native „Grafy za 24 h“ disclosure around the charts, open when the gateway
+ * has a problem. Desktop renders the charts as they are, always shown.
+ */
+function ChartsFold({
+  mobile,
+  open,
+  children,
+}: {
+  mobile: boolean;
+  open: boolean;
+  children: ReactNode;
+}) {
+  if (!mobile) return <>{children}</>;
+  return (
+    <details className="gw-charts-fold" open={open} data-testid="gateway-charts-fold">
+      <summary>
+        Grafy za{NBSP}24{NBSP}h
+      </summary>
+      {children}
+    </details>
+  );
 }
 
 /**
@@ -72,6 +115,7 @@ export function GatewayCard({
   suppressProblems?: boolean;
 }) {
   const history = useGatewayHistory(api);
+  const mobile = useMobile();
   const factsHeadingId = useId();
   const now = nowS();
 
@@ -153,6 +197,10 @@ export function GatewayCard({
     outages.last_start != null &&
     speedtest?.at != null &&
     Date.parse(speedtest.at) / 1000 < outages.last_start;
+
+  // Phones: the charts start open only when there is something to look at.
+  const chartsOpen =
+    gateway.status !== 'ok' || internetDown || (outages != null && outages.count_24h > 0);
 
   // Ongoing outage duration label
   const ongoingDuration =
@@ -350,90 +398,94 @@ export function GatewayCard({
       )}
 
       {history && (
-        <div className="gw-trends">
-          {history.series.wan_down?.length || history.series.wan_up?.length ? (
-            <div className="gw-trend-group" data-testid="gateway-trend-wan">
-              {!!history.series.wan_down?.length && (
-                <GwChart
-                  title="Stahování"
-                  outages={chartOutages}
-                  now={now}
-                  points={history.series.wan_down.map(([ts, value]) => [
-                    ts,
-                    (value * (gateway.wan_down_history_bps_factor ?? 1)) / 1_000_000,
-                  ])}
-                  current={
-                    internetDown || gateway.wan_down_bps == null
-                      ? null
-                      : gateway.wan_down_bps / 1_000_000
-                  }
-                  format={(value) => chartValue(value, 'Mbit/s')}
-                  reference={downTariff == null ? undefined : { kind: 'tarif', value: downTariff }}
-                  showOutageLegend={legendChart === 'wan-down'}
-                  testId="gateway-chart-wan-down"
-                />
-              )}
-              {!!history.series.wan_up?.length && (
-                <GwChart
-                  title="Odesílání"
-                  outages={chartOutages}
-                  now={now}
-                  points={history.series.wan_up.map(([ts, value]) => [
-                    ts,
-                    (value * (gateway.wan_up_history_bps_factor ?? 1)) / 1_000_000,
-                  ])}
-                  current={
-                    internetDown || gateway.wan_up_bps == null
-                      ? null
-                      : gateway.wan_up_bps / 1_000_000
-                  }
-                  format={(value) => chartValue(value, 'Mbit/s')}
-                  reference={upTariff == null ? undefined : { kind: 'tarif', value: upTariff }}
-                  showOutageLegend={legendChart === 'wan-up'}
-                  testId="gateway-chart-wan-up"
-                />
-              )}
-            </div>
-          ) : null}
-          {history.series.latency?.length || history.series.internet_latency?.length ? (
-            <div className="gw-trend-group" data-testid="gateway-trend-latency">
-              {!!history.series.latency?.length && (
-                <GwChart
-                  title="Odezva routeru"
-                  outages={chartOutages}
-                  hideSamplesInOutages={false}
-                  now={now}
-                  points={history.series.latency}
-                  current={gateway.reachable ? gateway.latency_ms : null}
-                  format={(value) => chartValue(value, 'ms')}
-                  reference={
-                    gateway.latency_warn_ms == null
-                      ? undefined
-                      : { kind: 'limit', value: gateway.latency_warn_ms }
-                  }
-                  testId="gateway-chart-latency"
-                />
-              )}
-              {!!history.series.internet_latency?.length && (
-                <GwChart
-                  title="Odezva internetu"
-                  outages={chartOutages}
-                  now={now}
-                  points={history.series.internet_latency.filter(([, value]) => value > 0)}
-                  current={inet?.reachable ? inet.latency_ms : null}
-                  format={(value) => chartValue(value, 'ms')}
-                  reference={
-                    inet?.latency_warn_ms == null
-                      ? undefined
-                      : { kind: 'limit', value: inet.latency_warn_ms }
-                  }
-                  showOutageLegend={legendChart === 'internet-latency'}
-                  testId="gateway-chart-internet-latency"
-                />
-              )}
-            </div>
-          ) : null}
-        </div>
+        <ChartsFold mobile={mobile} open={chartsOpen}>
+          <div className="gw-trends">
+            {history.series.wan_down?.length || history.series.wan_up?.length ? (
+              <div className="gw-trend-group" data-testid="gateway-trend-wan">
+                {!!history.series.wan_down?.length && (
+                  <GwChart
+                    title="Stahování"
+                    outages={chartOutages}
+                    now={now}
+                    points={history.series.wan_down.map(([ts, value]) => [
+                      ts,
+                      (value * (gateway.wan_down_history_bps_factor ?? 1)) / 1_000_000,
+                    ])}
+                    current={
+                      internetDown || gateway.wan_down_bps == null
+                        ? null
+                        : gateway.wan_down_bps / 1_000_000
+                    }
+                    format={(value) => chartValue(value, 'Mbit/s')}
+                    reference={
+                      downTariff == null ? undefined : { kind: 'tarif', value: downTariff }
+                    }
+                    showOutageLegend={legendChart === 'wan-down'}
+                    testId="gateway-chart-wan-down"
+                  />
+                )}
+                {!!history.series.wan_up?.length && (
+                  <GwChart
+                    title="Odesílání"
+                    outages={chartOutages}
+                    now={now}
+                    points={history.series.wan_up.map(([ts, value]) => [
+                      ts,
+                      (value * (gateway.wan_up_history_bps_factor ?? 1)) / 1_000_000,
+                    ])}
+                    current={
+                      internetDown || gateway.wan_up_bps == null
+                        ? null
+                        : gateway.wan_up_bps / 1_000_000
+                    }
+                    format={(value) => chartValue(value, 'Mbit/s')}
+                    reference={upTariff == null ? undefined : { kind: 'tarif', value: upTariff }}
+                    showOutageLegend={legendChart === 'wan-up'}
+                    testId="gateway-chart-wan-up"
+                  />
+                )}
+              </div>
+            ) : null}
+            {history.series.latency?.length || history.series.internet_latency?.length ? (
+              <div className="gw-trend-group" data-testid="gateway-trend-latency">
+                {!!history.series.latency?.length && (
+                  <GwChart
+                    title="Odezva routeru"
+                    outages={chartOutages}
+                    hideSamplesInOutages={false}
+                    now={now}
+                    points={history.series.latency}
+                    current={gateway.reachable ? gateway.latency_ms : null}
+                    format={(value) => chartValue(value, 'ms')}
+                    reference={
+                      gateway.latency_warn_ms == null
+                        ? undefined
+                        : { kind: 'limit', value: gateway.latency_warn_ms }
+                    }
+                    testId="gateway-chart-latency"
+                  />
+                )}
+                {!!history.series.internet_latency?.length && (
+                  <GwChart
+                    title="Odezva internetu"
+                    outages={chartOutages}
+                    now={now}
+                    points={history.series.internet_latency.filter(([, value]) => value > 0)}
+                    current={inet?.reachable ? inet.latency_ms : null}
+                    format={(value) => chartValue(value, 'ms')}
+                    reference={
+                      inet?.latency_warn_ms == null
+                        ? undefined
+                        : { kind: 'limit', value: inet.latency_warn_ms }
+                    }
+                    showOutageLegend={legendChart === 'internet-latency'}
+                    testId="gateway-chart-internet-latency"
+                  />
+                )}
+              </div>
+            ) : null}
+          </div>
+        </ChartsFold>
       )}
 
       {/* Monthly traffic */}
