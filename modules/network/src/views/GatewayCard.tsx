@@ -114,11 +114,12 @@ export function GatewayCard({
     internetDown,
     now,
   );
-  const showOutageLegend =
-    chartOutages.length > 0 &&
-    (history?.series.internet_latency?.length ||
-      history?.series.wan_down?.length ||
-      history?.series.wan_up?.length);
+  // Keep the legend on the last chart that can show outages.
+  const legendChart = history?.series.internet_latency?.length
+    ? 'internet-latency'
+    : history?.series.wan_up?.length
+      ? 'wan-up'
+      : 'wan-down';
 
   // Speedtest: show muted prefix when it was run before an ongoing outage
   const speedtestBeforeOutage =
@@ -336,7 +337,7 @@ export function GatewayCard({
                   }
                   format={(value) => chartValue(value, 'Mbit/s')}
                   reference={downTariff == null ? undefined : { kind: 'tarif', value: downTariff }}
-                  tone={internetDown ? 'muted' : wanHighUtil ? 'warn' : 'download'}
+                  showOutageLegend={legendChart === 'wan-down'}
                   testId="gateway-chart-wan-down"
                 />
               )}
@@ -356,7 +357,7 @@ export function GatewayCard({
                   }
                   format={(value) => chartValue(value, 'Mbit/s')}
                   reference={upTariff == null ? undefined : { kind: 'tarif', value: upTariff }}
-                  tone={internetDown ? 'muted' : wanHighUtil ? 'warn' : 'neutral'}
+                  showOutageLegend={legendChart === 'wan-up'}
                   testId="gateway-chart-wan-up"
                 />
               )}
@@ -376,7 +377,6 @@ export function GatewayCard({
                       ? undefined
                       : { kind: 'limit', value: gateway.latency_warn_ms }
                   }
-                  tone={gateway.reachable ? (gateway.status === 'warn' ? 'warn' : 'ok') : 'crit'}
                   testId="gateway-chart-latency"
                 />
               )}
@@ -393,17 +393,12 @@ export function GatewayCard({
                       ? undefined
                       : { kind: 'limit', value: inet.latency_warn_ms }
                   }
-                  tone={inet?.reachable ? 'ok' : 'crit'}
+                  showOutageLegend={legendChart === 'internet-latency'}
                   testId="gateway-chart-internet-latency"
                 />
               )}
             </div>
           ) : null}
-          {!!showOutageLegend && (
-            <small className="gw-chart-legend" data-testid="gateway-chart-legend">
-              výpadek
-            </small>
-          )}
         </div>
       )}
 

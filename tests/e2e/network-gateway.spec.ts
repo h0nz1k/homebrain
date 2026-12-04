@@ -69,6 +69,9 @@ test.describe('Gateway card – gw-ok', () => {
         await expect(image.getByText('před 24 h')).toBeVisible();
         await expect(image.getByText('před 12 h')).toBeVisible();
         await expect(image.getByText('teď')).toBeVisible();
+        await expect(image.getByText('0', { exact: true })).toBeVisible();
+        await expect(image.getByText(/(?:limit|tarif).*↑/)).toBeVisible();
+        await expect(image.getByTestId('gateway-chart-reference')).toHaveCount(0);
         const layout = await chart.evaluate((element) => {
           const svg = element.querySelector<SVGSVGElement>('svg.gw-chart')!;
           const { left, right, top, bottom, height, width } = svg.getBoundingClientRect();
@@ -78,7 +81,6 @@ test.describe('Gateway card – gw-ok', () => {
           const text = Array.from(svg.querySelectorAll('text'), (label) =>
             label.getBoundingClientRect(),
           );
-          const line = svg.querySelector('[data-testid="gateway-chart-reference"]')!;
           return {
             height,
             fillsWidth: width === element.getBoundingClientRect().width,
@@ -90,17 +92,13 @@ test.describe('Gateway card – gw-ok', () => {
                 label.top >= top - 0.5 &&
                 label.bottom <= bottom + 0.5,
             ),
-            belowReference: Array.from(svg.querySelectorAll('polyline')).every(
-              (segment) => segment.getBoundingClientRect().top > line.getBoundingClientRect().top,
-            ),
           };
         });
         expect(layout).toEqual({
-          height: 64,
+          height: 92,
           fillsWidth: true,
           titleFits: true,
           labelsFit: true,
-          belowReference: true,
         });
       }
     });
@@ -159,7 +157,8 @@ test.describe('Gateway card – gw-warn', () => {
     await expect(page.getByText(/odpovídá pomalu|Pomalá odezva/).first()).toBeVisible();
     const router = page.getByTestId('gateway-chart-latency');
     await expect(router.getByText('limit 50 ms')).toBeVisible();
-    await expect(router).toHaveAttribute('data-tone', 'warn');
+    await expect(router.locator('polyline.gw-chart-warn')).toHaveCount(1);
+    await expect(router.getByTestId('gateway-chart-segment')).not.toHaveClass(/gw-chart-warn/);
     const reference = parseFloat(
       (await router.getByTestId('gateway-chart-reference').getAttribute('y1'))!,
     );

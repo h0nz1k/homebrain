@@ -8,7 +8,6 @@ const chartProps = {
   title: 'Odezva routeru',
   now,
   format: (value: number) => `${value}\u00a0ms`,
-  tone: 'ok',
   testId: 'chart',
 } as const;
 
@@ -33,12 +32,12 @@ describe('GwChart', () => {
     const segments = screen.getAllByTestId('gateway-chart-segment');
     expect(segments).toHaveLength(2);
     const coordinates = segments.map((segment) => segment.getAttribute('points')?.split(' '));
-    expect(coordinates[0]).toEqual(['0,75', `${(600 / 86_400) * 100},50`]);
-    expect(coordinates[1]?.[1]).toBe('100,0');
+    expect(coordinates[0]).toEqual(['0,80', `${(600 / 86_400) * 100},60`]);
+    expect(coordinates[1]?.[1]).toBe('100,20');
     expect(screen.getByTestId('gateway-chart-end').getAttribute('cx')).toBe('98%');
   });
 
-  it('keeps the dashed reference within the axis and summarizes it in Czech', () => {
+  it('shows off-scale references with an arrow and summarizes them in Czech', () => {
     render(
       <GwChart {...chartProps} reference={{ kind: 'limit', value: 50 }} points={[[now, 10]]} />,
     );
@@ -46,14 +45,36 @@ describe('GwChart', () => {
     const image = screen.getByRole('img', {
       name: 'Odezva routeru za 24\u00a0h, špička\u00a010\u00a0ms, limit 50\u00a0ms',
     });
-    expect(image.textContent).toContain('60\u00a0ms');
+    expect(image.textContent).toContain('15\u00a0ms');
     expect(image.textContent).toContain('před\u00a024\u00a0h');
     expect(image.textContent).toContain('před\u00a012\u00a0h');
     expect(image.textContent).toContain('teď');
+    expect(image.textContent).toContain('limit 50\u00a0ms\u00a0↑');
+    expect(screen.queryByTestId('gateway-chart-reference')).toBeNull();
+  });
+
+  it('draws the limit on the axis and clips the warning stroke to the area above it', () => {
+    render(
+      <GwChart
+        {...chartProps}
+        reference={{ kind: 'limit', value: 50 }}
+        points={[
+          [now - 300, 10],
+          [now, 140],
+        ]}
+      />,
+    );
+
     const line = screen.getByTestId('gateway-chart-reference');
     expect(line.getAttribute('stroke-dasharray')).toBe('4 3');
-    expect(parseFloat(line.getAttribute('y1')!)).toBeGreaterThan(24);
-    expect(parseFloat(line.getAttribute('y1')!)).toBeLessThan(76);
+    expect(parseFloat(line.getAttribute('y1')!)).toBeGreaterThan(16);
+    expect(parseFloat(line.getAttribute('y1')!)).toBeLessThan(86);
+    expect(screen.getByText('limit 50 ms').getAttribute('y')).toBe(line.getAttribute('y1'));
+    const warning = screen.getByRole('img').querySelector('polyline.gw-chart-warn');
+    expect(warning?.getAttribute('clip-path')).toMatch(/^url\(#.+\)$/);
+    expect(screen.getByTestId('gateway-chart-segment').classList.contains('gw-chart-warn')).toBe(
+      false,
+    );
   });
 
   it('clips outage bands to the window and breaks a line even across a short outage', () => {

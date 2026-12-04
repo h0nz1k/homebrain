@@ -148,7 +148,8 @@ describe('GatewayCard', () => {
       const name = image.getAttribute('aria-label')?.replaceAll('\u00a0', ' ');
       expect(name).toContain(`${title} za 24 h, špička`);
       expect(name).toContain(reference);
-      expect(chart.getByTestId('gateway-chart-reference')).toBeTruthy();
+      expect(chart.getByText(`${reference} ↑`)).toBeTruthy();
+      expect(chart.queryByTestId('gateway-chart-reference')).toBeNull();
     }
     expect(card.queryByTestId('gateway-chart-legend')).toBeNull();
   });

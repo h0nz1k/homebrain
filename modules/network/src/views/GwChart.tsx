@@ -1,4 +1,5 @@
-import { seriesMaxGw } from '../format.js';
+import { useId } from 'react';
+import { localTimeHM, seriesMaxGw } from '../format.js';
 
 const NBSP = '\u00a0';
 export const GATEWAY_WINDOW_S = 24 * 3600;
@@ -8,14 +9,13 @@ export type GatewayPoint = [timestamp: number, value: number];
 export type GatewayInterval = [start: number, end: number];
 
 type ChartReference = { kind: 'limit' | 'tarif'; value: number };
-type ChartTone = 'ok' | 'warn' | 'crit' | 'download' | 'neutral' | 'muted';
 
 const xLabel = ['před\u00a024\u00a0h', 'před\u00a012\u00a0h', 'teď'];
-const gridY = ['24%', '50%'];
+const gridY = ['16%', '51%'];
 
-/** Give the larger of the peak and the reference an upper tick at a round value. */
-function scaleMax(peak: number | null, reference: ChartReference | undefined) {
-  const target = Math.max(peak ?? 0, (reference?.value ?? 0) * 1.1) || 1;
+/** Round up the padded peak, using one display unit as the floor for quiet series. */
+function scaleMax(peak: number | null) {
+  const target = Math.max((peak ?? 0) * 1.25, 1);
   const magnitude = 10 ** Math.floor(Math.log10(target));
   return (
     [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].find((step) => step * magnitude >= target)! * magnitude
@@ -34,7 +34,7 @@ export function GwChart({
   current,
   reference,
   outages = [],
-  tone,
+  showOutageLegend = false,
   testId,
 }: {
   title: string;
@@ -44,9 +44,10 @@ export function GwChart({
   current?: number | null;
   reference?: ChartReference;
   outages?: readonly GatewayInterval[];
-  tone: ChartTone;
+  showOutageLegend?: boolean;
   testId: string;
 }) {
+  const warningClipId = useId();
   const start = now - GATEWAY_WINDOW_S;
   const timePercent = (ts: number) => ((ts - start) / GATEWAY_WINDOW_S) * 100;
   const x = (ts: number) => `${2 + 0.96 * timePercent(ts)}%`;
@@ -84,9 +85,10 @@ export function GwChart({
   );
   const limit =
     reference && Number.isFinite(reference.value) && reference.value > 0 ? reference : undefined;
-  const max = scaleMax(peak, limit);
+  const max = scaleMax(peak);
+  const visibleLimit = limit && limit.value <= max ? limit.value : undefined;
   const valuePercent = (value: number) => 100 - (value / max) * 100;
-  const y = (value: number) => `${24 + 0.52 * valuePercent(value)}%`;
+  const y = (value: number) => `${16 + 0.7 * valuePercent(value)}%`;
   const limitLabel = limit && `${limit.kind} ${format(limit.value)}`;
   const peakLabel = peak == null ? 'špička –' : `špička${NBSP}${format(peak)}`;
   const label = [
@@ -98,71 +100,85 @@ export function GwChart({
     .filter(Boolean)
     .join(', ');
   const endpoint = samples.at(-1);
+  const lines = segments
+    .filter((segment) => segment.length > 1)
+    .map((segment) => ({
+      start: segment[0]![0],
+      points: segment.map(([ts, value]) => `${timePercent(ts)},${valuePercent(value)}`).join(' '),
+      aboveLimit: visibleLimit !== undefined && segment.some(([, value]) => value > visibleLimit),
+    }));
+  const pointClass = (value: number) =>
+    visibleLimit !== undefined && value > visibleLimit
+      ? 'gw-chart-point gw-chart-warn'
+      : 'gw-chart-point';
 
   return (
-    <div className="gw-trend" data-tone={tone} data-testid={testId}>
+    <div className="gw-trend" data-testid={testId}>
       <div className="gw-trend-heading">
-        <span>
-          {title}
-          {NBSP}·{NBSP}24{NBSP}h
-        </span>
+        <span>{title}</span>
         <span>{peakLabel}</span>
       </div>
       <svg className="gw-chart" role="img" aria-label={label}>
-        <text x="2%" y="13" className="gw-chart-scale">
-          {format(max)}
-        </text>
-        {limitLabel && (
-          <text x="98%" y="13" textAnchor="end" className="gw-chart-reference-label">
-            {limitLabel}
-          </text>
-        )}
         {bands.map(([from, to]) => (
           <rect
             key={from}
             className="gw-chart-outage"
             data-testid="gateway-chart-outage"
             x={x(from)}
-            y="24%"
+            y="16%"
             width={`${0.96 * (timePercent(to) - timePercent(from))}%`}
-            height="52%"
+            height="70%"
           />
         ))}
         {gridY.map((row) => (
           <line key={row} className="gw-chart-grid" x1="2%" x2="98%" y1={row} y2={row} />
         ))}
-        <line className="gw-chart-axis" x1="2%" x2="98%" y1="76%" y2="76%" />
-        {limit && (
+        <line className="gw-chart-axis" x1="2%" x2="98%" y1="86%" y2="86%" />
+        {visibleLimit !== undefined && (
           <line
             className="gw-chart-reference"
             data-testid="gateway-chart-reference"
             x1="2%"
             x2="98%"
-            y1={y(limit.value)}
-            y2={y(limit.value)}
+            y1={y(visibleLimit)}
+            y2={y(visibleLimit)}
             strokeDasharray="4 3"
           />
         )}
         <svg
           x="2%"
-          y="24%"
+          y="16%"
           width="96%"
-          height="52%"
+          height="70%"
           viewBox="0 0 100 100"
           preserveAspectRatio="none"
           overflow="visible"
         >
-          {segments
-            .filter((segment) => segment.length > 1)
-            .map((segment) => (
+          {visibleLimit !== undefined && (
+            <defs>
+              <clipPath id={warningClipId}>
+                <rect x="0" y="0" width="100" height={valuePercent(visibleLimit)} />
+              </clipPath>
+            </defs>
+          )}
+          {lines.map((line) => (
+            <polyline
+              key={line.start}
+              className="gw-chart-line"
+              data-testid="gateway-chart-segment"
+              vectorEffect="non-scaling-stroke"
+              points={line.points}
+            />
+          ))}
+          {lines
+            .filter((line) => line.aboveLimit)
+            .map((line) => (
               <polyline
-                key={segment[0]![0]}
-                className="gw-chart-line"
-                data-testid="gateway-chart-segment"
+                key={line.start}
+                className="gw-chart-line gw-chart-warn"
+                clipPath={`url(#${warningClipId})`}
                 vectorEffect="non-scaling-stroke"
-                points={segment
-                  .map(([ts, value]) => `${timePercent(ts)},${valuePercent(value)}`)
-                  .join(' ')}
+                points={line.points}
               />
             ))}
         </svg>
@@ -170,11 +186,13 @@ export function GwChart({
           .filter((segment) => segment.length === 1 && segment[0] !== endpoint)
           .map((segment) => {
             const [ts, value] = segment[0]!;
-            return <circle key={ts} className="gw-chart-point" cx={x(ts)} cy={y(value)} r="1.8" />;
+            return (
+              <circle key={ts} className={pointClass(value)} cx={x(ts)} cy={y(value)} r="1.8" />
+            );
           })}
         {endpoint && (
           <circle
-            className="gw-chart-point gw-chart-end"
+            className={`${pointClass(endpoint[1])} gw-chart-end`}
             data-testid="gateway-chart-end"
             cx={x(endpoint[0])}
             cy={y(endpoint[1])}
@@ -186,16 +204,53 @@ export function GwChart({
             Historie zatím není
           </text>
         )}
+        <text x="2%" y="16%" dy="0.8em" className="gw-chart-scale">
+          {format(max)}
+        </text>
+        <text x="2%" y="86%" className="gw-chart-scale">
+          0
+        </text>
+        {limitLabel && (
+          <text
+            x="98%"
+            y={visibleLimit === undefined ? '16%' : y(visibleLimit)}
+            dy={visibleLimit === undefined ? '0.8em' : '0.35em'}
+            textAnchor="end"
+            className="gw-chart-reference-label"
+          >
+            {limitLabel}
+            {visibleLimit === undefined && `${NBSP}↑`}
+          </text>
+        )}
+        {bands.map(([from]) => (
+          <text
+            key={from}
+            x={x(from)}
+            y="12%"
+            textAnchor={timePercent(from) > 85 ? 'end' : 'start'}
+            className="gw-chart-outage-label"
+          >
+            {localTimeHM(from)}
+          </text>
+        ))}
         {xLabel.map((label, index) => (
           <text
             key={label}
             x={['2%', '50%', '98%'][index]}
-            y="94%"
+            y="97%"
             textAnchor={(['start', 'middle', 'end'] as const)[index]}
           >
             {label}
           </text>
         ))}
+        {showOutageLegend && bands.length > 0 && (
+          <text x="75%" y="97%" textAnchor="middle" data-testid="gateway-chart-legend">
+            <tspan className="gw-chart-legend-swatch" aria-hidden="true">
+              ▩{NBSP}
+            </tspan>
+            <tspan>výpadek</tspan>
+          </text>
+        )}
       </svg>
     </div>
   );

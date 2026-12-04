@@ -191,7 +191,7 @@ Nekonfigurované nebo datově prázdné entity vrátí prázdný list `[]`.
 
 - Vodorovná osa odpovídá skutečnému času vzorku, s popisky „před 24 h“, „před 12 h“ a „teď“. Svislá osa začíná na nule a končí zaokrouhlenou hodnotou s jednotkou.
 - Graf ukazuje pětiminutové průměry bod po bodu. Mezera delší než deset minut rozdělí čáru na samostatné úseky, tečka označuje poslední dostupný vzorek a špička zohledňuje také aktuální hodnotu.
-- Čárkovaná čára ukazuje práh varování u odezvy a sjednanou rychlost tarifu u WAN. Horní mez grafu nechává nad referenční čárou místo.
+- Čárkovaná čára ukazuje limit odezvy nebo sjednanou rychlost tarifu u WAN. Horní mez grafu vychází ze špičky s rezervou 25 %. Pokud reference leží nad stupnicí, ukazuje její popisek šipku nahoru. Úseky nad referencí mají barvu upozornění.
 - Pásy výpadků vycházejí z posledního intervalu v přehledu výpadků. Starší ohlášené výpadky se odhadují z nulových nebo chybějících vzorků odezvy internetu. Probíhající výpadek sahá k „teď“. Pásy mají jednu společnou legendu a zobrazují se u odezvy internetu a obou směrů WAN.
 
 ### 5. Topologie

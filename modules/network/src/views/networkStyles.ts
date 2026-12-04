@@ -383,11 +383,6 @@ export const networkStyles = `
 .gw-trends { display: flex; flex-direction: column; gap: 12px; }
 .gw-trend-group { display: flex; flex-direction: column; gap: 10px; }
 .gw-trend { display: flex; flex-direction: column; min-width: 0; color: var(--hb-t1); }
-.gw-trend[data-tone="download"] { color: var(--hb-ac); }
-.gw-trend[data-tone="ok"] { color: var(--hb-ok, var(--hb-ac)); }
-.gw-trend[data-tone="warn"] { color: var(--hb-warn); }
-.gw-trend[data-tone="crit"] { color: var(--hb-crit); }
-.gw-trend[data-tone="muted"] { color: var(--hb-t3); }
 .gw-trend-heading {
   display: flex;
   justify-content: space-between;
@@ -399,9 +394,14 @@ export const networkStyles = `
   white-space: nowrap;
 }
 .gw-trend-heading > :last-child { color: var(--hb-t2); text-align: right; font-weight: 400; }
-.gw-chart { display: block; width: 100%; height: 72px; }
+.gw-chart { display: block; width: 100%; height: 96px; }
 .gw-chart text { fill: var(--hb-t2); font-size: 11px; }
-.gw-chart-scale, .gw-chart-reference-label { font-weight: 600; }
+.gw-chart-scale, .gw-chart-reference-label {
+  paint-order: stroke;
+  stroke: var(--hb-s1);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
 .gw-chart-grid { stroke: var(--hb-t2); stroke-opacity: 0.28; }
 .gw-chart-axis { stroke: var(--hb-t2); stroke-opacity: 0.5; }
 .gw-chart-reference { stroke: var(--hb-t2); stroke-opacity: 0.8; }
@@ -409,24 +409,11 @@ export const networkStyles = `
 .gw-chart-point { fill: currentColor; }
 .gw-chart-end { stroke: var(--hb-s1); stroke-width: 1px; }
 .gw-chart-outage { fill: var(--hb-crit); fill-opacity: 0.22; }
-.gw-chart-legend {
-  display: flex;
-  align-items: center;
-  align-self: flex-end;
-  gap: 6px;
-  color: var(--hb-t2);
-  font-size: 11px;
-}
-.gw-chart-legend::before {
-  content: '';
-  width: 10px;
-  height: 10px;
-  border-radius: 2px;
-  background: color-mix(in srgb, var(--hb-crit) 22%, transparent);
-  border: 1px solid color-mix(in srgb, var(--hb-crit) 55%, transparent);
-}
+.gw-chart-warn { color: var(--hb-warn); }
+.gw-chart .gw-chart-outage-label { fill: var(--hb-crit); font-size: 10px; }
+.gw-chart-legend-swatch { fill: var(--hb-crit); }
 @media (max-width: 520px) {
-  .gw-chart { height: 64px; }
+  .gw-chart { height: 92px; }
   .gw-trend-heading { font-size: 11px; }
 }
 .gw-month { font-size: 14px; color: var(--hb-t2); margin: 0; }
