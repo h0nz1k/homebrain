@@ -144,7 +144,7 @@ export function GatewayCard({
               data-testid="gateway-problem-note"
             >
               <span aria-hidden="true">
-                {p.level === 'crit' ? '⛔' : p.level === 'warn' ? '⚠' : 'ℹ'}
+                {p.level === 'crit' ? '✗' : p.level === 'warn' ? '⚠' : 'ℹ'}
               </span>
               {glue(p.text)}
             </li>
@@ -322,10 +322,10 @@ export function GatewayCard({
       {/* Speedtest */}
       {speedtest != null && (
         <div className="gw-speedtest" data-testid="gateway-speedtest">
-          <span className="gw-stat-label">Speedtest</span>
+          <span className="gw-stat-label">Test rychlosti</span>
           <span>
             {glue(
-              `↓${NBSP}${fmtMbps(speedtest.down_bps)} · ↑${NBSP}${fmtMbps(speedtest.up_bps)} · ping${NBSP}${speedtest.ping_ms}${NBSP}ms`,
+              `↓${NBSP}${fmtMbps(speedtest.down_bps)} · ↑${NBSP}${fmtMbps(speedtest.up_bps)} · odezva${NBSP}${speedtest.ping_ms}${NBSP}ms`,
             )}
             {sinceIso(speedtest.at) && (
               <small className="gw-speedtest-age"> · {sinceIso(speedtest.at)}</small>

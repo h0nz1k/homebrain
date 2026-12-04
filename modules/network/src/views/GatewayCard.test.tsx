@@ -87,7 +87,7 @@ describe('GatewayCard', () => {
     setNetworkApiFactory(() => createMockNetworkApi({ role: 'owner', gateway: 'gw-ok' }));
     render(<NetworkView store={{} as never} bindings={{}} />);
     await screen.findByTestId('gateway-card');
-    expect(screen.getByTestId('gateway-speedtest').textContent).toContain('Speedtest');
+    expect(screen.getByTestId('gateway-speedtest').textContent).toContain('Test rychlosti');
     expect(screen.getByTestId('gateway-speedtest').textContent).toContain('Mbit/s');
   });
 

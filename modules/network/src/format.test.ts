@@ -277,10 +277,10 @@ describe('Gateway formatters', () => {
     const now = Date.now();
     // 30 minutes ago
     const thirtyMinAgo = new Date(now - 30 * 60_000).toISOString();
-    expect(sinceIso(thirtyMinAgo, now)).toBe('před 30\u00a0min');
+    expect(sinceIso(thirtyMinAgo, now)).toBe('před\u00a030\u00a0min');
     // 4 hours ago
     const fourHAgo = new Date(now - 4 * 3600_000).toISOString();
-    expect(sinceIso(fourHAgo, now)).toBe('před 4\u00a0h');
+    expect(sinceIso(fourHAgo, now)).toBe('před\u00a04\u00a0h');
     expect(sinceIso(null)).toBeNull();
   });
 

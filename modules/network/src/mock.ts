@@ -505,7 +505,7 @@ function mockGatewaySnapshot(scenario: GatewayScenario, now: number): GatewaySna
     return {
       ...base,
       status: 'crit',
-      problems: [{ level: 'crit', text: 'Internet nefunguje (brána odpovídá)' }],
+      problems: [{ level: 'crit', text: 'Internet nefunguje, router odpovídá' }],
       internet: { reachable: false, latency_ms: null, public_ip: null },
       outages: {
         count_7d: 3,
@@ -568,7 +568,7 @@ function gatewayNetProblems(scenario: GatewayScenario, now: number): NetProblem[
         rule: 'internet_down',
         severity: 'critical',
         target: { kind: 'internet', id: 'internet' },
-        title: 'Internet nefunguje (brána odpovídá)',
+        title: 'Internet nefunguje, router odpovídá',
         context: `Bez připojení ${Math.round(2400 / 60)}\u00a0min.`,
         fix: 'Restartujte router a optický převodník (ONT). Když výpadek trvá přes 15\u00a0min, volejte poruchovou linku poskytovatele.',
         since: now - 2400,

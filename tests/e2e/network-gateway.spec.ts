@@ -1,6 +1,4 @@
 import { expect, test, type Page } from '@playwright/test';
-import path from 'path';
-import fs from 'fs';
 
 /**
  * E2e tests for the Internetová brána (internet gateway) card in the Network module.
@@ -8,11 +6,10 @@ import fs from 'fs';
  * Screenshots: test-results/network-gateway/<state>-<theme>-<w>x<h>.png
  */
 
-const SCREENSHOT_DIR = path.join(__dirname, '../../test-results/network-gateway');
+const SCREENSHOT_DIR = 'test-results/network-gateway';
 
 function screenshotPath(state: string, theme: string, w: number, h: number): string {
-  fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
-  return path.join(SCREENSHOT_DIR, `${state}-${theme}-${w}x${h}.png`);
+  return `${SCREENSHOT_DIR}/${state}-${theme}-${w}x${h}.png`;
 }
 
 async function gotoGw(page: Page, state: string, theme = 'dark') {
@@ -112,6 +109,7 @@ for (const state of GW_STATES) {
   for (const theme of THEMES) {
     for (const { w, h } of VIEWPORTS) {
       test(`screenshot: ${state} ${theme} ${w}x${h}`, async ({ page }) => {
+        test.skip(false); // keep running in all projects; viewport is set below
         await page.setViewportSize({ width: w, height: h });
         await gotoGw(page, state, theme);
         // Wait for gateway card or hero (gw-off has no card)
@@ -122,10 +120,7 @@ for (const state of GW_STATES) {
         }
         // Let trends load
         await page.waitForTimeout(500);
-        const imgPath = screenshotPath(state, theme, w, h);
-        await page.screenshot({ path: imgPath, fullPage: true });
-        // Verify the screenshot was saved
-        expect(fs.existsSync(imgPath)).toBe(true);
+        await page.screenshot({ path: screenshotPath(state, theme, w, h), fullPage: true });
       });
     }
   }

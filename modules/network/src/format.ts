@@ -575,10 +575,10 @@ export function sinceIso(isoAt: string | null | undefined, nowMs = Date.now()): 
   if (!Number.isFinite(ms)) return null;
   const min = Math.max(0, Math.round((nowMs - ms) / 60_000));
   if (min < 1) return 'právě teď';
-  if (min < 60) return `před ${min}${NBSP}min`;
+  if (min < 60) return `před${NBSP}${min}${NBSP}min`;
   const h = Math.floor(min / 60);
-  if (h < 48) return `před ${h}${NBSP}h`;
-  return `před ${Math.floor(h / 24)}${NBSP}d`;
+  if (h < 48) return `před${NBSP}${h}${NBSP}h`;
+  return `před${NBSP}${Math.floor(h / 24)}${NBSP}d`;
 }
 
 /** Bucket means for sparkline smoothing (gateway variant). */
