@@ -344,15 +344,29 @@ function CT({ simple }: { simple: boolean }): ReactElement {
 }
 
 function Router({ simple, gradId }: DeviceProps): ReactElement {
-  // Small DARK graphite flat box ≈ 3:1  →  56 px wide, 18 px tall, NO antennas
+  // DARK graphite flat box ≈ 2.4:1  →  56 px wide, 24 px tall, clearly taller than switch bars
+  // Ports split: 4 LAN in a group + gap + 1 separated WAN port with accent outline.
+  // Small neutral LED cluster at the right.
+  // Dark theme: rim stroke is kept ≥ rgba(255,255,255,.35) so the body reads against dark cards.
   const bx = 4,
-    by = 23,
+    by = 20,
     bw = 56,
-    bh = 18;
+    bh = 24;
   const sw = simple ? 2.4 : 1.5;
+  // Port dimensions (full variant): 6 × 6 px inside the body
+  // LAN group starts at x=8, WAN separated by an 8 px gap
+  const lanX = 8;
+  const lanGap = 2;
+  const lanW = 5;
+  const lanH = 6;
+  const lanY = by + bh - 10;
+  const wanGap = 8; // gap between last LAN port and WAN
+  const wanX = lanX + 4 * (lanW + lanGap) + wanGap;
+  const wanW = 6;
+  const wanH = 6;
   return (
     <>
-      {/* body */}
+      {/* body — dark graphite with clearly visible rim stroke */}
       <rect
         x={bx}
         y={by}
@@ -366,22 +380,46 @@ function Router({ simple, gradId }: DeviceProps): ReactElement {
       {/* top highlight */}
       <rect x={bx} y={by} width={bw} height={bh} rx="3" fill={`url(#${gradId})`} />
       {simple ? (
-        /* simple: row of LIGHT port dots so router ≠ minipc ≠ switch at 24 px */
+        /* simple: 4 LAN dots + gap + 1 WAN dot in accent; data-wan marks the icon */
         <>
-          {[0, 1, 2, 3, 4, 5].map((i) => (
-            <circle key={i} cx={12 + i * 7} cy={32} r="2" fill={C.led} />
+          {[0, 1, 2, 3].map((i) => (
+            <circle key={i} cx={11 + i * 7} cy={33} r="2.2" fill={C.led} />
           ))}
+          {/* gap already implied by spacing below */}
+          <circle cx={11 + 5 * 7} cy={33} r="2.2" fill="none" stroke={C.accent} strokeWidth="1.5" />
         </>
       ) : (
         <>
-          {/* slim LED row near top */}
-          <rect x="8" y="26" width="30" height="2" rx="1" fill={C.darkDetail} />
-          <circle cx="11" cy="27" r="1.1" fill={C.led} />
-          <circle cx="15" cy="27" r="1.1" fill={C.darkDetail} />
-          {/* single row of 6 ports */}
-          {[0, 1, 2, 3, 4, 5].map((i) => (
-            <rect key={i} x={10 + i * 8} y={31} width="6" height="6" rx="1" fill={C.darkPort} />
+          {/* slim LED strip + indicator near top */}
+          <rect x="8" y={by + 4} width="22" height="2" rx="1" fill={C.darkDetail} />
+          <circle cx="11" cy={by + 5} r="1.1" fill={C.led} />
+          <circle cx="15" cy={by + 5} r="1.1" fill={C.darkDetail} />
+          {/* 4 LAN ports */}
+          {[0, 1, 2, 3].map((i) => (
+            <rect
+              key={i}
+              x={lanX + i * (lanW + lanGap)}
+              y={lanY}
+              width={lanW}
+              height={lanH}
+              rx="1"
+              fill={C.darkPort}
+            />
           ))}
+          {/* WAN port — accent outline, no fill, clearly separated */}
+          <rect
+            x={wanX}
+            y={lanY}
+            width={wanW}
+            height={wanH}
+            rx="1"
+            fill="none"
+            stroke={C.accent}
+            strokeWidth="1.5"
+          />
+          {/* small neutral LED cluster at the right */}
+          <circle cx="52" cy={by + 5} r="1.1" fill={C.led} />
+          <circle cx="55.5" cy={by + 5} r="1.1" fill={C.darkDetail} />
         </>
       )}
     </>
@@ -681,8 +719,9 @@ function ApOutdoor({ simple, gradId }: DeviceProps): ReactElement {
 }
 
 function Internet({ simple }: { simple: boolean }): ReactElement {
-  // Simplified globe: circle + equator + meridian arcs; 48 px diameter (r=24)
-  // Simple variant: equator + ONE meridian ellipse (never a minus sign)
+  // Outline-only globe: no white fill. Accent-coloured strokes on equator + meridians in both
+  // variants so it can never be confused with the AP ceiling disc.
+  // Simple variant: equator + ONE meridian ellipse (never a minus sign).
   const r = 24;
   const cx = 32,
     cy = 32;
@@ -690,23 +729,23 @@ function Internet({ simple }: { simple: boolean }): ReactElement {
     right = cx + r;
   return (
     <>
-      {/* globe circle — 48 px diameter */}
-      <circle cx={cx} cy={cy} r={r} fill={C.body} stroke={C.edge} strokeWidth="1.5" />
-      {/* equator */}
-      <line x1={left} y1={cy} x2={right} y2={cy} stroke={C.detail} strokeWidth="2" />
-      {/* one meridian ellipse always (item 7: never a minus sign in simple) */}
+      {/* globe circle — outline only (no fill) */}
+      <circle cx={cx} cy={cy} r={r} fill="none" stroke={C.edge} strokeWidth="1.5" />
+      {/* equator — accent colour */}
+      <line x1={left} y1={cy} x2={right} y2={cy} stroke={C.accent} strokeWidth="2" />
+      {/* one meridian ellipse always (never a minus sign in simple) */}
       <path
         d={`M${cx} ${cy - r} Q${cx + 14} ${cy - 12} ${cx + 14} ${cy} Q${cx + 14} ${cy + 12} ${cx} ${cy + r}`}
         fill="none"
-        stroke={C.detail}
+        stroke={C.accent}
         strokeWidth="2"
       />
       {!simple && (
-        /* left meridian arc — full only */
+        /* left meridian arc — full only, also accent */
         <path
           d={`M${cx} ${cy - r} Q${cx - 14} ${cy - 12} ${cx - 14} ${cy} Q${cx - 14} ${cy + 12} ${cx} ${cy + r}`}
           fill="none"
-          stroke={C.detail}
+          stroke={C.accent}
           strokeWidth="2"
         />
       )}
@@ -815,6 +854,8 @@ export function DeviceIcon({
   const simple = size <= 32;
   const render = RENDERERS[kind] ?? RENDERERS.generic;
   const dataPorts = simple ? SWITCH_PORTS[kind] : undefined;
+  // data-wan="1" on router simple variant so CSS/tests can verify the WAN port is present.
+  const dataWan = kind === 'router' && simple ? '1' : undefined;
   return (
     <svg
       className={`hb-device-icon${className ? ` ${className}` : ''}`}
@@ -826,6 +867,8 @@ export function DeviceIcon({
       focusable="false"
       data-detail={simple ? 'simple' : 'full'}
       data-ports={dataPorts}
+      data-kind={kind}
+      data-wan={dataWan}
     >
       <defs>
         <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">

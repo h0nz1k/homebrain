@@ -481,7 +481,7 @@ describe('deviceWorstSeverity (item 3)', () => {
     expect(deviceWorstSeverity('ap-dilna', s)).toBeNull();
   });
 
-  it('floorRows uses deviceWorstSeverity so Obývák AP.problem includes radio severity', async () => {
+  it('floorRows uses deviceTone so Obývák AP.problem includes radio severity and channel load', async () => {
     const s = await createMockNetworkApi({
       scenario: 'problems',
       unifi: true,
@@ -490,7 +490,7 @@ describe('deviceWorstSeverity (item 3)', () => {
     const rows = floorRows(s);
     const f0 = rows.find((r) => r.id === 'f0')!;
     const obyvak = f0.aps.find((a) => a.id === 'ap-obyvak')!;
-    expect(obyvak.problem).toBe('warning');
+    expect(obyvak.problem).toBe('critical');
   });
 
   it('firmwareDevices returns up to 3 devices with fw.update', async () => {

@@ -89,6 +89,7 @@ export function floorLabel(name: string): string {
  */
 export function glue(text: string): string {
   return floorLabel(text)
+    .replace(/(\d+)x(?!\p{L})/gu, '$1×') // normalise 3x → 3× (Latin x → multiplication sign)
     .replace(new RegExp(String.raw`(\d) (?=${UNIT})`, 'gu'), `$1${NBSP}`)
     .replace(/(^|[\s(])([kosuvzaiKOSUVZAI]) /g, `$1$2${NBSP}`);
 }
@@ -248,7 +249,7 @@ export interface FloorRow {
 
 /** Floors top-down with their APs (problem severity attached); empty floors are skipped. */
 export function floorRows(snap: NetSnapshot): FloorRow[] {
-  const worst = (id: string) => deviceWorstSeverity(id, snap);
+  const worst = (id: string) => deviceTone(id, snap);
   const rows = snap.floors.map((f) => {
     const floorSwitches = snap.switches.filter((s) => s.floor_id === f.id);
     return {
@@ -483,7 +484,7 @@ function bandModel(r: NetRadio): ApLoadBand {
   };
 }
 
-function apFlags(a: NetDevice): ApLoadFlag[] {
+export function apFlags(a: NetDevice): ApLoadFlag[] {
   if (!isOnline(a))
     return [
       {
@@ -606,6 +607,38 @@ export function apLoadModel(snap: NetSnapshot): {
       : 'všechny v pořádku',
     flagged,
   };
+}
+
+/**
+ * Worst visual severity for a device (AP or switch): combines problem severity
+ * (via problemDevice) with the AP load tone (channel utilisation flags shown in
+ * Zátěž Wi-Fi bodů). Used for status dots in Dům, Zátěž, Switche and the topology map.
+ *
+ * Returns `'critical'` or `'warning'` only — notice/info problems never raise a dot.
+ * Example: Obývák with „Přetížený kanál" (crit load) → `'critical'`.
+ */
+export function deviceTone(id: string, snap: NetSnapshot): 'critical' | 'warning' | null {
+  // 1. Severity from problems (via problemDevice — covers radio/port sub-targets too).
+  const probSev = deviceWorstSeverity(id, snap);
+
+  // 2. AP load flags (channel_busy, flapping, offline, etc.) — same logic as ApLoad pills.
+  const ap = snap.aps.find((a) => a.id === id);
+  let loadTone: LoadTone = 'ok';
+  if (ap) {
+    const flags = apFlags(ap);
+    loadTone = flags.reduce<LoadTone>(
+      (t, f) => (TONE_RANK[f.tone] < TONE_RANK[t] ? f.tone : t),
+      'ok',
+    );
+  }
+
+  // Convert load tone to severity, then take the worst of both sources.
+  const fromLoad: 'critical' | 'warning' | null =
+    loadTone === 'crit' ? 'critical' : loadTone === 'warn' ? 'warning' : null;
+
+  if (probSev === 'critical' || fromLoad === 'critical') return 'critical';
+  if (probSev === 'warning' || fromLoad === 'warning') return 'warning';
+  return null;
 }
 
 /* ---------- Gateway formatters ---------- */

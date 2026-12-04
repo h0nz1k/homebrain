@@ -201,6 +201,44 @@ describe('DeviceIcon — switch simple variant data-ports (item 12)', () => {
   });
 });
 
+describe('DeviceIcon — router simple variant has WAN port (item 1)', () => {
+  it('router size=28 (simple) has data-wan="1" on the SVG', () => {
+    const { container } = render(<DeviceIcon kind="router" size={28} />);
+    const svg = container.querySelector('svg')!;
+    expect(svg.getAttribute('data-detail')).toBe('simple');
+    expect(svg.getAttribute('data-wan')).toBe('1');
+  });
+
+  it('router size=40 (full) does NOT have data-wan on the SVG', () => {
+    const { container } = render(<DeviceIcon kind="router" size={40} />);
+    const svg = container.querySelector('svg')!;
+    expect(svg.getAttribute('data-detail')).toBe('full');
+    expect(svg.getAttribute('data-wan')).toBeNull();
+  });
+});
+
+describe('DeviceIcon — internet globe has no fill (item 2)', () => {
+  it('internet globe circle has fill="none" — not confused with AP ceiling disc', () => {
+    const { container } = render(<DeviceIcon kind="internet" size={40} />);
+    const svg = container.querySelector('svg')!;
+    // The globe circle has r=24. It must have fill="none".
+    const circles = Array.from(svg.querySelectorAll('circle'));
+    const globe = circles.find((c) => c.getAttribute('r') === '24');
+    expect(globe).toBeTruthy();
+    expect(globe!.getAttribute('fill')).toBe('none');
+  });
+
+  it('internet simple variant globe circle also has fill="none"', () => {
+    const { container } = render(<DeviceIcon kind="internet" size={28} />);
+    const svg = container.querySelector('svg')!;
+    expect(svg.getAttribute('data-detail')).toBe('simple');
+    const circles = Array.from(svg.querySelectorAll('circle'));
+    const globe = circles.find((c) => c.getAttribute('r') === '24');
+    expect(globe).toBeTruthy();
+    expect(globe!.getAttribute('fill')).toBe('none');
+  });
+});
+
 describe('DeviceIcon — generic has no fill (item 2)', () => {
   it('generic body rect has fill="none" — cannot be confused with a light switch', () => {
     const { container } = render(<DeviceIcon kind="generic" size={40} />);

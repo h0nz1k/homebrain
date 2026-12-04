@@ -3,6 +3,8 @@ import { Card, DeviceIcon, EmptyState, Pill, deviceKind } from '@homebrain/ui';
 import type { NetworkApi } from '../api.js';
 import { edgeLabel, edgeTone, layoutTopology, treeChildren } from '../topoLayout.js';
 import type { TopoEdge, TopoGraph, TopoNode } from '../types.js';
+import type { NetSnapshot } from '../types.js';
+import { deviceTone } from '../format.js';
 
 const POLL_MS = 30_000;
 const PHONE_QUERY = '(max-width: 720px)';
@@ -133,30 +135,38 @@ function NodeButton({
   onOpen,
   style,
   link,
+  snap,
 }: {
   n: TopoNode;
   onOpen: (n: TopoNode) => void;
   style?: React.CSSProperties;
   /** Phone: the uplink chip rides in the sub line (no room beside the node). */
   link?: TopoEdge;
+  /** When provided, deviceTone supplements n.severity with AP load flags. */
+  snap?: NetSnapshot;
 }) {
   const chip = link ? edgeLabel(link) : null;
   const sub = subLabel(n);
   const clickable = n.kind !== 'more' && n.kind !== 'internet';
   const label = n.kind === 'more' ? more(n.count ?? 0) : n.label;
+  // For AP/switch nodes, combine the topology severity with live AP load tone.
+  const effectiveSeverity =
+    snap && n.ref?.id && (n.kind === 'ap' || n.kind === 'switch')
+      ? (deviceTone(n.ref.id, snap) ?? n.severity)
+      : n.severity;
   return (
     <button
       type="button"
       className="net-topo-node"
       data-kind={n.kind}
       data-status={n.status}
-      data-severity={n.severity ?? undefined}
+      data-severity={effectiveSeverity ?? undefined}
       data-node-id={n.id}
       data-testid="network-topo-node"
       disabled={!clickable}
       style={style}
       onClick={() => clickable && onOpen(n)}
-      aria-label={[label, sub, n.severity ? 'má problém' : null].filter(Boolean).join(', ')}
+      aria-label={[label, sub, effectiveSeverity ? 'má problém' : null].filter(Boolean).join(', ')}
     >
       <span className="net-topo-tile">
         <Glyph kind={n.kind} n={n} />
@@ -192,7 +202,15 @@ const linkAttrs = (e: TopoEdge) => ({
   'data-tone': edgeTone(e) ?? undefined,
 });
 
-function DesktopMap({ graph, onOpen }: { graph: TopoGraph; onOpen: (n: TopoNode) => void }) {
+function DesktopMap({
+  graph,
+  onOpen,
+  snap,
+}: {
+  graph: TopoGraph;
+  onOpen: (n: TopoNode) => void;
+  snap?: NetSnapshot;
+}) {
   const [ref, avail] = useWidth<HTMLDivElement>();
   const { boxes, links, junctions, width, height } = useMemo(
     () => layoutTopology(graph, { width: avail }),
@@ -254,6 +272,7 @@ function DesktopMap({ graph, onOpen }: { graph: TopoGraph; onOpen: (n: TopoNode)
             n={b.node}
             onOpen={onOpen}
             style={{ left: b.x, top: b.y, width: b.w, height: b.h }}
+            snap={snap}
           />
         ))}
       </div>
@@ -261,7 +280,15 @@ function DesktopMap({ graph, onOpen }: { graph: TopoGraph; onOpen: (n: TopoNode)
   );
 }
 
-function PhoneTree({ graph, onOpen }: { graph: TopoGraph; onOpen: (n: TopoNode) => void }) {
+function PhoneTree({
+  graph,
+  onOpen,
+  snap,
+}: {
+  graph: TopoGraph;
+  onOpen: (n: TopoNode) => void;
+  snap?: NetSnapshot;
+}) {
   const kids = useMemo(() => treeChildren(graph), [graph]);
   const edgeTo = useMemo(() => new Map(graph.edges.map((e) => [e.to, e])), [graph]);
   // APs start collapsed (only devices); a problem client keeps its AP open.
@@ -289,7 +316,12 @@ function PhoneTree({ graph, onOpen }: { graph: TopoGraph; onOpen: (n: TopoNode) 
         {...(e ? linkAttrs(e) : {})}
       >
         <div className="net-tree-row">
-          <NodeButton n={n} onOpen={onOpen} link={chip && !isLeafKind(n) ? e : undefined} />
+          <NodeButton
+            n={n}
+            onOpen={onOpen}
+            link={chip && !isLeafKind(n) ? e : undefined}
+            snap={snap}
+          />
           {leaves.length > 0 && (
             <button
               type="button"
@@ -324,7 +356,7 @@ function PhoneTree({ graph, onOpen }: { graph: TopoGraph; onOpen: (n: TopoNode) 
         .flatMap((root) => [
           <li key={root.id} className="net-tree-item">
             <div className="net-tree-row">
-              <NodeButton n={root} onOpen={onOpen} />
+              <NodeButton n={root} onOpen={onOpen} snap={snap} />
             </div>
           </li>,
           ...(kids.get(root.id) ?? []).map(render),
@@ -333,7 +365,15 @@ function PhoneTree({ graph, onOpen }: { graph: TopoGraph; onOpen: (n: TopoNode) 
   );
 }
 
-export function TopologyMap({ api, onOpen }: { api: NetworkApi; onOpen: (n: TopoNode) => void }) {
+export function TopologyMap({
+  api,
+  onOpen,
+  snap,
+}: {
+  api: NetworkApi;
+  onOpen: (n: TopoNode) => void;
+  snap?: NetSnapshot;
+}) {
   const { graph, error } = useTopology(api);
   const phone = usePhone();
   if (error && !graph)
@@ -364,9 +404,9 @@ export function TopologyMap({ api, onOpen }: { api: NetworkApi; onOpen: (n: Topo
         )}
       </div>
       {phone ? (
-        <PhoneTree graph={graph} onOpen={onOpen} />
+        <PhoneTree graph={graph} onOpen={onOpen} snap={snap} />
       ) : (
-        <DesktopMap graph={graph} onOpen={onOpen} />
+        <DesktopMap graph={graph} onOpen={onOpen} snap={snap} />
       )}
       <footer className="net-topo-legend" data-testid="network-topo-legend">
         <span data-type="wired">kabel</span>

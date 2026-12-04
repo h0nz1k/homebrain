@@ -89,8 +89,10 @@ export const networkStyles = `
 .net-apl { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding-top: 14px; border-top: 1px solid var(--hb-edge, var(--hb-fill-strong)); }
 .net-apl:first-child { padding-top: 0; border-top: 0; }
 .net-apl-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; min-width: 0; }
-.net-apl-title { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-width: 0; }
-.net-apl-name { font-size: 16px; font-weight: 600; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.net-apl-title { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; flex: 1; min-width: 0; }
+.net-apl-name-row { display: flex; align-items: center; gap: 8px; min-width: 0; width: 100%; }
+.net-apl-name { font-size: 16px; font-weight: 600; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+.net-apl-flags { display: flex; flex-wrap: wrap; gap: 4px 6px; min-width: 0; width: 100%; }
 .net-apl-flag { max-width: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: help; }
 .net-apl-count { display: inline-flex; align-items: baseline; gap: 5px; white-space: nowrap; }
 .net-apl-count strong { font-size: 24px; font-weight: 650; line-height: 1.15; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
@@ -274,7 +276,8 @@ export const networkStyles = `
 .net-topo-node[data-severity='critical'] { box-shadow: var(--hb-elev-1), inset 0 0 0 1.5px var(--hb-crit); }
 .net-topo-node[data-severity='critical'] .net-topo-tile { background: color-mix(in srgb, var(--hb-crit) 14%, var(--hb-s1)); color: var(--hb-crit); }
 .net-topo-node[data-severity='warning'] { box-shadow: var(--hb-elev-1), inset 0 0 0 1.5px var(--hb-warn); }
-.net-topo-node[data-severity='warning'] .net-topo-tile { background: color-mix(in srgb, var(--hb-warn) 16%, var(--hb-s1)); color: var(--hb-warn); }
+/* Item 4: warning tile stays neutral — border + dot only indicate the warning, no fill. */
+.net-topo-node[data-severity='warning'] .net-topo-tile { background: var(--hb-fill); color: var(--hb-t1); }
 .net-topo-node[data-severity='critical'] .net-topo-dot { background: var(--hb-crit); }
 .net-topo-node[data-severity='warning'] .net-topo-dot { background: var(--hb-warn); }
 .net-topo-copy { display: flex; flex-direction: column; min-width: 0; flex: 1; }
@@ -386,6 +389,9 @@ export const networkStyles = `
 /* Topology tile: DeviceIcon fills ~70% of the tile (item 7: 40 px tile → 28 px, 32 px tree tile → 22 px) */
 .net-topo-tile .hb-device-icon { width: 28px; height: 28px; }
 .net-tree .net-topo-tile .hb-device-icon { width: 22px; height: 22px; }
+/* Item 4: all switch kinds use the same icon box so USW Flex/Ultra are not ~40 % of the tile. */
+.net-topo-tile .hb-device-icon[data-kind^='switch'] { width: 30px; height: 30px; }
+.net-tree .net-topo-tile .hb-device-icon[data-kind^='switch'] { width: 24px; height: 24px; }
 
 
 .gw-card { gap: 14px; }
@@ -490,5 +496,40 @@ export const networkStyles = `
 @media (max-width: 600px) {
   .gw-row { grid-template-columns: 1fr 1fr; }
   .gw-row-detail, .gw-row-note { grid-column: 1 / -1; text-align: left; padding-left: 0; }
+}
+
+/* Item 5: Zátěž header meta on its own line under the title on phone (<560 px). */
+@media (max-width: 560px) {
+  .net-apl-card .net-card-head { flex-direction: column; align-items: flex-start; }
+}
+
+/* Item 6: Tipy — chips go BELOW the tip text, not in a side column. */
+.net-tip { display: flex; flex-direction: column; gap: 4px; padding: 10px 0; border-top: 1px solid var(--hb-edge); }
+.net-tip:first-child { border-top: 0; padding-top: 0; }
+.net-tip-label { font-size: 14px; font-weight: 500; }
+.net-tip-detail { color: var(--hb-t2); font-size: 13px; line-height: 1.45; }
+.net-tip-chips { display: flex; flex-wrap: wrap; gap: 4px 6px; margin-top: 2px; }
+.net-tip-chip { font-size: 12px; padding: 1px 7px 1px 3px; }
+
+/* Item 7: „přes" prefix label in client→AP chip. */
+.net-problem-dev-chip-prefix { font-size: 11px; font-weight: 500; color: var(--hb-t3); margin-right: 2px; }
+
+/* Item 8: Dark theme — light-body devices (switches, APs) must reach the same visual weight
+   as on light theme. Raise --hb-dev-* edge/body tokens in the .net scope only (never tokens.css). */
+[data-theme='dark'] .net {
+  --hb-dev-edge: rgba(200, 215, 235, 0.55);
+  --hb-dev-dark-stroke: rgba(255, 255, 255, 0.4);
+  --hb-dev-body: #d8dde3;
+  --hb-dev-face: #edf0f5;
+  --hb-dev-detail: #9aa8b8;
+}
+@media (prefers-color-scheme: dark) {
+  [data-theme='system'] .net {
+    --hb-dev-edge: rgba(200, 215, 235, 0.55);
+    --hb-dev-dark-stroke: rgba(255, 255, 255, 0.4);
+    --hb-dev-body: #d8dde3;
+    --hb-dev-face: #edf0f5;
+    --hb-dev-detail: #9aa8b8;
+  }
 }
 `;

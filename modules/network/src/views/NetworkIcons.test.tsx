@@ -12,6 +12,7 @@ import type { NetSnapshot } from '../types.js';
 import NetworkView from './NetworkView.js';
 import { ApLoad } from './ApLoad.js';
 import { TopologyMap } from './TopologyMap.js';
+import { deviceTone } from '../format.js';
 
 afterEach(cleanup);
 
@@ -59,17 +60,26 @@ describe('ProblemCard device chips', () => {
     // If no switch problem card exists in this scenario, that's acceptable too
   });
 
-  it('shows no device chip for client targets', async () => {
+  it('shows AP chip with „přes" prefix for client targets (item 7)', async () => {
     setNetworkApiFactory(() =>
       createMockNetworkApi({ role: 'owner', scenario: 'problems', unifi: true }),
     );
     render(<NetworkView store={{} as never} bindings={{}} />);
     await screen.findByTestId('network-hero');
     const cards = screen.getAllByTestId('network-problem');
-    // The 'important_weak_signal:c-tablet' problem has target.kind = 'client'
-    const clientCard = cards.find((c) => c.getAttribute('data-rule') === 'important_weak_signal');
+    // The 'important_wrong_ap:c-tablet' problem has target.kind = 'client'
+    // c-tablet in problems scenario is on ap-pracovna → chip should show that AP
+    const clientCard = cards.find((c) => c.getAttribute('data-rule') === 'important_wrong_ap');
     if (clientCard) {
-      expect(clientCard.querySelector('[data-testid="network-problem-dev-chip"]')).toBeNull();
+      // Client-target card now shows the AP chip with „přes" prefix
+      const chip = clientCard.querySelector('[data-testid="network-problem-dev-chip"]');
+      expect(chip).toBeTruthy();
+      // Must contain a device icon
+      expect(chip!.querySelector('.hb-device-icon')).toBeTruthy();
+      // Must have the „přes" prefix span
+      const prefix = chip!.querySelector('.net-problem-dev-chip-prefix');
+      expect(prefix).toBeTruthy();
+      expect(prefix!.textContent).toBe('přes');
     }
   });
 });
@@ -192,7 +202,7 @@ describe('TopologyMap DeviceIcon nodes', () => {
 // ─── Item 3: status dot – Obývák radio problem → warning dot on AP ────────────
 
 describe('Status dot convention (item 3)', () => {
-  it('Obývák AP shows data-problem=warning from radio problem (not direct ap target)', async () => {
+  it('Obývák AP shows data-problem=critical from radio problem + busy channel', async () => {
     setNetworkApiFactory(() =>
       createMockNetworkApi({ role: 'owner', scenario: 'problems', unifi: true }),
     );
@@ -201,8 +211,8 @@ describe('Status dot convention (item 3)', () => {
     const apSpans = within(house).getAllByTestId('network-ap');
     const obyvak = apSpans.find((el) => el.textContent?.includes('Obývák'));
     expect(obyvak).toBeTruthy();
-    // deviceWorstSeverity detects the radio problem → data-problem should be 'warning'
-    expect(obyvak!.getAttribute('data-problem')).toBe('warning');
+    // deviceTone combines the radio problem with the busy-channel load tone (78 %) → critical
+    expect(obyvak!.getAttribute('data-problem')).toBe('critical');
   });
 
   it('healthy AP (no problems) has no data-problem attribute', async () => {
@@ -259,5 +269,39 @@ describe('Icon box sizes (item 4)', () => {
     for (const row of rows) {
       expect(row.querySelector('.net-di-row')).toBeTruthy();
     }
+  });
+});
+
+// ─── Item 3: deviceTone — Obývák with channel_busy crit load → critical ───────
+
+describe('deviceTone (item 3)', () => {
+  it('Obývák with crit channel-busy load flag returns critical', async () => {
+    // With unifi=true + scenario=problems, ap-obyvak has 5 GHz utilization=78% > UTIL_CRIT.
+    const snap = await createMockNetworkApi({
+      scenario: 'problems',
+      unifi: true,
+      now: () => 1_800_000_000,
+    }).get();
+    // Obývák AP should have crit load tone → deviceTone returns 'critical'
+    expect(deviceTone('ap-obyvak', snap)).toBe('critical');
+  });
+
+  it('healthy AP (ok scenario) returns null', async () => {
+    const snap = await createMockNetworkApi({
+      scenario: 'ok',
+      unifi: false,
+      now: () => 1_800_000_000,
+    }).get();
+    expect(deviceTone('ap-pracovna', snap)).toBeNull();
+  });
+
+  it('AP with only warning problem (no crit load) returns warning', async () => {
+    // Terasa in problems scenario has ap_flapping → warning severity problem
+    const snap = await createMockNetworkApi({
+      scenario: 'problems',
+      unifi: false,
+      now: () => 1_800_000_000,
+    }).get();
+    expect(deviceTone('ap-terasa', snap)).toBe('warning');
   });
 });
