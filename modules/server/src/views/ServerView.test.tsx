@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { ModuleViewProps } from '@homebrain/ha-client';
 import { setServerApiFactory } from '../api.js';
-import { createMockServerApi, type ServerScenario } from '../mock.js';
+import { createMockServerApi, createMockSnapshot, type ServerScenario } from '../mock.js';
 import ServerView from './ServerView.js';
 
 const NB = '\u00a0';
@@ -39,11 +39,34 @@ describe('ServerView', () => {
     show('down');
     expect((await screen.findByTestId('server-headline')).textContent).toBe('Server nedostupný');
     expect(screen.queryByTestId('server-tile-cpu')).toBeNull();
+    expect(screen.queryByTestId('server-temperatures-note')).toBeNull();
+    expect(screen.queryByTestId('server-disks-note')).toBeNull();
   });
 
   it('bez Glances API vysvětlí, odkud se berou VM', async () => {
     show('noapi');
     expect((await screen.findByTestId('server-vms-note')).textContent).toContain('Glances API');
+  });
+
+  it('při chybějících údajích o discích a teplotách ukáže stručné vysvětlení', async () => {
+    setServerApiFactory(() => ({
+      ...createMockServerApi(),
+      get: async () => ({
+        ...createMockSnapshot(),
+        disks: [],
+        swap: undefined,
+        temperatures: { cpu_max: null, composite: null, sensors: [] },
+      }),
+    }));
+    render(<ServerView {...({ connection: {} } as unknown as ModuleViewProps)} />);
+    expect((await screen.findByTestId('server-disks-note')).textContent).toBe(
+      'Údaje o discích nejsou k dispozici – Glances neposílá data',
+    );
+    expect(screen.getByTestId('server-temperatures-note').textContent).toBe(
+      'Teploty nejsou k dispozici – Glances neposílá data',
+    );
+    expect(screen.queryByTestId('server-disks')).toBeNull();
+    expect(screen.queryByTestId('server-tile-temp')).toBeNull();
   });
 
   it('nepřipojené Glances = prázdný stav', async () => {

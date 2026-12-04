@@ -274,8 +274,10 @@ function Tiles({ snap, history }: { snap: ServerSnapshot; history: ServerHistory
   const limits = snap.thresholds ?? { memory: DEFAULT_LIMITS, disk: DEFAULT_LIMITS };
   const mem = snap.memory;
   const temps = snap.temperatures;
-  const cores = (temps?.sensors ?? []).filter((t) => /^core/i.test(t.label));
-  const disk = (temps?.sensors ?? []).find((t) => t.kind === 'disk');
+  const sensors = temps?.sensors ?? [];
+  const cores = sensors.filter((t) => /^core/i.test(t.label));
+  const disk = sensors.find((t) => t.kind === 'disk');
+  const primaryTemp = temps?.cpu_max ?? temps?.composite ?? sensors[0]?.value;
   const net = snap.network?.interfaces.find((i) => i.name === snap.network?.primary);
   const memTone = barTone(mem?.percent, limits.memory);
   const cpuCores = snap.cpu?.cores;
@@ -323,31 +325,41 @@ function Tiles({ snap, history }: { snap: ServerSnapshot; history: ServerHistory
           warnLimit={limits.memory[0]}
         />
       </Tile>
-      <Tile
-        id="temp"
-        label="Teploty"
-        tone={levelTone(worst((temps?.sensors ?? []).map((t) => t.level)))}
-        value={fmtTemp(temps?.cpu_max)}
-        sub={
-          <>
-            {disk ? `NVMe ${fmtTemp(disk.value)}` : 'nejteplejší jádro'}
-            {cores.length > 0 && (
-              <span className="srv-cores">
-                {' · jádra '}
-                {cores.map((c) => Math.round(c.value)).join(' · ')}
-              </span>
-            )}
-          </>
-        }
-      >
-        <Trend
-          history={history}
-          metrics={[{ series: 'temperature', current: temps?.cpu_max }]}
-          format={fmtTemp}
-          title="Teploty"
-          updatedAt={snap.updated_at}
-        />
-      </Tile>
+      {primaryTemp != null ? (
+        <Tile
+          id="temp"
+          label="Teploty"
+          tone={levelTone(worst(sensors.map((t) => t.level)))}
+          value={fmtTemp(primaryTemp)}
+          sub={
+            <>
+              {disk
+                ? `NVMe ${fmtTemp(disk.value)}`
+                : cores.length
+                  ? 'nejteplejší jádro'
+                  : 'čidlo serveru'}
+              {cores.length > 0 && (
+                <span className="srv-cores">
+                  {' · jádra '}
+                  {cores.map((c) => Math.round(c.value)).join(' · ')}
+                </span>
+              )}
+            </>
+          }
+        >
+          <Trend
+            history={history}
+            metrics={[{ series: 'temperature', current: temps?.cpu_max }]}
+            format={fmtTemp}
+            title="Teploty"
+            updatedAt={snap.updated_at}
+          />
+        </Tile>
+      ) : (
+        <p className="srv-note" data-testid="server-temperatures-note">
+          Teploty nejsou k dispozici – Glances neposílá data
+        </p>
+      )}
       <Tile
         id="net"
         label="Síť"
@@ -377,14 +389,32 @@ function Tiles({ snap, history }: { snap: ServerSnapshot; history: ServerHistory
   );
 }
 
+/** Show host filesystem usage and swap when Glances reports them. */
 function Disks({ snap }: { snap: ServerSnapshot }) {
   const limits = snap.thresholds?.disk ?? DEFAULT_LIMITS;
   const swap = snap.swap;
+  const disks = snap.disks ?? [];
+  if (
+    !swap?.total_bytes &&
+    !disks.some(
+      (disk) => disk.percent != null || disk.size_bytes != null || disk.free_bytes != null,
+    )
+  )
+    return (
+      <p
+        className="srv-note"
+        data-testid="server-disks-note"
+        id={SERVER_ANCHORS.disk}
+        tabIndex={-1}
+      >
+        Údaje o discích nejsou k dispozici – Glances neposílá data
+      </p>
+    );
   return (
     <Card className="srv-panel" data-testid="server-disks" id={SERVER_ANCHORS.disk} tabIndex={-1}>
       <h3>Disky</h3>
       <ul className="srv-list">
-        {(snap.disks ?? []).map((d) => {
+        {disks.map((d) => {
           const tone = barTone(d.percent, limits);
           return (
             <li key={d.mount} data-testid="server-disk" data-tone={tone}>

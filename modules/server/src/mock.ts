@@ -393,6 +393,14 @@ export function createMockSnapshot(scenario: ServerScenario = 'ok'): ServerSnaps
       vms: { status: 'down', items: [] },
     };
 
+  const network = {
+    primary: 'vmbr0',
+    interfaces: [
+      { name: 'vmbr0', rx_bps: 1_284_000, tx_bps: 212_000 },
+      { name: 'enp1s0', rx_bps: 1_280_000, tx_bps: 210_000 },
+    ],
+  };
+
   // NAS-only scenarios: minimal Glances base + NAS data, no Proxmox guests.
   if (scenario.startsWith('nas-')) {
     const nas = mockNas(scenario);
@@ -462,6 +470,10 @@ export function createMockSnapshot(scenario: ServerScenario = 'ok'): ServerSnaps
         total_bytes: 31.2 * GIB,
         level: 'ok',
       },
+      disks: mockHostDisks(41),
+      temperatures: mockHostTemperatures(),
+      network,
+      up_since: hoursAgo(HOST_UPTIME_H),
       verdict: { severity, reasons },
       vms: { status: 'off', items: [] },
       nas,
@@ -503,16 +515,7 @@ export function createMockSnapshot(scenario: ServerScenario = 'ok'): ServerSnaps
     : reasons.length
       ? 'warning'
       : 'ok';
-  const rootSize = 93.9 * GIB;
   const used = (TOTAL * memPct) / 100;
-  const temp = (label: string, value: number, kind: 'cpu' | 'disk') => ({
-    label,
-    value,
-    kind,
-    warning: kind === 'cpu' ? 90 : 70,
-    critical: kind === 'cpu' ? 105 : 80,
-    level: 'ok' as Level,
-  });
   return {
     available: true,
     state: 'ok',
@@ -536,51 +539,9 @@ export function createMockSnapshot(scenario: ServerScenario = 'ok'): ServerSnaps
       level: lvl(memPct, 85, 95),
     },
     swap: { percent: 3, used_bytes: 0.24 * GIB, total_bytes: 8 * GIB },
-    disks: [
-      {
-        mount: '/',
-        percent: rootPct,
-        used_bytes: (rootSize * rootPct) / 100,
-        free_bytes: rootSize * (1 - rootPct / 100),
-        size_bytes: rootSize,
-        level: lvl(rootPct, 85, 95),
-      },
-      {
-        mount: '/mnt/data',
-        percent: 62.5,
-        used_bytes: 1164 * GIB,
-        free_bytes: 698 * GIB,
-        size_bytes: 1862 * GIB,
-        level: 'ok',
-      },
-      {
-        mount: '/boot/efi',
-        percent: 0.4,
-        used_bytes: 0.004 * GIB,
-        free_bytes: 1 * GIB,
-        size_bytes: 1 * GIB,
-        level: 'ok',
-      },
-    ],
-    temperatures: {
-      cpu_max: 53,
-      composite: 41.9,
-      sensors: [
-        temp('Package id 0', 53, 'cpu'),
-        temp('Core 0', 48, 'cpu'),
-        temp('Core 1', 51, 'cpu'),
-        temp('Core 2', 49, 'cpu'),
-        temp('Core 3', 53, 'cpu'),
-        temp('Composite', 41.9, 'disk'),
-      ],
-    },
-    network: {
-      primary: 'vmbr0',
-      interfaces: [
-        { name: 'vmbr0', rx_bps: 1_284_000, tx_bps: 212_000 },
-        { name: 'enp1s0', rx_bps: 1_280_000, tx_bps: 210_000 },
-      ],
-    },
+    disks: mockHostDisks(rootPct),
+    temperatures: mockHostTemperatures(),
+    network,
     diskio: {
       primary: 'nvme0n1',
       disks: [{ name: 'nvme0n1', read_bps: 2_410_000, write_bps: 862_000 }],
@@ -599,6 +560,61 @@ export function createMockSnapshot(scenario: ServerScenario = 'ok'): ServerSnaps
   };
 }
 
+/** Synthetic host mounts shared by Glances and NAS scenarios. */
+function mockHostDisks(rootPct: number): NonNullable<ServerSnapshot['disks']> {
+  const rootSize = 93.9 * GIB;
+  return [
+    {
+      mount: '/',
+      percent: rootPct,
+      used_bytes: (rootSize * rootPct) / 100,
+      free_bytes: rootSize * (1 - rootPct / 100),
+      size_bytes: rootSize,
+      level: lvl(rootPct, 85, 95),
+    },
+    {
+      mount: '/mnt/data',
+      percent: 62.5,
+      used_bytes: 1164 * GIB,
+      free_bytes: 698 * GIB,
+      size_bytes: 1862 * GIB,
+      level: 'ok',
+    },
+    {
+      mount: '/boot/efi',
+      percent: 0.4,
+      used_bytes: 0.004 * GIB,
+      free_bytes: 1 * GIB,
+      size_bytes: 1 * GIB,
+      level: 'ok',
+    },
+  ];
+}
+
+/** Synthetic Glances readings for the processor and host drive. */
+function mockHostTemperatures(): NonNullable<ServerSnapshot['temperatures']> {
+  const temp = (label: string, value: number, kind: 'cpu' | 'disk') => ({
+    label,
+    value,
+    kind,
+    warning: kind === 'cpu' ? 90 : 70,
+    critical: kind === 'cpu' ? 105 : 80,
+    level: 'ok' as Level,
+  });
+  return {
+    cpu_max: 53,
+    composite: 41.9,
+    sensors: [
+      temp('Package id 0', 53, 'cpu'),
+      temp('Core 0', 48, 'cpu'),
+      temp('Core 1', 51, 'cpu'),
+      temp('Core 2', 49, 'cpu'),
+      temp('Core 3', 53, 'cpu'),
+      temp('Composite', 41.9, 'disk'),
+    ],
+  };
+}
+
 /** Deterministic 24 h of 5-minute means (smooth daily rhythm + small noise). */
 export function createMockHistory(
   scenario: ServerScenario = 'ok',
@@ -609,7 +625,6 @@ export function createMockHistory(
   if (guest) return guestHistory(scenario, guest);
   if (scenario === 'unconfigured' || scenario === 'down' || scenario === 'proxmox-noglances')
     return { hours: 24, series: {} };
-  if (scenario.startsWith('nas-')) return nasHostHistory();
   const end = Math.floor(Date.now() / 300_000) * 300_000;
   const n = 288;
   const wave = (i: number, base: number, amp: number, phase = 0, noise = 0.08) =>
@@ -620,7 +635,8 @@ export function createMockHistory(
   const series = (fn: (i: number) => number): Array<[number, number]> =>
     Array.from({ length: n }, (_, i) => [end - (n - 1 - i) * 300_000, Math.round(fn(i) * 10) / 10]);
   // Same band as the live value in createMockSnapshot (only warn/crit run hot).
-  const memBase = scenario === 'warn' || scenario === 'crit' ? 84 : 63;
+  const nasScenario = scenario.startsWith('nas-');
+  const memBase = nasScenario ? 55 : scenario === 'warn' || scenario === 'crit' ? 84 : 63;
   return {
     hours: 24,
     series: {
@@ -658,24 +674,6 @@ function nasHistory(): ServerHistory {
       net_up: series((i) => wave(i, 1_200_000, 700_000, 2.5, 3, 0.2)),
       // Download: gentler and larger, out of phase with upload
       net_down: series((i) => wave(i, 3_400_000, 1_500_000, 0.5, 1, 0.3)),
-    },
-  };
-}
-
-/** Minimal host history for NAS scenarios (the server is there but not the focus). */
-function nasHostHistory(): ServerHistory {
-  const end = Math.floor(Date.now() / 300_000) * 300_000;
-  const n = 288;
-  const series = (base: number, amp: number): Array<[number, number]> =>
-    Array.from({ length: n }, (_, i) => [
-      end - (n - 1 - i) * 300_000,
-      Math.max(0, base + amp * Math.sin((i / n) * Math.PI * 2)),
-    ]);
-  return {
-    hours: 24,
-    series: {
-      cpu: series(18, 6),
-      memory: series(55, 3),
     },
   };
 }
