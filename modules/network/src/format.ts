@@ -189,10 +189,11 @@ export function statTiles(snap: NetSnapshot): StatTile[] {
   const net = snap.internet;
   const apsOn = snap.aps.filter(isOnline).length;
   const swOn = snap.switches.filter(isOnline).length;
-  const badAp = snap.problems.find((p) => p.target.kind === 'ap' && SERIOUS.has(p.severity));
   const wifi = snap.clients.filter((c) => c.online && !c.wired).length;
   const wired = snap.clients.filter((c) => c.online && c.wired).length;
   const clientTotal = snap.aps.reduce((n, a) => n + (a.clients ?? 0), 0);
+  // Count of APs needing attention: any problem or non-ok load tone (same basis as Zátěž summary).
+  const apNeedAttention = snap.aps.filter((a) => deviceTone(a.id, snap) !== null).length;
   return [
     {
       id: 'internet',
@@ -212,13 +213,18 @@ export function statTiles(snap: NetSnapshot): StatTile[] {
       id: 'aps',
       label: 'Wi-Fi body',
       value: `${apsOn} / ${snap.aps.length}`,
-      detail: badAp
-        ? `${new Set(snap.problems.filter((p) => p.target.kind === 'ap' && SERIOUS.has(p.severity)).map((p) => p.target.id)).size} nestabilní`
+      detail: apNeedAttention
+        ? czCount(
+            apNeedAttention,
+            'bod potřebuje pozornost',
+            'body potřebují pozornost',
+            'bodů potřebuje pozornost',
+          )
         : apsOn === snap.aps.length
           ? 'vše online'
           : 'některé offline',
       tone: apsOn < snap.aps.length ? 'warn' : 'ok',
-      ...(badAp ? { detailTone: 'warn' as const } : {}),
+      ...(apNeedAttention > 0 ? { detailTone: 'warn' as const } : {}),
     },
     {
       id: 'switches',

@@ -94,8 +94,12 @@ describe('Síť format', () => {
       ['switches', '3 / 3'],
       ['clients', '31'],
     ]);
-    // All 7 APs are online: the count stays calm, only „1 nestabilní“ is amber.
-    expect(tiles[1]).toMatchObject({ tone: 'ok', detail: '1 nestabilní', detailTone: 'warn' });
+    // All 7 APs are online: the count stays calm, only the attention count is amber.
+    expect(tiles[1]).toMatchObject({
+      tone: 'ok',
+      detail: '1 bod potřebuje pozornost',
+      detailTone: 'warn',
+    });
   });
 
   it('floors top-down with outdoor last and switches on their floor', async () => {

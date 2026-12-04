@@ -218,7 +218,7 @@ export function GatewayCard({
       {/* Header row */}
       <header className="net-card-head gw-header">
         <div className="net-card-head-with-icon">
-          <DeviceIcon kind="router" size={40} className="net-di-hdr" />
+          <DeviceIcon kind="router" size={32} className="net-di-hdr" />
           <header className="net-card-head">
             <h3>Internetová brána</h3>
             <div className="gw-pills">

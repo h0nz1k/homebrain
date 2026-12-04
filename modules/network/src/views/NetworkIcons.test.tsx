@@ -72,12 +72,13 @@ describe('ProblemCard device chips', () => {
     const clientCard = cards.find((c) => c.getAttribute('data-rule') === 'important_wrong_ap');
     if (clientCard) {
       // Client-target card now shows the AP chip with „přes" prefix
-      const chip = clientCard.querySelector('[data-testid="network-problem-dev-chip"]');
-      expect(chip).toBeTruthy();
-      // Must contain a device icon
-      expect(chip!.querySelector('.hb-device-icon')).toBeTruthy();
-      // Must have the „přes" prefix span
-      const prefix = chip!.querySelector('.net-problem-dev-chip-prefix');
+      const chips = clientCard.querySelectorAll('[data-testid="network-problem-dev-chip"]');
+      // First chip = the affected client (no prefix), second = the AP with „přes"
+      expect(chips.length).toBe(2);
+      expect(chips[0]!.querySelector('.net-problem-dev-chip-prefix')).toBeNull();
+      const chip = chips[1]!;
+      expect(chip.querySelector('.hb-device-icon')).toBeTruthy();
+      const prefix = chip.querySelector('.net-problem-dev-chip-prefix');
       expect(prefix).toBeTruthy();
       expect(prefix!.textContent).toBe('přes');
     }

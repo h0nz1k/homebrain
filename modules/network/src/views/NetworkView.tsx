@@ -57,13 +57,6 @@ const TABS: ReadonlyArray<readonly [TabId, string]> = [
   ['hoste', 'Hosté'],
 ];
 const POLL_MS = 30_000;
-const SEV_LABEL: Record<string, string> = {
-  critical: 'Problém',
-  warning: 'Upozornění',
-  notice: 'Tip',
-  info: 'Info',
-};
-const SEV_TONE = { critical: 'crit', warning: 'warn', notice: 'neutral', info: 'neutral' } as const;
 const problemAnchor = (id: string) => `network-problem-${id}`;
 
 function scrollToProblem(id: string) {
@@ -113,6 +106,17 @@ function useNetwork(api: NetworkApi | null, admin: boolean) {
 function Hero({ snap }: { snap: NetSnapshot }) {
   const hero = heroModel(snap);
   const tiles = statTiles(snap);
+  // Resolve the hero problem's device for the headline icon (item 8)
+  const topProblem = hero.topId ? snap.problems.find((p) => p.id === hero.topId) : null;
+  const topDevice = topProblem ? problemDevice(topProblem, snap) : null;
+  const topDeviceKind = topDevice
+    ? deviceKind({
+        role: snap.aps.some((a) => a.id === topDevice.id) ? 'ap' : 'switch',
+        model: topDevice.model,
+        model_label: topDevice.model_label,
+        ports: topDevice.ports?.length,
+      })
+    : null;
   return (
     <Card
       className="hb-hero net-hero"
@@ -127,7 +131,20 @@ function Hero({ snap }: { snap: NetSnapshot }) {
         >
           {hero.badge}
         </Pill>
-        <h2 data-testid="network-headline">{glue(hero.headline)}</h2>
+        <h2
+          data-testid="network-headline"
+          className={topDeviceKind ? 'net-hero-headline-with-icon' : undefined}
+        >
+          {topDeviceKind && (
+            <DeviceIcon
+              kind={topDeviceKind}
+              size={28}
+              className="net-di-row net-hero-dev-icon"
+              aria-hidden={true}
+            />
+          )}
+          {glue(hero.headline)}
+        </h2>
         {hero.context && <p>{glue(hero.context)}</p>}
         {hero.topId && (
           <Button
@@ -165,71 +182,77 @@ function House({ snap }: { snap: NetSnapshot }) {
     <Card className="net-card" data-testid="network-house">
       <header className="net-card-head">
         <h3>Dům</h3>
-        <span>Wi-Fi body podle pater</span>
+        <span>Wi-Fi body a switche podle pater</span>
       </header>
       <div className="net-floors">
         {rows.map((f) => (
           <div key={f.id} className="net-floor" data-outdoor={f.id === 'outdoor' || undefined}>
             <span className="net-floor-name">{f.name}</span>
             <div className="net-floor-aps">
-              {f.aps.map((a) => {
-                const apKind = deviceKind({
-                  role: 'ap',
-                  model: a.model,
-                  model_label: a.model_label,
-                  ports: a.ports?.length,
-                });
-                return (
-                  <span
-                    key={a.id}
-                    className="net-ap"
-                    data-problem={a.problem ?? undefined}
-                    data-testid="network-ap"
-                    id={`network-ap-${a.id}`}
-                    tabIndex={-1}
-                  >
-                    <span className="net-ap-ico">
-                      <DeviceIcon kind={apKind} size={28} className="net-di-row" />
-                      <span className="net-ap-dot" aria-hidden="true" />
-                    </span>
-                    <span className="net-ap-name">{a.name}</span>
-                    <span className="net-ap-n">{isOnline(a) ? (a.clients ?? 0) : 'offline'}</span>
-                  </span>
-                );
-              })}
-              {f.switchDevices.length > 0 && f.switchDevices.length <= 3
-                ? f.switchDevices.map((sw) => {
-                    const swKind = deviceKind({
-                      role: 'switch',
-                      model: sw.model,
-                      model_label: sw.model_label,
-                      ports: sw.ports?.length,
-                    });
-                    return (
-                      <span
-                        key={sw.id}
-                        className="net-ap net-sw net-sw-chip"
-                        data-problem={sw.problem ?? undefined}
-                        data-testid="network-floor-switch"
-                      >
-                        <span className="net-ap-ico">
-                          <DeviceIcon kind={swKind} size={28} className="net-di-row" />
-                          <span className="net-ap-dot" aria-hidden="true" />
-                        </span>
-                        <span className="net-sw-chip-name">{sw.name}</span>
-                      </span>
-                    );
-                  })
-                : f.switches > 0 && (
-                    <span className="net-ap net-sw" data-testid="network-floor-switches">
+              <div className="net-floor-aps-row">
+                {f.aps.map((a) => {
+                  const apKind = deviceKind({
+                    role: 'ap',
+                    model: a.model,
+                    model_label: a.model_label,
+                    ports: a.ports?.length,
+                  });
+                  return (
+                    <span
+                      key={a.id}
+                      className="net-ap"
+                      data-problem={a.problem ?? undefined}
+                      data-testid="network-ap"
+                      id={`network-ap-${a.id}`}
+                      tabIndex={-1}
+                    >
                       <span className="net-ap-ico">
-                        <DeviceIcon kind="switch-compact" size={28} className="net-di-row" />
+                        <DeviceIcon kind={apKind} size={28} className="net-di-row" />
+                        <span className="net-ap-dot" aria-hidden="true" />
                       </span>
-                      <span className="net-ap-name">
-                        {czCount(f.switches, 'switch', 'switche', 'switchů')}
-                      </span>
+                      <span className="net-ap-name">{a.name}</span>
+                      <span className="net-ap-n">{isOnline(a) ? (a.clients ?? 0) : 'offline'}</span>
                     </span>
-                  )}
+                  );
+                })}
+              </div>
+              {(f.switchDevices.length > 0 || f.switches > 0) && (
+                <div className="net-floor-sws-row">
+                  {f.switchDevices.length > 0 && f.switchDevices.length <= 3
+                    ? f.switchDevices.map((sw) => {
+                        const swKind = deviceKind({
+                          role: 'switch',
+                          model: sw.model,
+                          model_label: sw.model_label,
+                          ports: sw.ports?.length,
+                        });
+                        return (
+                          <span
+                            key={sw.id}
+                            className="net-ap net-sw net-sw-chip"
+                            data-problem={sw.problem ?? undefined}
+                            data-testid="network-floor-switch"
+                          >
+                            <span className="net-ap-ico">
+                              <DeviceIcon kind={swKind} size={28} className="net-di-row" />
+                              <span className="net-ap-dot" aria-hidden="true" />
+                            </span>
+                            <span className="net-sw-chip-name">{sw.name}</span>
+                          </span>
+                        );
+                      })
+                    : f.switches > 0 && (
+                        <span className="net-ap net-sw" data-testid="network-floor-switches">
+                          <span className="net-ap-ico">
+                            <DeviceIcon kind="switch-compact" size={28} className="net-di-row" />
+                          </span>
+                          <span className="net-ap-name">
+                            {czCount(f.switches, 'switch', 'switche', 'switchů')}
+                          </span>
+                        </span>
+                      )}
+                </div>
+              )}
             </div>
           </div>
         ))}
@@ -261,42 +284,45 @@ function ProblemCard({
   p,
   now,
   inHero,
-  deviceChip,
+  deviceChips,
+  effectiveSeverity,
 }: {
   p: NetProblem;
   now: number;
   inHero: boolean;
-  deviceChip?: { kind: DeviceKind; name: string; prefix?: string };
+  deviceChips?: Array<{ kind: DeviceKind; name: string; prefix?: string }>;
+  effectiveSeverity?: 'critical' | 'warning';
 }) {
   const since = p.since != null ? sinceLabel(p.since, now) : '';
   // „41 min“ once: skip the chip when the context sentence already says it.
   const showSince = since && !p.context.includes(since);
   const showTitle = !inHero || p.rule === 'gateway_internet_down' || p.rule === 'gateway_latency';
+  const sev = effectiveSeverity ?? (p.severity === 'critical' ? 'critical' : 'warning');
+  const pillTone = sev === 'critical' ? 'crit' : 'warn';
+  const pillLabel = sev === 'critical' ? 'Problém' : 'Upozornění';
   return (
     <Card
       id={problemAnchor(p.id)}
       tabIndex={-1}
       className="net-problem"
-      tone={p.severity === 'critical' ? 'critical' : 'warning'}
+      tone={sev}
       data-testid="network-problem"
       data-rule={p.rule}
       data-in-hero={inHero || undefined}
       aria-label={inHero ? p.title : undefined}
     >
       <div className="net-problem-head">
-        <Pill tone={SEV_TONE[p.severity]} size="sm">
-          {SEV_LABEL[p.severity]}
+        <Pill tone={pillTone} size="sm">
+          {pillLabel}
         </Pill>
-        {deviceChip && (
-          <span className="net-problem-dev-chip" data-testid="network-problem-dev-chip">
-            {deviceChip.prefix && (
-              <span className="net-problem-dev-chip-prefix">{deviceChip.prefix}</span>
-            )}
-            <DeviceIcon kind={deviceChip.kind} size={18} className="net-di-chip" />
-            <span className="net-problem-dev-chip-name">{deviceChip.name}</span>
+        {deviceChips?.map((chip, i) => (
+          <span key={i} className="net-problem-dev-chip" data-testid="network-problem-dev-chip">
+            {chip.prefix && <span className="net-problem-dev-chip-prefix">{chip.prefix}</span>}
+            <DeviceIcon kind={chip.kind} size={14} className="net-di-chip" />
+            <span className="net-problem-dev-chip-name">{chip.name}</span>
           </span>
-        )}
-        {p.important && <small>důležité zařízení</small>}
+        ))}
+        {p.important && <small className="net-important-tag">důležité zařízení</small>}
         {showSince && <small>{glue(since)}</small>}
       </div>
       {showTitle ? (
@@ -348,45 +374,65 @@ function Overview({ snap, api, admin }: { snap: NetSnapshot; api: NetworkApi; ad
     !snap.problems.some((p) => p.rule.startsWith('important')) && 'důležitá zařízení',
   ].filter(Boolean);
 
-  /** Resolve the device chip for a problem card (all infra targets + client→AP). */
-  const resolveChip = (
+  /** Resolve device chip(s) for a problem card. Client targets get [clientChip, apChip]. */
+  const resolveChips = (
     p: NetProblem,
-  ): { kind: DeviceKind; name: string; prefix?: string } | undefined => {
+  ): Array<{ kind: DeviceKind; name: string; prefix?: string }> => {
     const { kind } = p.target;
     if (kind === 'gateway') {
-      return { kind: 'router', name: snap.gateway?.name ?? 'Router' };
+      return [{ kind: 'router', name: snap.gateway?.name ?? 'Router' }];
     }
-    // client → show the AP the client is currently connected to, prefixed with „přes"
+    // client → first chip = the client itself, second chip = the AP (with „přes" prefix)
     if (kind === 'client') {
       const client = snap.clients.find((c) => c.id === p.target.id);
-      if (!client?.ap_id) return undefined;
-      const ap = snap.aps.find((a) => a.id === client.ap_id);
-      if (!ap) return undefined;
-      return {
-        kind: deviceKind({
-          role: 'ap',
-          model: ap.model,
-          model_label: ap.model_label,
-          ports: ap.ports?.length,
-        }),
-        name: ap.name,
-        prefix: 'přes',
-      };
+      const chips: Array<{ kind: DeviceKind; name: string; prefix?: string }> = [];
+      if (client) {
+        chips.push({ kind: 'generic', name: client.label ?? client.id });
+      }
+      if (client?.ap_id) {
+        const ap = snap.aps.find((a) => a.id === client.ap_id);
+        if (ap) {
+          chips.push({
+            kind: deviceKind({
+              role: 'ap',
+              model: ap.model,
+              model_label: ap.model_label,
+              ports: ap.ports?.length,
+            }),
+            name: ap.name,
+            prefix: 'přes',
+          });
+        }
+      }
+      return chips;
     }
     // ap / switch / radio / port → resolved by problemDevice
     const dev = problemDevice(p, snap);
-    if (!dev) return undefined;
+    if (!dev) return [];
     const isAp = snap.aps.some((a) => a.id === dev.id);
     const role = isAp ? ('ap' as const) : ('switch' as const);
-    return {
-      kind: deviceKind({
-        role,
-        model: dev.model,
-        model_label: dev.model_label,
-        ports: dev.ports?.length,
-      }),
-      name: dev.name,
-    };
+    return [
+      {
+        kind: deviceKind({
+          role,
+          model: dev.model,
+          model_label: dev.model_label,
+          ports: dev.ports?.length,
+        }),
+        name: dev.name,
+      },
+    ];
+  };
+
+  /** Effective severity for a problem card: use deviceTone when it's stronger than p.severity. */
+  const effectiveSev = (p: NetProblem): 'critical' | 'warning' => {
+    const dev = problemDevice(p, snap);
+    if (dev) {
+      const dt = deviceTone(dev.id, snap);
+      if (dt === 'critical') return 'critical';
+      if (dt === 'warning') return 'warning';
+    }
+    return p.severity === 'critical' ? 'critical' : 'warning';
   };
 
   return (
@@ -421,7 +467,8 @@ function Overview({ snap, api, admin }: { snap: NetSnapshot; api: NetworkApi; ad
               p={p}
               now={now}
               inHero={p.id === heroId}
-              deviceChip={resolveChip(p)}
+              deviceChips={resolveChips(p)}
+              effectiveSeverity={effectiveSev(p)}
             />
           ))}
           {tips.length > 0 && (
@@ -432,26 +479,25 @@ function Overview({ snap, api, admin }: { snap: NetSnapshot; api: NetworkApi; ad
               </header>
               {tips.map((t) => {
                 const fwDevs = t.target.kind === 'firmware' ? firmwareDevices(snap) : [];
-                const tipChip = resolveChip(t);
-                const hasChips = tipChip != null || fwDevs.length > 0;
+                const tipChips = resolveChips(t);
+                const hasChips = tipChips.length > 0 || fwDevs.length > 0;
                 return (
                   <div key={t.id} className="net-tip" data-testid="network-tip">
-                    <span className="net-tip-label">{glue(t.title)}</span>
-                    <small className="net-tip-detail">{glue(t.fix)}</small>
                     {hasChips && (
                       <div className="net-tip-chips">
-                        {tipChip && (
+                        {tipChips.map((chip, i) => (
                           <span
+                            key={i}
                             className="net-problem-dev-chip net-tip-chip"
                             data-testid="network-problem-dev-chip"
                           >
-                            {tipChip.prefix && (
-                              <span className="net-problem-dev-chip-prefix">{tipChip.prefix}</span>
+                            {chip.prefix && (
+                              <span className="net-problem-dev-chip-prefix">{chip.prefix}</span>
                             )}
-                            <DeviceIcon kind={tipChip.kind} size={18} className="net-di-chip" />
-                            <span className="net-problem-dev-chip-name">{tipChip.name}</span>
+                            <DeviceIcon kind={chip.kind} size={14} className="net-di-chip" />
+                            <span className="net-problem-dev-chip-name">{chip.name}</span>
                           </span>
-                        )}
+                        ))}
                         {fwDevs.map((d) => (
                           <span
                             key={d.id}
@@ -465,7 +511,7 @@ function Overview({ snap, api, admin }: { snap: NetSnapshot; api: NetworkApi; ad
                                 model_label: d.model_label,
                                 ports: d.ports?.length,
                               })}
-                              size={18}
+                              size={14}
                               className="net-di-chip"
                             />
                             <span className="net-problem-dev-chip-name">{d.name}</span>
@@ -473,6 +519,8 @@ function Overview({ snap, api, admin }: { snap: NetSnapshot; api: NetworkApi; ad
                         ))}
                       </div>
                     )}
+                    <span className="net-tip-label">{glue(t.title)}</span>
+                    <small className="net-tip-detail">{glue(t.fix)}</small>
                   </div>
                 );
               })}

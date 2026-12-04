@@ -40,6 +40,8 @@ export const networkStyles = `
 }
 .net-hero-copy { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; min-width: 0; }
 .net-hero h2 { font-size: var(--hb-type-display, 30px); line-height: 1.15; letter-spacing: var(--hb-tracking-display, -0.02em); }
+.net-hero-headline-with-icon { display: flex; align-items: center; gap: 10px; }
+.net-hero-dev-icon { flex: none; opacity: 0.85; }
 .net-hero p { color: var(--hb-t2); line-height: var(--hb-leading-body, 1.45); }
 .net-summary-grid { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 16px; align-items: stretch; }
 .net-summary-grid .net-hero { grid-template-columns: minmax(0, 1fr); align-content: center; }
@@ -71,15 +73,17 @@ export const networkStyles = `
 .net-floor {
   display: grid;
   grid-template-columns: 92px minmax(0, 1fr);
-  align-items: center;
+  align-items: flex-start;
   gap: 12px;
   padding: 12px 14px;
   border-radius: var(--hb-radius-md, 14px);
   background: var(--hb-fill);
 }
-.net-floor[data-outdoor] { background: none; box-shadow: inset 0 0 0 1px var(--hb-edge-strong); }
-.net-floor-name { font-size: 13px; font-weight: 600; color: var(--hb-t2); }
-.net-floor-aps { display: flex; flex-wrap: wrap; gap: 8px 18px; }
+.net-floor[data-outdoor] { background: var(--hb-fill); }
+.net-floor-name { font-size: 13px; font-weight: 600; color: var(--hb-t2); padding-top: 2px; }
+.net-floor-aps { display: flex; flex-direction: column; gap: 6px; }
+.net-floor-aps-row { display: flex; flex-wrap: wrap; gap: 8px 18px; }
+.net-floor-sws-row { display: flex; flex-wrap: wrap; gap: 8px 18px; }
 .net-ap { display: inline-flex; align-items: center; gap: 7px; font-size: 14px; }
 .net-ap-n { color: var(--hb-t2); font-variant-numeric: tabular-nums; }
 .net-ap-n::before { content: '· '; }
@@ -88,14 +92,14 @@ export const networkStyles = `
 .net-apl-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px 32px; }
 .net-apl { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding-top: 14px; border-top: 1px solid var(--hb-edge, var(--hb-fill-strong)); }
 .net-apl:first-child { padding-top: 0; border-top: 0; }
-.net-apl-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; min-width: 0; }
+.net-apl-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 12px; min-width: 0; }
 .net-apl-title { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; flex: 1; min-width: 0; }
 .net-apl-name-row { display: flex; align-items: center; gap: 8px; min-width: 0; width: 100%; }
 .net-apl-name { font-size: 16px; font-weight: 600; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
 .net-apl-flags { display: flex; flex-wrap: wrap; gap: 4px 6px; min-width: 0; width: 100%; }
 .net-apl-flag { max-width: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: help; }
-.net-apl-count { display: inline-flex; align-items: baseline; gap: 5px; white-space: nowrap; }
-.net-apl-count strong { font-size: 24px; font-weight: 650; line-height: 1.15; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+.net-apl-count { display: inline-flex; align-items: baseline; gap: 4px; white-space: nowrap; }
+.net-apl-count strong { font-size: 15px; font-weight: 650; line-height: 1.4; font-variant-numeric: tabular-nums; }
 .net-apl-count small { color: var(--hb-t2); font-size: 13px; }
 .net-apl[data-offline] .net-apl-name, .net-apl[data-offline] .net-apl-count { color: var(--hb-t2); }
 .net-load-bar { display: block; height: 4px; border-radius: 99px; background: var(--hb-fill-strong); overflow: hidden; }
@@ -114,13 +118,14 @@ export const networkStyles = `
 .net-band[data-tone='crit'] .net-band-pct { color: var(--hb-crit); }
 .net-apl-why { margin: 0; color: var(--hb-t2); font-size: 13px; line-height: 1.45; }
 .net-apl-meta { color: var(--hb-t2); font-size: 13px; }
-.net-apl-legend { display: flex; align-items: baseline; gap: 8px; font-size: 13px; padding-top: 4px; }
-.net-apl-legend .net-band-meter { width: 24px; transform: translateY(-2px); }
+.net-apl-legend { display: block; font-size: 13px; padding-top: 4px; }
+.net-apl-legend .net-band-meter { display: inline-block; width: 24px; vertical-align: middle; transform: translateY(-1px); }
 .net-apl-card .net-note { margin: 0; }
 .net-apl-card .net-card-head span[data-flagged] { color: var(--hb-warn); font-weight: 600; }
 @container netload (min-width: 680px) {
   .net-apl-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .net-apl:nth-child(2) { padding-top: 0; border-top: 0; }
+  .net-apl-list li:last-child:nth-child(odd) { grid-column: 1 / -1; }
 }
 @container netload (max-width: 340px) {
   .net-apl-count strong { font-size: 21px; }
@@ -335,10 +340,9 @@ export const networkStyles = `
 @media (prefers-reduced-motion: reduce) { .net-topo-node, .net-tree-toggle svg { transition: none !important; } }
 
 /* ---- Device icon size classes (chip 18 px · row 28 px · header 40 px, phone header 32 px) ---- */
-.net-di-chip { flex: none; width: 18px; height: 18px; }
+.net-di-chip { flex: none; width: 14px; height: 14px; }
 .net-di-row  { flex: none; width: 28px; height: 28px; }
-.net-di-hdr  { flex: none; width: 40px; height: 40px; }
-@media (max-width: 600px) { .net-di-hdr { width: 32px; height: 32px; } }
+.net-di-hdr  { flex: none; width: 32px; height: 32px; }
 
 /* AP icon wrapper in House/ApLoad/Switche: relative positioning for the status dot overlay */
 .net-ap-ico { position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center; }
@@ -508,7 +512,7 @@ export const networkStyles = `
 .net-tip:first-child { border-top: 0; padding-top: 0; }
 .net-tip-label { font-size: 14px; font-weight: 500; }
 .net-tip-detail { color: var(--hb-t2); font-size: 13px; line-height: 1.45; }
-.net-tip-chips { display: flex; flex-wrap: wrap; gap: 4px 6px; margin-top: 2px; }
+.net-tip-chips { display: flex; flex-wrap: wrap; gap: 4px 6px; margin-bottom: 2px; }
 .net-tip-chip { font-size: 12px; padding: 1px 7px 1px 3px; }
 
 /* Item 7: „přes" prefix label in client→AP chip. */
