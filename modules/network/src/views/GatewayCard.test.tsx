@@ -26,7 +26,7 @@ describe('GatewayCard', () => {
     setNetworkApiFactory(() => createMockNetworkApi({ role: 'owner', gateway: 'gw-ok' }));
     render(<NetworkView store={{} as never} bindings={{}} />);
     await screen.findByTestId('gateway-card');
-    expect(screen.getByTestId('gateway-reachable').textContent).toContain('Dostupná');
+    expect(screen.getByTestId('gateway-reachable').textContent).toContain('Dostupný');
     expect(screen.getByTestId('gateway-internet-reachable').textContent).toContain('Funguje');
   });
 

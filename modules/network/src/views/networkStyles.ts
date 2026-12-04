@@ -357,6 +357,11 @@ export const networkStyles = `
 .gw-row-value:not([data-ok]):not([data-warn]) { color: var(--hb-crit); }
 .gw-row-inline-detail { color: var(--hb-t2); font-size: 13px; font-weight: 400; white-space: nowrap; }
 .gw-row-value { flex-wrap: wrap; row-gap: 2px; }
+.gw-row-inline-detail::before { content: '· '; }
+@media (max-width: 520px) {
+  .gw-row-inline-detail { flex-basis: 100%; }
+  .gw-row-inline-detail::before { content: none; }
+}
 .gw-row-detail { color: var(--hb-t2); font-size: 13px; text-align: right; }
 .gw-row-wan .gw-row-value { display: flex; flex-wrap: wrap; gap: 4px 16px; }
 .gw-row-wan .gw-row-value[data-testid] { color: var(--hb-t1); }

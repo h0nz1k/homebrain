@@ -35,8 +35,8 @@ test.describe('Gateway card – gw-ok', () => {
     await expect(card).toHaveAttribute('data-gw-status', 'ok');
     // Status pill
     await expect(page.getByTestId('gateway-status-pill')).toContainText('pořádku');
-    // Router row says Dostupná
-    await expect(page.getByTestId('gateway-reachable')).toContainText('Dostupná');
+    // Router row says Dostupný
+    await expect(page.getByTestId('gateway-reachable')).toContainText('Dostupný');
     // Internet row says Funguje
     await expect(page.getByTestId('gateway-internet-reachable')).toContainText('Funguje');
     // WAN shows Mbit/s
@@ -68,7 +68,7 @@ test.describe('Gateway card – gw-internet-down', () => {
     await gotoGw(page, 'gw-internet-down');
     await expect(page.getByTestId('gateway-card')).toBeVisible({ timeout: 20_000 });
     await expect(page.getByTestId('gateway-card')).toHaveAttribute('data-gw-status', 'crit');
-    await expect(page.getByTestId('gateway-reachable')).toContainText('Dostupná');
+    await expect(page.getByTestId('gateway-reachable')).toContainText('Dostupný');
     await expect(page.getByTestId('gateway-internet-reachable')).toContainText('Nefunguje');
     // Ongoing outage shown with clock time and duration in parens
     await expect(page.getByTestId('gateway-ongoing-outage')).toBeVisible();

@@ -188,7 +188,7 @@ export function GatewayCard({
       <div className="gw-rows" data-testid="gateway-rows">
         {/* Gateway reachability */}
         <div className="gw-row">
-          <span className="gw-row-label">{glue(`Brána (${gateway.name})`)}</span>
+          <span className="gw-row-label">{glue(`Router (${gateway.name})`)}</span>
           <span
             className="gw-row-value"
             data-ok={(gateway.reachable && gateway.status !== 'warn') || undefined}
@@ -201,18 +201,18 @@ export function GatewayCard({
             {gateway.reachable
               ? gateway.status === 'warn'
                 ? 'Pomalá odezva'
-                : 'Dostupná'
-              : 'Nedostupná'}
+                : 'Dostupný'
+              : 'Nedostupný'}
             {gateway.reachable && gateway.latency_ms != null && (
               <span className="gw-row-inline-detail">
-                {`· odezva routeru ${gateway.latency_ms.toLocaleString('cs-CZ', { maximumFractionDigits: gateway.latency_ms < 10 ? 1 : 0 })}${NBSP}ms`}
+                {`odezva routeru ${gateway.latency_ms.toLocaleString('cs-CZ', { maximumFractionDigits: gateway.latency_ms < 10 ? 1 : 0 })}${NBSP}ms`}
               </span>
             )}
             {gateway.reachable &&
               gateway.packet_loss_pct != null &&
               gateway.packet_loss_pct > 0 && (
                 <span className="gw-row-inline-detail">
-                  {`· ztráta ${gateway.packet_loss_pct}${NBSP}%`}
+                  {`ztráta ${gateway.packet_loss_pct}${NBSP}%`}
                 </span>
               )}
           </span>
@@ -231,7 +231,7 @@ export function GatewayCard({
               {inet.reachable ? 'Funguje' : 'Nefunguje'}
               {inet.reachable && inet.latency_ms != null && (
                 <span className="gw-row-inline-detail">
-                  {`· odezva internetu ${inet.latency_ms.toLocaleString('cs-CZ', { maximumFractionDigits: inet.latency_ms < 10 ? 1 : 0 })}${NBSP}ms`}
+                  {`odezva internetu ${inet.latency_ms.toLocaleString('cs-CZ', { maximumFractionDigits: inet.latency_ms < 10 ? 1 : 0 })}${NBSP}ms`}
                 </span>
               )}
             </span>
