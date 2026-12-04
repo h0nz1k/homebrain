@@ -113,7 +113,7 @@ function reasonText(r: ServerSnapshot['verdict']['reasons'][number], cores: numb
   if (r.kind === 'backup_age') return `poslední záloha je stará ${daysLabel(r.value ?? 0)}`;
   if (r.kind === 'nas') return r.label;
   if (r.kind === 'nas_volume')
-    return r.value != null ? `${r.label} je zaplněn na ${fmtPct(r.value)}` : r.label;
+    return r.value != null ? `${r.label} je zaplněn na\u00a0${fmtPct(r.value)}` : r.label;
   if (r.kind === 'nas_drive') return r.label;
   if (r.kind === 'nas_security') return 'NAS: bezpečnostní sken hlásí problém';
   if (r.kind === 'nas_temp') return `${r.label}: teplota ${fmtTemp(r.value)}`;
