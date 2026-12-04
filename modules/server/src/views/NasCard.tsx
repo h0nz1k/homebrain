@@ -89,6 +89,7 @@ function useNasHistory(api: ServerApi | null, serial: string | null): ServerHist
   return history;
 }
 
+/** Show one NAS snapshot and request history for its own serial. */
 export function NasCard({ item, api }: { item: NasItem; api: ServerApi | null }) {
   const history = useNasHistory(api, item.serial);
 
@@ -315,44 +316,40 @@ export function NasCard({ item, api }: { item: NasItem; api: ServerApi | null })
               <b className="srv-nas-chart-label">Procesor · 24 h</b>
               <Trend
                 history={history}
-                series="cpu"
+                metrics={[{ series: 'cpu', current: item.cpu_percent }]}
                 format={fmtPct}
-                current={item.cpu_percent}
                 testId="server-nas-trend-cpu"
-                noHours
+                title="Procesor NAS"
               />
             </div>
             <div className="srv-nas-trend-row">
               <b className="srv-nas-chart-label">Paměť · 24 h</b>
               <Trend
                 history={history}
-                series="memory"
+                metrics={[{ series: 'memory', current: item.memory_percent }]}
                 format={fmtPct}
-                current={item.memory_percent}
                 testId="server-nas-trend-memory"
-                noHours
+                title="Paměť NAS"
               />
             </div>
             <div className="srv-nas-trend-row">
               <b className="srv-nas-chart-label">Stahování · 24 h</b>
               <Trend
                 history={history}
-                series="net_down"
+                metrics={[{ series: 'net_down', current: item.net_down_bps }]}
                 format={fmtRate}
-                current={item.net_down_bps}
                 testId="server-nas-trend-net-down"
-                noHours
+                title="Stahování NAS"
               />
             </div>
             <div className="srv-nas-trend-row">
               <b className="srv-nas-chart-label">Odesílání · 24 h</b>
               <Trend
                 history={history}
-                series="net_up"
+                metrics={[{ series: 'net_up', current: item.net_up_bps }]}
                 format={fmtRate}
-                current={item.net_up_bps}
                 testId="server-nas-trend-net-up"
-                noHours
+                title="Odesílání NAS"
               />
             </div>
           </div>

@@ -47,6 +47,18 @@ export const serverStyles = `
 .srv-trend small { display: flex; justify-content: space-between; color: var(--hb-t2); font-size: 12px; }
 .srv-trend[data-empty] { justify-content: flex-end; }
 
+.srv-trend.srv-chart { gap: 2px; min-width: 0; }
+.srv-trend.srv-chart svg { height: 68px; overflow: visible; }
+.srv-chart-row { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; }
+.srv-chart-row b { color: var(--hb-t1); font-size: 13px; font-weight: 650; }
+.srv-chart-row .srv-chart-peak { margin-left: auto; }
+.srv-chart-row small, .srv-trend small.srv-chart-row, .srv-trend small.srv-chart-times { font-size: 11px; line-height: 1.3; white-space: nowrap; text-wrap: nowrap; font-variant-numeric: tabular-nums; }
+.srv-trend small.srv-chart-times { display: grid; grid-template-columns: 1fr auto 1fr; gap: 2px; }
+.srv-chart-times span:last-child { justify-self: end; }
+.srv-chart-grid { stroke: var(--hb-t2); stroke-opacity: .28; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.srv-chart-trace > * { fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.srv-chart-trace > .srv-chart-dot { stroke-width: 6; }
+
 .srv-bar { display: block; height: 8px; border-radius: 99px; background: color-mix(in srgb, var(--hb-t1) 11%, transparent); overflow: hidden; }
 .srv-bar i[style*='width: 0%'] { display: none; }
 .srv-bar i { display: block; height: 100%; border-radius: inherit; background: var(--hb-ac); transition: width var(--hb-dur-2, 240ms) var(--hb-ease-out, ease-out); }

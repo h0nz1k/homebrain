@@ -1,5 +1,5 @@
-import { Sparkline } from '@homebrain/ui';
-import { fmtPct, seriesMax, smoothSeries, type BarTone } from '../format.js';
+import { useState } from 'react';
+import { fmtPct, NB, seriesMax, smoothSeries, type BarTone } from '../format.js';
 import type { Level, SeriesKey, ServerHistory } from '../types.js';
 
 export const worst = (levels: Level[]): Level =>
@@ -11,6 +11,7 @@ export const worst = (levels: Level[]): Level =>
         ? 'ok'
         : 'unknown';
 
+/** Display a bounded percentage and expose it as a meter when named. */
 export function Bar({ value, tone, label }: { value: number; tone: BarTone; label?: string }) {
   const pct = Math.max(0, Math.min(100, value));
   return (
@@ -37,43 +38,157 @@ export function revealCard(id: string) {
   el.focus({ preventScroll: true });
 }
 
+const DAY_MS = 24 * 60 * 60_000;
+// The recorder and mock both return 5-minute means.
+const MAX_GAP_MS = 2 * 5 * 60_000;
+const CHART_WIDTH = 1000;
+const CHART_HEIGHT = 68;
+const TOP = 4;
+const BOTTOM = CHART_HEIGHT - 4;
+
+type Sample = [time: number, value: number];
+type TrendMetric = { series: SeriesKey; current?: number | null; label?: string };
+
+function timestampMs(time: number) {
+  // HA recorder uses Unix seconds, whereas the mock uses milliseconds.
+  return Math.abs(time) < 1e11 ? time * 1000 : time;
+}
+
+function segments(samples: Sample[]): Sample[][] {
+  const result: Sample[][] = [];
+  let previous: number | undefined;
+  for (const sample of samples) {
+    if (previous == null || sample[0] - previous > MAX_GAP_MS) result.push([]);
+    result.at(-1)!.push(sample);
+    previous = sample[0];
+  }
+  return result;
+}
+
+function niceMax(value: number) {
+  const power = 10 ** Math.floor(Math.log10(Math.max(1, value)));
+  return ([1, 2, 5, 10].find((step) => step * power >= value) ?? 10) * power;
+}
+
+/** Plot the last 24 hours of recorder samples, preserving times and outages. */
 export function Trend({
   history,
-  series,
+  metrics,
   format,
-  current,
-  testId = `server-trend-${series}`,
-  noHours = false,
   title,
+  showTitle = false,
+  testId = `server-trend-${metrics[0].series}`,
+  updatedAt,
 }: {
   history: ServerHistory | null;
-  series: SeriesKey;
+  metrics: [TrendMetric, ...TrendMetric[]];
   format: (v: number) => string;
-  current?: number | null;
+  title: string;
+  showTitle?: boolean;
   testId?: string;
-  /** Suppress the per-trend '24 h' label (use when the group already shows it). */
-  noHours?: boolean;
-  /** Metric label prepended to the max value: 'CPU · max 19 %'. */
-  title?: string;
+  updatedAt?: string;
 }) {
-  const raw = (history?.series[series] ?? []).map(([, v]) => v);
-  const values = smoothSeries(raw);
-  const peak = seriesMax(raw, current);
+  const [mountedAt] = useState(Date.now);
   if (!history) return <span className="srv-trend" data-empty="" aria-hidden="true" />;
-  if (values.length < 2)
+  const snapshotTime = updatedAt ? Date.parse(updatedAt) : NaN;
+  const end = Number.isFinite(snapshotTime) ? snapshotTime : mountedAt;
+  const start = end - DAY_MS;
+  const traces = metrics.map(({ series, current, label }) => {
+    const samples = (history.series[series] ?? [])
+      .map(([time, value]): Sample => [timestampMs(time), value])
+      .filter(([time, value]) => Number.isFinite(value) && time >= start && time <= end)
+      .sort(([a], [b]) => a - b);
+    return {
+      series,
+      label,
+      runs: segments(samples),
+      peak: seriesMax(
+        samples.map(([, v]) => v),
+        current,
+      ),
+    };
+  });
+  const heading = showTitle && (
+    <b>
+      {title} · 24{NB}h
+    </b>
+  );
+  if (!traces.some(({ runs }) => runs.length))
     return (
-      <span className="srv-trend" data-empty="">
+      <span className="srv-trend srv-chart" data-empty="">
+        <span className="srv-chart-row">{heading}</span>
         <small>Historie zatím není</small>
       </span>
     );
+
+  const peak = Math.max(0, ...traces.map((trace) => trace.peak ?? 0));
+  const isPercent = metrics[0].series === 'cpu' || metrics[0].series === 'memory';
+  const max = isPercent ? 100 : niceMax(peak);
+  const x = (time: number) => ((time - start) / DAY_MS) * CHART_WIDTH;
+  const y = (value: number) => BOTTOM - (Math.max(0, Math.min(max, value)) / max) * (BOTTOM - TOP);
+  const coords = ([time, value]: Sample) => `${x(time).toFixed(2)},${y(value).toFixed(2)}`;
+  const summary = traces.map(({ label, runs, peak }) => {
+    const value = runs.length ? `špička ${format(peak ?? 0)}` : 'historie zatím není';
+    return label ? `${label}: ${value}` : value;
+  });
+
   return (
-    <span className="srv-trend" data-testid={testId}>
-      <Sparkline values={values} width={240} height={44} area />
-      <small>
-        {!noHours && <span>24 h</span>}
-        <span>
-          {title != null ? `${title} · ` : ''}max {peak == null ? '–' : format(peak)}
-        </span>
+    <span className="srv-trend srv-chart" data-testid={testId}>
+      <span className="srv-chart-row">
+        {heading}
+        <small className="srv-chart-peak">špička {format(peak)}</small>
+      </span>
+      <small className="srv-chart-row" aria-hidden="true">
+        <span>{format(max)}</span>
+      </small>
+      <svg
+        viewBox={`0 0 ${CHART_WIDTH} ${CHART_HEIGHT}`}
+        preserveAspectRatio="none"
+        role="img"
+        aria-label={`${title}, vývoj za 24${NB}h. ${summary.join('. ')}.`}
+        focusable="false"
+      >
+        {[max, max / 2, 0].map((value) => (
+          <line
+            className="srv-chart-grid"
+            key={value}
+            x1={0}
+            x2={CHART_WIDTH}
+            y1={y(value)}
+            y2={y(value)}
+          />
+        ))}
+        <line
+          className="srv-chart-grid"
+          x1={CHART_WIDTH / 2}
+          x2={CHART_WIDTH / 2}
+          y1={TOP}
+          y2={BOTTOM}
+        />
+        {traces.map(({ series, runs }, index) => (
+          <g
+            key={series}
+            className="srv-chart-trace"
+            data-series={series}
+            data-secondary={index > 0 || undefined}
+          >
+            {runs.map((run) => (
+              <polyline key={run[0]![0]} points={run.map(coords).join(' ')} />
+            ))}
+            {runs.flatMap((run, i) => {
+              if (run.length > 1 && i < runs.length - 1) return [];
+              const endPoint = run.at(-1)!;
+              return (
+                <path className="srv-chart-dot" key={endPoint[0]} d={`M${coords(endPoint)}h0`} />
+              );
+            })}
+          </g>
+        ))}
+      </svg>
+      <small className="srv-chart-times" aria-hidden="true">
+        <span>před 24{NB}h</span>
+        <span>před 12{NB}h</span>
+        <span>teď</span>
       </small>
     </span>
   );

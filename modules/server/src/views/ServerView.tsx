@@ -269,6 +269,7 @@ function Hero({ snap }: { snap: ServerSnapshot }) {
   );
 }
 
+/** Host tiles use the Glances snapshot and recorder history. */
 function Tiles({ snap, history }: { snap: ServerSnapshot; history: ServerHistory | null }) {
   const limits = snap.thresholds ?? { memory: DEFAULT_LIMITS, disk: DEFAULT_LIMITS };
   const mem = snap.memory;
@@ -297,7 +298,13 @@ function Tiles({ snap, history }: { snap: ServerSnapshot; history: ServerHistory
           )
         }
       >
-        <Trend history={history} series="cpu" format={fmtPct} current={snap.cpu?.percent} />
+        <Trend
+          history={history}
+          metrics={[{ series: 'cpu', current: snap.cpu?.percent }]}
+          format={fmtPct}
+          title="Procesor"
+          updatedAt={snap.updated_at}
+        />
       </Tile>
       <Tile
         id="ram"
@@ -307,7 +314,13 @@ function Tiles({ snap, history }: { snap: ServerSnapshot; history: ServerHistory
         sub={`${fmtBytes(mem?.used_bytes)} z ${fmtBytes(mem?.total_bytes)}`}
       >
         <Bar value={mem?.percent ?? 0} tone={memTone} label="Využití paměti" />
-        <Trend history={history} series="memory" format={fmtPct} current={mem?.percent} />
+        <Trend
+          history={history}
+          metrics={[{ series: 'memory', current: mem?.percent }]}
+          format={fmtPct}
+          title="Paměť"
+          updatedAt={snap.updated_at}
+        />
       </Tile>
       <Tile
         id="temp"
@@ -326,7 +339,13 @@ function Tiles({ snap, history }: { snap: ServerSnapshot; history: ServerHistory
           </>
         }
       >
-        <Trend history={history} series="temperature" format={fmtTemp} current={temps?.cpu_max} />
+        <Trend
+          history={history}
+          metrics={[{ series: 'temperature', current: temps?.cpu_max }]}
+          format={fmtTemp}
+          title="Teploty"
+          updatedAt={snap.updated_at}
+        />
       </Tile>
       <Tile
         id="net"
@@ -345,7 +364,13 @@ function Tiles({ snap, history }: { snap: ServerSnapshot; history: ServerHistory
           </>
         }
       >
-        <Trend history={history} series="rx" format={fmtRate} current={net?.rx_bps} />
+        <Trend
+          history={history}
+          metrics={[{ series: 'rx', current: net?.rx_bps }]}
+          format={fmtRate}
+          title="Stahování"
+          updatedAt={snap.updated_at}
+        />
       </Tile>
     </div>
   );
