@@ -125,18 +125,14 @@ describe('NasCard – nas-crit', () => {
     expect(volStatus.textContent).toContain('degradovaný');
   });
 
-  it('degradovaný svazek: pruh i prstenec v hero oranžově, ne neutrální modrou', async () => {
+  it('degradovaný svazek: pruh i karta svazku oranžově, ne neutrální modrou', async () => {
     show('nas-crit');
     await screen.findByTestId('server-nas-card');
     const meter = screen.getByRole('meter', { name: /Zaplnění Svazek/ });
     expect(meter.getAttribute('data-tone')).toBe('warn');
     expect(screen.getByTestId('server-nas-volume').getAttribute('data-tone')).toBe('warn');
-    expect(
-      screen
-        .getByTestId('server-ring-volume')
-        .querySelector('[data-tone]')
-        ?.getAttribute('data-tone'),
-    ).toBe('warn');
+    // Hero rings removed in by-device layout – verify the NAS status pill in section header
+    expect(screen.getByTestId('server-nas-status').getAttribute('data-tone')).toBe('crit');
   });
 
   it('aktualizace DSM při degradovaném svazku jen tlumeně, bez výzvy', async () => {

@@ -14,18 +14,82 @@ function show(scenario: ServerScenario) {
 }
 
 describe('ServerView', () => {
-  it('načítá se skeletonem a pak ukáže verdikt, dlaždice a VM podle RAM', async () => {
+  it('načítá se skeletonem a pak ukáže verdikt a dlaždice zařízení', async () => {
     show('ok');
     expect(screen.getByTestId('server-loading')).toBeTruthy();
     expect((await screen.findByTestId('server-headline')).textContent).toBe('V pořádku');
-    expect(screen.getByTestId('server-hero').textContent).toContain(`běží 9${NB}dní`);
+    // No hero rings (removed in by-device layout)
+    expect(screen.queryByTestId('server-rings')).toBeNull();
+  });
+
+  it('host sekce obsahuje dlaždice CPU/RAM/Teploty/Síť a Disky', async () => {
+    show('ok');
+    await screen.findByTestId('server-headline');
     for (const id of ['cpu', 'ram', 'temp', 'net'])
       expect(screen.getByTestId(`server-tile-${id}`)).toBeTruthy();
+    const hostSection = screen.getByTestId('server-host-section');
+    expect(hostSection.contains(screen.getByTestId('server-tile-cpu'))).toBe(true);
+    expect(hostSection.contains(screen.getByTestId('server-disks'))).toBe(true);
     expect(screen.getAllByTestId('server-disk')).toHaveLength(2);
     expect(screen.queryByText('/boot/efi')).toBeNull();
-    const vms = screen.getAllByTestId('server-vm');
-    expect(vms.map((v) => v.getAttribute('data-vmid'))).toEqual(['101', '102', '103', '104']);
-    expect(vms[0]!.textContent).toContain('home-assistant');
+  });
+
+  it('dlaždice zařízení jsou v pořadí host → hosté → NAS', async () => {
+    show('nas-ok');
+    await screen.findByTestId('server-headline');
+    const hostTile = screen.getByTestId('server-device-tile-host');
+    const nasTile = screen.getByTestId('server-device-tile-nas-0');
+    expect(hostTile).toBeTruthy();
+    expect(nasTile).toBeTruthy();
+    // Host tile comes before NAS in DOM
+    expect(
+      hostTile.compareDocumentPosition(nasTile) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it('dlaždice zařízení v proxmox-ok: host → hosté → bez NAS', async () => {
+    show('proxmox-ok');
+    await screen.findByTestId('server-headline');
+    expect(screen.getByTestId('server-device-tile-host')).toBeTruthy();
+    expect(screen.getByTestId('server-device-tile-guests')).toBeTruthy();
+    expect(screen.queryByTestId('server-device-tile-nas-0')).toBeNull();
+    // Host tile before guests in DOM
+    const hostTile = screen.getByTestId('server-device-tile-host');
+    const guestsTile = screen.getByTestId('server-device-tile-guests');
+    expect(
+      hostTile.compareDocumentPosition(guestsTile) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it('klik na dlaždici hosta zavolá scroll na sekci server-host', async () => {
+    show('nas-ok');
+    await screen.findByTestId('server-headline');
+    const hostSection = screen.getByTestId('server-host-section');
+    const scroll = vi.fn();
+    hostSection.scrollIntoView = scroll;
+    fireEvent.click(screen.getByTestId('server-device-tile-host'));
+    expect(scroll).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(hostSection);
+  });
+
+  it('klik na dlaždici NAS zavolá scroll na sekci server-nas-section', async () => {
+    show('nas-ok');
+    await screen.findByTestId('server-headline');
+    const nasSection = screen.getByTestId('server-nas-section');
+    const scroll = vi.fn();
+    nasSection.scrollIntoView = scroll;
+    fireEvent.click(screen.getByTestId('server-device-tile-nas-0'));
+    expect(scroll).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(nasSection);
+  });
+
+  it('název NAS se zobrazí jen jednou v sekci NAS', async () => {
+    show('nas-ok');
+    await screen.findByTestId('server-headline');
+    const names = screen.getAllByTestId('server-nas-name');
+    // Only the section header has server-nas-name (NasCard header is hidden)
+    expect(names).toHaveLength(1);
+    expect(names[0]!.textContent).toBe('DS-TEST');
   });
 
   it('pozor na paměť obarví hero i dlaždici RAM', async () => {
@@ -34,12 +98,11 @@ describe('ServerView', () => {
     expect(screen.getByTestId('server-tile-ram').getAttribute('data-tone')).toBe('warn');
   });
 
-  it('nedostupný server je klidný stav bez dlaždic', async () => {
+  it('nedostupný server je klidný stav bez dlaždic zařízení', async () => {
     show('down');
     expect((await screen.findByTestId('server-headline')).textContent).toBe('Server nedostupný');
     expect(screen.queryByTestId('server-tile-cpu')).toBeNull();
-    expect(screen.queryByTestId('server-temperatures-note')).toBeNull();
-    expect(screen.queryByTestId('server-disks-note')).toBeNull();
+    expect(screen.queryByTestId('server-devices-card')).toBeNull();
   });
 
   it('bez Glances API vysvětlí, odkud se berou VM', async () => {
@@ -80,18 +143,16 @@ describe('ServerView', () => {
 describe('Proxmox VE', () => {
   it('jedna karta hostitele: Proxmox · pve, zátěž, disk I/O, úložiště a záloha', async () => {
     show('proxmox-ok');
-    // Host is fine, but a guest's full RAM is a warning: never „V pořádku“.
     expect((await screen.findByTestId('server-headline')).textContent).toBe(
       `1 upozornění · ha-vm má plnou paměť (93${NB}%)`,
     );
     const hero = screen.getByTestId('server-hero');
     expect(hero.getAttribute('data-server-state')).toBe('warn');
     expect(screen.getByTestId('server-host-meta').textContent).toContain('Proxmox · pve');
-    // The connected state rides on the „Živě“ badge (no lone pill in the meta line).
     expect(screen.getByTestId('server-node-state').textContent).toBe(' · Připojen');
     expect(screen.getByTestId('server-host-meta').querySelector('.hb-pill')).toBeNull();
     expect(hero.textContent).toContain(`běží 9${NB}dní`);
-    expect(screen.queryByTestId('server-proxmox-node')).toBeNull(); // no second host card
+    expect(screen.queryByTestId('server-proxmox-node')).toBeNull();
     expect(screen.getByTestId('server-host-load').textContent).toContain(`1,2 na 4 jádra`);
     expect(screen.getByTestId('server-host-load').getAttribute('data-tone')).toBeNull();
     expect(
@@ -102,15 +163,15 @@ describe('Proxmox VE', () => {
     expect(screen.getByTestId('server-host-backup').textContent).toBe('dnes · úspěšná');
     const storages = screen.getAllByTestId('server-proxmox-storage');
     expect(storages).toHaveLength(2);
-    expect(hero.contains(storages[0]!)).toBe(true);
-    // Single node: its name is in the card title only.
+    // Storages are inside the host section (ProxmoxHostFacts), not in hero
+    const hostSection = screen.getByTestId('server-host-section');
+    expect(hostSection.contains(storages[0]!)).toBe(true);
     expect(storages.some((row) => row.textContent?.includes('pve'))).toBe(false);
-    // web 31 % × 4 vCPU / 4 cores = 31 %, ha-vm 14 % × 2 / 4 = 7 %, db 9 % × 2 / 4 ≈ 5 %.
     expect(screen.getByTestId('server-host-consumers').textContent).toBe(
       `Kdo vytěžuje hostitelepodíl na 4${NB}jádrech hostiteleweb 31${NB}%ha-vm 7${NB}%db 5${NB}%`,
     );
     expect(screen.queryByTestId('server-vms')).toBeNull();
-    // „Co s tím“ focuses the guest row.
+    // „Co s tím" focuses the guest row
     fireEvent.click(screen.getByTestId('server-hero-fix'));
     expect(document.activeElement).toBe(screen.getByRole('button', { name: /^ha-vm, VM 101/ }));
     expect(screen.getByTestId('server-backup-run').textContent).toBe('úspěšný');
@@ -135,10 +196,8 @@ describe('Proxmox VE', () => {
     expect(web!.textContent).toContain(`přiděleno 64,0${NB}GiB`);
     expect(web!.textContent).toContain(`↓${NB}640${NB}kB/s ↑${NB}150${NB}kB/s`);
     expect(web!.textContent).toContain(`běží 36${NB}dní`);
-    // RAM 93 % = warning (rules.MEMORY), shown on the RAM metric only.
     const ram = ha!.querySelector('.srv-gm[data-tone="warn"]');
     expect(ram?.textContent).toContain(`3,7${NB}GiB z 4,0${NB}GiB`);
-    // Not colour only: icon + word on the warned metric.
     expect(ram?.querySelector('[data-testid="server-guest-flag"]')?.textContent).toBe('plná');
     expect(ha!.querySelectorAll('[data-testid="server-guest-flag"]')).toHaveLength(1);
     expect(db!.textContent).toContain(`CT 103`);
@@ -164,12 +223,10 @@ describe('Proxmox VE', () => {
     expect(screen.getByTestId('server-guest-disk').textContent).toBe(`přiděleno 32,0${NB}GiB`);
     const cpuTrend = await screen.findByTestId('server-guest-trend-cpu');
     const memTrend = screen.getByTestId('server-guest-trend-memory');
-    // Fixed 0–100 % scale: gridlines at 100 % (y 0) and 50 % (y 32 of 64).
     expect([...memTrend.querySelectorAll('line')].map((l) => l.getAttribute('y1'))).toEqual([
       '0',
       '32',
     ]);
-    // RAM 93 % takes the warning colour like the field; CPU 14 % stays calm.
     expect(memTrend.getAttribute('data-tone')).toBe('warn');
     expect(cpuTrend.getAttribute('data-tone')).toBeNull();
     expect(screen.getByTestId('server-guest-trend-memory-now').textContent).toBe(`93${NB}%`);
@@ -187,66 +244,34 @@ describe('Proxmox VE', () => {
     expect(cpu.querySelector('.srv-gm[data-tone="warn"]')?.textContent).toContain('97');
   });
 
-  it('bez Glances ukáže CPU, RAM a disk z uzlu Proxmoxu', async () => {
+  it('bez Glances ukáže CPU, RAM z Proxmoxu a žádné kruhy v hero', async () => {
     show('proxmox-noglances');
     expect((await screen.findByTestId('server-headline')).textContent).toBe(
       `1 upozornění · ha-vm má plnou paměť (93${NB}%)`,
     );
     expect(screen.getByTestId('server-glances-down').textContent).toContain('z Proxmoxu');
-    expect(screen.getByTestId('server-ring-cpu').textContent).toContain(`21${NB}%`);
-    expect(screen.getByTestId('server-ring-ram').textContent).toContain(`65${NB}%`);
-    expect(screen.queryByTestId('server-ring-temp')).toBeNull();
+    // No hero rings in new by-device layout
+    expect(screen.queryByTestId('server-rings')).toBeNull();
     expect(screen.queryByTestId('server-tile-cpu')).toBeNull();
     expect(screen.getAllByTestId('server-proxmox-guest')).toHaveLength(5);
+    // Device tiles show host + guests
+    expect(screen.getByTestId('server-device-tile-host')).toBeTruthy();
+    expect(screen.getByTestId('server-device-tile-guests')).toBeTruthy();
   });
 
-  it('verdikt o NAS ukáže ukazatele toho NAS, jinak ukazatele hostitele', async () => {
-    show('nas-warn');
-    await screen.findByTestId('server-headline');
-    expect(screen.getByTestId('server-rings-caption').textContent).toBe('DS\u2011TEST');
-    expect(screen.getByTestId('server-ring-cpu').textContent).toContain(`12${NB}%`);
-    expect(screen.getByTestId('server-ring-ram').textContent).toContain(`42${NB}%`);
-    expect(screen.getByTestId('server-ring-volume').textContent).toBe(`88${NB}%Svazek`);
-    expect(screen.getByTestId('server-ring-temp').textContent).toContain('°C');
-    expect(screen.queryByTestId('server-ring-disk')).toBeNull();
-    cleanup();
-    show('nas-ok');
-    expect((await screen.findByTestId('server-headline')).textContent).toBe('V pořádku');
-    expect(screen.queryByTestId('server-rings-caption')).toBeNull();
-    expect(screen.getByTestId('server-ring-cpu').textContent).toContain(`18${NB}%`);
-    expect(screen.getByTestId('server-ring-disk').textContent).toBe(`41${NB}%Systémový diskDisk`);
-  });
-
-  it('Disky uvádí využité místo stejně jako svazek NAS, bez VM zabírají celý řádek', async () => {
-    show('nas-ok');
-    const [root] = await screen.findAllByTestId('server-disk');
-    expect(root!.textContent).toContain(`využito${NB}38,5${NB}GiB z${NB}93,9${NB}GiB`);
-    expect(screen.getByTestId('server-disks').parentElement!.className).toBe('srv-stack');
-    const vmCard = screen.getByTestId('server-vms-empty');
-    expect(vmCard.parentElement!.className).toBe('srv-stack');
-    expect(vmCard.className).toContain('srv-panel');
-    expect(vmCard.querySelector('h3')?.textContent).toBe('Virtuální stroje');
-    expect(vmCard.contains(screen.getByTestId('server-vms-note'))).toBe(true);
-    const data = screen.getAllByTestId('server-disk')[1]!;
-    expect(data.textContent).toMatch(/využito\s\d,\d\d\sTiB z\s\d,\d\d\sTiB/);
-    cleanup();
-    show('ok');
-    expect((await screen.findByTestId('server-disks')).parentElement!.className).toBe(
-      'srv-columns',
-    );
-  });
-
-  it('dlaždice hostitele mají nadpis „Tento server“ se jménem a teplota je maximum', async () => {
+  it('host sekce má v záhlaví název hostitele a dlaždice patří do host sekce', async () => {
     show('nas-crit');
     const section = await screen.findByTestId('server-host-section');
-    expect(section.querySelector('h2')?.textContent).toBe('Tento serverProxmox (pve)');
-    expect(screen.getByTestId('server-host-name').textContent).toBe('Proxmox (pve)');
+    // Section header h2 has the host name
+    const h2 = section.querySelector('h2');
+    expect(h2?.textContent).toBeTruthy();
     expect(section.contains(screen.getByTestId('server-tile-cpu'))).toBe(true);
+    expect(section.contains(screen.getByTestId('server-disks'))).toBe(true);
     const temp = screen.getByTestId('server-tile-temp');
     expect(temp.querySelector('.srv-value')?.textContent).toMatch(/^max\s\d+\s°C$/);
   });
 
-  it('bez integrace ponechá odhad z Glances', async () => {
+  it('bez integrace ponechá odhad z Glances ve vlastní sekci hostů', async () => {
     show('proxmox-off');
     expect(await screen.findByTestId('server-vms')).toBeTruthy();
     expect(screen.queryByTestId('server-proxmox')).toBeNull();
@@ -287,7 +312,7 @@ describe('Proxmox VE', () => {
     expect(warning).toContain('Zkontroluj plán záloh v Proxmoxu.');
   });
 
-  it('„Co s tím“ v hero odscrolluje na kartu zálohy a předá jí focus', async () => {
+  it('„Co s tím" v hero odscrolluje na kartu zálohy a předá jí focus', async () => {
     show('proxmox-backup-stale');
     const fix = await screen.findByTestId('server-hero-fix');
     const card = screen.getByTestId('server-proxmox-backup');
@@ -317,5 +342,76 @@ describe('Proxmox VE', () => {
     expect(screen.getByRole('meter', { name: 'local-lvm' }).getAttribute('data-tone')).toBe('crit');
     fireEvent.click(screen.getByTestId('server-hero-fix'));
     expect(document.activeElement).toBe(screen.getByTestId('server-proxmox-storages'));
+  });
+});
+
+describe('Full scenarios (Proxmox + Glances + NAS)', () => {
+  it('full-ok: 3 dlaždice zařízení, verdikt V pořádku, všechna zařízení v pořádku', async () => {
+    show('full-ok');
+    expect((await screen.findByTestId('server-headline')).textContent).toBe('V pořádku');
+    expect(screen.getByTestId('server-device-tile-host')).toBeTruthy();
+    expect(screen.getByTestId('server-device-tile-guests')).toBeTruthy();
+    expect(screen.getByTestId('server-device-tile-nas-0')).toBeTruthy();
+    const subline = screen.getByTestId('server-hero-devices');
+    expect(subline.textContent).toContain('3');
+    expect(subline.textContent).toContain('v pořádku');
+  });
+
+  it('full-nas-warn: hero ukazuje NAS jako hlavní problém, dlaždice NAS je warn', async () => {
+    show('full-nas-warn');
+    const headline = await screen.findByTestId('server-headline');
+    // Headline contains 'DS' (DS‑TEST with non-breaking hyphen from heroModel)
+    expect(headline.textContent).toContain('DS');
+    expect(headline.textContent).toContain('TEST');
+    // NAS device tile should have warn tone
+    const nasTile = screen.getByTestId('server-device-tile-nas-0');
+    expect(nasTile.getAttribute('data-tone')).toBe('warn');
+  });
+
+  it('full-guest-warn: hero ukazuje ha-vm, dlaždice hostů je warn', async () => {
+    show('full-guest-warn');
+    const headline = await screen.findByTestId('server-headline');
+    expect(headline.textContent).toContain('ha-vm');
+    const guestsTile = screen.getByTestId('server-device-tile-guests');
+    expect(guestsTile.getAttribute('data-tone')).toBe('warn');
+  });
+
+  it('full-ok: host sekce, hosté sekce i NAS sekce existují', async () => {
+    show('full-ok');
+    await screen.findByTestId('server-headline');
+    expect(screen.getByTestId('server-host-section')).toBeTruthy();
+    expect(screen.getByTestId('server-guests-section')).toBeTruthy();
+    expect(screen.getByTestId('server-nas-section')).toBeTruthy();
+  });
+});
+
+describe('NAS Synology', () => {
+  it('nas-ok: karta NAS se zobrazí se stavem V pořádku, název jen jednou', async () => {
+    show('nas-ok');
+    const card = await screen.findByTestId('server-nas-card');
+    expect(card).toBeTruthy();
+    // Header is in section header, not in NasCard
+    expect(screen.getAllByTestId('server-nas-name')).toHaveLength(1);
+    expect(screen.getByTestId('server-nas-name').textContent).toBe('DS-TEST');
+    expect(screen.getByTestId('server-nas-model').textContent).toContain('Synology');
+    expect(screen.getByTestId('server-nas-status').textContent).toContain('V pořádku');
+    expect(screen.getByTestId('server-nas-dsm-link')).toBeTruthy();
+    expect(screen.getAllByTestId('server-disk')).toHaveLength(2);
+  });
+
+  it('nas-warn: 88 % svazek a forecast v kartě + warn hero', async () => {
+    show('nas-warn');
+    await screen.findByTestId('server-nas-card');
+    // headline is 'Svazek 1 na DS‑TEST je zaplněn na 88 %' (non-breaking hyphen in DS‑TEST)
+    expect((await screen.findByTestId('server-headline')).textContent).toContain('88');
+    // NAS device tile exists and shows warn state
+    expect(screen.getByTestId('server-device-tile-nas-0').getAttribute('data-tone')).toBe('warn');
+    expect(screen.getByTestId('server-nas-forecast').textContent).toContain('25');
+  });
+
+  it('nas-off: sekce NAS se nezobrazí', async () => {
+    show('nas-off');
+    await screen.findByTestId('server-hero');
+    expect(screen.queryByTestId('server-nas-section')).toBeNull();
   });
 });

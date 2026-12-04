@@ -102,10 +102,13 @@ export function NasCard({
   item,
   api,
   updatedAt,
+  hideHeader = false,
 }: {
   item: NasItem;
   api: ServerApi | null;
   updatedAt?: string;
+  /** When true the built-in name/model/status header is suppressed (caller provides a section header). */
+  hideHeader?: boolean;
 }) {
   const history = useNasHistory(api, item.serial);
 
@@ -136,52 +139,51 @@ export function NasCard({
       data-testid="server-nas-card"
       data-tone={item.status === 'ok' ? undefined : pillTone}
     >
-      {/* Header – N5: title = model, subtitle = type · DSM X.Y.Z, link in header */}
-      <header className="srv-panel-head srv-nas-head">
-        <div className="srv-nas-title">
-          <h3 data-testid="server-nas-name">{item.model ?? item.name}</h3>
-          <span className="srv-micro" data-testid="server-nas-model">
-            NAS{NB}Synology
-            {dsmVersion && ` · DSM${NB}${dsmVersion}`}
-          </span>
-        </div>
-        <div className="srv-nas-head-actions">
-          <Pill tone={pillTone} dot data-testid="server-nas-status">
-            {nasStatusLabel(item.status)}
-          </Pill>
-          {item.config_url && (
-            <a
-              href={item.config_url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="srv-nas-dsm-link"
-              data-testid="server-nas-dsm-link"
-            >
-              Otevřít DSM
-            </a>
-          )}
-        </div>
-        {dsmUpdate &&
-          (updateBlocked ? (
-            <span
-              className="srv-micro srv-nas-update"
-              data-testid="server-nas-update"
-              data-blocked=""
-            >
-              Aktualizace DSM až po opravě svazku
+      {!hideHeader && (
+        // Header – N5: title = model, subtitle = type · DSM X.Y.Z, link in header
+        <header className="srv-panel-head srv-nas-head">
+          <div className="srv-nas-title">
+            <h3 data-testid="server-nas-name">{item.model ?? item.name}</h3>
+            <span className="srv-micro" data-testid="server-nas-model">
+              NAS{NB}Synology
+              {dsmVersion && ` · DSM${NB}${dsmVersion}`}
             </span>
-          ) : (
-            <Pill
-              tone="neutral"
-              size="sm"
-              className="srv-nas-update"
-              data-testid="server-nas-update"
-            >
-              Aktualizace DSM{NB}
-              {dsmUpdate} k dispozici
+          </div>
+          <div className="srv-nas-head-actions">
+            <Pill tone={pillTone} dot data-testid="server-nas-status">
+              {nasStatusLabel(item.status)}
             </Pill>
-          ))}
-      </header>
+            {item.config_url && (
+              <a
+                href={item.config_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="srv-nas-dsm-link"
+                data-testid="server-nas-dsm-link"
+              >
+                Otevřít DSM
+              </a>
+            )}
+          </div>
+        </header>
+      )}
+
+      {/* DSM update notice: shown regardless of hideHeader (content, not header) */}
+      {dsmUpdate &&
+        (updateBlocked ? (
+          <span
+            className="srv-micro srv-nas-update"
+            data-testid="server-nas-update"
+            data-blocked=""
+          >
+            Aktualizace DSM až po opravě svazku
+          </span>
+        ) : (
+          <Pill tone="neutral" size="sm" className="srv-nas-update" data-testid="server-nas-update">
+            Aktualizace DSM{NB}
+            {dsmUpdate} k dispozici
+          </Pill>
+        ))}
 
       {/* Volumes – N4: status chip shows fill/degraded state; forecast in orange next to bar */}
       {item.volumes.length > 0 && (

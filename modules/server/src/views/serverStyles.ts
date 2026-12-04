@@ -275,6 +275,58 @@ export const serverStyles = `
   .srv-bar i { transition: none !important; }
 }
 
+/* ─── Zařízení card (device tiles overview) ─────────────────────────────── */
+.srv-devices-card { padding: 20px 24px; display: flex; flex-direction: column; gap: 12px; }
+.srv-devices-heading { font-size: 14px; font-weight: 600; color: var(--hb-t2); letter-spacing: 0; margin: 0; }
+.srv-device-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.srv-device-tiles--skeleton { gap: 12px; }
+
+/* Device tile — tappable button, ≥44 px, icon-left layout */
+.srv-device-tile {
+  appearance: none; background: var(--hb-s1, #fff); border: 1px solid var(--hb-edge, color-mix(in srgb, var(--hb-t1) 10%, transparent));
+  border-radius: 12px; padding: 14px 16px; min-height: 44px; display: grid;
+  grid-template-columns: auto 1fr auto; grid-template-rows: auto auto; gap: 2px 12px;
+  align-items: center; text-align: left; font: inherit; color: var(--hb-t1); cursor: pointer;
+  min-width: 0; transition: background var(--hb-dur-1, 120ms);
+}
+.srv-device-tile:hover { background: color-mix(in srgb, var(--hb-t1) 5%, transparent); }
+.srv-device-tile:focus-visible { outline: 2px solid var(--hb-ac); outline-offset: 2px; }
+.srv-device-tile[data-tone='warn'] { border-color: var(--hb-warn); }
+.srv-device-tile[data-tone='crit'] { border-color: var(--hb-crit); }
+.srv-dt-icon { grid-row: 1 / 3; grid-column: 1; display: flex; align-items: center; }
+.srv-dt-body { grid-row: 1; grid-column: 2; display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.srv-dt-name { font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.srv-dt-role { font-size: 12px; color: var(--hb-t2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.srv-dt-status { grid-row: 1; grid-column: 3; align-self: start; }
+.srv-dt-values { grid-row: 2; grid-column: 2 / 4; display: flex; flex-wrap: wrap; gap: 2px 10px; font-size: 12px; color: var(--hb-t2); font-variant-numeric: tabular-nums; }
+
+/* ─── Device section header (above each device's cards) ─────────────────── */
+.srv-device-section { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.srv-section-header {
+  display: grid; grid-template-columns: auto 1fr auto; gap: 4px 12px;
+  align-items: center; padding: 4px 0; min-width: 0;
+}
+.srv-section-header--nas { grid-template-columns: auto 1fr auto auto; }
+.srv-sh-icon { display: flex; align-items: center; grid-row: 1 / 3; }
+.srv-sh-body { grid-column: 2; display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.srv-sh-name { font-size: 18px; font-weight: 650; letter-spacing: -0.01em; margin: 0; color: var(--hb-t1); }
+.srv-sh-role { font-size: 13px; color: var(--hb-t2); margin: 0; }
+.srv-sh-meta { font-weight: 400; }
+.srv-sh-status { grid-column: 3; align-self: start; }
+.srv-sh-right { grid-column: 4; align-self: start; }
+
+/* Tablet: 2 tiles per row */
+@media (max-width: 1100px) {
+  .srv-device-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+/* Phone: tiles stack full width, icon left, text right */
+@media (max-width: 560px) {
+  .srv-device-tiles { grid-template-columns: minmax(0, 1fr); }
+  .srv-devices-card { padding: 18px 16px; }
+  .srv-device-tile { grid-template-columns: auto 1fr auto; }
+  .srv-dt-icon svg { width: 40px !important; height: 40px !important; }
+}
+
 /* NAS (Synology DSM) */
 .srv-nas-section { display: flex; flex-direction: column; gap: 16px; }
 .srv-nas-card { gap: 16px; }
