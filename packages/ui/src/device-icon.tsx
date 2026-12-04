@@ -39,11 +39,12 @@ type DeviceProps = { simple: boolean; gradId: string };
 // ─── individual device drawings ──────────────────────────────────────────────
 
 function MiniPC({ simple, gradId }: DeviceProps): ReactElement {
-  // LOW WIDE slab ≈ 2.2:1  →  56 px wide, 25 px tall, vertically centred
+  // LOW WIDE slab ≈ 1.7:1  →  56 px wide, 33 px tall, vertically centred
   const bx = 4,
-    by = 20,
+    by = 16,
     bw = 56,
-    bh = 25;
+    bh = 33;
+  const sw = simple ? 2.4 : 1.5;
   return (
     <>
       {/* body */}
@@ -55,12 +56,12 @@ function MiniPC({ simple, gradId }: DeviceProps): ReactElement {
         rx="4"
         fill={C.darkBody}
         stroke={C.darkStroke}
-        strokeWidth="1.5"
+        strokeWidth={sw}
       />
       {/* top highlight gradient overlay */}
       <rect x={bx} y={by} width={bw} height={bh} rx="4" fill={`url(#${gradId})`} />
       {simple ? (
-        /* simple: silhouette + power button on right */
+        /* simple: silhouette + ONE light power LED at right */
         <circle cx="52" cy="32.5" r="3.5" fill={C.led} />
       ) : (
         <>
@@ -72,7 +73,7 @@ function MiniPC({ simple, gradId }: DeviceProps): ReactElement {
           <line x1="18" y1="30" x2="40" y2="30" stroke={C.darkDetail} strokeWidth="1" />
           <line x1="18" y1="33" x2="40" y2="33" stroke={C.darkDetail} strokeWidth="1" />
           <line x1="18" y1="36" x2="40" y2="36" stroke={C.darkDetail} strokeWidth="1" />
-          {/* power button on right */}
+          {/* power button on right — ONE light LED */}
           <circle
             cx="52"
             cy="32.5"
@@ -89,9 +90,9 @@ function MiniPC({ simple, gradId }: DeviceProps): ReactElement {
 }
 
 function NAS({ bays = 2, simple, gradId }: { bays?: 1 | 2 | 4 } & DeviceProps): ReactElement {
-  // Upright box; WIDTH grows with bay count, all 56 px tall where it fits
+  // Upright box; 1-bay ≈ 0.7:1; 2-bay and 4-bay keep prior proportions; all 56 px tall
   const geo: Record<1 | 2 | 4, { bx: number; by: number; bw: number; bh: number }> = {
-    1: { bx: 16, by: 4, bw: 32, bh: 56 },
+    1: { bx: 12, by: 4, bw: 40, bh: 56 }, // 40/56 ≈ 0.71 ≈ 0.7:1
     2: { bx: 8, by: 4, bw: 48, bh: 56 },
     4: { bx: 2, by: 8, bw: 60, bh: 48 },
   };
@@ -102,7 +103,8 @@ function NAS({ bays = 2, simple, gradId }: { bays?: 1 | 2 | 4 } & DeviceProps): 
   const trayY = by + 4;
   const trayH = bh - 8;
   const trayAvailW = bx + bw - trayStartX - 2;
-  const gap = 1;
+  // Simple variant: larger gap so tray separators are clearly visible (≥ 3 at 64 viewBox)
+  const gap = simple ? 3 : 1;
   const trayW = (trayAvailW - gap * (bays - 1)) / bays;
 
   const trays = Array.from({ length: bays }, (_, i) => ({
@@ -112,8 +114,15 @@ function NAS({ bays = 2, simple, gradId }: { bays?: 1 | 2 | 4 } & DeviceProps): 
     h: trayH,
   }));
 
+  // base foot geometry
+  const footY = by + bh + 1;
+  const footX = bx - 2;
+  const footW = bw + 4;
+
   if (simple) {
-    // Simple: body silhouette + N vertical slot bands
+    // Simple: body silhouette + N vertical slot bands separated by visible gaps in a lighter tone
+    // Body is lighter (#4a525e after token update), tray fill is darkDetail (#5a6475)
+    // so the body-colour gaps between trays read as lighter than the trays.
     return (
       <>
         <rect
@@ -124,7 +133,7 @@ function NAS({ bays = 2, simple, gradId }: { bays?: 1 | 2 | 4 } & DeviceProps): 
           rx="3"
           fill={C.darkBody}
           stroke={C.darkStroke}
-          strokeWidth="1.5"
+          strokeWidth="2.4"
         />
         {trays.map((t, i) => (
           <rect
@@ -138,6 +147,17 @@ function NAS({ bays = 2, simple, gradId }: { bays?: 1 | 2 | 4 } & DeviceProps): 
             fill={C.darkDetail}
           />
         ))}
+        {/* base foot */}
+        <rect
+          x={footX}
+          y={footY}
+          width={footW}
+          height={2}
+          rx="1"
+          fill={C.darkBody}
+          stroke={C.darkStroke}
+          strokeWidth="1"
+        />
       </>
     );
   }
@@ -178,7 +198,7 @@ function NAS({ bays = 2, simple, gradId }: { bays?: 1 | 2 | 4 } & DeviceProps): 
             rx="1"
             fill={C.darkPort}
           />
-          {/* handle notch at bottom */}
+          {/* visible tray handle notch at bottom */}
           <rect
             x={t.x + t.w / 2 - 2.5}
             y={t.y + t.h - 3.5}
@@ -189,12 +209,25 @@ function NAS({ bays = 2, simple, gradId }: { bays?: 1 | 2 | 4 } & DeviceProps): 
           />
         </g>
       ))}
+      {/* base foot */}
+      <rect
+        x={footX}
+        y={footY}
+        width={footW}
+        height={2}
+        rx="1"
+        fill={C.darkBody}
+        stroke={C.darkStroke}
+        strokeWidth="1"
+      />
     </>
   );
 }
 
 function VM({ simple }: { simple: boolean }): ReactElement {
-  const dash = simple ? 'none' : '5 3';
+  // dashed edge in BOTH simple and full (item 6: dash ≥ 6, gap 4 at 64 viewBox)
+  const dash = '6 4';
+  const sw = simple ? 2.4 : 2;
   return (
     <>
       {/* rounded square tile with dashed border = "virtual" */}
@@ -205,17 +238,18 @@ function VM({ simple }: { simple: boolean }): ReactElement {
         height="48"
         rx="8"
         fill={C.virtBody}
+        fillOpacity="0.95"
         stroke={C.virtEdge}
-        strokeWidth="2"
+        strokeWidth={sw}
         strokeDasharray={dash}
       />
-      {/* window glyph: title bar */}
-      <rect x="14" y="18" width="36" height="5" rx="1.5" fill={C.virtEdge} fillOpacity="0.55" />
-      {/* two content lines below title bar */}
+      {/* window glyph: title bar — visible in both simple and full */}
+      <rect x="14" y="18" width="36" height="5" rx="1.5" fill={C.virtEdge} fillOpacity="0.6" />
+      {/* two content lines below title bar — full only */}
       {!simple && (
         <>
-          <rect x="14" y="27" width="28" height="4" rx="1.5" fill={C.virtEdge} fillOpacity="0.3" />
-          <rect x="14" y="34" width="22" height="4" rx="1.5" fill={C.virtEdge} fillOpacity="0.3" />
+          <rect x="14" y="27" width="28" height="4" rx="1.5" fill={C.virtEdge} fillOpacity="0.35" />
+          <rect x="14" y="34" width="22" height="4" rx="1.5" fill={C.virtEdge} fillOpacity="0.35" />
         </>
       )}
     </>
@@ -223,7 +257,9 @@ function VM({ simple }: { simple: boolean }): ReactElement {
 }
 
 function CT({ simple }: { simple: boolean }): ReactElement {
-  const dash = simple ? 'none' : '5 3';
+  // dashed edge in BOTH simple and full (item 6: dash ≥ 6, gap 4 at 64 viewBox)
+  const dash = '6 4';
+  const sw = simple ? 2.4 : 2;
   return (
     <>
       {/* rounded square tile with dashed border = "virtual" */}
@@ -234,41 +270,72 @@ function CT({ simple }: { simple: boolean }): ReactElement {
         height="48"
         rx="8"
         fill={C.virtBody}
+        fillOpacity="0.95"
         stroke={C.virtEdge}
-        strokeWidth="2"
+        strokeWidth={sw}
         strokeDasharray={dash}
       />
-      {/* cube outline glyph (front-flat: inner square) */}
-      <rect
-        x="20"
-        y="20"
-        width="24"
-        height="24"
-        rx="2"
-        fill="none"
-        stroke={C.virtEdge}
-        strokeWidth="2"
-      />
-      {/* inner grid lines to suggest cube faces */}
-      {!simple && (
+      {simple ? (
+        /* simple: two stacked boxes — distinct from VM window */
         <>
-          <line
-            x1="20"
-            y1="28"
-            x2="44"
-            y2="28"
+          <rect
+            x="14"
+            y="22"
+            width="36"
+            height="8"
+            rx="1.5"
+            fill="none"
             stroke={C.virtEdge}
-            strokeWidth="1"
-            strokeOpacity="0.4"
+            strokeWidth="1.5"
+            strokeOpacity="0.85"
           />
-          <line
-            x1="28"
-            y1="20"
-            x2="28"
-            y2="44"
+          <rect
+            x="14"
+            y="33"
+            width="36"
+            height="8"
+            rx="1.5"
+            fill="none"
             stroke={C.virtEdge}
-            strokeWidth="1"
-            strokeOpacity="0.4"
+            strokeWidth="1.5"
+            strokeOpacity="0.65"
+          />
+        </>
+      ) : (
+        /* full: three stacked boxes — container / layer concept */
+        <>
+          <rect
+            x="14"
+            y="18"
+            width="36"
+            height="8"
+            rx="1.5"
+            fill="none"
+            stroke={C.virtEdge}
+            strokeWidth="1.5"
+            strokeOpacity="0.9"
+          />
+          <rect
+            x="14"
+            y="28"
+            width="36"
+            height="8"
+            rx="1.5"
+            fill="none"
+            stroke={C.virtEdge}
+            strokeWidth="1.5"
+            strokeOpacity="0.7"
+          />
+          <rect
+            x="14"
+            y="38"
+            width="36"
+            height="8"
+            rx="1.5"
+            fill="none"
+            stroke={C.virtEdge}
+            strokeWidth="1.5"
+            strokeOpacity="0.5"
           />
         </>
       )}
@@ -282,6 +349,7 @@ function Router({ simple, gradId }: DeviceProps): ReactElement {
     by = 23,
     bw = 56,
     bh = 18;
+  const sw = simple ? 2.4 : 1.5;
   return (
     <>
       {/* body */}
@@ -293,13 +361,17 @@ function Router({ simple, gradId }: DeviceProps): ReactElement {
         rx="3"
         fill={C.darkBody}
         stroke={C.darkStroke}
-        strokeWidth="1.5"
+        strokeWidth={sw}
       />
       {/* top highlight */}
       <rect x={bx} y={by} width={bw} height={bh} rx="3" fill={`url(#${gradId})`} />
       {simple ? (
-        /* simple: one solid port band */
-        <rect x="10" y="31" width="44" height="5" rx="1" fill={C.darkPort} />
+        /* simple: row of LIGHT port dots so router ≠ minipc ≠ switch at 24 px */
+        <>
+          {[0, 1, 2, 3, 4, 5].map((i) => (
+            <circle key={i} cx={12 + i * 7} cy={32} r="2" fill={C.led} />
+          ))}
+        </>
       ) : (
         <>
           {/* slim LED row near top */}
@@ -322,6 +394,7 @@ function SwitchLarge({ simple, gradId }: DeviceProps): ReactElement {
     by = 24,
     bw = 56,
     bh = 16;
+  const sw = simple ? 2.4 : 1.5;
   return (
     <>
       {/* body */}
@@ -333,15 +406,19 @@ function SwitchLarge({ simple, gradId }: DeviceProps): ReactElement {
         rx="3"
         fill={C.body}
         stroke={C.edge}
-        strokeWidth="1.5"
+        strokeWidth={sw}
       />
       {/* top highlight */}
       <rect x={bx} y={by} width={bw} height={bh} rx="3" fill={`url(#${gradId})`} />
       {simple ? (
-        /* simple: two solid bands as port-row indicators */
+        /* simple: TWO rows of port dots in a contrasting tone — never a solid band */
         <>
-          <rect x="8" y="27" width="48" height="4" rx="1" fill={C.port} />
-          <rect x="8" y="32" width="48" height="4" rx="1" fill={C.detail} />
+          {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => (
+            <circle key={`t${i}`} cx={11 + i * 5.5} cy={28} r="1.8" fill={C.port} />
+          ))}
+          {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => (
+            <circle key={`b${i}`} cx={11 + i * 5.5} cy={33} r="1.8" fill={C.detail} />
+          ))}
         </>
       ) : (
         <>
@@ -377,6 +454,7 @@ function SwitchCompact({ simple, gradId }: DeviceProps): ReactElement {
     by = 20,
     bw = 40,
     bh = 24;
+  const sw = simple ? 2.4 : 1.5;
   return (
     <>
       {/* body */}
@@ -388,17 +466,24 @@ function SwitchCompact({ simple, gradId }: DeviceProps): ReactElement {
         rx="4"
         fill={C.body}
         stroke={C.edge}
-        strokeWidth="1.5"
+        strokeWidth={sw}
       />
       {/* top highlight */}
       <rect x={bx} y={by} width={bw} height={bh} rx="4" fill={`url(#${gradId})`} />
       {simple ? (
-        /* simple: one solid port band */
-        <rect x="15" y="34" width="34" height="5" rx="1" fill={C.port} />
+        /* simple: ONE row of 8 port dots + small display window */
+        <>
+          {/* small display window — lighter tone (reads as display) */}
+          <rect x="40" y="22.5" width="9" height="7" rx="1.5" fill={C.darkDetail} />
+          {/* 8 port dots */}
+          {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => (
+            <circle key={i} cx={16 + i * 3.8} cy={37} r="1.5" fill={C.port} />
+          ))}
+        </>
       ) : (
         <>
-          {/* small dark display window in upper right */}
-          <rect x="40" y="22.5" width="9" height="7" rx="1.5" fill={C.darkPort} />
+          {/* small display window — lighter tone so it reads as a display, not a hole */}
+          <rect x="40" y="22.5" width="9" height="7" rx="1.5" fill={C.darkDetail} />
           {/* 8 small ports in lower half */}
           {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => (
             <rect key={i} x={15 + i * 4.4} y={34} width="3" height="6" rx="0.7" fill={C.port} />
@@ -418,6 +503,7 @@ function SwitchMini({ simple, gradId }: DeviceProps): ReactElement {
     by = 18,
     bw = 36,
     bh = 28;
+  const sw = simple ? 2.4 : 1.5;
   return (
     <>
       {/* body */}
@@ -429,18 +515,22 @@ function SwitchMini({ simple, gradId }: DeviceProps): ReactElement {
         rx="6"
         fill={C.body}
         stroke={C.edge}
-        strokeWidth="1.5"
+        strokeWidth={sw}
       />
       {/* top highlight */}
       <rect x={bx} y={by} width={bw} height={bh} rx="6" fill={`url(#${gradId})`} />
       {simple ? (
-        /* simple: one solid band */
-        <rect x="17" y="35" width="30" height="6" rx="1" fill={C.port} />
+        /* simple: 5 LARGER port dots on near-square body — never a solid band */
+        <>
+          {[0, 1, 2, 3, 4].map((i) => (
+            <circle key={i} cx={19 + i * 7} cy={34} r="2.8" fill={C.port} />
+          ))}
+        </>
       ) : (
         <>
-          {/* 5 ports in lower half — larger relative to body */}
+          {/* 5 ports — ≈ 60 % of prior width/height for smaller, crisper holes */}
           {[0, 1, 2, 3, 4].map((i) => (
-            <rect key={i} x={17 + i * 6.4} y={34} width="5" height="8" rx="1" fill={C.port} />
+            <rect key={i} x={18 + i * 6.4} y={35} width="3" height="5" rx="1" fill={C.port} />
           ))}
           {/* LED */}
           <circle cx="17" cy="22" r="1.2" fill={C.led} />
@@ -451,38 +541,42 @@ function SwitchMini({ simple, gradId }: DeviceProps): ReactElement {
 }
 
 function ApCeiling({ simple }: { simple: boolean }): ReactElement {
-  // Seen from BELOW: white circle 56 px, inner bevel ring, blue LED ring at ~60 % radius
-  // No stalk/post
+  // Seen from BELOW: white circle 48 px diameter (r=24), inner bevel ring, LED ring at ~60 % radius
+  // No centre dot; small neutral LED dot at ring's bottom
+  const sw = simple ? 2.4 : 1.5;
+  const bodyR = 24;
+  const innerR = 19; // bevel ring ≈ bodyR * 22/28
+  const ledRingR = 15; // LED ring ≈ bodyR * 17/28
+  const ledDotY = 32 + ledRingR; // bottom of LED ring
   return (
     <>
-      {/* disc body */}
-      <circle cx="32" cy="32" r="28" fill={C.body} stroke={C.edge} strokeWidth="1.5" />
+      {/* disc body — 48 px diameter */}
+      <circle cx="32" cy="32" r={bodyR} fill={C.body} stroke={C.edge} strokeWidth={sw} />
       {!simple && (
         /* inner bevel ring */
         <circle
           cx="32"
           cy="32"
-          r="22"
+          r={innerR}
           fill="none"
           stroke={C.detail}
           strokeWidth="1"
           strokeOpacity="0.5"
         />
       )}
-      {/* thin light-blue LED ring at ~60 % radius (28 × 0.6 ≈ 17) */}
+      {/* thin light-blue LED ring at ~60 % radius */}
       <circle
         cx="32"
         cy="32"
-        r="17"
+        r={ledRingR}
         fill="none"
         stroke={C.accent}
         strokeWidth="1.5"
         opacity="0.85"
       />
-      {!simple && (
-        /* centre port dot */
-        <circle cx="32" cy="32" r="4" fill={C.detail} />
-      )}
+      {/* small neutral LED dot at the ring's bottom — both variants */}
+      <circle cx="32" cy={ledDotY} r="1.5" fill={C.led} />
+      {/* no centre dot in either variant (item 7) */}
     </>
   );
 }
@@ -495,6 +589,7 @@ function ApWall({ simple, gradId }: DeviceProps): ReactElement {
     bw = 28,
     bh = 56;
   const seamY = by + bh * 0.6; // 60 % height
+  const sw = simple ? 2.4 : 1.5;
   return (
     <>
       {/* wall plate body */}
@@ -506,7 +601,7 @@ function ApWall({ simple, gradId }: DeviceProps): ReactElement {
         rx="4"
         fill={C.body}
         stroke={C.edge}
-        strokeWidth="1.5"
+        strokeWidth={sw}
       />
       {/* top highlight */}
       <rect x={bx} y={by} width={bw} height={bh} rx="4" fill={`url(#${gradId})`} />
@@ -542,30 +637,31 @@ function ApWall({ simple, gradId }: DeviceProps): ReactElement {
 }
 
 function ApOutdoor({ simple, gradId }: DeviceProps): ReactElement {
-  // Slim white vertical body ≈ 0.38:1 (20 × 52); rounded top; thin blue bar near top;
-  // grey vertical pole on the right side running full height; small bracket connector
+  // Slim white vertical body; body CENTRED on the pole (pole centred at x=32);
+  // pole width ≥ 4, extends above and below body; short bracket visible in full.
   const bx = 22,
-    by = 6,
+    by = 12,
     bw = 20,
-    bh = 52;
-  const poleX = 46;
+    bh = 44;
+  const poleX = 30; // pole left edge — pole centre at x=32
+  const sw = simple ? 2.4 : 1.5;
   return (
     <>
-      {/* grey vertical pole — full height, behind body */}
-      <rect x={poleX} y="4" width="4" height="56" rx="2" fill={C.detail} />
-      {/* slim body */}
+      {/* grey vertical pole — full height, behind body, extends above and below */}
+      <rect x={poleX} y="0" width="4" height="64" rx="2" fill={C.detail} />
+      {/* slim body — centred on the pole (body centre x=32 = pole centre x=32) */}
       <rect
         x={bx}
         y={by}
         width={bw}
         height={bh}
-        rx="10"
+        rx="8"
         fill={C.body}
         stroke={C.edge}
-        strokeWidth="1.5"
+        strokeWidth={sw}
       />
       {/* top highlight */}
-      <rect x={bx} y={by} width={bw} height={bh} rx="10" fill={`url(#${gradId})`} />
+      <rect x={bx} y={by} width={bw} height={bh} rx="8" fill={`url(#${gradId})`} />
       {/* thin light-blue bar near top */}
       <rect
         x={bx + 3}
@@ -577,61 +673,73 @@ function ApOutdoor({ simple, gradId }: DeviceProps): ReactElement {
         opacity="0.9"
       />
       {!simple && (
-        /* small bracket connector to pole (a short rect joining body to pole) */
-        <rect
-          x={bx + bw - 1}
-          y="28"
-          width={poleX - (bx + bw) + 1}
-          height="4"
-          rx="1"
-          fill={C.detail}
-        />
+        /* short bracket arm — indicates pole/wall mount (full variant only) */
+        <rect x={bx + bw} y={by + 8} width="6" height="4" rx="1" fill={C.detail} />
       )}
     </>
   );
 }
 
 function Internet({ simple }: { simple: boolean }): ReactElement {
-  // Simplified globe: circle + one equator + two meridian arcs; 2 px strokes
+  // Simplified globe: circle + equator + meridian arcs; 48 px diameter (r=24)
+  // Simple variant: equator + ONE meridian ellipse (never a minus sign)
+  const r = 24;
+  const cx = 32,
+    cy = 32;
+  const left = cx - r,
+    right = cx + r;
   return (
     <>
-      {/* globe circle */}
-      <circle cx="32" cy="32" r="27" fill={C.body} stroke={C.edge} strokeWidth="1.5" />
+      {/* globe circle — 48 px diameter */}
+      <circle cx={cx} cy={cy} r={r} fill={C.body} stroke={C.edge} strokeWidth="1.5" />
       {/* equator */}
-      <line x1="5" y1="32" x2="59" y2="32" stroke={C.detail} strokeWidth="2" />
+      <line x1={left} y1={cy} x2={right} y2={cy} stroke={C.detail} strokeWidth="2" />
+      {/* one meridian ellipse always (item 7: never a minus sign in simple) */}
+      <path
+        d={`M${cx} ${cy - r} Q${cx + 14} ${cy - 12} ${cx + 14} ${cy} Q${cx + 14} ${cy + 12} ${cx} ${cy + r}`}
+        fill="none"
+        stroke={C.detail}
+        strokeWidth="2"
+      />
       {!simple && (
-        <>
-          {/* left meridian arc */}
-          <path d="M32 5 Q18 20 18 32 Q18 44 32 59" fill="none" stroke={C.detail} strokeWidth="2" />
-          {/* right meridian arc */}
-          <path d="M32 5 Q46 20 46 32 Q46 44 32 59" fill="none" stroke={C.detail} strokeWidth="2" />
-        </>
+        /* left meridian arc — full only */
+        <path
+          d={`M${cx} ${cy - r} Q${cx - 14} ${cy - 12} ${cx - 14} ${cy} Q${cx - 14} ${cy + 12} ${cx} ${cy + r}`}
+          fill="none"
+          stroke={C.detail}
+          strokeWidth="2"
+        />
       )}
     </>
   );
 }
 
 function Generic({ simple, gradId }: DeviceProps): ReactElement {
-  // Light rounded box ≈ 1.6:1; one neutral LED; seam line; no "?"
+  // Outline-only rounded box ≈ 1.6:1 with ONE neutral LED; NO fill so it cannot be
+  // confused with a light switch (item 2).
   // 56 px wide, 34 px tall
   const bx = 4,
     by = 15,
     bw = 56,
     bh = 34;
+  const sw = simple ? 2.4 : 1.5;
   return (
     <>
+      {/* outline-only body — fill="none" distinguishes from switches */}
       <rect
         x={bx}
         y={by}
         width={bw}
         height={bh}
         rx="5"
-        fill={C.body}
+        fill="none"
         stroke={C.edge}
-        strokeWidth="1.5"
+        strokeWidth={sw}
       />
-      {/* top highlight */}
-      <rect x={bx} y={by} width={bw} height={bh} rx="5" fill={`url(#${gradId})`} />
+      {!simple && (
+        /* subtle gradient overlay for depth in full variant */
+        <rect x={bx} y={by} width={bw} height={bh} rx="5" fill={`url(#${gradId})`} />
+      )}
       {/* neutral LED */}
       <circle cx="54" cy="23" r="2.5" fill={C.led} />
       {!simple && (
@@ -670,6 +778,13 @@ const RENDERERS: Record<import('./device-kind.js').DeviceKind, KindRenderer> = {
   generic: (p) => <Generic simple={p.simple} gradId={p.gradId} />,
 };
 
+// data-ports counts for switch kinds in simple variant (item 12)
+const SWITCH_PORTS: Record<string, string> = {
+  'switch-large': '16',
+  'switch-compact': '8',
+  'switch-mini': '5',
+};
+
 // ─── public component ────────────────────────────────────────────────────────
 
 /**
@@ -699,6 +814,7 @@ export function DeviceIcon({
   const gradId = `${uid}hl`;
   const simple = size <= 32;
   const render = RENDERERS[kind] ?? RENDERERS.generic;
+  const dataPorts = simple ? SWITCH_PORTS[kind] : undefined;
   return (
     <svg
       className={`hb-device-icon${className ? ` ${className}` : ''}`}
@@ -709,6 +825,7 @@ export function DeviceIcon({
       aria-hidden={title ? undefined : true}
       focusable="false"
       data-detail={simple ? 'simple' : 'full'}
+      data-ports={dataPorts}
     >
       <defs>
         <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">

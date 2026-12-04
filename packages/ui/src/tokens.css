@@ -349,33 +349,33 @@
 [data-theme='dark'] {
   /* shared structure */
   --hb-dev-edge: rgb(226 234 248 / 18%);
-  /* light edge stroke for dark-body icons in dark theme */
-  --hb-dev-dark-stroke: rgb(255 255 255 / 22%);
+  /* rim stroke for dark-body icons in dark theme — 30 % for crisp rim at small sizes */
+  --hb-dev-dark-stroke: rgb(255 255 255 / 30%);
   /* neutral LED — soft light grey, no status colour */
   --hb-dev-led: #c0cad8;
   /* accent blue — ONLY for AP ceiling ring and AP wall/outdoor bar */
   --hb-dev-accent: #3d8bff;
 
-  /* light-body devices (AP, switch) — toned down on dark card */
-  --hb-dev-body: #d5d9df;
+  /* light-body devices (AP, switch) — slightly warmer on dark card */
+  --hb-dev-body: #cfd4db;
   --hb-dev-face: #e2e8f0;
   --hb-dev-detail: #8c96a5;
   --hb-dev-port: #57606e;
 
-  /* dark-body devices (miniPC, NAS, router) — lifted graphite */
-  --hb-dev-dark-body: #3a414b;
-  --hb-dev-dark-face: #1c212a;
-  --hb-dev-dark-detail: #3d4654;
-  --hb-dev-dark-port: #0e1116;
+  /* dark-body devices (miniPC, NAS, router) — lighter graphite so they read against dark bg */
+  --hb-dev-dark-body: #4a525e;
+  --hb-dev-dark-face: #232b38;
+  --hb-dev-dark-detail: #5a6475;
+  --hb-dev-dark-port: #1a2130;
 
-  /* VM / CT — same as dark-body but slightly bluer tint */
-  --hb-dev-virt-body: #1e2d42;
+  /* VM / CT — raised opacity; bluer tint for virtual feel */
+  --hb-dev-virt-body: #2a3f5e;
   --hb-dev-virt-edge: #3d6fa8;
 }
 [data-theme='light'],
 [data-theme='system'] {
-  /* mid-grey edge so light bodies don't vanish on near-white cards */
-  --hb-dev-edge: #b8bec7;
+  /* mid-grey edge — #9aa2ad provides better contrast at small sizes (item 4) */
+  --hb-dev-edge: #9aa2ad;
   /* dark-body stroke for light theme */
   --hb-dev-dark-stroke: rgb(60 72 90 / 50%);
   /* neutral LED — medium grey visible on graphite and light bodies */
@@ -398,18 +398,18 @@
 @media (prefers-color-scheme: dark) {
   [data-theme='system'] {
     --hb-dev-edge: rgb(226 234 248 / 18%);
-    --hb-dev-dark-stroke: rgb(255 255 255 / 22%);
+    --hb-dev-dark-stroke: rgb(255 255 255 / 30%);
     --hb-dev-led: #c0cad8;
     --hb-dev-accent: #3d8bff;
-    --hb-dev-body: #d5d9df;
+    --hb-dev-body: #cfd4db;
     --hb-dev-face: #e2e8f0;
     --hb-dev-detail: #8c96a5;
     --hb-dev-port: #57606e;
-    --hb-dev-dark-body: #3a414b;
-    --hb-dev-dark-face: #1c212a;
-    --hb-dev-dark-detail: #3d4654;
-    --hb-dev-dark-port: #0e1116;
-    --hb-dev-virt-body: #1e2d42;
+    --hb-dev-dark-body: #4a525e;
+    --hb-dev-dark-face: #232b38;
+    --hb-dev-dark-detail: #5a6475;
+    --hb-dev-dark-port: #1a2130;
+    --hb-dev-virt-body: #2a3f5e;
     --hb-dev-virt-edge: #3d6fa8;
   }
 }

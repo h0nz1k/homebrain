@@ -22,8 +22,6 @@ const KINDS: DeviceKind[] = [
 
 const SIZES = [24, 32, 40, 64] as const;
 
-const NAS_BAYS = [1, 2, 4] as const;
-
 const LABEL_STYLE: CSSProperties = {
   fontSize: 10,
   color: 'var(--hb-t3)',
@@ -40,15 +38,16 @@ const CELL_STYLE: CSSProperties = {
   minWidth: 56,
 };
 
-/** DeviceIcon catalog section — shows every kind at 24/32/40/64 px; NAS bays at every size. */
+/** DeviceIcon catalog section — shows every kind at 24/32/40/64 px; NAS bays right after nas. */
 export const deviceSpecs: Spec[] = [
   {
     id: 'device-icon',
     name: 'DeviceIcon',
     summary:
-      'Plochá ilustrace síťového zařízení odpovídající tvaru produktu. Škáluje 24–72 px. Barvy přes CSS tokeny se automaticky přizpůsobují tématu.',
+      'Plochá ilustrace síťového zařízení odpovídající tvaru produktu. Škáluje 24–64 px. Barvy přes CSS tokeny se automaticky přizpůsobují tématu.',
     importName: 'DeviceIcon',
-    states: KINDS.map((k) => k),
+    statesLabel: 'Druhy',
+    states: KINDS.flatMap((k) => (k === 'nas' ? ['nas (1b)', 'nas (2b)', 'nas (4b)'] : [k])),
     doText: 'Použijte deviceKind() k automatickému mapování dat serveru / sítě na prop kind.',
     dontText: 'Nevkládejte stavové barvy do ikony — umístěte Pill nebo tečku stavu vedle ní.',
     notes:
@@ -84,18 +83,26 @@ export const deviceSpecs: Spec[] = [
                 alignItems: 'flex-end',
               }}
             >
-              {/* all device kinds */}
               {KINDS.map((kind) => (
-                <div key={kind} style={CELL_STYLE}>
-                  <DeviceIcon kind={kind} size={size} title={kind} />
-                  <span style={LABEL_STYLE}>{kind}</span>
-                </div>
-              ))}
-              {/* NAS bay variants at every size */}
-              {NAS_BAYS.map((bays) => (
-                <div key={`nas-${bays}`} style={CELL_STYLE}>
-                  <DeviceIcon kind="nas" size={size} bays={bays} title={`nas bays=${bays}`} />
-                  <span style={{ ...LABEL_STYLE, color: 'var(--hb-t3)' }}>nas {bays}b</span>
+                <div key={kind} style={{ display: 'contents' }}>
+                  {/* render base icon; default nas shows as "nas (2b)" */}
+                  <div style={CELL_STYLE}>
+                    <DeviceIcon kind={kind} size={size} title={kind} />
+                    <span style={LABEL_STYLE}>{kind === 'nas' ? 'nas (2b)' : kind}</span>
+                  </div>
+                  {/* nas 1b and 4b immediately after the default nas (2b) */}
+                  {kind === 'nas' && (
+                    <>
+                      <div style={CELL_STYLE}>
+                        <DeviceIcon kind="nas" size={size} bays={1} title="nas 1b" />
+                        <span style={LABEL_STYLE}>nas (1b)</span>
+                      </div>
+                      <div style={CELL_STYLE}>
+                        <DeviceIcon kind="nas" size={size} bays={4} title="nas 4b" />
+                        <span style={LABEL_STYLE}>nas (4b)</span>
+                      </div>
+                    </>
+                  )}
                 </div>
               ))}
             </div>

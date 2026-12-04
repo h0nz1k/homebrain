@@ -157,3 +157,68 @@ describe('DeviceIcon — no PoE colour token', () => {
     }
   });
 });
+
+describe('DeviceIcon — switch simple variant data-ports (item 12)', () => {
+  it('switch-large simple has data-ports="16" (2 rows × 8)', () => {
+    const { container } = render(<DeviceIcon kind="switch-large" size={28} />);
+    const svg = container.querySelector('svg')!;
+    expect(svg.getAttribute('data-detail')).toBe('simple');
+    expect(svg.getAttribute('data-ports')).toBe('16');
+  });
+
+  it('switch-compact simple has data-ports="8" (1 row of 8)', () => {
+    const { container } = render(<DeviceIcon kind="switch-compact" size={28} />);
+    const svg = container.querySelector('svg')!;
+    expect(svg.getAttribute('data-detail')).toBe('simple');
+    expect(svg.getAttribute('data-ports')).toBe('8');
+  });
+
+  it('switch-mini simple has data-ports="5" (5 larger dots)', () => {
+    const { container } = render(<DeviceIcon kind="switch-mini" size={28} />);
+    const svg = container.querySelector('svg')!;
+    expect(svg.getAttribute('data-detail')).toBe('simple');
+    expect(svg.getAttribute('data-ports')).toBe('5');
+  });
+
+  it('all three switch kinds have different data-ports values in simple variant', () => {
+    const vals = (['switch-large', 'switch-compact', 'switch-mini'] as const).map((k) => {
+      const { container } = render(<DeviceIcon kind={k} size={28} />);
+      const v = container.querySelector('svg')!.getAttribute('data-ports');
+      cleanup();
+      return v;
+    });
+    expect(new Set(vals).size).toBe(3);
+  });
+
+  it('data-ports is absent in full variant (size=64)', () => {
+    for (const k of ['switch-large', 'switch-compact', 'switch-mini'] as const) {
+      const { container } = render(<DeviceIcon kind={k} size={64} />);
+      const svg = container.querySelector('svg')!;
+      expect(svg.getAttribute('data-detail')).toBe('full');
+      expect(svg.getAttribute('data-ports')).toBeNull();
+      cleanup();
+    }
+  });
+});
+
+describe('DeviceIcon — generic has no fill (item 2)', () => {
+  it('generic body rect has fill="none" — cannot be confused with a light switch', () => {
+    const { container } = render(<DeviceIcon kind="generic" size={40} />);
+    const svg = container.querySelector('svg')!;
+    // The body is a rect with width=56. It should have fill="none".
+    const rects = Array.from(svg.querySelectorAll('rect'));
+    const bodyRect = rects.find((r) => r.getAttribute('width') === '56');
+    expect(bodyRect).toBeTruthy();
+    expect(bodyRect!.getAttribute('fill')).toBe('none');
+  });
+
+  it('generic simple variant body rect also has fill="none"', () => {
+    const { container } = render(<DeviceIcon kind="generic" size={28} />);
+    const svg = container.querySelector('svg')!;
+    expect(svg.getAttribute('data-detail')).toBe('simple');
+    const rects = Array.from(svg.querySelectorAll('rect'));
+    const bodyRect = rects.find((r) => r.getAttribute('width') === '56');
+    expect(bodyRect).toBeTruthy();
+    expect(bodyRect!.getAttribute('fill')).toBe('none');
+  });
+});

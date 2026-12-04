@@ -8,6 +8,8 @@ export interface Spec {
   summary: string;
   importName: string;
   states: string[];
+  /** Optional override for the states card heading (default: 'Stavy') */
+  statesLabel?: string;
   doText: string;
   dontText: string;
   notes: string;
