@@ -49,6 +49,10 @@ export const serverStyles = `
 .srv-tile h3, .srv-panel h3 { font-size: 14px; font-weight: 600; color: var(--hb-t2); letter-spacing: 0; }
 .srv-value { font-size: 34px; line-height: 1.15; font-weight: 650; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .srv-value span { color: var(--hb-t2); font-weight: 500; margin-right: 4px; }
+.srv-value .srv-value-prefix { margin-right: 0; }
+.srv-host-section { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.srv-section-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; font-size: 16px; font-weight: 650; color: var(--hb-t1); letter-spacing: 0; }
+.srv-section-sub { color: var(--hb-t2); font-size: 13px; font-weight: 400; }
 .srv-tile[data-tone='warn'] .srv-value { color: var(--hb-warn); }
 .srv-tile[data-tone='crit'] .srv-value { color: var(--hb-crit); }
 .srv-sub { color: var(--hb-t2); font-size: 14px; font-variant-numeric: tabular-nums; }

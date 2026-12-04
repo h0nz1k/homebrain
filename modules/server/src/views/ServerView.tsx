@@ -383,113 +383,138 @@ function Tiles({ snap, history }: { snap: ServerSnapshot; history: ServerHistory
   const memTone = barTone(mem?.percent, limits.memory);
   const cpuCores = snap.cpu?.cores;
   const load = loadModel(snap);
+  // Names the machine behind these numbers, so they are not read as the NAS ones.
+  const hostName = snap.proxmox?.node?.name ?? snap.host?.title;
   return (
-    <div className="srv-tiles">
-      <Tile
-        id="cpu"
-        label="Procesor"
-        tone="neutral"
-        value={fmtPct(snap.cpu?.percent)}
-        sub={
-          load ? (
-            <span data-tone={load.tone === 'warn' ? 'warn' : undefined}>zátěž {load.value}</span>
-          ) : (
-            <>
-              zátěž {fmtNum(snap.cpu?.load, 2)}
-              {cpuCores ? ` · ${czCount(cpuCores, 'jádro', 'jádra', 'jader')}` : ''}
-            </>
-          )
-        }
-      >
-        <Trend
-          history={history}
-          metrics={[{ series: 'cpu', current: snap.cpu?.percent }]}
-          format={fmtPct}
-          title="Procesor"
-          updatedAt={snap.updated_at}
-        />
-      </Tile>
-      <Tile
-        id="ram"
-        label="Paměť"
-        tone={memTone}
-        value={fmtPct(mem?.percent)}
-        sub={`${fmtBytes(mem?.used_bytes)} z ${fmtBytes(mem?.total_bytes)}`}
-        meter={<Bar value={mem?.percent ?? 0} tone={memTone} label="Využití paměti" />}
-      >
-        <Trend
-          history={history}
-          metrics={[{ series: 'memory', current: mem?.percent }]}
-          format={fmtPct}
-          title="Paměť"
-          updatedAt={snap.updated_at}
-          warnLimit={limits.memory[0]}
-        />
-      </Tile>
-      {primaryTemp != null ? (
+    <section
+      className="srv-host-section"
+      aria-labelledby="server-host-heading"
+      data-testid="server-host-section"
+    >
+      <h2 className="srv-section-head" id="server-host-heading">
+        Tento server
+        {hostName && (
+          <span className="srv-section-sub" data-testid="server-host-name">
+            {hostName}
+          </span>
+        )}
+      </h2>
+      <div className="srv-tiles">
         <Tile
-          id="temp"
-          label="Teploty"
-          tone={levelTone(worst(sensors.map((t) => t.level)))}
-          value={fmtTemp(primaryTemp)}
+          id="cpu"
+          label="Procesor"
+          tone="neutral"
+          value={fmtPct(snap.cpu?.percent)}
+          sub={
+            load ? (
+              <span data-tone={load.tone === 'warn' ? 'warn' : undefined}>zátěž {load.value}</span>
+            ) : (
+              <>
+                zátěž {fmtNum(snap.cpu?.load, 2)}
+                {cpuCores ? ` · ${czCount(cpuCores, 'jádro', 'jádra', 'jader')}` : ''}
+              </>
+            )
+          }
+        >
+          <Trend
+            history={history}
+            metrics={[{ series: 'cpu', current: snap.cpu?.percent }]}
+            format={fmtPct}
+            title="Procesor"
+            updatedAt={snap.updated_at}
+          />
+        </Tile>
+        <Tile
+          id="ram"
+          label="Paměť"
+          tone={memTone}
+          value={fmtPct(mem?.percent)}
+          sub={`${fmtBytes(mem?.used_bytes)} z ${fmtBytes(mem?.total_bytes)}`}
+          meter={<Bar value={mem?.percent ?? 0} tone={memTone} label="Využití paměti" />}
+        >
+          <Trend
+            history={history}
+            metrics={[{ series: 'memory', current: mem?.percent }]}
+            format={fmtPct}
+            title="Paměť"
+            updatedAt={snap.updated_at}
+            warnLimit={limits.memory[0]}
+          />
+        </Tile>
+        {primaryTemp != null ? (
+          <Tile
+            id="temp"
+            label="Teploty"
+            tone={levelTone(worst(sensors.map((t) => t.level)))}
+            value={
+              temps?.cpu_max != null ? (
+                <>
+                  <span className="srv-value-prefix">max{NB}</span>
+                  {fmtTemp(primaryTemp)}
+                </>
+              ) : (
+                fmtTemp(primaryTemp)
+              )
+            }
+            sub={
+              <>
+                {disk
+                  ? `NVMe ${fmtTemp(disk.value)}`
+                  : cores.length
+                    ? 'nejteplejší jádro'
+                    : 'čidlo serveru'}
+                {cores.length > 0 && (
+                  <span className="srv-cores">
+                    {' · jádra '}
+                    {cores.map((c) => Math.round(c.value)).join(' · ')}
+                  </span>
+                )}
+              </>
+            }
+          >
+            <Trend
+              history={history}
+              metrics={[{ series: 'temperature', current: primaryTemp }]}
+              format={fmtTemp}
+              title="Teploty"
+              updatedAt={snap.updated_at}
+            />
+          </Tile>
+        ) : (
+          <p className="srv-note" data-testid="server-temperatures-note">
+            Teploty nejsou k dispozici – Glances neposílá data
+          </p>
+        )}
+        <Tile
+          id="net"
+          label="Síť"
+          tone="neutral"
+          value={
+            <>
+              <span aria-label="stahování">↓</span>
+              {fmtRate(net?.rx_bps)}
+            </>
+          }
           sub={
             <>
-              {disk
-                ? `NVMe ${fmtTemp(disk.value)}`
-                : cores.length
-                  ? 'nejteplejší jádro'
-                  : 'čidlo serveru'}
-              {cores.length > 0 && (
-                <span className="srv-cores">
-                  {' · jádra '}
-                  {cores.map((c) => Math.round(c.value)).join(' · ')}
-                </span>
-              )}
+              ↑ {fmtRate(net?.tx_bps)}
+              {net ? ` · ${net.name}` : ''}
             </>
           }
         >
           <Trend
             history={history}
-            metrics={[{ series: 'temperature', current: primaryTemp }]}
-            format={fmtTemp}
-            title="Teploty"
+            metrics={[
+              { series: 'rx', current: net?.rx_bps, label: 'stahování' },
+              { series: 'tx', current: net?.tx_bps, label: 'odesílání' },
+            ]}
+            format={fmtRate}
+            title="Síť"
             updatedAt={snap.updated_at}
           />
         </Tile>
-      ) : (
-        <p className="srv-note" data-testid="server-temperatures-note">
-          Teploty nejsou k dispozici – Glances neposílá data
-        </p>
-      )}
-      <Tile
-        id="net"
-        label="Síť"
-        tone="neutral"
-        value={
-          <>
-            <span aria-label="stahování">↓</span>
-            {fmtRate(net?.rx_bps)}
-          </>
-        }
-        sub={
-          <>
-            ↑ {fmtRate(net?.tx_bps)}
-            {net ? ` · ${net.name}` : ''}
-          </>
-        }
-      >
-        <Trend
-          history={history}
-          metrics={[
-            { series: 'rx', current: net?.rx_bps, label: 'stahování' },
-            { series: 'tx', current: net?.tx_bps, label: 'odesílání' },
-          ]}
-          format={fmtRate}
-          title="Síť"
-          updatedAt={snap.updated_at}
-        />
-      </Tile>
-    </div>
+      </div>
+    </section>
   );
 }
 
@@ -574,9 +599,12 @@ function Vms({ snap }: { snap: ServerSnapshot }) {
   else if (!rows.length) note = 'Na serveru teď neběží žádný virtuální stroj.';
   if (!rows.length)
     return (
-      <p className="srv-note" data-testid="server-vms-note">
-        {note}
-      </p>
+      <Card className="srv-panel" data-testid="server-vms-empty">
+        <h3>Virtuální stroje</h3>
+        <p className="srv-note" data-testid="server-vms-note">
+          {note}
+        </p>
+      </Card>
     );
   return (
     <Card className="srv-panel" data-testid="server-vms">

@@ -222,12 +222,28 @@ describe('Proxmox VE', () => {
     const [root] = await screen.findAllByTestId('server-disk');
     expect(root!.textContent).toContain(`využito${NB}38,5${NB}GiB z${NB}93,9${NB}GiB`);
     expect(screen.getByTestId('server-disks').parentElement!.className).toBe('srv-stack');
-    expect(screen.getByTestId('server-vms-note').parentElement!.className).toBe('srv-stack');
+    const vmCard = screen.getByTestId('server-vms-empty');
+    expect(vmCard.parentElement!.className).toBe('srv-stack');
+    expect(vmCard.className).toContain('srv-panel');
+    expect(vmCard.querySelector('h3')?.textContent).toBe('Virtuální stroje');
+    expect(vmCard.contains(screen.getByTestId('server-vms-note'))).toBe(true);
+    const data = screen.getAllByTestId('server-disk')[1]!;
+    expect(data.textContent).toMatch(/využito\s\d,\d\d\sTiB z\s\d,\d\d\sTiB/);
     cleanup();
     show('ok');
     expect((await screen.findByTestId('server-disks')).parentElement!.className).toBe(
       'srv-columns',
     );
+  });
+
+  it('dlaždice hostitele mají nadpis „Tento server“ se jménem a teplota je maximum', async () => {
+    show('nas-crit');
+    const section = await screen.findByTestId('server-host-section');
+    expect(section.querySelector('h2')?.textContent).toBe('Tento serverProxmox (pve)');
+    expect(screen.getByTestId('server-host-name').textContent).toBe('Proxmox (pve)');
+    expect(section.contains(screen.getByTestId('server-tile-cpu'))).toBe(true);
+    const temp = screen.getByTestId('server-tile-temp');
+    expect(temp.querySelector('.srv-value')?.textContent).toMatch(/^max\s\d+\s°C$/);
   });
 
   it('bez integrace ponechá odhad z Glances', async () => {
