@@ -56,8 +56,12 @@ describe('deviceKind — switch by model/label (no ports)', () => {
 });
 
 describe('deviceKind — AP kind', () => {
-  it('U7PRO → ap-ceiling', () =>
-    expect(deviceKind({ role: 'ap', model: 'U7PRO' })).toBe('ap-ceiling'));
+  it('U7PRO → ap-ceiling-square', () =>
+    expect(deviceKind({ role: 'ap', model: 'U7PRO' })).toBe('ap-ceiling-square'));
+  it('U6PRO → ap-ceiling', () =>
+    expect(deviceKind({ role: 'ap', model: 'U6PRO' })).toBe('ap-ceiling'));
+  it('U7 Outdoor → ap-outdoor', () =>
+    expect(deviceKind({ role: 'ap', model_label: 'U7 Outdoor' })).toBe('ap-outdoor'));
   it('UAP6MP → ap-ceiling', () =>
     expect(deviceKind({ role: 'ap', model: 'UAP6MP' })).toBe('ap-ceiling'));
   it('U7IW → ap-wall', () => expect(deviceKind({ role: 'ap', model: 'U7IW' })).toBe('ap-wall'));

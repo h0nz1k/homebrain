@@ -16,6 +16,7 @@ export type DeviceKind =
   | 'switch-compact' // small square-ish desktop switch, ~8 ports in one row
   | 'switch-mini' // tiny switch, 5 ports on the front
   | 'ap-ceiling' // round ceiling access point (disc in 3/4 view, white body, LED ring)
+  | 'ap-ceiling-square' // rounded-square ceiling AP (U7 gen): corner radius ≈ 22 % of side, LED ring
   | 'ap-wall' // in-wall access point: tall wall plate with LED bar and small ports at bottom
   | 'ap-outdoor' // outdoor AP: vertical rounded slab on a short pole/mount
   | 'internet' // globe / ISP cloud
@@ -65,6 +66,8 @@ function matchAp(model: string, label: string): DeviceKind {
   const code = model.toLowerCase();
   if (AP_WALL_CODES.has(code) || AP_WALL_PAT.test(`${model} ${label}`)) return 'ap-wall';
   if (AP_OUTDOOR_CODES.has(code) || AP_OUTDOOR_PAT.test(`${model} ${label}`)) return 'ap-outdoor';
+  // U7 family (codes/labels starting u7, except in-wall and outdoor already handled above)
+  if (/^u7/i.test(model) || /^u7/i.test(label)) return 'ap-ceiling-square';
   return 'ap-ceiling';
 }
 

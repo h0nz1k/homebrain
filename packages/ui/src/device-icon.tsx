@@ -344,14 +344,14 @@ function CT({ simple }: { simple: boolean }): ReactElement {
 }
 
 function Router({ simple, gradId }: DeviceProps): ReactElement {
-  // DARK graphite flat box ≈ 2.4:1  →  56 px wide, 24 px tall, clearly taller than switch bars
+  // DARK graphite flat box ≈ 1.87:1  →  56 px wide, 30 px tall (clearly taller than every switch).
   // Ports split: 4 LAN in a group + gap + 1 separated WAN port with accent outline.
-  // Small neutral LED cluster at the right.
-  // Dark theme: rim stroke is kept ≥ rgba(255,255,255,.35) so the body reads against dark cards.
+  // Small accent globe badge overlapping the top-right corner (both simple and full).
+  // Dark theme: rim stroke is raised to ≥ rgba(255,255,255,.35) so the body reads against dark cards.
   const bx = 4,
-    by = 20,
+    by = 17,
     bw = 56,
-    bh = 24;
+    bh = 30;
   const sw = simple ? 2.4 : 1.5;
   // Port dimensions (full variant): 6 × 6 px inside the body
   // LAN group starts at x=8, WAN separated by an 8 px gap
@@ -364,6 +364,11 @@ function Router({ simple, gradId }: DeviceProps): ReactElement {
   const wanX = lanX + 4 * (lanW + lanGap) + wanGap;
   const wanW = 6;
   const wanH = 6;
+  // Globe badge constants (overlapping top-right corner, same in both variants)
+  const gcx = 56,
+    gcy = 14;
+  const gr = simple ? 6 : 7;
+  const goff = simple ? 5 : 6; // x-offset for meridian arc (≈ 0.86 × gr)
   return (
     <>
       {/* body — dark graphite with clearly visible rim stroke */}
@@ -422,6 +427,16 @@ function Router({ simple, gradId }: DeviceProps): ReactElement {
           <circle cx="55.5" cy={by + 5} r="1.1" fill={C.darkDetail} />
         </>
       )}
+      {/* Globe badge (both variants) — accent circle + equator + meridian at top-right corner */}
+      <circle cx={gcx} cy={gcy} r={gr + 1.5} fill={C.darkBody} />
+      <circle cx={gcx} cy={gcy} r={gr} fill="none" stroke={C.accent} strokeWidth="1.5" />
+      <line x1={gcx - gr} y1={gcy} x2={gcx + gr} y2={gcy} stroke={C.accent} strokeWidth="1" />
+      <path
+        d={`M${gcx} ${gcy - gr} Q${gcx + goff} ${gcy - Math.round(gr / 2)} ${gcx + goff} ${gcy} Q${gcx + goff} ${gcy + Math.round(gr / 2)} ${gcx} ${gcy + gr}`}
+        fill="none"
+        stroke={C.accent}
+        strokeWidth="1"
+      />
     </>
   );
 }
@@ -619,6 +634,59 @@ function ApCeiling({ simple }: { simple: boolean }): ReactElement {
   );
 }
 
+function ApCeilingSquare({ simple }: { simple: boolean }): ReactElement {
+  // Rounded-square ceiling AP (U7 gen): corner radius ≈ 22 % of side.
+  // Same LED ring / dot language as ap-ceiling (round).
+  const side = 48;
+  const bx = (64 - side) / 2; // 8
+  const by = (64 - side) / 2; // 8
+  const rx = Math.round(side * 0.22); // ≈ 11
+  const sw = simple ? 2.4 : 1.5;
+  const ledRingR = 15;
+  const ledDotY = 32 + ledRingR; // bottom of LED ring
+  return (
+    <>
+      {/* rounded-square body */}
+      <rect
+        x={bx}
+        y={by}
+        width={side}
+        height={side}
+        rx={rx}
+        fill={C.body}
+        stroke={C.edge}
+        strokeWidth={sw}
+      />
+      {!simple && (
+        /* inner bevel ring */
+        <rect
+          x={bx + 4}
+          y={by + 4}
+          width={side - 8}
+          height={side - 8}
+          rx={rx - 2}
+          fill="none"
+          stroke={C.detail}
+          strokeWidth="1"
+          strokeOpacity="0.5"
+        />
+      )}
+      {/* thin light-blue LED ring at ~60 % radius — same as ap-ceiling */}
+      <circle
+        cx="32"
+        cy="32"
+        r={ledRingR}
+        fill="none"
+        stroke={C.accent}
+        strokeWidth="1.5"
+        opacity="0.85"
+      />
+      {/* small neutral LED dot at the ring's bottom — both variants */}
+      <circle cx="32" cy={ledDotY} r="1.5" fill={C.led} />
+    </>
+  );
+}
+
 function ApWall({ simple, gradId }: DeviceProps): ReactElement {
   // White tall plate ≈ 0.5:1 (28 × 56); thin blue bar near top; seam at 60 %;
   // two small ports at bottom; NO big centre circle
@@ -676,17 +744,18 @@ function ApWall({ simple, gradId }: DeviceProps): ReactElement {
 
 function ApOutdoor({ simple, gradId }: DeviceProps): ReactElement {
   // Slim white vertical body; body CENTRED on the pole (pole centred at x=32);
-  // pole width ≥ 4, extends above and below body; short bracket visible in full.
+  // pole width ≥ 4, constrained to body height so it doesn't break row baselines;
+  // short bracket visible in full.
   const bx = 22,
     by = 12,
     bw = 20,
-    bh = 44;
+    bh = 40;
   const poleX = 30; // pole left edge — pole centre at x=32
   const sw = simple ? 2.4 : 1.5;
   return (
     <>
-      {/* grey vertical pole — full height, behind body, extends above and below */}
-      <rect x={poleX} y="0" width="4" height="64" rx="2" fill={C.detail} />
+      {/* grey vertical pole — clamped to body height so icon fits the shared square box */}
+      <rect x={poleX} y={by} width="4" height={bh} rx="2" fill={C.detail} />
       {/* slim body — centred on the pole (body centre x=32 = pole centre x=32) */}
       <rect
         x={bx}
@@ -811,6 +880,7 @@ const RENDERERS: Record<import('./device-kind.js').DeviceKind, KindRenderer> = {
   'switch-compact': (p) => <SwitchCompact simple={p.simple} gradId={p.gradId} />,
   'switch-mini': (p) => <SwitchMini simple={p.simple} gradId={p.gradId} />,
   'ap-ceiling': (p) => <ApCeiling simple={p.simple} />,
+  'ap-ceiling-square': (p) => <ApCeilingSquare simple={p.simple} />,
   'ap-wall': (p) => <ApWall simple={p.simple} gradId={p.gradId} />,
   'ap-outdoor': (p) => <ApOutdoor simple={p.simple} gradId={p.gradId} />,
   internet: (p) => <Internet simple={p.simple} />,

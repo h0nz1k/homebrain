@@ -20,6 +20,7 @@ const ALL_KINDS: DeviceKind[] = [
   'switch-compact',
   'switch-mini',
   'ap-ceiling',
+  'ap-ceiling-square',
   'ap-wall',
   'ap-outdoor',
   'internet',

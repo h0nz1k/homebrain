@@ -349,8 +349,8 @@
 [data-theme='dark'] {
   /* shared structure */
   --hb-dev-edge: rgb(226 234 248 / 18%);
-  /* rim stroke for dark-body icons in dark theme — 30 % for crisp rim at small sizes */
-  --hb-dev-dark-stroke: rgb(255 255 255 / 30%);
+  /* rim stroke for dark-body icons in dark theme — 35 % for crisp rim at small sizes */
+  --hb-dev-dark-stroke: rgb(255 255 255 / 35%);
   /* neutral LED — soft light grey, no status colour */
   --hb-dev-led: #c0cad8;
   /* accent blue — ONLY for AP ceiling ring and AP wall/outdoor bar */
@@ -362,8 +362,8 @@
   --hb-dev-detail: #8c96a5;
   --hb-dev-port: #57606e;
 
-  /* dark-body devices (miniPC, NAS, router) — lighter graphite so they read against dark bg */
-  --hb-dev-dark-body: #4a525e;
+  /* dark-body devices (miniPC, NAS, router) — #5c6678 meets ≥3:1 on dark card (#111418) */
+  --hb-dev-dark-body: #5c6678;
   --hb-dev-dark-face: #232b38;
   --hb-dev-dark-detail: #5a6475;
   --hb-dev-dark-port: #1a2130;
@@ -398,14 +398,14 @@
 @media (prefers-color-scheme: dark) {
   [data-theme='system'] {
     --hb-dev-edge: rgb(226 234 248 / 18%);
-    --hb-dev-dark-stroke: rgb(255 255 255 / 30%);
+    --hb-dev-dark-stroke: rgb(255 255 255 / 35%);
     --hb-dev-led: #c0cad8;
     --hb-dev-accent: #3d8bff;
     --hb-dev-body: #cfd4db;
     --hb-dev-face: #e2e8f0;
     --hb-dev-detail: #8c96a5;
     --hb-dev-port: #57606e;
-    --hb-dev-dark-body: #4a525e;
+    --hb-dev-dark-body: #5c6678;
     --hb-dev-dark-face: #232b38;
     --hb-dev-dark-detail: #5a6475;
     --hb-dev-dark-port: #1a2130;
