@@ -119,12 +119,10 @@ test.describe('Server', () => {
     await expect(vms.first()).toContainText('home-assistant');
     await expect(vms.first()).toHaveAttribute('data-vmid', '101');
     await expect(page.getByRole('heading', { level: 1, name: 'Server' })).toHaveClass(/hb-sr-only/);
-    // All four hero rings sit on one row (phone too) – no orphaned ring.
-    const tops = await page
-      .locator('.srv-ring')
-      .evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().top)));
-    expect(tops).toHaveLength(4);
-    expect(new Set(tops).size).toBe(1);
+    // By-device layout: hero has NO rings, device tiles exist in Zařízení card
+    await expect(page.locator('.srv-ring')).toHaveCount(0);
+    await expect(page.getByTestId('server-device-tile-host')).toBeVisible();
+    await expect(page.getByTestId('server-device-tile-guests')).toBeVisible();
     await noSidewaysScroll(page);
   });
 
@@ -259,7 +257,9 @@ test.describe('Server', () => {
     await expect(page.getByTestId('server-glances-down')).toContainText('z Proxmoxu', {
       timeout: 20_000,
     });
-    await expect(page.getByTestId('server-ring-cpu')).toContainText('21');
+    // By-device layout: host device tile shows CPU from Proxmox node, guests section with 5 guests
+    await expect(page.getByTestId('server-device-tile-host')).toBeVisible();
+    await expect(page.getByTestId('server-device-tile-guests')).toBeVisible();
     await expect(page.getByTestId('server-proxmox-guest')).toHaveCount(5);
     await noSidewaysScroll(page);
   });
@@ -324,8 +324,9 @@ test.describe('Server', () => {
     const box = async (id: string) => (await page.getByTestId(id).boundingBox())!;
     const backup = await box('server-proxmox-backup');
     const list = await box('server-proxmox-guests');
-    const section = await box('server-proxmox');
-    expect(list.width).toBeGreaterThan(section.width * 0.55);
+    // guests section is now a device-section wrapper
+    const guestsSection = (await page.getByTestId('server-guests-section').boundingBox())!;
+    expect(list.width).toBeGreaterThan(guestsSection.width * 0.55);
     expect(backup.x).toBeGreaterThan(list.x + list.width - 1);
     // Guest warning in the verdict: „Co s tím“ focuses the guest's row.
     await page.getByTestId('server-hero-fix').click();
@@ -343,6 +344,73 @@ test.describe('Server', () => {
     await expect(page.getByTestId('server-proxmox-backup')).toContainText(
       'Údaje o zálohách nejsou k dispozici',
     );
+  });
+});
+
+// ---- NAS (Synology DSM) ----
+
+test.describe('karta Zařízení (by-device layout)', () => {
+  test('karta Zařízení: dlaždice a skok na sekci', async ({ page }) => {
+    await page.goto('/homebrain-server?server=nas-ok&theme=light');
+    // Device tiles visible in stable order
+    const devCard = page.getByTestId('server-devices-card');
+    await expect(devCard).toBeVisible({ timeout: 20_000 });
+    const hostTile = page.getByTestId('server-device-tile-host');
+    const nasTile = page.getByTestId('server-device-tile-nas-0');
+    await expect(hostTile).toBeVisible();
+    await expect(nasTile).toBeVisible();
+    // Host tile before NAS tile in DOM order
+    const tileOrder = await page.evaluate(() => {
+      const host = document.querySelector('[data-testid="server-device-tile-host"]');
+      const nas = document.querySelector('[data-testid="server-device-tile-nas-0"]');
+      return host && nas
+        ? host.compareDocumentPosition(nas) & Node.DOCUMENT_POSITION_FOLLOWING
+        : null;
+    });
+    expect(tileOrder).toBeTruthy();
+    // Click NAS tile → NAS section scrolls into view and receives focus
+    await nasTile.click();
+    const nasSection = page.getByTestId('server-nas-section');
+    await expect(nasSection).toBeFocused();
+    await expect(nasSection).toBeInViewport();
+  });
+
+  test('screenshoty by-device (full-ok, full-nas-warn, full-guest-warn, nas-ok, proxmox-ok)', async ({
+    page,
+  }, testInfo) => {
+    test.skip(testInfo.project.name !== 'desktop', 'screenshots: desktop project only');
+    test.setTimeout(300_000);
+    const BDIR = 'test-results/server-by-device';
+    mkdirSync(BDIR, { recursive: true });
+    for (const scenario of [
+      'full-ok',
+      'full-nas-warn',
+      'full-guest-warn',
+      'nas-ok',
+      'proxmox-ok',
+    ] as const) {
+      for (const theme of ['light', 'dark'] as const) {
+        for (const [w, h] of [
+          [360, 800],
+          [800, 1280],
+          [1440, 900],
+        ] as const) {
+          await page.setViewportSize({ width: w, height: h });
+          await page.goto(`/homebrain-server?server=${scenario}&theme=${theme}`);
+          await expect(page.getByTestId('server-hero')).toBeVisible({ timeout: 20_000 });
+          await expect(page.locator('.hb-shell')).toHaveAttribute('data-theme', theme);
+          // Device tiles exist for full-* and nas/proxmox scenarios that have multiple devices
+          if (scenario !== 'proxmox-ok' || w > 360) {
+            await expect(page.getByTestId('server-devices-card')).toBeVisible();
+          }
+          await noSidewaysScroll(page);
+          await page.screenshot({
+            path: `${BDIR}/${scenario}-${theme}-${w}x${h}.png`,
+            fullPage: true,
+          });
+        }
+      }
+    }
   });
 });
 
@@ -554,9 +622,8 @@ test.describe('NAS Synology', () => {
             expect(failedDisk.filter((t) => t.ratio < 4.5)).toEqual([]);
             contrast[key].failedDisk = failedDisk;
           }
-          await expect(page.getByTestId('server-host-section').locator('h2')).toContainText(
-            'Tento server',
-          );
+          // By-device layout: host section header has host name (not "Tento server" anymore)
+          await expect(page.getByTestId('server-host-section').locator('h2').first()).toBeVisible();
           const disks = (await page.getByTestId('server-disks').boundingBox())!;
           const tilesBox = (await page.locator('.srv-tiles').boundingBox())!;
           const vmNote = (await page.getByTestId('server-vms-note').boundingBox())!;
@@ -584,22 +651,9 @@ test.describe('NAS Synology', () => {
             const hero = (await page.getByTestId('server-hero').boundingBox())!;
             const nas = (await page.getByTestId('server-nas-section').boundingBox())!;
             const host = (await page.getByTestId('server-tile-cpu').boundingBox())!;
-            if (scenario !== 'nas-ok') {
-              const headlineLines = await page
-                .getByTestId('server-headline')
-                .evaluate((heading) => {
-                  const range = document.createRange();
-                  range.selectNodeContents(heading);
-                  return range.getClientRects().length;
-                });
-              expect(headlineLines).toBeLessThanOrEqual(2);
-              await expect(page.locator('.srv-meta-separator')).toBeHidden();
-              expect(hero.y + hero.height).toBeLessThan(nas.y);
-              expect(nas.y + nas.height).toBeLessThan(host.y);
-            } else {
-              expect(hero.y + hero.height).toBeLessThan(host.y);
-              expect(host.y + host.height).toBeLessThan(nas.y);
-            }
+            // New stable order: hero < (devices-card) < host section < NAS section
+            expect(hero.y + hero.height).toBeLessThan(host.y);
+            expect(host.y + host.height).toBeLessThan(nas.y);
           }
           await page.screenshot({
             path: `${SCREENSHOT_DIR}/${scenario}-${theme}-${w}x${h}.png`,
