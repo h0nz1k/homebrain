@@ -372,8 +372,8 @@ export const networkStyles = `
 @media (max-width: 520px) {
   .gw-row { grid-template-columns: 104px minmax(0, 1fr); }
   .gw-row-label { white-space: normal; }
+  .gw-wan-speed { font-size: 13px; }
 }
-.gw-row-wan .gw-row-value[data-wan-warn] { color: var(--hb-warn); }
 .gw-outages { display: flex; flex-direction: column; gap: 4px; padding: 10px 14px; border-radius: var(--hb-radius-md, 14px); background: var(--hb-fill); }
 .gw-avail { display: flex; align-items: baseline; gap: 10px; }
 .gw-avail strong { font-size: 20px; font-variant-numeric: tabular-nums; }
@@ -382,7 +382,7 @@ export const networkStyles = `
 .gw-chip { white-space: nowrap; }
 .gw-ongoing { font-size: 16px; font-weight: 600; color: var(--hb-crit); }
 .gw-ongoing + .gw-avail strong { font-size: 14px; }
-.gw-row-wan .gw-row-value:not([data-wan-warn]) .gw-wan-download { color: var(--hb-ac); }
+.gw-wan-speed { white-space: nowrap; }
 .gw-trends { display: flex; flex-direction: column; gap: 12px; }
 .gw-trend-group { display: flex; flex-direction: column; gap: 10px; }
 .gw-trend { display: flex; flex-direction: column; min-width: 0; color: var(--hb-t1); }

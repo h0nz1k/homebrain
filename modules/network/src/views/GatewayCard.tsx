@@ -191,7 +191,7 @@ export function GatewayCard({
             {gateway.reachable && routerLatency != null && (
               <span className={routerSlow ? 'gw-router-warning-detail' : 'gw-row-inline-detail'}>
                 {routerSlow
-                  ? `· ${routerLatency}${NBSP}ms${gateway.latency_warn_ms == null ? '' : ` (limit ${chartValue(gateway.latency_warn_ms, 'ms')})`}`
+                  ? ` · ${routerLatency}${NBSP}ms${gateway.latency_warn_ms == null ? '' : ` (limit ${chartValue(gateway.latency_warn_ms, 'ms')})`}`
                   : `odezva routeru ${routerLatency}${NBSP}ms`}
               </span>
             )}
@@ -240,20 +240,20 @@ export function GatewayCard({
               ) : (
                 <>
                   {gateway.wan_down_bps != null && (
-                    <span className="gw-wan-download">
+                    <span className="gw-wan-speed">
                       ↓{NBSP}
                       {fmtMbps(gateway.wan_down_bps)}
                       {gateway.wan_down_pct != null
-                        ? `${NBSP}(${Math.round(gateway.wan_down_pct)}${NBSP}%)`
+                        ? `${NBSP}(${Math.round(gateway.wan_down_pct)}${NBSP}% tarifu)`
                         : ''}
                     </span>
                   )}
                   {gateway.wan_up_bps != null && (
-                    <span>
+                    <span className="gw-wan-speed">
                       ↑{NBSP}
                       {fmtMbps(gateway.wan_up_bps)}
                       {gateway.wan_up_pct != null
-                        ? `${NBSP}(${Math.round(gateway.wan_up_pct)}${NBSP}%)`
+                        ? `${NBSP}(${Math.round(gateway.wan_up_pct)}${NBSP}% tarifu)`
                         : ''}
                     </span>
                   )}
@@ -464,7 +464,7 @@ export function GatewayCard({
           )}
           {gateway.load != null && (
             <>
-              <dt>Zátěž CPU</dt>
+              <dt>Průměrná zátěž</dt>
               <dd>
                 {gateway.load.toLocaleString('cs-CZ', {
                   minimumFractionDigits: 2,

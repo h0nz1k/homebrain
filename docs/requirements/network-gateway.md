@@ -65,7 +65,7 @@ Funkce `build_gateway(hass, opts, now=None) -> dict`:
   "uptime_s": 864000,
   "memory_free_bytes": 268435456,
   "load": 0.42,
-  "problems": [{"level": "warn", "text": "Router odpovídá pomalu (60 ms, limit 50 ms)"}],
+  "problems": [{"level": "warn", "text": "Odezva routeru 60 ms, limit 50 ms"}],
   "internet": {
     "reachable": true,
     "latency_ms": 20.0,
@@ -106,14 +106,15 @@ Volitelná pole pro grafy v `snap.gateway`:
 | `internet_reachable = off` (brána dostupná) | crit      | Internet nefunguje, router odpovídá      |
 | `packet_loss >= 4 × threshold`               | crit      | Ztráta paketů N %                        |
 | `packet_loss >= threshold`                   | warn      | Ztráta paketů N %                        |
-| `latency >= threshold`                       | warn      | Router odpovídá pomalu (N ms, limit L ms) |
+| `latency >= threshold`                       | warn      | Odezva routeru N ms, limit L ms |
 | `internet_latency >= threshold`              | warn      | Internet odpovídá pomalu (N ms, limit L ms) |
 | Všechny vázané entity nedostupné             | warn      | Údaje z brány nejsou k dispozici         |
 | `uptime < 1 h`                               | info      | Brána se nedávno restartovala            |
 
+Pokud je znám začátek probíhajícího výpadku, v „Co řešit“ se zobrazí „Výpadek internetu od HH:MM“.
 Rada „Co s tím“ u výpadku internetu se řídí délkou probíhajícího výpadku: do 15 min kontrola ONT, od 15 min rovnou poruchová linka poskytovatele.
 
-Prahy: `latency_warn_ms` (výchozí 50 ms), `packet_loss_warn_pct` (výchozí 5 %),
+Limity: `latency_warn_ms` (výchozí 50 ms), `packet_loss_warn_pct` (výchozí 5 %),
 `internet_latency_warn_ms` (výchozí 100 ms).
 
 Problémy se rolují do celkového verdiktu a souhrnu sítě (stejná struktura jako ostatní pravidla modulu).
@@ -192,7 +193,7 @@ Nekonfigurované nebo datově prázdné entity vrátí prázdný list `[]`.
 - Vodorovná osa odpovídá skutečnému času vzorku, s popisky „před 24 h“, „před 12 h“ a „teď“. Svislá osa začíná na nule a končí zaokrouhlenou hodnotou s jednotkou.
 - Graf ukazuje pětiminutové průměry bod po bodu. Mezera delší než deset minut rozdělí čáru na samostatné úseky, tečka označuje poslední dostupný vzorek a špička zohledňuje také aktuální hodnotu.
 - Čárkovaná čára ukazuje limit odezvy nebo sjednanou rychlost tarifu u WAN. Horní mez grafu vychází ze špičky s rezervou 25 %. Pokud reference leží nad stupnicí, ukazuje její popisek šipku nahoru. Úseky nad referencí mají barvu upozornění.
-- Pásy výpadků vycházejí z posledního intervalu v přehledu výpadků. Starší ohlášené výpadky se odhadují z nulových nebo chybějících vzorků odezvy internetu. Probíhající výpadek sahá k „teď“. Pásy mají jednu společnou legendu a zobrazují se u odezvy internetu a obou směrů WAN.
+- Pásy výpadků vycházejí z posledního intervalu v přehledu výpadků. Starší ohlášené výpadky se odhadují z nulových nebo chybějících vzorků odezvy internetu. Probíhající výpadek sahá k „teď“. Pásy mají popisek času začátku a jednu společnou legendu na řádku časové osy. Zobrazují se u odezvy internetu a obou směrů WAN.
 
 ### 5. Topologie
 

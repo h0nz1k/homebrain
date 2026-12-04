@@ -260,8 +260,24 @@ function Overview({ snap, api, admin }: { snap: NetSnapshot; api: NetworkApi; ad
   const now = nowS();
   // Hero shows top problem; if it's a gateway problem, suppress duplicate note in GatewayCard
   const heroIsGateway = heroId != null && heroId.startsWith('gateway_');
+  const routerOk =
+    snap.gateway?.configured &&
+    snap.gateway.reachable &&
+    snap.gateway.status !== 'unknown' &&
+    !serious.some(
+      (p) =>
+        p.target.kind === 'gateway' &&
+        p.rule !== 'gateway_internet_down' &&
+        p.rule !== 'gateway_internet_latency',
+    );
   const okAreas = [
-    !snap.problems.some((p) => p.rule.startsWith('internet')) && 'internet',
+    routerOk && 'router',
+    snap.internet?.online !== false &&
+      snap.gateway?.internet?.reachable !== false &&
+      !snap.problems.some(
+        (p) => p.rule.startsWith('internet') || p.rule.startsWith('gateway_internet'),
+      ) &&
+      'internet',
     !snap.problems.some((p) => p.rule === 'client_imbalance' || p.rule.startsWith('device_high')) &&
       'zátěž',
     !snap.problems.some((p) => p.target.kind === 'switch' || p.target.kind === 'port') && 'switche',
@@ -315,7 +331,9 @@ function Overview({ snap, api, admin }: { snap: NetSnapshot; api: NetworkApi; ad
             </Card>
           )}
           {okAreas.length > 0 && (
-            <p className="net-ok-strip">Ostatní v pořádku: {okAreas.join(', ')}.</p>
+            <p className="net-ok-strip">
+              {serious.length > 0 ? 'Ostatní v pořádku' : 'Vše v pořádku'}: {okAreas.join(', ')}.
+            </p>
           )}
         </div>
       </div>

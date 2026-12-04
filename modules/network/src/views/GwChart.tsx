@@ -244,11 +244,11 @@ export function GwChart({
           </text>
         ))}
         {showOutageLegend && bands.length > 0 && (
-          <text x="75%" y="97%" textAnchor="middle" data-testid="gateway-chart-legend">
+          <text x="75%" y="97%" textAnchor="middle">
             <tspan className="gw-chart-legend-swatch" aria-hidden="true">
               ▩{NBSP}
             </tspan>
-            <tspan>výpadek</tspan>
+            <tspan data-testid="gateway-chart-legend">výpadek</tspan>
           </text>
         )}
       </svg>

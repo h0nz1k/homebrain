@@ -121,7 +121,8 @@ describe('GatewayCard', () => {
     const facts = screen.getByTestId('gateway-facts');
     expect(facts.textContent).toContain('Doba běhu');
     expect(facts.textContent).toContain('Volná paměť');
-    expect(facts.textContent).toContain('Zátěž');
+    expect(facts.textContent).toContain('Průměrná zátěž0,42');
+    expect(facts.textContent).toContain('Volná paměť256\u00a0MiB');
   });
 
   it('gw-ok: public IP shown admin-only', async () => {

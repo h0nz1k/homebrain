@@ -3,10 +3,10 @@ import { expect, test, type Page } from '@playwright/test';
 /**
  * E2e tests for the Internetová brána (internet gateway) card in the Network module.
  * Four mock scenarios: gw-ok, gw-internet-down, gw-warn, gw-off.
- * Screenshots: test-results/network-gateway-r4/<state>-<theme>-<w>x<h>.png
+ * Screenshots: test-results/network-gateway-r5/<state>-<theme>-<w>x<h>.png
  */
 
-const SCREENSHOT_DIR = 'test-results/network-gateway-r4';
+const SCREENSHOT_DIR = 'test-results/network-gateway-r5';
 
 function screenshotPath(state: string, theme: string, w: number, h: number): string {
   return `${SCREENSHOT_DIR}/${state}-${theme}-${w}x${h}.png`;
@@ -38,11 +38,18 @@ test.describe('Gateway card – gw-ok', () => {
     // Status pill
     await expect(page.getByTestId('gateway-status-pill')).toContainText('pořádku');
     // Router row says Dostupný
+    await expect(card.getByText('Router (Router-TEST)')).toBeVisible();
     await expect(page.getByTestId('gateway-reachable')).toContainText('Dostupný');
     // Internet row says Funguje
     await expect(page.getByTestId('gateway-internet-reachable')).toContainText('Funguje');
     // WAN shows Mbit/s
-    await expect(page.getByTestId('gateway-wan')).toContainText('Mbit/s');
+    const wan = page.getByTestId('gateway-wan');
+    await expect(wan.getByText('↓ 38 Mbit/s (38 % tarifu)')).toBeVisible();
+    await expect(wan.getByText('↑ 6 Mbit/s (30 % tarifu)')).toBeVisible();
+    await expect(page.getByTestId('gateway-speedtest')).toContainText('Test rychlosti linky');
+    await expect(
+      page.getByText('Vše v pořádku: router, internet,', { exact: false }),
+    ).toBeVisible();
     // Monthly stats
     await expect(page.getByTestId('gateway-month')).toContainText('Tento měsíc');
     await expect(page.getByTestId('gateway-month')).toContainText('GB');
@@ -132,6 +139,8 @@ test.describe('Gateway card – gw-internet-down', () => {
       'Výpadek internetu od 06:13',
     );
     await expect(page.getByTestId('gateway-wan')).toHaveText('bez spojení');
+    await expect(page.getByText('Ostatní v pořádku: router,', { exact: false })).toBeVisible();
+    await expect(page.locator('.net-ok-strip')).not.toContainText('internet');
     // No Czech-only colour: status text visible (not just colour)
     await expect(page.getByTestId('gateway-status-pill')).toContainText('Problém');
     const card = page.getByTestId('gateway-card');
@@ -194,6 +203,7 @@ test.describe('Gateway card – gw-warn', () => {
     );
     expect(endpoint).toBeLessThan(reference);
     await expect(page.getByTestId('gateway-chart-outage')).toHaveCount(6);
+    await expect(page.getByText('Ostatní v pořádku: internet,', { exact: false })).toBeVisible();
   });
 });
 
@@ -219,9 +229,12 @@ for (const state of GW_STATES) {
         if (state === 'gw-off') {
           await expect(page.getByTestId('network-hero')).toBeVisible({ timeout: 20_000 });
         } else {
-          await expect(page.getByTestId('gateway-card').locator('.gw-chart')).toHaveCount(4, {
-            timeout: 20_000,
-          });
+          const charts = page.getByTestId('gateway-card').locator('.gw-chart');
+          await expect(charts).toHaveCount(4, { timeout: 20_000 });
+          for (const chart of await charts.all()) {
+            const box = await chart.boundingBox();
+            expect(box?.height).toBeGreaterThanOrEqual(64);
+          }
         }
         await page.screenshot({ path: screenshotPath(state, theme, w, h), fullPage: true });
       });
