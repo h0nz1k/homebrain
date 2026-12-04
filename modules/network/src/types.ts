@@ -199,6 +199,7 @@ export interface GatewayProblem {
 export interface GatewayInternet {
   reachable: boolean;
   latency_ms?: number | null;
+  latency_warn_ms?: number;
   /** Public IP – shown admin-only; must be synthetic (203.0.113.x) in tests. */
   public_ip?: string | null;
 }
@@ -235,11 +236,17 @@ export interface GatewaySnapshot {
   online: boolean;
   reachable: boolean;
   latency_ms?: number | null;
+  latency_warn_ms?: number;
   packet_loss_pct?: number | null;
   wan_down_bps?: number | null;
   wan_up_bps?: number | null;
   wan_down_pct?: number | null;
   wan_up_pct?: number | null;
+  plan_down_mbps?: number;
+  plan_up_mbps?: number;
+  /** Convert recorder WAN means from the sensor unit to bit/s; default 1. */
+  wan_down_history_bps_factor?: number;
+  wan_up_history_bps_factor?: number;
   uptime_s?: number | null;
   memory_free_bytes?: number | null;
   load?: number | null;

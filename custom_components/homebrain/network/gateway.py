@@ -114,12 +114,16 @@ def _coerce(state: str | None) -> str | None:
     return None if state in (None, "unavailable", "unknown") else state
 
 
+def _speed_to_bps_factor(attrs: dict[str, Any]) -> float:
+    """Convert the sensor's display unit (also used by recorder means) to bit/s."""
+    return _SPEED_TO_BPS.get(attrs.get("unit_of_measurement", ""), 1.0)
+
+
 def _to_bps(state: str | None, attrs: dict[str, Any]) -> float | None:
     num = _float(_coerce(state))
     if num is None:
         return None
-    unit = attrs.get("unit_of_measurement", "")
-    return num * _SPEED_TO_BPS.get(unit, 1.0)
+    return num * _speed_to_bps_factor(attrs)
 
 
 def _to_uptime_s(state: str | None, attrs: dict[str, Any], now: float) -> float | None:
@@ -190,6 +194,7 @@ def build_gateway(
     New in scope A: ``internet`` sub-dict ``{reachable, latency_ms, public_ip}``.
     New in scope C: ``wan_down_pct`` / ``wan_up_pct`` vs plan (info only).
     New in scope E: ``speedtest`` sub-dict ``{down_bps, up_bps, ping_ms, at}``.
+    Chart metadata exposes the configured limits and WAN history unit factors.
     """
     if not any(opts.get(k) for k in ENTITY_OPTION_KEYS):
         return {"configured": False}
@@ -370,6 +375,17 @@ def build_gateway(
             "public_ip": public_ip,
         },
     }
+    if opts.get("latency"):
+        result["latency_warn_ms"] = latency_warn_ms
+    if opts.get("internet_latency"):
+        result["internet"]["latency_warn_ms"] = internet_latency_warn_ms
+    if plan_down_mbps is not None and 0 < plan_down_mbps < float("inf"):
+        result["plan_down_mbps"] = plan_down_mbps
+    if plan_up_mbps is not None and 0 < plan_up_mbps < float("inf"):
+        result["plan_up_mbps"] = plan_up_mbps
+    for key, attrs in (("wan_down", wd_attrs), ("wan_up", wu_attrs)):
+        if (factor := _speed_to_bps_factor(attrs)) != 1.0:
+            result[f"{key}_history_bps_factor"] = factor
     # Speedtest sub-dict (scope E) – only when at least one entity is bound
     if speedtest is not None:
         result["speedtest"] = speedtest

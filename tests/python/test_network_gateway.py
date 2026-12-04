@@ -666,6 +666,35 @@ def test_wan_down_pct_none_without_plan(hass: HomeAssistant):
     opts = {"wan_down": "sensor.gw_wan_down"}
     result = build_gateway(hass, opts, now=NOW)
     assert result["wan_down_pct"] is None
+    assert "plan_down_mbps" not in result
+
+
+def test_chart_metadata_uses_configured_thresholds_and_exact_tariffs(hass: HomeAssistant):
+    """Chart references remain available when live WAN percentages are zero or missing."""
+    _make_state(hass, "sensor.gw_wan_down", "0", {"unit_of_measurement": "Mbit/s"})
+    _make_state(hass, "sensor.gw_wan_up", "unavailable", {"unit_of_measurement": "kB/s"})
+    result = build_gateway(
+        hass,
+        {
+            "wan_down": "sensor.gw_wan_down",
+            "wan_up": "sensor.gw_wan_up",
+            "latency": "sensor.gw_lat",
+            "internet_latency": "sensor.inet_lat",
+            "plan_down_mbps": 100,
+            "plan_up_mbps": 20,
+            "latency_warn_ms": 75,
+            "internet_latency_warn_ms": 125,
+        },
+        now=NOW,
+    )
+    assert result["wan_down_pct"] == 0
+    assert result["wan_up_pct"] is None
+    assert result["plan_down_mbps"] == 100
+    assert result["plan_up_mbps"] == 20
+    assert result["wan_down_history_bps_factor"] == 1_000_000
+    assert result["wan_up_history_bps_factor"] == 8_000
+    assert result["latency_warn_ms"] == 75
+    assert result["internet"]["latency_warn_ms"] == 125
 
 
 # ---------------------------------------------------------------------------

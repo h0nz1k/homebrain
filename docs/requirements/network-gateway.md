@@ -84,6 +84,12 @@ Pole `online` je alias pro `reachable` (kompatibilita s `topology.py`).
 `wan_down_pct` / `wan_up_pct` se zobrazí pouze pokud jsou nastaveny `plan_down_mbps` / `plan_up_mbps`.
 Klíč `speedtest` se vyskytuje pouze tehdy, je-li nakonfigurován alespoň jeden speedtest senzor.
 
+Volitelná pole pro grafy v `snap.gateway`:
+
+- `latency_warn_ms` a `internet.latency_warn_ms` přebírají prahy pravidel pro příslušné senzory.
+- `plan_down_mbps` a `plan_up_mbps` uvádějí nastavené rychlosti tarifu i při nulovém provozu.
+- `wan_down_history_bps_factor` a `wan_up_history_bps_factor` převádějí průměry recorderu z jednotek senzorů na bit/s. Chybějící koeficient má hodnotu 1.
+
 #### Normalizace jednotek
 
 | Kategorie  | Jednotky                                   | Cíl    |
