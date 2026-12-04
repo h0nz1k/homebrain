@@ -822,3 +822,586 @@ async def test_ws_guest_history_uses_its_sensors(hass, setup, hass_ws_client, pr
     msg = await client.receive_json()
     assert msg["success"], msg
     assert msg["result"]["series"] == {}  # no recorder in tests
+
+
+# ---------- Synology NAS ----------
+
+from custom_components.homebrain.server.synology import build_nas  # noqa: E402
+
+SYNO_SERIAL = "SYN0000TEST01"
+SYNO_NAS_NAME = "nas"
+
+
+@pytest.fixture
+def syno_entity(hass: HomeAssistant):
+    """Synthetic Synology DSM config entry + add() helper."""
+    entry = MockConfigEntry(domain="synology_dsm")
+    entry.add_to_hass(hass)
+    devices_reg = dr.async_get(hass)
+    entity_reg = er.async_get(hass)
+    serial = SYNO_SERIAL
+
+    main_device = devices_reg.async_get_or_create(
+        config_entry_id=entry.entry_id,
+        identifiers={("synology_dsm", serial)},
+        name=SYNO_NAS_NAME,
+        model="DS-TEST",
+        sw_version="DSM 7.2.2-72806",
+    )
+    _vol_devices: dict = {}
+
+    def add(
+        api_and_key,
+        value,
+        unit=None,
+        *,
+        domain="sensor",
+        disabled=False,
+        volume_id=None,
+        attrs=None,
+    ):
+        if volume_id and volume_id not in _vol_devices:
+            _vol_devices[volume_id] = devices_reg.async_get_or_create(
+                config_entry_id=entry.entry_id,
+                identifiers={("synology_dsm", f"{serial}_{volume_id}")},
+                via_device_id=main_device.id,
+            )
+        device_id = _vol_devices[volume_id].id if volume_id else main_device.id
+        uid = f"{serial}_{api_and_key}"
+        entity = entity_reg.async_get_or_create(
+            domain,
+            "synology_dsm",
+            uid,
+            config_entry=entry,
+            device_id=device_id,
+            disabled_by=er.RegistryEntryDisabler.INTEGRATION if disabled else None,
+        )
+        kw: dict = {}
+        if unit:
+            kw["unit_of_measurement"] = unit
+        if attrs:
+            kw.update(attrs)
+        hass.states.async_set(entity.entity_id, value, kw)
+        return entity.entity_id
+
+    return add
+
+
+def test_syno_no_entry(hass: HomeAssistant) -> None:
+    result = build_nas(hass)
+    assert result == {"status": "off", "items": []}
+
+
+async def test_syno_healthy(hass: HomeAssistant, syno_entity) -> None:
+    add = syno_entity
+    add("SYNO.DSM.Info:temperature", "52", "°C")
+    add("SYNO.Core.System.Utilization:cpu_total_load", "23", "%")
+    add("SYNO.Core.System.Utilization:memory_real_usage", "60", "%")
+    add("SYNO.Core.System.Utilization:network_up", "1024", "kB/s")
+    add("SYNO.Core.System.Utilization:network_down", "2048", "kB/s")
+    add("SYNO.Core.SecurityScan.Status:status", "off", domain="binary_sensor")
+    add(
+        "SYNO.Core.Upgrade:update",
+        "off",
+        domain="update",
+        attrs={"installed_version": "DSM 7.2.2-72806", "latest_version": "DSM 7.2.2-72806"},
+    )
+    add("SYNO.Storage.CGI.Storage:volume_status_volume_1", "normal", volume_id="volume_1")
+    add(
+        "SYNO.Storage.CGI.Storage:volume_percentage_used_volume_1",
+        "50",
+        "%",
+        volume_id="volume_1",
+    )
+    add("SYNO.Storage.CGI.Storage:volume_size_used_volume_1", "1", "TB", volume_id="volume_1")
+    add("SYNO.Storage.CGI.Storage:volume_size_total_volume_1", "2", "TB", volume_id="volume_1")
+    add("SYNO.Storage.CGI.Storage:volume_disk_temp_avg_volume_1", "35", "°C", volume_id="volume_1")
+    add("SYNO.Storage.CGI.Storage:disk_status_sata1", "normal")
+    add("SYNO.Storage.CGI.Storage:disk_temp_sata1", "40", "°C")
+    add("SYNO.Storage.CGI.Storage:disk_exceed_bad_sector_thr_sata1", "off", domain="binary_sensor")
+    add("SYNO.Storage.CGI.Storage:disk_below_remain_life_thr_sata1", "off", domain="binary_sensor")
+
+    result = build_nas(hass)
+    assert result["status"] == "ok"
+    assert len(result["items"]) == 1
+    item = result["items"][0]
+    assert item["name"] == SYNO_NAS_NAME
+    assert item["serial"] == SYNO_SERIAL
+    assert item["model"] == "DS-TEST"
+    assert item["dsm_version"] == "DSM 7.2.2-72806"
+    assert item["status"] == "ok"
+    assert item["temperature_c"] == 52.0
+    assert item["cpu_percent"] == 23.0
+    assert item["memory_percent"] == 60.0
+    assert item["net_up_bps"] == pytest.approx(1024 * 1e3)
+    assert item["net_down_bps"] == pytest.approx(2048 * 1e3)
+    assert item["security"] == {"problem": False}
+    assert item["update"] == {
+        "available": False,
+        "installed": "DSM 7.2.2-72806",
+        "latest": "DSM 7.2.2-72806",
+    }
+    vol = item["volumes"][0]
+    assert vol["id"] == "volume_1"
+    assert vol["label"] == "Svazek\u00a01"
+    assert vol["status"] == "normal"
+    assert vol["percent"] == 50.0
+    assert vol["used_bytes"] == pytest.approx(1e12)
+    assert vol["total_bytes"] == pytest.approx(2e12)
+    assert vol["temp_avg_c"] == 35.0
+    drv = item["drives"][0]
+    assert drv["id"] == "sata1"
+    assert drv["label"] == "Disk\u00a01"
+    assert drv["status"] == "normal"
+    assert drv["bad_sectors"] is False
+    assert drv["life_low"] is False
+    assert item["drive_count"] == 1
+    assert item["single_drive"] is True
+
+
+@pytest.mark.parametrize(
+    ("percent", "expected_status"),
+    [("90", "warn"), ("96", "crit")],
+)
+async def test_syno_volume_percent(
+    hass: HomeAssistant, syno_entity, percent, expected_status
+) -> None:
+    add = syno_entity
+    add("SYNO.DSM.Info:temperature", "50", "°C")
+    add("SYNO.Storage.CGI.Storage:volume_status_volume_1", "normal", volume_id="volume_1")
+    add(
+        "SYNO.Storage.CGI.Storage:volume_percentage_used_volume_1",
+        percent,
+        "%",
+        volume_id="volume_1",
+    )
+    result = build_nas(hass)
+    assert result["items"][0]["status"] == expected_status
+
+
+async def test_syno_degraded_volume_crit(hass: HomeAssistant, syno_entity) -> None:
+    add = syno_entity
+    add("SYNO.DSM.Info:temperature", "50", "°C")
+    add("SYNO.Storage.CGI.Storage:volume_status_volume_1", "degraded", volume_id="volume_1")
+    add("SYNO.Storage.CGI.Storage:volume_percentage_used_volume_1", "30", "%", volume_id="volume_1")
+    result = build_nas(hass)
+    item = result["items"][0]
+    assert item["status"] == "crit"
+    assert item["volumes"][0]["status"] == "degraded"
+
+
+async def test_syno_drive_crashed_crit(hass: HomeAssistant, syno_entity) -> None:
+    add = syno_entity
+    add("SYNO.DSM.Info:temperature", "50", "°C")
+    add("SYNO.Storage.CGI.Storage:volume_status_volume_1", "normal", volume_id="volume_1")
+    add("SYNO.Storage.CGI.Storage:disk_status_sata1", "crashed")
+    result = build_nas(hass)
+    assert result["items"][0]["status"] == "crit"
+
+
+async def test_syno_bad_sectors_warn(hass: HomeAssistant, syno_entity) -> None:
+    add = syno_entity
+    add("SYNO.DSM.Info:temperature", "50", "°C")
+    add("SYNO.Storage.CGI.Storage:disk_status_sata1", "normal")
+    add("SYNO.Storage.CGI.Storage:disk_exceed_bad_sector_thr_sata1", "on", domain="binary_sensor")
+    add("SYNO.Storage.CGI.Storage:disk_below_remain_life_thr_sata1", "off", domain="binary_sensor")
+    result = build_nas(hass)
+    item = result["items"][0]
+    assert item["status"] == "warn"
+    assert item["drives"][0]["bad_sectors"] is True
+
+
+async def test_syno_security_on_warn(hass: HomeAssistant, syno_entity) -> None:
+    add = syno_entity
+    add("SYNO.DSM.Info:temperature", "50", "°C")
+    add("SYNO.Core.SecurityScan.Status:status", "on", domain="binary_sensor")
+    result = build_nas(hass)
+    item = result["items"][0]
+    assert item["status"] == "warn"
+    assert item["security"] == {"problem": True}
+
+
+async def test_syno_update_available_is_info_only(hass: HomeAssistant, syno_entity) -> None:
+    """Update available must NOT raise verdict severity."""
+    add = syno_entity
+    add("SYNO.DSM.Info:temperature", "50", "°C")
+    add(
+        "SYNO.Core.Upgrade:update",
+        "on",
+        domain="update",
+        attrs={"installed_version": "DSM 7.2.2-72806", "latest_version": "DSM 7.2.1-69057"},
+    )
+    result = await async_snapshot(hass, use_api=False)
+    item = result["nas"]["items"][0]
+    assert item["update"]["available"] is True
+    assert item["update"]["latest"] == "DSM 7.2.1-69057"
+    # Update is info only: verdict must stay ok.
+    assert result["verdict"]["severity"] == "ok"
+    kinds = [r["kind"] for r in result["verdict"]["reasons"]]
+    assert "nas_security" not in kinds
+
+
+async def test_syno_disabled_entities_give_none_no_crash(hass: HomeAssistant, syno_entity) -> None:
+    """Disabled-by-integration entities → None fields; must not crash."""
+    add = syno_entity
+    add("SYNO.DSM.Info:temperature", "50", "°C")
+    # Disabled: uptime, smart, volume_size_total, volume_disk_temp_max
+    add("SYNO.DSM.Info:uptime", "2026-10-30T06:12:00+00:00", disabled=True)
+    add("SYNO.Storage.CGI.Storage:volume_status_volume_1", "normal", volume_id="volume_1")
+    add(
+        "SYNO.Storage.CGI.Storage:volume_size_total_volume_1",
+        "2",
+        "TB",
+        disabled=True,
+        volume_id="volume_1",
+    )
+    add("SYNO.Storage.CGI.Storage:disk_status_sata1", "normal")
+    add("SYNO.Storage.CGI.Storage:disk_smart_status_sata1", "normal", disabled=True)
+
+    result = build_nas(hass)
+    item = result["items"][0]
+    assert item["status"] == "ok"
+    vol = item["volumes"][0]
+    assert vol["total_bytes"] is None  # disabled
+    drv = item["drives"][0]
+    assert drv["smart"] is None  # disabled
+
+
+async def test_syno_unavailable_nas(hass: HomeAssistant, syno_entity) -> None:
+    """All entity states unavailable → status unavailable, verdict warns."""
+    add = syno_entity
+    # Register entities but mark all states unavailable (NAS offline)
+    add("SYNO.DSM.Info:temperature", "unavailable")
+    add("SYNO.Core.System.Utilization:cpu_total_load", "unavailable")
+
+    result = await async_snapshot(hass, use_api=False)
+    item = result["nas"]["items"][0]
+    assert item["status"] == "unavailable"
+    assert result["verdict"]["severity"] == "warning"
+    assert any(r["kind"] == "nas" for r in result["verdict"]["reasons"])
+
+
+async def test_syno_two_volumes_two_drives_natural_sort(hass: HomeAssistant, syno_entity) -> None:
+    """Volumes and drives are sorted naturally: volume_1 < volume_2, sata1 < sata2."""
+    add = syno_entity
+    add("SYNO.DSM.Info:temperature", "50", "°C")
+    # Add in reverse order to verify sort
+    add("SYNO.Storage.CGI.Storage:volume_status_volume_2", "normal", volume_id="volume_2")
+    add("SYNO.Storage.CGI.Storage:volume_status_volume_1", "normal", volume_id="volume_1")
+    add("SYNO.Storage.CGI.Storage:disk_status_sata2", "normal")
+    add("SYNO.Storage.CGI.Storage:disk_status_sata1", "normal")
+
+    result = build_nas(hass)
+    item = result["items"][0]
+    assert [v["id"] for v in item["volumes"]] == ["volume_1", "volume_2"]
+    assert [d["id"] for d in item["drives"]] == ["sata1", "sata2"]
+    assert item["drives"][0]["label"] == "Disk\u00a01"
+    assert item["drives"][1]["label"] == "Disk\u00a02"
+    assert item["volumes"][1]["label"] == "Svazek\u00a02"
+    assert item["drive_count"] == 2
+    assert item["single_drive"] is False
+
+
+async def test_syno_unit_conversion(hass: HomeAssistant, syno_entity) -> None:
+    """Volume sizes convert from TB/GB to bytes correctly."""
+    add = syno_entity
+    add("SYNO.DSM.Info:temperature", "50", "°C")
+    add("SYNO.Storage.CGI.Storage:volume_status_volume_1", "normal", volume_id="volume_1")
+    add("SYNO.Storage.CGI.Storage:volume_size_used_volume_1", "500", "GB", volume_id="volume_1")
+    add("SYNO.Storage.CGI.Storage:volume_size_total_volume_1", "2", "TB", volume_id="volume_1")
+
+    result = build_nas(hass)
+    vol = result["items"][0]["volumes"][0]
+    assert vol["used_bytes"] == pytest.approx(500e9)
+    assert vol["total_bytes"] == pytest.approx(2e12)
+
+
+async def test_syno_verdict_rollup(hass: HomeAssistant, syno_entity) -> None:
+    """NAS critical volume must roll up into the server verdict as critical."""
+    add = syno_entity
+    add("SYNO.DSM.Info:temperature", "50", "°C")
+    add("SYNO.Storage.CGI.Storage:volume_status_volume_1", "degraded", volume_id="volume_1")
+
+    result = await async_snapshot(hass, use_api=False)
+    assert result["verdict"]["severity"] == "critical"
+    kinds = [r["kind"] for r in result["verdict"]["reasons"]]
+    assert "nas_volume" in kinds
+
+
+async def test_syno_verdict_bad_sectors_warn(hass: HomeAssistant, syno_entity) -> None:
+    add = syno_entity
+    add("SYNO.DSM.Info:temperature", "50", "°C")
+    add("SYNO.Storage.CGI.Storage:disk_status_sata1", "normal")
+    add("SYNO.Storage.CGI.Storage:disk_exceed_bad_sector_thr_sata1", "on", domain="binary_sensor")
+    add("SYNO.Storage.CGI.Storage:disk_below_remain_life_thr_sata1", "off", domain="binary_sensor")
+
+    result = await async_snapshot(hass, use_api=False)
+    assert result["verdict"]["severity"] == "warning"
+    assert any(r["kind"] == "nas_drive" for r in result["verdict"]["reasons"])
+
+
+async def test_ws_payload_contains_nas(hass, setup, hass_ws_client) -> None:
+    """WebSocket get response must carry a 'nas' key."""
+    client = await hass_ws_client(hass)
+    await client.send_json_auto_id({"type": "homebrain/server/get", "api": False})
+    msg = await client.receive_json()
+    assert msg["success"], msg
+    res = msg["result"]
+    assert "nas" in res
+    assert res["nas"] == {"status": "off", "items": []}
+
+
+# ---------- Synology NAS – commit 2 additions (A/B/C/D) ----------
+
+from datetime import UTC  # noqa: E402
+from datetime import datetime as _datetime  # noqa: E402
+from datetime import timedelta as _td  # noqa: E402
+
+from custom_components.homebrain.server.synology import (  # noqa: E402
+    forecast_volume,
+    nas_history_entities,
+)
+
+# --- A: temperatures & uptime ---
+
+
+async def test_syno_drive_temp_warn(hass: HomeAssistant, syno_entity) -> None:
+    add = syno_entity
+    add("SYNO.DSM.Info:temperature", "50", "°C")
+    add("SYNO.Storage.CGI.Storage:disk_status_sata1", "normal")
+    add("SYNO.Storage.CGI.Storage:disk_temp_sata1", "55", "°C")  # >= 50 -> warn
+    result = build_nas(hass)
+    assert result["items"][0]["status"] == "warn"
+
+
+async def test_syno_drive_temp_crit(hass: HomeAssistant, syno_entity) -> None:
+    add = syno_entity
+    add("SYNO.DSM.Info:temperature", "50", "°C")
+    add("SYNO.Storage.CGI.Storage:disk_status_sata1", "normal")
+    add("SYNO.Storage.CGI.Storage:disk_temp_sata1", "65", "°C")  # >= 60 -> crit
+    result = build_nas(hass)
+    assert result["items"][0]["status"] == "crit"
+
+
+async def test_syno_drive_temp_verdict(hass: HomeAssistant, syno_entity) -> None:
+    add = syno_entity
+    add("SYNO.DSM.Info:temperature", "50", "°C")
+    add("SYNO.Storage.CGI.Storage:disk_status_sata1", "normal")
+    add("SYNO.Storage.CGI.Storage:disk_temp_sata1", "65", "°C")
+    result = await async_snapshot(hass, use_api=False)
+    assert result["verdict"]["severity"] == "critical"
+    kinds = [r["kind"] for r in result["verdict"]["reasons"]]
+    assert "nas_drive_temp" in kinds
+
+
+async def test_syno_nas_temp_warn_verdict(hass: HomeAssistant, syno_entity) -> None:
+    add = syno_entity
+    add("SYNO.DSM.Info:temperature", "75", "°C")  # >= 70 -> warn
+    result = await async_snapshot(hass, use_api=False)
+    assert result["verdict"]["severity"] == "warning"
+    kinds = [r["kind"] for r in result["verdict"]["reasons"]]
+    assert "nas_temp" in kinds
+
+
+async def test_syno_uptime_s_and_recently_restarted(
+    hass: HomeAssistant, syno_entity, freezer
+) -> None:
+    freezer.move_to("2026-11-01T12:00:00+00:00")
+    add = syno_entity
+    add("SYNO.DSM.Info:temperature", "50", "°C")
+    # Uptime entity is NOT disabled in this test so it's picked up
+    add("SYNO.DSM.Info:uptime", "2026-11-01T11:30:00+00:00")  # 30 min ago -> recent
+    result = build_nas(hass)
+    item = result["items"][0]
+    assert item["uptime_s"] == pytest.approx(30 * 60, abs=1)
+    assert item["recently_restarted"] is True
+
+
+async def test_syno_uptime_not_recent(hass: HomeAssistant, syno_entity, freezer) -> None:
+    freezer.move_to("2026-11-10T12:00:00+00:00")
+    add = syno_entity
+    add("SYNO.DSM.Info:temperature", "50", "°C")
+    add("SYNO.DSM.Info:uptime", "2026-11-01T12:00:00+00:00")  # 9 days ago -> not recent
+    result = build_nas(hass)
+    item = result["items"][0]
+    assert item["uptime_s"] == pytest.approx(9 * 86400, abs=1)
+    assert item["recently_restarted"] is False
+
+
+async def test_syno_uptime_disabled_gives_none(hass: HomeAssistant, syno_entity) -> None:
+    add = syno_entity
+    add("SYNO.DSM.Info:temperature", "50", "°C")
+    add("SYNO.DSM.Info:uptime", "2026-11-01T12:00:00+00:00", disabled=True)
+    result = build_nas(hass)
+    item = result["items"][0]
+    assert item["uptime_s"] is None
+    assert item["recently_restarted"] is None
+
+
+# --- B: config_url ---
+
+
+async def test_syno_config_url(hass: HomeAssistant) -> None:
+    """config_url from device.configuration_url is exposed in the item."""
+    from pytest_homeassistant_custom_component.common import MockConfigEntry  # noqa: PLC0415
+
+    entry = MockConfigEntry(domain="synology_dsm")
+    entry.add_to_hass(hass)
+    devices_reg = dr.async_get(hass)
+    entity_reg = er.async_get(hass)
+    serial = SYNO_SERIAL
+
+    main_device = devices_reg.async_get_or_create(
+        config_entry_id=entry.entry_id,
+        identifiers={("synology_dsm", serial)},
+        name=SYNO_NAS_NAME,
+        configuration_url="https://nas.example:5001",
+    )
+    # Minimal entity to make build_nas return an item
+    uid = f"{serial}_SYNO.DSM.Info:temperature"
+    entity = entity_reg.async_get_or_create(
+        "sensor",
+        "synology_dsm",
+        uid,
+        config_entry=entry,
+        device_id=main_device.id,
+    )
+    hass.states.async_set(entity.entity_id, "50", {"unit_of_measurement": "°C"})
+
+    result = build_nas(hass)
+    assert result["items"][0]["config_url"] == "https://nas.example:5001"
+
+
+# --- C: forecast_volume pure function ---
+
+
+def _make_stats(
+    start_dt: _datetime,
+    days: int,
+    base_bytes: float,
+    growth_bpd: float,
+) -> list[dict]:
+    """Generate synthetic hourly recorder stats for forecast tests."""
+    rows = []
+    for h in range(days * 24):
+        t = start_dt + _td(hours=h)
+        rows.append({"start": t, "mean": base_bytes + h * growth_bpd / 24})
+    return rows
+
+
+def test_forecast_volume_basic() -> None:
+    base = _datetime(2026, 11, 1, 0, 0, tzinfo=UTC)
+    # 10 days hourly data: start 970 GB, 2 GB/day growth, 1000 GB total
+    # after 10 days last value ≈ 990 GB → remaining ≈ 10 GB → ~5 days to full → warn
+    stats = _make_stats(base, 10, 970e9, 2e9)
+    result = forecast_volume(stats, 1000e9)
+    assert result is not None
+    assert result["growth_bpd"] == pytest.approx(2e9, rel=0.01)
+    assert result["days_to_full"] == pytest.approx(5.0, abs=0.5)
+    assert result["level"] == "warn"  # < 30 days
+
+
+def test_forecast_volume_info_level() -> None:
+    base = _datetime(2026, 11, 1, 0, 0, tzinfo=UTC)
+    # 10 days hourly data: start 800 GB, 5 GB/day growth, 1200 GB total
+    # after 10 days last value ≈ 850 GB → remaining ≈ 350 GB → ~70 days → info
+    stats = _make_stats(base, 10, 800e9, 5e9)
+    result = forecast_volume(stats, 1200e9)
+    assert result is not None
+    assert result["days_to_full"] is not None
+    assert 30 <= result["days_to_full"] < 90
+    assert result["level"] == "info"
+
+
+def test_forecast_volume_ok_level() -> None:
+    base = _datetime(2026, 11, 1, 0, 0, tzinfo=UTC)
+    # 10 days data, 0.1 GB/day growth, 1 TB total, 100 GB used -> ~9000 days to full
+    stats = _make_stats(base, 10, 100e9, 0.1e9)
+    result = forecast_volume(stats, 1e12)
+    assert result is not None
+    assert result["days_to_full"] is not None
+    assert result["days_to_full"] > 90
+    assert result["level"] == "ok"
+
+
+def test_forecast_volume_insufficient_days() -> None:
+    base = _datetime(2026, 11, 1, 0, 0, tzinfo=UTC)
+    stats = _make_stats(base, 3, 100e9, 10e9)  # only 3 days < 7 required
+    assert forecast_volume(stats, 1e12) is None
+
+
+def test_forecast_volume_no_growth() -> None:
+    base = _datetime(2026, 11, 1, 0, 0, tzinfo=UTC)
+    stats = [{"start": base + _td(days=d), "mean": 100e9} for d in range(10)]
+    assert forecast_volume(stats, 1e12) is None
+
+
+def test_forecast_volume_no_total_bytes() -> None:
+    base = _datetime(2026, 11, 1, 0, 0, tzinfo=UTC)
+    stats = _make_stats(base, 10, 500e9, 100e9)
+    result = forecast_volume(stats, None)
+    assert result is not None
+    assert result["days_to_full"] is None
+    assert result["growth_bpd"] > 0
+    assert result["level"] == "ok"
+
+
+def test_forecast_volume_empty_stats() -> None:
+    assert forecast_volume([], 1e12) is None
+
+
+def test_forecast_volume_float_timestamps() -> None:
+    """Recorder may return float timestamps instead of datetimes."""
+    base_ts = 1_762_000_000.0
+    stats = [{"start": base_ts + h * 3600, "mean": 100e9 + h * 1e9} for h in range(240)]
+    result = forecast_volume(stats, 2e12)
+    assert result is not None
+
+
+# --- D: NAS history entities + WS ---
+
+
+async def test_syno_history_entity_mapping(hass: HomeAssistant, syno_entity) -> None:
+    """nas_history_entities returns the correct entity_id mapping."""
+    add = syno_entity
+    cpu_eid = add("SYNO.Core.System.Utilization:cpu_total_load", "23", "%")
+    mem_eid = add("SYNO.Core.System.Utilization:memory_real_usage", "60", "%")
+    net_up_eid = add("SYNO.Core.System.Utilization:network_up", "1024", "kB/s")
+    net_down_eid = add("SYNO.Core.System.Utilization:network_down", "2048", "kB/s")
+
+    entities = nas_history_entities(hass, SYNO_SERIAL)
+    assert entities == {
+        "cpu": cpu_eid,
+        "memory": mem_eid,
+        "net_up": net_up_eid,
+        "net_down": net_down_eid,
+    }
+
+
+async def test_ws_nas_history_no_recorder(hass, setup, hass_ws_client, syno_entity) -> None:
+    """NAS history returns empty series without recorder."""
+    syno_entity("SYNO.Core.System.Utilization:cpu_total_load", "23", "%")
+    client = await hass_ws_client(hass)
+    await client.send_json_auto_id({"type": "homebrain/server/history", "nas": SYNO_SERIAL})
+    msg = await client.receive_json()
+    assert msg["success"], msg
+    assert msg["result"]["series"] == {}
+    assert msg["result"]["hours"] == 24
+
+
+async def test_ws_nas_history_schema_accepts_serial(hass, setup, hass_ws_client) -> None:
+    """Schema accepts the nas parameter (no entities → empty series)."""
+    client = await hass_ws_client(hass)
+    await client.send_json_auto_id({"type": "homebrain/server/history", "nas": SYNO_SERIAL})
+    msg = await client.receive_json()
+    assert msg["success"], msg
+    assert msg["result"]["series"] == {}
+
+
+async def test_ws_nas_history_disabled_entity_absent(
+    hass, setup, hass_ws_client, syno_entity
+) -> None:
+    """Disabled NAS entities are excluded from history mapping."""
+    syno_entity("SYNO.Core.System.Utilization:cpu_total_load", "23", "%", disabled=True)
+    entities = nas_history_entities(hass, SYNO_SERIAL)
+    assert "cpu" not in entities

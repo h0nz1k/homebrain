@@ -1,7 +1,21 @@
 export type Level = 'ok' | 'warning' | 'critical' | 'unknown';
 
 export interface Reason {
-  kind: 'memory' | 'disk' | 'temperature' | 'storage' | 'backup' | 'backup_age' | 'node' | 'load';
+  kind:
+    | 'memory'
+    | 'disk'
+    | 'temperature'
+    | 'storage'
+    | 'backup'
+    | 'backup_age'
+    | 'node'
+    | 'load'
+    | 'nas'
+    | 'nas_volume'
+    | 'nas_drive'
+    | 'nas_security'
+    | 'nas_temp'
+    | 'nas_drive_temp';
   label: string;
   value: number | null;
   level: Level;
@@ -97,6 +111,63 @@ export interface ProxmoxSnapshot {
   }>;
   backup: ProxmoxBackup | null;
 }
+
+/** Synology volume storage forecast (linear regression over 30 days of hourly stats). */
+export interface NasForecast {
+  growth_bpd: number;
+  days_to_full: number | null;
+  level: 'ok' | 'info' | 'warn';
+}
+
+export interface NasVolume {
+  id: string;
+  label: string;
+  status: string | null;
+  percent: number | null;
+  used_bytes: number | null;
+  total_bytes: number | null;
+  temp_avg_c: number | null;
+  forecast?: NasForecast | null;
+}
+
+export interface NasDrive {
+  id: string;
+  label: string;
+  status: string | null;
+  temp_c: number | null;
+  smart: string | null;
+  bad_sectors: boolean | null;
+  life_low: boolean | null;
+}
+
+export interface NasItem {
+  /** Synology serial – opaque identifier used for history API calls; not displayed. */
+  serial: string | null;
+  name: string;
+  model: string | null;
+  dsm_version: string | null;
+  config_url: string | null;
+  status: 'ok' | 'warn' | 'crit' | 'unavailable';
+  temperature_c: number | null;
+  uptime_s: number | null;
+  recently_restarted: boolean | null;
+  cpu_percent: number | null;
+  memory_percent: number | null;
+  net_up_bps: number | null;
+  net_down_bps: number | null;
+  security: { problem: boolean | null };
+  update: { available: boolean | null; installed: string | null; latest: string | null };
+  volumes: NasVolume[];
+  drives: NasDrive[];
+  drive_count: number;
+  single_drive: boolean;
+}
+
+export interface NasSnapshot {
+  status: 'ok' | 'warn' | 'crit' | 'unavailable' | 'off';
+  items: NasItem[];
+}
+
 export interface ServerSnapshot {
   available: boolean;
   state: 'ok' | 'down' | 'unconfigured';
@@ -130,9 +201,10 @@ export interface ServerSnapshot {
   verdict: { severity: Level; reasons: Reason[] };
   vms?: { status: 'ok' | 'down' | 'off'; items: Vm[] };
   proxmox?: ProxmoxSnapshot;
+  nas?: NasSnapshot;
   thresholds?: { memory: [number, number]; disk: [number, number]; backup_days?: number };
 }
-export type SeriesKey = 'cpu' | 'memory' | 'temperature' | 'rx' | 'tx';
+export type SeriesKey = 'cpu' | 'memory' | 'temperature' | 'rx' | 'tx' | 'net_up' | 'net_down';
 export interface ServerHistory {
   hours: number;
   series: Partial<Record<SeriesKey, Array<[number, number]>>>;

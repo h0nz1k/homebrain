@@ -1,4 +1,68 @@
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
+
+const SCREENSHOT_DIR = 'test-results/server-nas-r7';
+
+interface TextContrast {
+  text: string;
+  fontSize: number;
+  ratio: number;
+}
+
+/**
+ * WCAG contrast of every visible text element under `selector` against its composited
+ * background (ancestor background colours, normalised through a canvas so color-mix works).
+ */
+async function textContrast(page: Page, selector: string): Promise<TextContrast[]> {
+  return page.locator(selector).evaluateAll((roots) => {
+    const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
+    const rgba = (css: string): [number, number, number, number] => {
+      ctx.clearRect(0, 0, 1, 1);
+      ctx.fillStyle = '#000';
+      ctx.fillStyle = css;
+      ctx.fillRect(0, 0, 1, 1);
+      const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
+      return [r!, g!, b!, a! / 255];
+    };
+    const over = (top: number[], base: number[]) =>
+      base.map((c, i) => top[i]! * top[3]! + c * (1 - top[3]!));
+    const background = (el: Element) => {
+      const layers: number[][] = [];
+      for (let node: Element | null = el; node; node = node.parentElement) {
+        const color = rgba(getComputedStyle(node).backgroundColor);
+        if (color[3] > 0) layers.push(color);
+        if (color[3] >= 1) break;
+      }
+      return layers.reverse().reduce((base, layer) => over(layer, base), [255, 255, 255]);
+    };
+    const luminance = (rgb: number[]) => {
+      const [r, g, b] = rgb.map((c) => {
+        const s = c / 255;
+        return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+    };
+    return roots.flatMap((root) =>
+      [root, ...Array.from(root.querySelectorAll('*'))].flatMap((el) => {
+        const own = Array.from<ChildNode>(el.childNodes)
+          .filter((n) => n.nodeType === Node.TEXT_NODE)
+          .map((n) => n.textContent!.trim())
+          .join(' ')
+          .trim();
+        const style = getComputedStyle(el);
+        const fontSize = parseFloat(style.fontSize);
+        if (!own || !fontSize || el.getClientRects().length === 0) return [];
+        if (style.visibility === 'hidden') return [];
+        const bg = background(el);
+        const fg = over(rgba(style.color), bg);
+        const [hi, lo] = [luminance(fg), luminance(bg)].sort((a, b) => b - a);
+        return [
+          { text: own, fontSize, ratio: Math.round(((hi! + 0.05) / (lo! + 0.05)) * 100) / 100 },
+        ];
+      }),
+    );
+  });
+}
 
 // Server (dev mock: synthetic Proxmox host with 4 VMs, `?server=` scenario).
 
@@ -7,6 +71,35 @@ async function noSidewaysScroll(page: Page) {
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
   );
   expect(overflow).toBeLessThanOrEqual(0);
+}
+
+/** Check actual text lines and bounds in both the host and NAS charts. */
+async function expectChartLabelsToFit(page: Page) {
+  const issues = await page.locator('.srv-chart').evaluateAll((charts) =>
+    charts.flatMap((chart) => {
+      const bounds = chart.getBoundingClientRect();
+      return Array.from(
+        chart.querySelectorAll('.srv-chart-row > *, .srv-chart-times > *, .srv-chart-legend > *'),
+      ).flatMap((label) => {
+        const range = document.createRange();
+        range.selectNodeContents(label);
+        const rects = Array.from(range.getClientRects());
+        const wraps = new Set(rects.map((rect) => Math.round(rect.top))).size > 1;
+        const spills = rects.some(
+          (rect) => rect.left < bounds.left - 1 || rect.right > bounds.right + 1,
+        );
+        const overlaps =
+          label.nextElementSibling &&
+          (() => {
+            const current = label.getBoundingClientRect();
+            const next = label.nextElementSibling.getBoundingClientRect();
+            return next.width > 0 && current.bottom > next.top && current.right > next.left + 1;
+          })();
+        return wraps || spills || overlaps ? [label.textContent] : [];
+      });
+    }),
+  );
+  expect(issues).toEqual([]);
 }
 
 test.describe('Server', () => {
@@ -20,7 +113,7 @@ test.describe('Server', () => {
     for (const id of ['cpu', 'ram', 'temp', 'net'])
       await expect(page.getByTestId(`server-tile-${id}`)).toBeVisible();
     await expect(page.getByTestId('server-trend-cpu')).toBeVisible();
-    await expect(page.getByTestId('server-disk')).toHaveCount(3);
+    await expect(page.getByTestId('server-disk')).toHaveCount(2);
     const vms = page.getByTestId('server-vm');
     await expect(vms).toHaveCount(4);
     await expect(vms.first()).toContainText('home-assistant');
@@ -37,11 +130,14 @@ test.describe('Server', () => {
 
   test('paměť nad 85 % = „Pozor“ v hero i na dlaždici', async ({ page }) => {
     await page.goto('/homebrain-server?server=warn');
-    await expect(page.getByTestId('server-headline')).toHaveText(/^Pozor: paměť 87\s%$/, {
+    await expect(page.getByTestId('server-headline')).toHaveText(/^Paměť 87\s%$/, {
       timeout: 20_000,
     });
     await expect(page.getByTestId('server-tile-ram')).toHaveAttribute('data-tone', 'warn');
     await expect(page.getByTestId('server-hero')).toHaveAttribute('data-server-state', 'warn');
+    const chart = page.getByTestId('server-trend-memory');
+    await expect(chart.getByText(/^limit 85\s%$/)).toBeVisible();
+    await expect(chart.locator('.srv-chart-limit')).toHaveAttribute('stroke-dasharray', '4 3');
   });
 
   test('nedostupný server je klidný stav', async ({ page }) => {
@@ -50,6 +146,8 @@ test.describe('Server', () => {
       timeout: 20_000,
     });
     await expect(page.getByTestId('server-tile-cpu')).toHaveCount(0);
+    await expect(page.getByTestId('server-tile-temp')).toHaveCount(0);
+    await expect(page.getByTestId('server-disks')).toHaveCount(0);
     await noSidewaysScroll(page);
   });
 
@@ -102,7 +200,7 @@ test.describe('Server', () => {
       await expect(page.getByTestId('server-headline')).toHaveText(
         /^1 upozornění · ha-vm má plnou paměť \(93\s%\)$/,
       );
-      await expect(page.getByTestId('server-node-state')).toHaveText(' · Online');
+      await expect(page.getByTestId('server-node-state')).toHaveText(' · Připojen');
       await expect(hero.getByTestId('server-proxmox-storage')).toHaveCount(2);
       await expect(page.getByTestId('server-host-consumers')).toContainText('web');
       await expect(page.getByTestId('server-proxmox-node')).toHaveCount(0);
@@ -171,7 +269,7 @@ test.describe('Server', () => {
   }) => {
     await page.goto('/homebrain-server?server=proxmox-backup-stale&theme=light');
     await expect(page.getByTestId('server-headline')).toHaveText(
-      /^Kritické: poslední záloha je stará 395\sdní$/,
+      /^Poslední záloha je stará 395\sdní$/,
       { timeout: 20_000 },
     );
     const card = page.getByTestId('server-proxmox-backup');
@@ -245,5 +343,272 @@ test.describe('Server', () => {
     await expect(page.getByTestId('server-proxmox-backup')).toContainText(
       'Údaje o zálohách nejsou k dispozici',
     );
+  });
+});
+
+// ---- NAS (Synology DSM) ----
+
+test.describe('NAS Synology', () => {
+  test('nas-ok: karta NAS se zobrazí se stavem V pořádku', async ({ page }) => {
+    await page.goto('/homebrain-server?server=nas-ok');
+    const card = page.getByTestId('server-nas-card');
+    await expect(card).toBeVisible({ timeout: 20_000 });
+    // N5: title shows model, subtitle shows type + version
+    await expect(page.getByTestId('server-nas-name')).toHaveText('DS-TEST');
+    await expect(page.getByTestId('server-nas-model')).toContainText('Synology');
+    await expect(page.getByTestId('server-nas-status')).toContainText('V pořádku');
+    await expect(page.getByTestId('server-nas-dsm-link')).toBeVisible();
+    await expect(page.getByTestId('server-nas-dsm-link')).toHaveAttribute('target', '_blank');
+    await expect(page.getByTestId('server-disk')).toHaveCount(2);
+    await expect(page.getByTestId('server-disk').first()).toContainText(
+      'využito 38,5 GiB z 93,9 GiB',
+    );
+    await expect(page.getByTestId('server-ring-disk')).toContainText('Systémový disk');
+    await expect(page.getByTestId('server-rings-caption')).toHaveCount(0);
+    await expect(page.getByTestId('server-trend-temperature').getByRole('img')).toBeVisible();
+    await expect(page.getByTestId('server-vms')).toHaveCount(0);
+    await expect(page.getByTestId('server-vms-note')).toHaveText(
+      'Virtuální stroje se zobrazí po zapnutí webového serveru Glances.',
+    );
+    const trends = page.getByTestId('server-nas-trends');
+    for (const [id, title] of [
+      ['cpu', 'Procesor NAS'],
+      ['memory', 'Paměť NAS'],
+      ['net', 'Síť NAS'],
+    ] as const) {
+      const trend = trends.getByTestId(`server-nas-trend-${id}`);
+      await expect(trend.getByText(`${title} · 24 h`)).toBeVisible();
+      await expect(trend.getByText(/^špička /)).toBeVisible();
+      await expect(trend.getByText('před 24 h')).toBeVisible();
+      await expect(trend.getByText('před 12 h')).toBeVisible();
+      await expect(trend.getByText('teď')).toBeVisible();
+      await expect(trend.getByText('0', { exact: true })).toBeVisible();
+    }
+    const network = trends.getByTestId('server-nas-trend-net');
+    await expect(network.getByRole('img', { name: /stahování.*odesílání/ })).toBeVisible();
+    await expect(network.locator('g[data-series] polyline')).toHaveCount(2);
+    await expect(network.locator('g[data-series="net_up"] polyline')).toHaveCSS(
+      'stroke-dasharray',
+      '4px, 3px',
+    );
+    const hostNetwork = page.getByTestId('server-trend-rx');
+    await expect(hostNetwork.locator('g[data-series="tx"] polyline')).toHaveCSS(
+      'stroke-dasharray',
+      '4px, 3px',
+    );
+    await expect(hostNetwork.locator('.srv-chart-legend > span')).toHaveText([
+      'stahování',
+      'odesílání',
+    ]);
+    await expect(network.locator('.srv-chart-legend > span')).toHaveText([
+      'stahování',
+      'odesílání',
+    ]);
+    await noSidewaysScroll(page);
+  });
+
+  test('nas-warn: 88 % svazek a forecast v kartě + warn hero', async ({ page }) => {
+    await page.goto('/homebrain-server?server=nas-warn');
+    await expect(page.getByTestId('server-nas-card')).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId('server-headline')).toHaveText(
+      'Svazek 1 na DS‑TEST je zaplněn na 88 %',
+    );
+    await expect(page.getByTestId('server-hero-detail')).toHaveText(
+      'Při současném tempu bude plný za ~25 dní.',
+    );
+    await expect(page.getByTestId('server-nas-forecast')).toContainText('25');
+    await expect(page.getByTestId('server-host-meta')).toContainText('běží 9 dní 6 h');
+    await expect(page.getByTestId('server-nas-uptime')).toHaveText('9 dní 6 h');
+    await expect(page.getByTestId('server-nas-volume')).toContainText('1,76 TiB z 2,00 TiB');
+    await expect(page.getByTestId('server-nas-drive-temp').first()).toContainText('44 °C');
+    await expect(page.getByTestId('server-rings-caption')).toHaveText('DS‑TEST');
+    await expect(page.getByTestId('server-ring-volume')).toContainText('88 %');
+    await expect(page.getByTestId('server-ring-volume')).toContainText('Svazek');
+    await expect(page.getByTestId('server-ring-disk')).toHaveCount(0);
+    await expect(page.getByTestId('server-hero').getByText('Živě')).toHaveAttribute(
+      'data-tone',
+      'ok',
+    );
+    await expect(page.getByTestId('server-nas-update')).toHaveText(
+      'Aktualizace DSM 7.3 k dispozici',
+    );
+    // Update info must NOT turn the hero amber on its own (verdict has volume warn, not update)
+    const updateEl = page.getByTestId('server-nas-update');
+    await expect(updateEl).toBeVisible();
+    await noSidewaysScroll(page);
+  });
+
+  test('nas-crit: degradovaný svazek + crashed disk = kritické v hero', async ({ page }) => {
+    await page.goto('/homebrain-server?server=nas-crit');
+    await expect(page.getByTestId('server-nas-card')).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId('server-headline')).toHaveText('Disk 1 na DS‑TEST selhal');
+    await expect(page.getByTestId('server-hero-detail')).toHaveText(
+      'Svazek 1 běží bez redundance – vyměňte disk.',
+    );
+    await expect(page.getByTestId('server-nas-volume-status')).toContainText('degradovaný');
+    await expect(page.getByTestId('server-nas-drive-status').first()).toContainText('selhal');
+    await expect(page.getByTestId('server-nas-drive').first()).toContainText('vyměňte disk');
+    const meter = page.getByTestId('server-nas-volume').getByRole('meter');
+    await expect(meter).toHaveAttribute('aria-valuenow', '65');
+    // Degraded volume: amber bar and hero ring, never the neutral blue.
+    await expect(meter).toHaveAttribute('data-tone', 'warn');
+    await expect(page.getByTestId('server-ring-volume').locator('[data-tone]')).toHaveAttribute(
+      'data-tone',
+      'warn',
+    );
+    await expect(page.getByTestId('server-nas-volume')).toContainText('1,30 TiB z 2,00 TiB');
+    await expect(page.getByTestId('server-nas-update')).toHaveText(
+      'Aktualizace DSM až po opravě svazku',
+    );
+    await expect(page.getByTestId('server-hero-severity').locator('.hb-dot')).toHaveCount(1);
+    await expect(page.getByTestId('server-nas-status').locator('.hb-dot')).toHaveCount(1);
+    await expect(page.getByTestId('server-host-meta')).toContainText('DS‑TEST · NAS Synology');
+    await noSidewaysScroll(page);
+  });
+
+  test('nas-off: sekce NAS se nezobrazí', async ({ page }) => {
+    await page.goto('/homebrain-server?server=nas-off');
+    await expect(page.getByTestId('server-hero')).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId('server-nas-section')).toHaveCount(0);
+  });
+
+  test('screenshoty NAS (360/800/1440, světlý i tmavý)', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'desktop', 'screenshots: desktop project only');
+    test.setTimeout(240_000);
+    const contrast: Record<string, { min: TextContrast | null; failedDisk?: TextContrast[] }> = {};
+    for (const scenario of ['nas-ok', 'nas-warn', 'nas-crit'] as const) {
+      for (const theme of ['light', 'dark'] as const) {
+        for (const [w, h] of [
+          [360, 800],
+          [800, 1280],
+          [1440, 900],
+        ] as const) {
+          await page.setViewportSize({ width: w, height: h });
+          await page.goto(`/homebrain-server?server=${scenario}&theme=${theme}`);
+          await expect(page.getByTestId('server-nas-card')).toBeVisible({ timeout: 20_000 });
+          await expect(page.locator('.hb-shell')).toHaveAttribute('data-theme', theme);
+          await expect(page.getByTestId('server-nas-trend-net').getByRole('img')).toBeVisible();
+          await expect(page.getByTestId('server-trend-temperature').getByRole('img')).toBeVisible();
+          const factsPerRow = await page
+            .getByTestId('server-nas-facts')
+            .locator(':scope > div')
+            .evaluateAll((facts) => {
+              const rows = new Map<number, number>();
+              for (const fact of facts) {
+                const top = fact.getBoundingClientRect().top;
+                rows.set(top, (rows.get(top) ?? 0) + 1);
+              }
+              return [...rows.values()];
+            });
+          expect(factsPerRow).toEqual(w === 1440 ? [5] : [3, 2]);
+          const factEdges = await page
+            .getByTestId('server-nas-facts')
+            .locator(':scope > div')
+            .evaluateAll((facts) =>
+              facts.map((f) => {
+                const { left, right } = f.getBoundingClientRect();
+                return [Math.round(left), Math.round(right)];
+              }),
+            );
+          // No empty slot: the second row starts and ends with the first one.
+          if (w !== 1440) {
+            expect(factEdges[3]![0]).toBe(factEdges[0]![0]);
+            expect(factEdges[4]![1]).toBe(factEdges[2]![1]);
+          }
+          const chartTops = await page
+            .locator('.srv-tile .srv-chart-plot')
+            .evaluateAll((plots) => plots.map((p) => Math.round(p.getBoundingClientRect().top)));
+          expect(chartTops).toHaveLength(4);
+          if (w === 1440) expect(new Set(chartTops).size).toBe(1);
+          else expect([chartTops[1], chartTops[3]]).toEqual([chartTops[0], chartTops[2]]);
+          const legendLines = await page
+            .locator('.srv-chart-legend')
+            .evaluateAll((legends) =>
+              legends.map(
+                (l) =>
+                  new Set(Array.from(l.children, (c) => Math.round(c.getBoundingClientRect().top)))
+                    .size,
+              ),
+            );
+          expect(legendLines).toEqual([1, 1]);
+          await expect(page.getByTestId('server-trend-rx').locator('.srv-chart-legend')).toHaveText(
+            'stahováníodesílání',
+          );
+          // Chart micro text: at least 11 px and 4.5:1.
+          const chartText = await textContrast(page, '.srv-chart');
+          expect(chartText.length).toBeGreaterThan(20);
+          expect(chartText.filter((t) => t.fontSize < 11 || t.ratio < 4.5)).toEqual([]);
+          const key = `${scenario}-${theme}-${w}`;
+          contrast[key] = {
+            min: chartText.reduce<TextContrast | null>(
+              (min, t) => (!min || t.ratio < min.ratio ? t : min),
+              null,
+            ),
+          };
+          if (scenario === 'nas-crit') {
+            const failedDisk = await textContrast(
+              page,
+              '[data-testid="server-nas-drive"][data-failed]',
+            );
+            expect(failedDisk.map((t) => t.text)).toContain('vyměňte disk');
+            expect(failedDisk.filter((t) => t.ratio < 4.5)).toEqual([]);
+            contrast[key].failedDisk = failedDisk;
+          }
+          await expect(page.getByTestId('server-host-section').locator('h2')).toContainText(
+            'Tento server',
+          );
+          const disks = (await page.getByTestId('server-disks').boundingBox())!;
+          const tilesBox = (await page.locator('.srv-tiles').boundingBox())!;
+          const vmNote = (await page.getByTestId('server-vms-note').boundingBox())!;
+          expect(Math.abs(disks.width - tilesBox.width)).toBeLessThanOrEqual(1);
+          expect(vmNote.y + vmNote.height).toBeLessThanOrEqual(disks.y);
+          if (w === 1440) expect(vmNote.height).toBeLessThan(30);
+          if (w === 360) {
+            await noSidewaysScroll(page);
+            await expectChartLabelsToFit(page);
+            const tile = page.getByTestId('server-tile-net');
+            await expect(tile.getByText('před 24 h')).toBeVisible();
+            await expect(tile.getByText('před 12 h')).toBeHidden();
+            await expect(tile.getByText('teď')).toBeVisible();
+            const [card, value] = await Promise.all([
+              tile.boundingBox(),
+              tile.locator('.srv-value').evaluate((el) => {
+                const range = document.createRange();
+                range.selectNodeContents(el);
+                const { left, right } = range.getBoundingClientRect();
+                return { left, right };
+              }),
+            ]);
+            expect(value.left - card!.x).toBeGreaterThanOrEqual(12);
+            expect(card!.x + card!.width - value.right).toBeGreaterThanOrEqual(12);
+            const hero = (await page.getByTestId('server-hero').boundingBox())!;
+            const nas = (await page.getByTestId('server-nas-section').boundingBox())!;
+            const host = (await page.getByTestId('server-tile-cpu').boundingBox())!;
+            if (scenario !== 'nas-ok') {
+              const headlineLines = await page
+                .getByTestId('server-headline')
+                .evaluate((heading) => {
+                  const range = document.createRange();
+                  range.selectNodeContents(heading);
+                  return range.getClientRects().length;
+                });
+              expect(headlineLines).toBeLessThanOrEqual(2);
+              await expect(page.locator('.srv-meta-separator')).toBeHidden();
+              expect(hero.y + hero.height).toBeLessThan(nas.y);
+              expect(nas.y + nas.height).toBeLessThan(host.y);
+            } else {
+              expect(hero.y + hero.height).toBeLessThan(host.y);
+              expect(host.y + host.height).toBeLessThan(nas.y);
+            }
+          }
+          await page.screenshot({
+            path: `${SCREENSHOT_DIR}/${scenario}-${theme}-${w}x${h}.png`,
+            fullPage: true,
+          });
+        }
+      }
+    }
+    mkdirSync(SCREENSHOT_DIR, { recursive: true });
+    writeFileSync(`${SCREENSHOT_DIR}/contrast.json`, JSON.stringify(contrast, null, 2));
   });
 });

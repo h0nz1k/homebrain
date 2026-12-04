@@ -17,6 +17,7 @@ from .discovery import build_snapshot, glances_entry
 from .glances_api import GlancesApi, base_url, session_fetch
 from .proxmox import build_proxmox, guest_entities
 from .rates import CounterRates
+from .synology import build_nas, forecast_volume, nas_history_entities
 
 API_KEY: Final = "server_glances_api"
 RATES_KEY: Final = "server_net_rates"
@@ -64,6 +65,7 @@ def _rates(hass: HomeAssistant) -> CounterRates:
 async def async_snapshot(hass: HomeAssistant, use_api: bool = True) -> dict[str, Any]:
     snap = build_snapshot(hass)
     proxmox = build_proxmox(hass, backup_max_age_days(hass), _rates(hass))
+    nas = build_nas(hass)
     collect_vms = proxmox["status"] == "off"
     vms = {"status": "off", "items": []}
     api = _api(hass, collect_vms) if use_api and snap.get("host") else None
@@ -84,7 +86,28 @@ async def async_snapshot(hass: HomeAssistant, use_api: bool = True) -> dict[str,
         snap["cpu"]["cores"] = node["cpus"]
     snap["vms"] = vms
     snap["proxmox"] = proxmox
-    if proxmox["status"] == "ok" or snap.get("available"):
+    snap["nas"] = nas
+    # Compute per-volume forecast from recorder statistics (async).
+    if "recorder" in hass.config.components:
+        for nas_item in nas.get("items") or []:
+            for vol in nas_item.get("volumes") or []:
+                used_eid = vol.pop("_used_entity_id", None)
+                total = vol.get("total_bytes")
+                if total is None and vol.get("percent") and vol.get("used_bytes"):
+                    pct = vol["percent"]
+                    if pct > 0:
+                        total = vol["used_bytes"] / (pct / 100)
+                if used_eid:
+                    stats = await _forecast_statistics(hass, [used_eid])
+                    vol["forecast"] = forecast_volume(stats.get(used_eid) or [], total)
+                else:
+                    vol["forecast"] = None
+    else:
+        for nas_item in nas.get("items") or []:
+            for vol in nas_item.get("volumes") or []:
+                vol.pop("_used_entity_id", None)
+                vol["forecast"] = None
+    if proxmox["status"] == "ok" or snap.get("available") or bool(nas.get("items")):
         snap["verdict"] = rules.verdict(snap)
     return snap
 
@@ -118,6 +141,19 @@ async def _statistics(hass: HomeAssistant, ids: list[str], hours: int) -> dict[s
     )
 
 
+async def _forecast_statistics(hass: HomeAssistant, ids: list[str]) -> dict[str, list]:
+    """Hourly means over the last 30 days for volume size forecasting (read-only)."""
+    from homeassistant.components.recorder import get_instance  # noqa: PLC0415
+    from homeassistant.components.recorder.statistics import (  # noqa: PLC0415
+        statistics_during_period,
+    )
+
+    start = dt_util.utcnow() - timedelta(days=30)
+    return await get_instance(hass).async_add_executor_job(
+        statistics_during_period, hass, start, None, set(ids), "hour", None, {"mean"}
+    )
+
+
 @websocket_api.websocket_command(
     {
         vol.Required("type"): "homebrain/server/history",
@@ -127,6 +163,8 @@ async def _statistics(hass: HomeAssistant, ids: list[str], hours: int) -> dict[s
             vol.Required("vmid"): vol.All(int, vol.Range(min=0)),
             vol.Required("kind"): vol.In(("vm", "ct")),
         },
+        # NAS serial: return cpu/memory/net_up/net_down series for that NAS.
+        vol.Optional("nas"): vol.All(str, vol.Length(min=1, max=64)),
     }
 )
 @websocket_api.require_admin
@@ -136,6 +174,8 @@ async def websocket_server_history(
 ) -> None:
     if guest := msg.get("guest"):
         entities = guest_entities(hass, guest["vmid"], guest["kind"])
+    elif nas_serial := msg.get("nas"):
+        entities = nas_history_entities(hass, nas_serial)
     else:
         snap = build_snapshot(hass)
         entities = {k: v for k, v in (snap.get("history_entities") or {}).items() if v}
@@ -146,7 +186,7 @@ async def websocket_server_history(
             rows = stats.get(eid) or []
             state = hass.states.get(eid)
             unit = state.attributes.get("unit_of_measurement") if state else None
-            factor = _rate_factor(unit) if key in ("rx", "tx") else 1
+            factor = _rate_factor(unit) if key in ("rx", "tx", "net_up", "net_down") else 1
             series[key] = [
                 [row["start"], round(row["mean"] * factor, 2)]
                 for row in rows

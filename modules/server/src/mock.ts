@@ -1,6 +1,11 @@
-import type { GuestRef, ServerApi } from './api.js';
+import type { GuestRef, NasRef, ServerApi } from './api.js';
 import type {
   Level,
+  NasDrive,
+  NasForecast,
+  NasItem,
+  NasSnapshot,
+  NasVolume,
   ProxmoxGuest,
   ProxmoxSnapshot,
   Reason,
@@ -26,7 +31,11 @@ export type ServerScenario =
   | 'proxmox-backup-missing'
   | 'proxmox-storage-critical'
   | 'proxmox-load'
-  | 'proxmox-noglances';
+  | 'proxmox-noglances'
+  | 'nas-ok'
+  | 'nas-warn'
+  | 'nas-crit'
+  | 'nas-off';
 
 const GIB = 1024 ** 3;
 const TOTAL = 31.2 * GIB;
@@ -224,6 +233,142 @@ function mockProxmox(scenario: ServerScenario): ProxmoxSnapshot {
   };
 }
 
+// ---- Synthetic NAS data (Synology DSM) ----
+
+const NAS_SERIAL = 'SYN0000TEST01';
+
+/** Build a synthetic 2 TiB volume, deriving bytes from the same capacity percentage. */
+function mockNasVolume(percent = 55, overrides: Partial<NasVolume> = {}): NasVolume {
+  const total = 2 * 1024 ** 4;
+  return {
+    id: 'volume_1',
+    label: 'Svazek\u00a01',
+    status: 'normal',
+    percent,
+    used_bytes: Math.round((total * percent) / 100),
+    total_bytes: total,
+    temp_avg_c: 38,
+    forecast: null,
+    ...overrides,
+  };
+}
+
+function mockNasDrive(overrides: Partial<NasDrive> = {}): NasDrive {
+  return {
+    id: 'sata1',
+    label: 'Disk\u00a01',
+    status: 'normal',
+    temp_c: 38,
+    smart: null,
+    bad_sectors: false,
+    life_low: false,
+    ...overrides,
+  };
+}
+
+function mockNasItem(scenario: 'nas-ok' | 'nas-warn' | 'nas-crit' | 'nas-off'): NasItem {
+  const base: NasItem = {
+    serial: NAS_SERIAL,
+    name: 'NAS',
+    model: 'DS-TEST',
+    dsm_version: 'DSM 7.3.1-86003',
+    config_url: 'https://nas.example:5001',
+    status: 'ok',
+    temperature_c: 48,
+    uptime_s: 9 * 86400 + 6 * 3600,
+    recently_restarted: false,
+    cpu_percent: 12,
+    memory_percent: 42,
+    net_up_bps: 1_200_000,
+    net_down_bps: 3_400_000,
+    security: { problem: false },
+    update: { available: false, installed: 'DSM 7.3.1-86003', latest: 'DSM 7.3.1-86003' },
+    volumes: [mockNasVolume()],
+    drives: [
+      mockNasDrive({ id: 'sata1', label: 'Disk 1' }),
+      mockNasDrive({ id: 'sata2', label: 'Disk 2' }),
+    ],
+    drive_count: 2,
+    single_drive: false,
+  };
+
+  if (scenario === 'nas-warn') {
+    // Volume 88 %, drive 44 °C, forecast 25 days, update available.
+    const forecast: NasForecast = {
+      growth_bpd: Math.round(1.5 * 1024 ** 3),
+      days_to_full: 25,
+      level: 'warn',
+    };
+    return {
+      ...base,
+      status: 'warn',
+      dsm_version: 'DSM 7.2.2-72806',
+      volumes: [
+        mockNasVolume(88, {
+          temp_avg_c: 41,
+          forecast,
+        }),
+      ],
+      drives: [
+        mockNasDrive({ id: 'sata1', label: 'Disk 1', temp_c: 44 }),
+        mockNasDrive({ id: 'sata2', label: 'Disk 2' }),
+      ],
+      update: {
+        available: true,
+        installed: 'DSM 7.2.2-72806',
+        latest: 'DSM 7.3',
+      },
+    };
+  }
+
+  if (scenario === 'nas-crit') {
+    // Volume degraded + one drive crashed; the pending DSM update waits for the repair.
+    return {
+      ...base,
+      status: 'crit',
+      update: {
+        available: true,
+        installed: 'DSM 7.3.1-86003',
+        latest: 'DSM 7.3.2',
+      },
+      volumes: [
+        mockNasVolume(65, {
+          status: 'degraded',
+        }),
+      ],
+      drives: [
+        mockNasDrive({ id: 'sata1', label: 'Disk 1', status: 'crashed', temp_c: 38 }),
+        mockNasDrive({ id: 'sata2', label: 'Disk 2' }),
+      ],
+    };
+  }
+
+  return base;
+}
+
+/** Czech description of a DSM volume/drive status code for hero text. */
+const DSM_STATUS_CZ: Record<string, string> = {
+  degraded: 'je degradovaný',
+  crashed: 'selhal',
+  repairing: 'se opravuje',
+  initializing: 'se připravuje',
+  background_initializing: 'se připravuje',
+  not_initialized: 'není inicializovaný',
+  warning: 'má varování',
+  failing: 'selhává',
+};
+
+function dsmStatusCz(status: string): string {
+  return DSM_STATUS_CZ[status] ?? `je v stavu ${status}`;
+}
+
+function mockNas(scenario: ServerScenario): NasSnapshot {
+  if (scenario === 'nas-off') return { status: 'off', items: [] };
+  if (!scenario.startsWith('nas-')) return { status: 'off', items: [] };
+  const item = mockNasItem(scenario as 'nas-ok' | 'nas-warn' | 'nas-crit' | 'nas-off');
+  return { status: item.status, items: [item] };
+}
+
 export function createMockSnapshot(scenario: ServerScenario = 'ok'): ServerSnapshot {
   if (scenario === 'unconfigured')
     return {
@@ -251,6 +396,95 @@ export function createMockSnapshot(scenario: ServerScenario = 'ok'): ServerSnaps
       verdict: { severity: 'unknown', reasons: [] },
       vms: { status: 'down', items: [] },
     };
+
+  const network = {
+    primary: 'vmbr0',
+    interfaces: [
+      { name: 'vmbr0', rx_bps: 1_284_000, tx_bps: 212_000 },
+      { name: 'enp1s0', rx_bps: 1_280_000, tx_bps: 210_000 },
+    ],
+  };
+
+  // NAS-only scenarios: minimal Glances base + NAS data, no Proxmox guests.
+  if (scenario.startsWith('nas-')) {
+    const nas = mockNas(scenario);
+    const nasItem = nas.items[0];
+    const reasons: Reason[] = [];
+    if (nasItem) {
+      if (nasItem.status === 'unavailable') {
+        reasons.push({
+          kind: 'nas',
+          label: `${nasItem.name} nedostupný`,
+          value: null,
+          level: 'warning',
+        });
+      } else {
+        const nasId = nasItem.model ?? nasItem.name;
+        for (const drv of nasItem.drives) {
+          if (drv.status && !['normal', 'initialized'].includes(drv.status)) {
+            reasons.push({
+              kind: 'nas_drive',
+              label: `${drv.label} na ${nasId} ${dsmStatusCz(drv.status)}`,
+              value: null,
+              level: 'critical',
+            });
+          }
+        }
+        for (const vol of nasItem.volumes) {
+          if (vol.status && vol.status !== 'normal') {
+            reasons.push({
+              kind: 'nas_volume',
+              label: `${vol.label} na ${nasId} ${dsmStatusCz(vol.status)}`,
+              value: null,
+              level: 'critical',
+            });
+          } else if (vol.percent != null && vol.percent >= 95) {
+            reasons.push({
+              kind: 'nas_volume',
+              label: `${vol.label} na ${nasId}`,
+              value: vol.percent,
+              level: 'critical',
+            });
+          } else if (vol.percent != null && vol.percent >= 85) {
+            reasons.push({
+              kind: 'nas_volume',
+              label: `${vol.label} na ${nasId}`,
+              value: vol.percent,
+              level: 'warning',
+            });
+          }
+        }
+      }
+    }
+    const severity: Level = reasons.some((r) => r.level === 'critical')
+      ? 'critical'
+      : reasons.length
+        ? 'warning'
+        : 'ok';
+    return {
+      available: true,
+      state: 'ok',
+      host,
+      updated_at: new Date().toISOString(),
+      cpu: { percent: 18, load: 0.8, cores: 4 },
+      memory: {
+        percent: 55,
+        used_bytes: 17.2 * GIB,
+        free_bytes: 14 * GIB,
+        total_bytes: 31.2 * GIB,
+        level: 'ok',
+      },
+      disks: mockHostDisks(41),
+      temperatures: mockHostTemperatures(),
+      network,
+      up_since: hoursAgo(HOST_UPTIME_H),
+      verdict: { severity, reasons },
+      vms: { status: 'off', items: [] },
+      nas,
+      thresholds: { memory: [85, 95], disk: [85, 95] },
+    };
+  }
+
   const memPct = scenario === 'warn' ? 87.2 : scenario === 'crit' ? 88.4 : 64.8;
   const rootPct = scenario === 'crit' ? 96.1 : 41.0;
   const proxmox = mockProxmox(scenario);
@@ -285,16 +519,7 @@ export function createMockSnapshot(scenario: ServerScenario = 'ok'): ServerSnaps
     : reasons.length
       ? 'warning'
       : 'ok';
-  const rootSize = 93.9 * GIB;
   const used = (TOTAL * memPct) / 100;
-  const temp = (label: string, value: number, kind: 'cpu' | 'disk') => ({
-    label,
-    value,
-    kind,
-    warning: kind === 'cpu' ? 90 : 70,
-    critical: kind === 'cpu' ? 105 : 80,
-    level: 'ok' as Level,
-  });
   return {
     available: true,
     state: 'ok',
@@ -318,51 +543,9 @@ export function createMockSnapshot(scenario: ServerScenario = 'ok'): ServerSnaps
       level: lvl(memPct, 85, 95),
     },
     swap: { percent: 3, used_bytes: 0.24 * GIB, total_bytes: 8 * GIB },
-    disks: [
-      {
-        mount: '/',
-        percent: rootPct,
-        used_bytes: (rootSize * rootPct) / 100,
-        free_bytes: rootSize * (1 - rootPct / 100),
-        size_bytes: rootSize,
-        level: lvl(rootPct, 85, 95),
-      },
-      {
-        mount: '/mnt/data',
-        percent: 62.5,
-        used_bytes: 1164 * GIB,
-        free_bytes: 698 * GIB,
-        size_bytes: 1862 * GIB,
-        level: 'ok',
-      },
-      {
-        mount: '/boot/efi',
-        percent: 0.4,
-        used_bytes: 0.004 * GIB,
-        free_bytes: 1 * GIB,
-        size_bytes: 1 * GIB,
-        level: 'ok',
-      },
-    ],
-    temperatures: {
-      cpu_max: 53,
-      composite: 41.9,
-      sensors: [
-        temp('Package id 0', 53, 'cpu'),
-        temp('Core 0', 48, 'cpu'),
-        temp('Core 1', 51, 'cpu'),
-        temp('Core 2', 49, 'cpu'),
-        temp('Core 3', 53, 'cpu'),
-        temp('Composite', 41.9, 'disk'),
-      ],
-    },
-    network: {
-      primary: 'vmbr0',
-      interfaces: [
-        { name: 'vmbr0', rx_bps: 1_284_000, tx_bps: 212_000 },
-        { name: 'enp1s0', rx_bps: 1_280_000, tx_bps: 210_000 },
-      ],
-    },
+    disks: mockHostDisks(rootPct),
+    temperatures: mockHostTemperatures(),
+    network,
     diskio: {
       primary: 'nvme0n1',
       disks: [{ name: 'nvme0n1', read_bps: 2_410_000, write_bps: 862_000 }],
@@ -381,11 +564,68 @@ export function createMockSnapshot(scenario: ServerScenario = 'ok'): ServerSnaps
   };
 }
 
+/** Synthetic host mounts shared by Glances and NAS scenarios. */
+function mockHostDisks(rootPct: number): NonNullable<ServerSnapshot['disks']> {
+  const rootSize = 93.9 * GIB;
+  return [
+    {
+      mount: '/',
+      percent: rootPct,
+      used_bytes: (rootSize * rootPct) / 100,
+      free_bytes: rootSize * (1 - rootPct / 100),
+      size_bytes: rootSize,
+      level: lvl(rootPct, 85, 95),
+    },
+    {
+      mount: '/mnt/data',
+      percent: 62.5,
+      used_bytes: 1164 * GIB,
+      free_bytes: 698 * GIB,
+      size_bytes: 1862 * GIB,
+      level: 'ok',
+    },
+    {
+      mount: '/boot/efi',
+      percent: 0.4,
+      used_bytes: 0.004 * GIB,
+      free_bytes: 1 * GIB,
+      size_bytes: 1 * GIB,
+      level: 'ok',
+    },
+  ];
+}
+
+/** Synthetic Glances readings for the processor and host drive. */
+function mockHostTemperatures(): NonNullable<ServerSnapshot['temperatures']> {
+  const temp = (label: string, value: number, kind: 'cpu' | 'disk') => ({
+    label,
+    value,
+    kind,
+    warning: kind === 'cpu' ? 90 : 70,
+    critical: kind === 'cpu' ? 105 : 80,
+    level: 'ok' as Level,
+  });
+  return {
+    cpu_max: 53,
+    composite: 41.9,
+    sensors: [
+      temp('Package id 0', 53, 'cpu'),
+      temp('Core 0', 48, 'cpu'),
+      temp('Core 1', 51, 'cpu'),
+      temp('Core 2', 49, 'cpu'),
+      temp('Core 3', 53, 'cpu'),
+      temp('Composite', 41.9, 'disk'),
+    ],
+  };
+}
+
 /** Deterministic 24 h of 5-minute means (smooth daily rhythm + small noise). */
 export function createMockHistory(
   scenario: ServerScenario = 'ok',
-  guest?: GuestRef,
+  opts?: GuestRef | NasRef,
 ): ServerHistory {
+  if (opts && 'nas' in opts) return nasHistory();
+  const guest = opts as GuestRef | undefined;
   if (guest) return guestHistory(scenario, guest);
   if (scenario === 'unconfigured' || scenario === 'down' || scenario === 'proxmox-noglances')
     return { hours: 24, series: {} };
@@ -399,7 +639,8 @@ export function createMockHistory(
   const series = (fn: (i: number) => number): Array<[number, number]> =>
     Array.from({ length: n }, (_, i) => [end - (n - 1 - i) * 300_000, Math.round(fn(i) * 10) / 10]);
   // Same band as the live value in createMockSnapshot (only warn/crit run hot).
-  const memBase = scenario === 'warn' || scenario === 'crit' ? 84 : 63;
+  const nasScenario = scenario.startsWith('nas-');
+  const memBase = nasScenario ? 55 : scenario === 'warn' || scenario === 'crit' ? 84 : 63;
   return {
     hours: 24,
     series: {
@@ -408,6 +649,35 @@ export function createMockHistory(
       temperature: series((i) => wave(i, 50, 4, 1.2, 0.25)),
       rx: series((i) => Math.max(0, wave(i, 900_000, 600_000, 2, 0.5))),
       tx: series((i) => Math.max(0, wave(i, 180_000, 90_000, 2, 0.5))),
+    },
+  };
+}
+
+/** NAS history: cpu, memory, net_up, net_down for a synthetic Synology device.
+ * Each series has a distinct shape so they don't look like four identical waves. */
+function nasHistory(): ServerHistory {
+  const end = Math.floor(Date.now() / 300_000) * 300_000;
+  const n = 288;
+  const wave = (i: number, base: number, amp: number, phase = 0, freq = 1, noise = 0.1) =>
+    base +
+    amp * Math.sin((i / n) * Math.PI * 2 * freq + phase) +
+    amp * noise * Math.sin(i * 0.5 + phase);
+  const series = (fn: (i: number) => number): Array<[number, number]> =>
+    Array.from({ length: n }, (_, i) => [
+      end - (n - 1 - i) * 300_000,
+      Math.max(0, Math.round(fn(i) * 10) / 10),
+    ]);
+  return {
+    hours: 24,
+    series: {
+      // CPU: daily rhythm, one broad hump during working hours
+      cpu: series((i) => wave(i, 12, 7, 1.0, 1)),
+      // Memory: slow creep up then gradual release (two-cycle wave, small amplitude)
+      memory: series((i) => wave(i, 42, 3, 0.3, 2, 0.05)),
+      // Upload: short bursts, higher freq
+      net_up: series((i) => wave(i, 1_200_000, 700_000, 2.5, 3, 0.2)),
+      // Download: gentler and larger, out of phase with upload
+      net_down: series((i) => wave(i, 3_400_000, 1_500_000, 0.5, 1, 0.3)),
     },
   };
 }
@@ -449,6 +719,6 @@ export function createMockServerApi(opts: { scenario?: ServerScenario } = {}): S
   const wait = <T>(v: T) => new Promise<T>((r) => setTimeout(() => r(v), 250));
   return {
     get: () => wait(createMockSnapshot(scenario)),
-    history: (_hours, guest) => wait(createMockHistory(scenario, guest)),
+    history: (_hours, histOpts) => wait(createMockHistory(scenario, histOpts)),
   };
 }
