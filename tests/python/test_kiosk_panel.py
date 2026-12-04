@@ -138,6 +138,7 @@ PAYLOADS: dict[str, dict] = {
     "homebrain/network/guest_qr": {},
     "homebrain/network/settings/get": {},
     "homebrain/network/settings/set": {},
+    "homebrain/network/gateway_history": {"hours": 24},
     "homebrain/family/get": {},
     "homebrain/family/school": {},
     "homebrain/family/timetable": {},
