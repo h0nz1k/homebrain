@@ -7,7 +7,8 @@ export type BarTone = 'ok' | 'warn' | 'crit' | 'neutral';
 const num = (v: number, digits: number) =>
   v.toLocaleString('cs-CZ', { minimumFractionDigits: digits, maximumFractionDigits: digits });
 
-export function fmtBytes(b: number | null | undefined): string {
+/** Format binary capacity, with optional extra precision for small TiB volumes. */
+export function fmtBytes(b: number | null | undefined, smallTibDigits = 1): string {
   if (b == null || !Number.isFinite(b)) return '–';
   const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB'];
   let v = b;
@@ -16,7 +17,8 @@ export function fmtBytes(b: number | null | undefined): string {
     v /= 1024;
     i += 1;
   }
-  return `${num(v, i >= 3 && v < 100 ? 1 : 0)}${NB}${units[i]}`;
+  const digits = i === 4 && v < 10 ? smallTibDigits : i >= 3 && v < 100 ? 1 : 0;
+  return `${num(v, digits)}${NB}${units[i]}`;
 }
 
 export function fmtRate(bps: number | null | undefined): string {

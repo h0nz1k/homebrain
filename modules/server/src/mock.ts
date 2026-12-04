@@ -237,14 +237,16 @@ function mockProxmox(scenario: ServerScenario): ProxmoxSnapshot {
 
 const NAS_SERIAL = 'SYN0000TEST01';
 
-function mockNasVolume(overrides: Partial<NasVolume> = {}): NasVolume {
+/** Build a synthetic 2 TiB volume, deriving bytes from the same capacity percentage. */
+function mockNasVolume(percent = 55, overrides: Partial<NasVolume> = {}): NasVolume {
+  const total = 2 * 1024 ** 4;
   return {
     id: 'volume_1',
     label: 'Svazek\u00a01',
     status: 'normal',
-    percent: 55,
-    used_bytes: 1.1 * 1024 ** 4,
-    total_bytes: 2 * 1024 ** 4,
+    percent,
+    used_bytes: Math.round((total * percent) / 100),
+    total_bytes: total,
     temp_avg_c: 38,
     forecast: null,
     ...overrides,
@@ -301,9 +303,7 @@ function mockNasItem(scenario: 'nas-ok' | 'nas-warn' | 'nas-crit' | 'nas-off'): 
       ...base,
       status: 'warn',
       volumes: [
-        mockNasVolume({
-          percent: 88,
-          used_bytes: 1.76 * 1024 ** 4,
+        mockNasVolume(88, {
           temp_avg_c: 45,
           forecast,
         }),
@@ -326,10 +326,8 @@ function mockNasItem(scenario: 'nas-ok' | 'nas-warn' | 'nas-crit' | 'nas-off'): 
       ...base,
       status: 'crit',
       volumes: [
-        mockNasVolume({
+        mockNasVolume(65, {
           status: 'degraded',
-          percent: 65,
-          used_bytes: 1.3 * 1024 ** 4,
         }),
       ],
       drives: [

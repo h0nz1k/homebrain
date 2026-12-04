@@ -207,8 +207,8 @@ export function NasCard({
                 {/* N4: Capacity line without average temperature */}
                 <small>
                   Využito{NB}
-                  {fmtBytes(vol.used_bytes)} z{NB}
-                  {fmtBytes(vol.total_bytes)}
+                  {fmtBytes(vol.used_bytes, 2)} z{NB}
+                  {fmtBytes(vol.total_bytes, 2)}
                 </small>
                 {vol.forecast &&
                   vol.forecast.days_to_full == null &&

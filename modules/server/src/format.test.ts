@@ -28,6 +28,8 @@ describe('formáty', () => {
   it('bajty v binárních jednotkách s desetinnou čárkou', () => {
     expect(fmtBytes(24310 * 1024 ** 2)).toBe(`23,7${NB}GiB`);
     expect(fmtBytes(512 * 1024 ** 2)).toBe(`512${NB}MiB`);
+    expect(fmtBytes(1.76 * 1024 ** 4, 2)).toBe(`1,76${NB}TiB`);
+    expect(fmtBytes(2 * 1024 ** 4, 2)).toBe(`2,00${NB}TiB`);
     expect(fmtBytes(null)).toBe('–');
   });
   it('rychlost sítě', () => {
