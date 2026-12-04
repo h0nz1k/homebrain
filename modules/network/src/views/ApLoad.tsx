@@ -1,11 +1,18 @@
 import { Card, DeviceIcon, Pill, czPlural } from '@homebrain/ui';
-import { apLoadModel, glue, UTIL_CRIT, UTIL_WARN, type ApLoadRow } from '../format.js';
+import {
+  apLoadModel,
+  deviceWorstSeverity,
+  glue,
+  UTIL_CRIT,
+  UTIL_WARN,
+  type ApLoadRow,
+} from '../format.js';
 import { deviceKind } from '@homebrain/ui';
 import type { NetSnapshot } from '../types.js';
 
 const PILL_TONE = { warn: 'warn', crit: 'crit' } as const;
 
-function ApRow({ r }: { r: ApLoadRow }) {
+function ApRow({ r, severity }: { r: ApLoadRow; severity: string | undefined }) {
   const why = r.flags.map((f) => f.why);
   const apKind = deviceKind({
     role: 'ap',
@@ -23,7 +30,10 @@ function ApRow({ r }: { r: ApLoadRow }) {
     >
       <div className="net-apl-head">
         <div className="net-apl-title">
-          <DeviceIcon kind={apKind} size={28} className="net-di-row" />
+          <span className="net-ap-ico" data-problem={severity}>
+            <DeviceIcon kind={apKind} size={28} className="net-di-row" />
+            <span className="net-ap-dot" aria-hidden="true" />
+          </span>
           <span className="net-apl-name" title={`${r.name} · ${r.stats}`}>
             {r.name}
           </span>
@@ -103,7 +113,7 @@ export function ApLoad({ snap }: { snap: NetSnapshot }) {
       </header>
       <ul className="net-apl-list">
         {rows.map((r) => (
-          <ApRow key={r.id} r={r} />
+          <ApRow key={r.id} r={r} severity={deviceWorstSeverity(r.id, snap) ?? undefined} />
         ))}
       </ul>
       {hasBands && (

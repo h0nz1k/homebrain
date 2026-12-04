@@ -14,6 +14,58 @@ export const isOnline = (d: NetDevice) => d.state === null || d.state === 'conne
 
 const SEV_RANK: Record<NetSeverity, number> = { critical: 0, warning: 1, notice: 2, info: 3 };
 
+/**
+ * Resolve the infrastructure device (AP or switch) for a problem/tip target.
+ * - `ap`     → AP by id
+ * - `switch` → switch by id
+ * - `radio`  → AP by `<apId>:<band>`
+ * - `port`   → switch by `<switchId>:<n>`
+ * - `gateway`, `client`, `internet`, `firmware` → null
+ */
+export function problemDevice(p: NetProblem, snap: NetSnapshot): NetDevice | null {
+  const { kind, id } = p.target;
+  switch (kind) {
+    case 'ap':
+      return snap.aps.find((a) => a.id === id) ?? null;
+    case 'switch':
+      return snap.switches.find((s) => s.id === id) ?? null;
+    case 'radio': {
+      const apId = id.split(':')[0];
+      return apId ? (snap.aps.find((a) => a.id === apId) ?? null) : null;
+    }
+    case 'port': {
+      const swId = id.split(':')[0];
+      return swId ? (snap.switches.find((s) => s.id === swId) ?? null) : null;
+    }
+    default:
+      return null;
+  }
+}
+
+/**
+ * Worst problem severity for a device (AP or switch) across ALL problems via problemDevice.
+ * Used for status dots: every AP/switch that is the device of any problem gets its worst severity.
+ */
+export function deviceWorstSeverity(deviceId: string, snap: NetSnapshot): NetSeverity | null {
+  let worst: NetSeverity | null = null;
+  for (const p of snap.problems) {
+    const dev = problemDevice(p, snap);
+    if (dev?.id === deviceId) {
+      if (worst == null || SEV_RANK[p.severity] < SEV_RANK[worst]) worst = p.severity;
+    }
+  }
+  return worst;
+}
+
+/** APs and switches that have a firmware update available, up to 3 (for firmware tip chips). */
+export function firmwareDevices(snap: NetSnapshot): Array<NetDevice & { role: 'ap' | 'switch' }> {
+  const aps = snap.aps.filter((d) => d.fw?.update).map((d) => ({ ...d, role: 'ap' as const }));
+  const sws = snap.switches
+    .filter((d) => d.fw?.update)
+    .map((d) => ({ ...d, role: 'switch' as const }));
+  return [...aps, ...sws].slice(0, 3);
+}
+
 /** Problems (critical before warning) and tips, each ordered by severity (stable). */
 export function splitProblems(problems: NetProblem[]) {
   const sorted = [...problems].sort((a, b) => SEV_RANK[a.severity] - SEV_RANK[b.severity]);
@@ -190,14 +242,13 @@ export interface FloorRow {
   aps: Array<NetDevice & { problem: NetSeverity | null }>;
   /** Count of switches on this floor (kept for backwards compat). */
   switches: number;
-  /** Switch devices on this floor, ordered by name. */
-  switchDevices: NetDevice[];
+  /** Switch devices on this floor, ordered by name (problem severity attached). */
+  switchDevices: Array<NetDevice & { problem: NetSeverity | null }>;
 }
 
 /** Floors top-down with their APs (problem severity attached); empty floors are skipped. */
 export function floorRows(snap: NetSnapshot): FloorRow[] {
-  const worst = (id: string) =>
-    snap.problems.find((p) => p.target.kind === 'ap' && p.target.id === id)?.severity ?? null;
+  const worst = (id: string) => deviceWorstSeverity(id, snap);
   const rows = snap.floors.map((f) => {
     const floorSwitches = snap.switches.filter((s) => s.floor_id === f.id);
     return {
@@ -207,7 +258,7 @@ export function floorRows(snap: NetSnapshot): FloorRow[] {
         .filter((a) => a.floor_id === f.id)
         .map((a) => ({ ...a, problem: isOnline(a) ? worst(a.id) : ('critical' as const) })),
       switches: floorSwitches.length,
-      switchDevices: floorSwitches,
+      switchDevices: floorSwitches.map((sw) => ({ ...sw, problem: worst(sw.id) })),
     };
   });
   const unplaced = snap.aps.filter((a) => !snap.floors.some((f) => f.id === a.floor_id));

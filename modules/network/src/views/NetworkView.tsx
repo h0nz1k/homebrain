@@ -31,6 +31,9 @@ import {
   speedLabel,
   splitProblems,
   statTiles,
+  problemDevice,
+  deviceWorstSeverity,
+  firmwareDevices,
 } from '../format.js';
 import type {
   GuestQr,
@@ -207,16 +210,22 @@ function House({ snap }: { snap: NetSnapshot }) {
                       <span
                         key={sw.id}
                         className="net-ap net-sw net-sw-chip"
+                        data-problem={sw.problem ?? undefined}
                         data-testid="network-floor-switch"
                       >
-                        <DeviceIcon kind={swKind} size={24} className="net-di-row" />
+                        <span className="net-ap-ico">
+                          <DeviceIcon kind={swKind} size={28} className="net-di-row" />
+                          <span className="net-ap-dot" aria-hidden="true" />
+                        </span>
                         <span className="net-sw-chip-name">{sw.name}</span>
                       </span>
                     );
                   })
                 : f.switches > 0 && (
                     <span className="net-ap net-sw" data-testid="network-floor-switches">
-                      <DeviceIcon kind="switch-compact" size={24} className="net-di-row" />
+                      <span className="net-ap-ico">
+                        <DeviceIcon kind="switch-compact" size={28} className="net-di-row" />
+                      </span>
                       <span className="net-ap-name">
                         {czCount(f.switches, 'switch', 'switche', 'switchů')}
                       </span>
@@ -281,8 +290,8 @@ function ProblemCard({
         </Pill>
         {deviceChip && (
           <span className="net-problem-dev-chip" data-testid="network-problem-dev-chip">
-            <DeviceIcon kind={deviceChip.kind} size={22} className="net-di-chip" />
-            {deviceChip.name}
+            <DeviceIcon kind={deviceChip.kind} size={18} className="net-di-chip" />
+            <span className="net-problem-dev-chip-name">{deviceChip.name}</span>
           </span>
         )}
         {p.important && <small>důležité zařízení</small>}
@@ -337,39 +346,26 @@ function Overview({ snap, api, admin }: { snap: NetSnapshot; api: NetworkApi; ad
     !snap.problems.some((p) => p.rule.startsWith('important')) && 'důležitá zařízení',
   ].filter(Boolean);
 
-  /** Resolve the device chip for a problem card (AP/switch/gateway targets only). */
+  /** Resolve the device chip for a problem card (all infra targets). */
   const resolveChip = (p: NetProblem): { kind: DeviceKind; name: string } | undefined => {
-    const { kind, id } = p.target;
+    const { kind } = p.target;
     if (kind === 'gateway') {
       return { kind: 'router', name: snap.gateway?.name ?? 'Router' };
     }
-    if (kind === 'ap') {
-      const ap = snap.aps.find((a) => a.id === id);
-      if (!ap) return undefined;
-      return {
-        kind: deviceKind({
-          role: 'ap',
-          model: ap.model,
-          model_label: ap.model_label,
-          ports: ap.ports?.length,
-        }),
-        name: ap.name,
-      };
-    }
-    if (kind === 'switch') {
-      const sw = snap.switches.find((s) => s.id === id);
-      if (!sw) return undefined;
-      return {
-        kind: deviceKind({
-          role: 'switch',
-          model: sw.model,
-          model_label: sw.model_label,
-          ports: sw.ports?.length,
-        }),
-        name: sw.name,
-      };
-    }
-    return undefined;
+    // ap / switch / radio / port → resolved by problemDevice
+    const dev = problemDevice(p, snap);
+    if (!dev) return undefined;
+    const isAp = snap.aps.some((a) => a.id === dev.id);
+    const role = isAp ? ('ap' as const) : ('switch' as const);
+    return {
+      kind: deviceKind({
+        role,
+        model: dev.model,
+        model_label: dev.model_label,
+        ports: dev.ports?.length,
+      }),
+      name: dev.name,
+    };
   };
 
   return (
@@ -413,16 +409,43 @@ function Overview({ snap, api, admin }: { snap: NetSnapshot; api: NetworkApi; ad
                 <h3>Tipy</h3>
                 <span>{czCount(tips.length, 'tip', 'tipy', 'tipů')} · nic nehoří</span>
               </header>
-              {tips.map((t) => (
-                <StatusRow
-                  key={t.id}
-                  label={glue(t.title)}
-                  value={null}
-                  detail={glue(t.fix)}
-                  tone="neutral"
-                  data-testid="network-tip"
-                />
-              ))}
+              {tips.map((t) => {
+                const fwDevs = t.target.kind === 'firmware' ? firmwareDevices(snap) : [];
+                return (
+                  <StatusRow
+                    key={t.id}
+                    label={glue(t.title)}
+                    value={
+                      fwDevs.length > 0 ? (
+                        <span className="net-fw-chips">
+                          {fwDevs.map((d) => (
+                            <span
+                              key={d.id}
+                              className="net-problem-dev-chip net-fw-chip"
+                              data-testid="network-fw-chip"
+                            >
+                              <DeviceIcon
+                                kind={deviceKind({
+                                  role: d.role,
+                                  model: d.model,
+                                  model_label: d.model_label,
+                                  ports: d.ports?.length,
+                                })}
+                                size={18}
+                                className="net-di-chip"
+                              />
+                              <span className="net-problem-dev-chip-name">{d.name}</span>
+                            </span>
+                          ))}
+                        </span>
+                      ) : null
+                    }
+                    detail={glue(t.fix)}
+                    tone="neutral"
+                    data-testid="network-tip"
+                  />
+                );
+              })}
             </Card>
           )}
           {(okAreas.length > 0 || pastOutages) && (
@@ -585,16 +608,22 @@ function Switches({ snap }: { snap: NetSnapshot }) {
             tabIndex={-1}
           >
             <div className="net-card-head-with-icon">
-              <DeviceIcon
-                kind={deviceKind({
-                  role: 'switch',
-                  model: sw.model,
-                  model_label: sw.model_label,
-                  ports: sw.ports?.length,
-                })}
-                size={40}
-                className="net-di-hdr"
-              />
+              <span
+                className="net-ap-ico"
+                data-problem={deviceWorstSeverity(sw.id, snap) ?? undefined}
+              >
+                <DeviceIcon
+                  kind={deviceKind({
+                    role: 'switch',
+                    model: sw.model,
+                    model_label: sw.model_label,
+                    ports: sw.ports?.length,
+                  })}
+                  size={40}
+                  className="net-di-hdr"
+                />
+                <span className="net-ap-dot" aria-hidden="true" />
+              </span>
               <header className="net-card-head">
                 <h3>{sw.name}</h3>
                 <span>{sw.model_label}</span>

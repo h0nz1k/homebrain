@@ -81,16 +81,8 @@ export const networkStyles = `
 .net-floor-name { font-size: 13px; font-weight: 600; color: var(--hb-t2); }
 .net-floor-aps { display: flex; flex-wrap: wrap; gap: 8px 18px; }
 .net-ap { display: inline-flex; align-items: center; gap: 7px; font-size: 14px; }
-.net-ap-dot {
-  width: 12px; height: 12px; border-radius: 50%;
-  background: var(--hb-ac);
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--hb-ac) 18%, transparent);
-}
-.net-ap[data-problem='warning'] .net-ap-dot { background: var(--hb-warn); box-shadow: 0 0 0 4px color-mix(in srgb, var(--hb-warn) 25%, transparent); }
-.net-ap[data-problem='critical'] .net-ap-dot { background: var(--hb-crit); box-shadow: 0 0 0 4px color-mix(in srgb, var(--hb-crit) 25%, transparent); }
 .net-ap-n { color: var(--hb-t2); font-variant-numeric: tabular-nums; }
 .net-ap-n::before { content: '· '; }
-.net-ap-dot.net-sw-glyph { border-radius: 3px; background: var(--hb-t3); box-shadow: 0 0 0 4px color-mix(in srgb, var(--hb-t3) 18%, transparent); }
 /* Zátěž Wi-Fi bodů: one stacked block per AP (name + flags + count / bar / band chips / why). */
 .net-apl-card { container: netload / inline-size; }
 .net-apl-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px 32px; }
@@ -339,45 +331,61 @@ export const networkStyles = `
 .net-tree-toggle[aria-expanded='true'] svg { transform: rotate(180deg); }
 @media (prefers-reduced-motion: reduce) { .net-topo-node, .net-tree-toggle svg { transition: none !important; } }
 
-/* ---- Device icon size classes (chip 22 px · row 28 px · header 40 px, phone header 32 px) ---- */
-.net-di-chip { flex: none; width: 22px; height: 22px; }
+/* ---- Device icon size classes (chip 18 px · row 28 px · header 40 px, phone header 32 px) ---- */
+.net-di-chip { flex: none; width: 18px; height: 18px; }
 .net-di-row  { flex: none; width: 28px; height: 28px; }
 .net-di-hdr  { flex: none; width: 40px; height: 40px; }
 @media (max-width: 600px) { .net-di-hdr { width: 32px; height: 32px; } }
 
-/* AP icon wrapper in House: relative positioning for the status dot overlay */
+/* AP icon wrapper in House/ApLoad/Switche: relative positioning for the status dot overlay */
 .net-ap-ico { position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center; }
+/* Status dot convention: 8 px, inside the icon box top-right, 2 px ring in card background colour.
+   healthy = NO dot (hidden by default); warning = amber; critical/offline = red. */
 .net-ap-ico .net-ap-dot {
-  position: absolute; right: -2px; top: -2px;
-  width: 10px; height: 10px; border-radius: 50%;
-  background: var(--hb-ac);
+  display: none;
+  position: absolute; right: 1px; top: 1px;
+  width: 8px; height: 8px; border-radius: 50%;
   box-shadow: 0 0 0 2px var(--hb-s1);
   pointer-events: none;
 }
-.net-ap[data-problem='warning'] .net-ap-ico .net-ap-dot { background: var(--hb-warn); }
-.net-ap[data-problem='critical'] .net-ap-ico .net-ap-dot { background: var(--hb-crit); }
+.net-ap[data-problem='warning'] .net-ap-ico .net-ap-dot,
+.net-ap-ico[data-problem='warning'] .net-ap-dot { display: block; background: var(--hb-warn); }
+.net-ap[data-problem='critical'] .net-ap-ico .net-ap-dot,
+.net-ap-ico[data-problem='critical'] .net-ap-dot { display: block; background: var(--hb-crit); }
+.net-ap-ico[data-problem='notice'] .net-ap-dot { display: none; }
+.net-ap-ico[data-problem='info'] .net-ap-dot { display: none; }
 
-/* Device chip in problem card head */
+/* Device chip in problem card head (item 2) */
 .net-problem-dev-chip {
   display: inline-flex; align-items: center; gap: 5px;
   font-size: 13px; font-weight: 600; color: var(--hb-t2);
-  padding: 2px 8px 2px 5px;
+  padding: 2px 8px 2px 4px;
   border-radius: var(--hb-radius-pill, 999px);
   background: var(--hb-fill);
-  white-space: nowrap;
-  max-width: 100%; overflow: hidden; text-overflow: ellipsis;
+  max-width: 180px; overflow: hidden;
+  flex-shrink: 0;
 }
+.net-problem-dev-chip-name {
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0;
+}
+/* On phone the chip may wrap to its own line under the pill row */
+@media (max-width: 600px) { .net-problem-head { row-gap: 6px; } }
 
 /* Switch chip in House floor row */
 .net-sw-chip { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; }
 .net-sw-chip-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 120px; }
 
-/* GatewayCard and switch card header icon alignment */
-.net-card-head-with-icon { display: flex; align-items: center; gap: 12px; }
-.net-card-head-with-icon .net-card-head { flex: 1 1 auto; min-width: 0; }
+/* Firmware device chips inline in the firmware tip row */
+.net-fw-chips { display: inline-flex; flex-wrap: wrap; gap: 4px 6px; }
+.net-fw-chip { font-size: 12px; padding: 1px 7px 1px 3px; }
 
-/* Topology tile: DeviceIcon fills the tile at 24 px */
-.net-topo-tile .hb-device-icon { width: 24px; height: 24px; }
+/* GatewayCard and switch card header icon alignment (item 6: vertically centred) */
+.net-card-head-with-icon { display: flex; align-items: center; gap: 12px; }
+.net-card-head-with-icon .net-card-head { flex: 1 1 auto; min-width: 0; align-self: center; }
+
+/* Topology tile: DeviceIcon fills ~70% of the tile (item 7: 40 px tile → 28 px, 32 px tree tile → 22 px) */
+.net-topo-tile .hb-device-icon { width: 28px; height: 28px; }
+.net-tree .net-topo-tile .hb-device-icon { width: 22px; height: 22px; }
 
 
 .gw-card { gap: 14px; }

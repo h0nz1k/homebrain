@@ -188,3 +188,76 @@ describe('TopologyMap DeviceIcon nodes', () => {
     }
   });
 });
+
+// ─── Item 3: status dot – Obývák radio problem → warning dot on AP ────────────
+
+describe('Status dot convention (item 3)', () => {
+  it('Obývák AP shows data-problem=warning from radio problem (not direct ap target)', async () => {
+    setNetworkApiFactory(() =>
+      createMockNetworkApi({ role: 'owner', scenario: 'problems', unifi: true }),
+    );
+    render(<NetworkView store={{} as never} bindings={{}} />);
+    const house = await screen.findByTestId('network-house');
+    const apSpans = within(house).getAllByTestId('network-ap');
+    const obyvak = apSpans.find((el) => el.textContent?.includes('Obývák'));
+    expect(obyvak).toBeTruthy();
+    // deviceWorstSeverity detects the radio problem → data-problem should be 'warning'
+    expect(obyvak!.getAttribute('data-problem')).toBe('warning');
+  });
+
+  it('healthy AP (no problems) has no data-problem attribute', async () => {
+    setNetworkApiFactory(() => createMockNetworkApi({ role: 'owner', scenario: 'ok' }));
+    render(<NetworkView store={{} as never} bindings={{}} />);
+    const house = await screen.findByTestId('network-house');
+    const apSpans = within(house).getAllByTestId('network-ap');
+    // In 'ok' scenario, no AP has problems
+    for (const ap of apSpans) {
+      expect(ap.getAttribute('data-problem')).toBeNull();
+    }
+  });
+});
+
+// ─── Item 4: icon box sizes (chip 18 px, row 28 px) ──────────────────────────
+
+describe('Icon box sizes (item 4)', () => {
+  it('problem card device chip icon has net-di-chip CSS class (18 px box)', async () => {
+    setNetworkApiFactory(() => createMockNetworkApi({ role: 'owner', scenario: 'problems' }));
+    render(<NetworkView store={{} as never} bindings={{}} />);
+    await screen.findByTestId('network-hero');
+    const chips = document.querySelectorAll('[data-testid="network-problem-dev-chip"]');
+    expect(chips.length).toBeGreaterThan(0);
+    for (const chip of Array.from(chips)) {
+      // The DeviceIcon inside the chip must have the net-di-chip class (enforces 18 px)
+      expect(chip.querySelector('.net-di-chip')).toBeTruthy();
+    }
+  });
+
+  it('House AP icon has net-di-row CSS class (28 px box)', async () => {
+    setNetworkApiFactory(() => createMockNetworkApi({ role: 'owner', scenario: 'ok' }));
+    render(<NetworkView store={{} as never} bindings={{}} />);
+    const house = await screen.findByTestId('network-house');
+    const apSpans = within(house).getAllByTestId('network-ap');
+    for (const ap of apSpans) {
+      expect(ap.querySelector('.net-di-row')).toBeTruthy();
+    }
+  });
+
+  it('House switch chip icon has net-di-row CSS class (28 px box, same as AP)', async () => {
+    setNetworkApiFactory(() => createMockNetworkApi({ role: 'owner', scenario: 'ok' }));
+    render(<NetworkView store={{} as never} bindings={{}} />);
+    const house = await screen.findByTestId('network-house');
+    const switchChips = within(house).getAllByTestId('network-floor-switch');
+    for (const sw of switchChips) {
+      expect(sw.querySelector('.net-di-row')).toBeTruthy();
+    }
+  });
+
+  it('ApLoad AP icon has net-di-row CSS class (28 px box)', async () => {
+    const snap = await createMockNetworkApi({ role: 'owner', scenario: 'ok' }).get();
+    render(<ApLoad snap={snap} />);
+    const rows = screen.getAllByTestId('network-ap-load');
+    for (const row of rows) {
+      expect(row.querySelector('.net-di-row')).toBeTruthy();
+    }
+  });
+});

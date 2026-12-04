@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   countLabel,
+  deviceWorstSeverity,
+  firmwareDevices,
   floorLabel,
   floorRows,
   fmtGb,
@@ -14,6 +16,7 @@ import {
   localTimeHM,
   outagesDurationLabel,
   pastOutages24h,
+  problemDevice,
   radioText,
   seriesMaxGw,
   signalBars,
@@ -381,5 +384,124 @@ describe('Gateway formatters', () => {
     expect(hist.series.wan_down?.at(-1)?.[1]).toBe(gateway?.wan_down_bps);
     expect(hist.series.wan_up?.at(-1)?.[1]).toBe(gateway?.wan_up_bps);
     expect(await api.gatewayHistory(24)).toEqual(hist);
+  });
+});
+
+// ─── Item 1: problemDevice helper (all 5 kinds + null cases) ─────────────────
+
+describe('problemDevice (item 1)', () => {
+  const NOW = 1_800_000_000;
+
+  it('ap kind resolves to the AP device', async () => {
+    const s = await createMockNetworkApi({ scenario: 'problems', now: () => NOW }).get();
+    const p = s.problems.find((x) => x.target.kind === 'ap' && x.target.id === 'ap-terasa')!;
+    const dev = problemDevice(p, s);
+    expect(dev?.id).toBe('ap-terasa');
+    expect(dev?.name).toBe('Terasa');
+  });
+
+  it('switch kind resolves to the switch device', async () => {
+    const s = await createMockNetworkApi({ scenario: 'problems', now: () => NOW }).get();
+    const p = s.problems.find((x) => x.target.kind === 'switch' && x.target.id === 'sw-lite')!;
+    const dev = problemDevice(p, s);
+    expect(dev?.id).toBe('sw-lite');
+    expect(dev?.name).toBe('USW Lite 16');
+  });
+
+  it('port kind resolves to the parent switch (sw-lite:6 → sw-lite)', async () => {
+    const s = await createMockNetworkApi({ scenario: 'problems', now: () => NOW }).get();
+    const p = s.problems.find((x) => x.target.kind === 'port' && x.target.id === 'sw-lite:6')!;
+    expect(p).toBeTruthy();
+    const dev = problemDevice(p, s);
+    expect(dev?.id).toBe('sw-lite');
+  });
+
+  it('radio kind resolves to the parent AP (ap-obyvak:5 → ap-obyvak)', async () => {
+    const s = await createMockNetworkApi({
+      scenario: 'problems',
+      unifi: true,
+      now: () => NOW,
+    }).get();
+    const p = s.problems.find((x) => x.target.kind === 'radio' && x.target.id === 'ap-obyvak:5')!;
+    expect(p).toBeTruthy();
+    const dev = problemDevice(p, s);
+    expect(dev?.id).toBe('ap-obyvak');
+    expect(dev?.name).toBe('Obývák');
+  });
+
+  it('gateway kind returns null (not a NetDevice)', async () => {
+    const s = await createMockNetworkApi({
+      scenario: 'ok',
+      gateway: 'gw-warn',
+      now: () => NOW,
+    }).get();
+    const gwProblem = s.problems.find((x) => x.target.kind === 'gateway');
+    if (gwProblem) expect(problemDevice(gwProblem, s)).toBeNull();
+  });
+
+  it('client / internet / firmware targets return null', async () => {
+    const s = await createMockNetworkApi({ scenario: 'problems', now: () => NOW }).get();
+    const client = s.problems.find((x) => x.target.kind === 'client')!;
+    const firmware = s.problems.find((x) => x.target.kind === 'firmware')!;
+    const internet = { ...s.problems[0]!, target: { kind: 'internet', id: 'internet' } };
+    expect(problemDevice(client, s)).toBeNull();
+    expect(problemDevice(firmware, s)).toBeNull();
+    expect(problemDevice(internet, s)).toBeNull();
+  });
+});
+
+// ─── Item 3: deviceWorstSeverity (Obývák radio dot) ─────────────────────────
+
+describe('deviceWorstSeverity (item 3)', () => {
+  const NOW = 1_800_000_000;
+
+  it('Obývák AP gets warning severity from radio problem (channel_congested)', async () => {
+    const s = await createMockNetworkApi({
+      scenario: 'problems',
+      unifi: true,
+      now: () => NOW,
+    }).get();
+    // ap-obyvak has only a radio problem (channel_congested:ap-obyvak:5), no direct ap target
+    expect(deviceWorstSeverity('ap-obyvak', s)).toBe('warning');
+  });
+
+  it('ap-terasa gets warning from direct ap problem', async () => {
+    const s = await createMockNetworkApi({ scenario: 'problems', now: () => NOW }).get();
+    expect(deviceWorstSeverity('ap-terasa', s)).toBe('warning');
+  });
+
+  it('sw-lite gets worst severity from port and switch problems (warning)', async () => {
+    const s = await createMockNetworkApi({ scenario: 'problems', now: () => NOW }).get();
+    // sw-lite has port problem (warning) and poe_near_budget (notice); worst = warning
+    expect(deviceWorstSeverity('sw-lite', s)).toBe('warning');
+  });
+
+  it('ap-dilna has no problems in problems scenario (non-unifi)', async () => {
+    const s = await createMockNetworkApi({ scenario: 'problems', now: () => NOW }).get();
+    expect(deviceWorstSeverity('ap-dilna', s)).toBeNull();
+  });
+
+  it('floorRows uses deviceWorstSeverity so Obývák AP.problem includes radio severity', async () => {
+    const s = await createMockNetworkApi({
+      scenario: 'problems',
+      unifi: true,
+      now: () => NOW,
+    }).get();
+    const rows = floorRows(s);
+    const f0 = rows.find((r) => r.id === 'f0')!;
+    const obyvak = f0.aps.find((a) => a.id === 'ap-obyvak')!;
+    expect(obyvak.problem).toBe('warning');
+  });
+
+  it('firmwareDevices returns up to 3 devices with fw.update', async () => {
+    const s = await createMockNetworkApi({ scenario: 'problems', now: () => NOW }).get();
+    const devs = firmwareDevices(s);
+    // problems scenario: ap-podkrovi and sw-flex have updates
+    expect(devs.length).toBeGreaterThanOrEqual(2);
+    expect(devs.every((d) => d.fw?.update)).toBe(true);
+    expect(devs.length).toBeLessThanOrEqual(3);
+    // role is attached
+    expect(devs.some((d) => d.role === 'ap')).toBe(true);
+    expect(devs.some((d) => d.role === 'switch')).toBe(true);
   });
 });
