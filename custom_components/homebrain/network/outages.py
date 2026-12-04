@@ -128,14 +128,23 @@ async def async_fetch_outages(
     from homeassistant.util import dt as dt_util  # noqa: PLC0415
 
     start = dt_util.utc_from_timestamp(now - 7 * 86_400)
-    rows = await get_instance(hass).async_add_executor_job(
-        state_changes_during_period,
-        hass,
-        start,
-        None,
-        entity_id,
-        True,  # no_attributes
-        False,  # descending=False → ascending
-    )
-    changes: list[tuple[float, str]] = [(s.last_changed.timestamp(), str(s.state)) for s in rows]
+
+    def _query() -> dict[str, list[Any]]:
+        # Returns {entity_id: [State, ...]} (ascending); the start-time state makes a
+        # week without any change count as fully available instead of "no data".
+        return state_changes_during_period(
+            hass,
+            start,
+            None,
+            entity_id,
+            no_attributes=True,
+            descending=False,
+            include_start_time_state=True,
+        )
+
+    by_entity = await get_instance(hass).async_add_executor_job(_query)
+    rows = by_entity.get(entity_id, []) if isinstance(by_entity, dict) else []
+    changes: list[tuple[float, str]] = [
+        (max(s.last_changed.timestamp(), start.timestamp()), str(s.state)) for s in rows
+    ]
     return compute_outages(changes, now)
