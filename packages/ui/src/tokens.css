@@ -342,26 +342,28 @@
 }
 /* ── DeviceIcon tokens ──────────────────────────────────────────────────────
    Two colour families: "light-body" (UniFi gear: AP, switch, router) and
-   "dark-body" (mini PC, NAS, VM/CT).  Accent LED uses brand blue.
-   Both themes keep readable contrast against card backgrounds.
-   PoE accent is amber so it stays distinct from the LED blue.          */
+   "dark-body" (mini PC, NAS, router, VM/CT).
+   Accent blue is ONLY for AP ceiling rings and AP wall/outdoor bars.
+   LED token is neutral (soft grey) — no status colour inside icons.    */
 :root,
 [data-theme='dark'] {
   /* shared structure */
   --hb-dev-edge: rgb(226 234 248 / 18%);
-  /* stronger edge for dark-body icons so they read against dark bg */
-  --hb-dev-dark-stroke: rgb(200 215 240 / 40%);
-  --hb-dev-led: #3d8bff;
-  --hb-dev-poe: #f5a524;
+  /* light edge stroke for dark-body icons in dark theme */
+  --hb-dev-dark-stroke: rgb(255 255 255 / 22%);
+  /* neutral LED — soft light grey, no status colour */
+  --hb-dev-led: #c0cad8;
+  /* accent blue — ONLY for AP ceiling ring and AP wall/outdoor bar */
+  --hb-dev-accent: #3d8bff;
 
-  /* light-body devices (AP, switch, router) — white/light grey on dark card */
-  --hb-dev-body: #c8d0dc;
+  /* light-body devices (AP, switch) — toned down on dark card */
+  --hb-dev-body: #d5d9df;
   --hb-dev-face: #e2e8f0;
   --hb-dev-detail: #8c96a5;
   --hb-dev-port: #57606e;
 
-  /* dark-body devices (miniPC, NAS) — graphite on dark card */
-  --hb-dev-dark-body: #2a313b;
+  /* dark-body devices (miniPC, NAS, router) — lifted graphite */
+  --hb-dev-dark-body: #3a414b;
   --hb-dev-dark-face: #1c212a;
   --hb-dev-dark-detail: #3d4654;
   --hb-dev-dark-port: #0e1116;
@@ -372,18 +374,20 @@
 }
 [data-theme='light'],
 [data-theme='system'] {
-  --hb-dev-edge: rgb(14 24 40 / 14%);
-  /* dark-body stroke for light theme — keep visible on light card bg */
+  /* mid-grey edge so light bodies don't vanish on near-white cards */
+  --hb-dev-edge: #b8bec7;
+  /* dark-body stroke for light theme */
   --hb-dev-dark-stroke: rgb(60 72 90 / 50%);
-  --hb-dev-led: #2563eb;
-  --hb-dev-poe: #b45309;
+  /* neutral LED — medium grey visible on graphite and light bodies */
+  --hb-dev-led: #8898a8;
+  --hb-dev-accent: #2563eb;
 
-  --hb-dev-body: #d4dae3;
+  --hb-dev-body: #d5d9df;
   --hb-dev-face: #edf0f5;
   --hb-dev-detail: #8898aa;
   --hb-dev-port: #6b7a8c;
 
-  --hb-dev-dark-body: #3c4553;
+  --hb-dev-dark-body: #3a414b;
   --hb-dev-dark-face: #2d3542;
   --hb-dev-dark-detail: #505e70;
   --hb-dev-dark-port: #1e2530;
@@ -394,14 +398,14 @@
 @media (prefers-color-scheme: dark) {
   [data-theme='system'] {
     --hb-dev-edge: rgb(226 234 248 / 18%);
-    --hb-dev-dark-stroke: rgb(200 215 240 / 40%);
-    --hb-dev-led: #3d8bff;
-    --hb-dev-poe: #f5a524;
-    --hb-dev-body: #c8d0dc;
+    --hb-dev-dark-stroke: rgb(255 255 255 / 22%);
+    --hb-dev-led: #c0cad8;
+    --hb-dev-accent: #3d8bff;
+    --hb-dev-body: #d5d9df;
     --hb-dev-face: #e2e8f0;
     --hb-dev-detail: #8c96a5;
     --hb-dev-port: #57606e;
-    --hb-dev-dark-body: #2a313b;
+    --hb-dev-dark-body: #3a414b;
     --hb-dev-dark-face: #1c212a;
     --hb-dev-dark-detail: #3d4654;
     --hb-dev-dark-port: #0e1116;

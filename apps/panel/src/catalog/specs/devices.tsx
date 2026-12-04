@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react';
 import { DeviceIcon } from '@homebrain/ui';
 import type { DeviceKind } from '@homebrain/ui';
 import type { Spec } from '../types';
@@ -19,21 +20,39 @@ const KINDS: DeviceKind[] = [
   'generic',
 ];
 
-const SIZES = [28, 40, 64] as const;
+const SIZES = [24, 32, 40, 64] as const;
 
-/** DeviceIcon catalog section — shows every kind at 28/40/64 px with kind label. */
+const NAS_BAYS = [1, 2, 4] as const;
+
+const LABEL_STYLE: CSSProperties = {
+  fontSize: 10,
+  color: 'var(--hb-t3)',
+  fontFamily: 'var(--hb-font-family)',
+  textAlign: 'center',
+  whiteSpace: 'nowrap',
+};
+
+const CELL_STYLE: CSSProperties = {
+  display: 'flex',
+  flexDirection: 'column',
+  alignItems: 'center',
+  gap: 6,
+  minWidth: 56,
+};
+
+/** DeviceIcon catalog section — shows every kind at 24/32/40/64 px; NAS bays at every size. */
 export const deviceSpecs: Spec[] = [
   {
     id: 'device-icon',
     name: 'DeviceIcon',
     summary:
-      'Flat form-factor icon for network devices. Scales 24–72 px. Colour tokens auto-adapt to theme.',
+      'Plochá ilustrace síťového zařízení odpovídající tvaru produktu. Škáluje 24–72 px. Barvy přes CSS tokeny se automaticky přizpůsobují tématu.',
     importName: 'DeviceIcon',
     states: KINDS.map((k) => k),
-    doText: 'Use deviceKind() to map server/network data to the kind prop automatically.',
-    dontText: 'Put status colours inside the icon — use a Pill/dot beside it instead.',
+    doText: 'Použijte deviceKind() k automatickému mapování dat serveru / sítě na prop kind.',
+    dontText: 'Nevkládejte stavové barvy do ikony — umístěte Pill nebo tečku stavu vedle ní.',
     notes:
-      'NAS: use nasBays(driveCount) → bays prop. VM/CT use dashed outlines to signal "virtual".',
+      'NAS: použijte nasBays(driveCount) → prop bays. VM/CT mají přerušovaný okraj jako signál „virtuální". Ikony ≤ 32 px zobrazují zjednodušenou variantu (data-detail="simple").',
     render: () => (
       <div
         style={{
@@ -46,6 +65,7 @@ export const deviceSpecs: Spec[] = [
       >
         {SIZES.map((size) => (
           <div key={size}>
+            {/* size label */}
             <div
               style={{
                 fontSize: 11,
@@ -54,7 +74,7 @@ export const deviceSpecs: Spec[] = [
                 fontFamily: 'var(--hb-font-family)',
               }}
             >
-              {size} px
+              {size} px{size <= 32 ? ' — zjednodušená varianta' : ''}
             </div>
             <div
               style={{
@@ -64,59 +84,20 @@ export const deviceSpecs: Spec[] = [
                 alignItems: 'flex-end',
               }}
             >
+              {/* all device kinds */}
               {KINDS.map((kind) => (
-                <div
-                  key={kind}
-                  style={{
-                    display: 'flex',
-                    flexDirection: 'column',
-                    alignItems: 'center',
-                    gap: 6,
-                  }}
-                >
+                <div key={kind} style={CELL_STYLE}>
                   <DeviceIcon kind={kind} size={size} title={kind} />
-                  <span
-                    style={{
-                      fontSize: 10,
-                      color: 'var(--hb-t3)',
-                      fontFamily: 'var(--hb-font-family)',
-                      textAlign: 'center',
-                      maxWidth: size + 16,
-                      wordBreak: 'break-word',
-                    }}
-                  >
-                    {kind}
-                  </span>
+                  <span style={LABEL_STYLE}>{kind}</span>
                 </div>
               ))}
-              {/* NAS bay variants — only at 40 px to avoid too much repetition */}
-              {size === 40 && (
-                <>
-                  {([1, 2, 4] as const).map((bays) => (
-                    <div
-                      key={`nas-${bays}`}
-                      style={{
-                        display: 'flex',
-                        flexDirection: 'column',
-                        alignItems: 'center',
-                        gap: 6,
-                      }}
-                    >
-                      <DeviceIcon kind="nas" size={size} bays={bays} title={`nas bays=${bays}`} />
-                      <span
-                        style={{
-                          fontSize: 10,
-                          color: 'var(--hb-ac)',
-                          fontFamily: 'var(--hb-font-family)',
-                          textAlign: 'center',
-                        }}
-                      >
-                        nas {bays}b
-                      </span>
-                    </div>
-                  ))}
-                </>
-              )}
+              {/* NAS bay variants at every size */}
+              {NAS_BAYS.map((bays) => (
+                <div key={`nas-${bays}`} style={CELL_STYLE}>
+                  <DeviceIcon kind="nas" size={size} bays={bays} title={`nas bays=${bays}`} />
+                  <span style={{ ...LABEL_STYLE, color: 'var(--hb-t3)' }}>nas {bays}b</span>
+                </div>
+              ))}
             </div>
           </div>
         ))}

@@ -1,5 +1,6 @@
 /**
- * Tests for DeviceIcon — renders every kind, checks size, aria props, and NAS bays.
+ * Tests for DeviceIcon — renders every kind, checks size, aria props, NAS bays,
+ * data-detail attribute, and absence of removed token --hb-dev-poe.
  * No jest-dom: uses plain getAttribute() / toBeTruthy().
  */
 import { cleanup, render } from '@testing-library/react';
@@ -98,5 +99,61 @@ describe('DeviceIcon — NAS bays prop', () => {
     const { container } = render(<DeviceIcon kind="nas" bays={4} />);
     const bays = container.querySelectorAll('[data-bay]');
     expect(bays.length).toBe(4);
+  });
+});
+
+describe('DeviceIcon — data-detail attribute', () => {
+  it('size=28 sets data-detail="simple"', () => {
+    const { container } = render(<DeviceIcon kind="minipc" size={28} />);
+    const svg = container.querySelector('svg')!;
+    expect(svg.getAttribute('data-detail')).toBe('simple');
+  });
+
+  it('size=32 sets data-detail="simple"', () => {
+    const { container } = render(<DeviceIcon kind="router" size={32} />);
+    const svg = container.querySelector('svg')!;
+    expect(svg.getAttribute('data-detail')).toBe('simple');
+  });
+
+  it('size=64 sets data-detail="full"', () => {
+    const { container } = render(<DeviceIcon kind="switch-large" size={64} />);
+    const svg = container.querySelector('svg')!;
+    expect(svg.getAttribute('data-detail')).toBe('full');
+  });
+
+  it('size=40 (default) sets data-detail="full"', () => {
+    const { container } = render(<DeviceIcon kind="nas" />);
+    const svg = container.querySelector('svg')!;
+    expect(svg.getAttribute('data-detail')).toBe('full');
+  });
+});
+
+describe('DeviceIcon — NAS bays visible in simple variant', () => {
+  it('simple NAS bays=1 renders 1 bay slot', () => {
+    const { container } = render(<DeviceIcon kind="nas" bays={1} size={28} />);
+    const svg = container.querySelector('svg')!;
+    expect(svg.getAttribute('data-detail')).toBe('simple');
+    const bays = container.querySelectorAll('[data-bay]');
+    expect(bays.length).toBe(1);
+  });
+
+  it('simple NAS bays=4 renders 4 bay slots', () => {
+    const { container } = render(<DeviceIcon kind="nas" bays={4} size={28} />);
+    const svg = container.querySelector('svg')!;
+    expect(svg.getAttribute('data-detail')).toBe('simple');
+    const bays = container.querySelectorAll('[data-bay]');
+    expect(bays.length).toBe(4);
+  });
+});
+
+describe('DeviceIcon — no PoE colour token', () => {
+  it('no element in any kind references --hb-dev-poe', () => {
+    for (const kind of ALL_KINDS) {
+      const { container } = render(<DeviceIcon kind={kind} />);
+      const svg = container.querySelector('svg')!;
+      // Serialise the SVG and check for the removed token
+      expect(svg.innerHTML).not.toContain('--hb-dev-poe');
+      cleanup();
+    }
   });
 });
