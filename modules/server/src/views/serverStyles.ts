@@ -393,6 +393,7 @@ export const serverStyles = `
 @media (max-width: 560px) {
   .srv-nas-facts[data-count='5'] { column-gap: 12px; }
 }
+.srv-disk-io > span { white-space: nowrap; }
 /* Four facts (uptime lives in the section header): 2 + 2, one row on wide screens. */
 .srv-nas-facts[data-count='4'] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @media (min-width: 1200px) {

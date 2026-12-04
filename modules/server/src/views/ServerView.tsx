@@ -446,6 +446,8 @@ interface SectionHeaderProps {
   name: string;
   role: string;
   meta?: string | null;
+  /** Secondary detail after the meta, hidden on phones so it never wraps onto its own line. */
+  extra?: string | null;
   tone: BarTone;
   right?: ReactNode;
   testId?: string;
@@ -461,6 +463,7 @@ function DeviceSectionHeader({
   name,
   role,
   meta,
+  extra,
   tone,
   right,
   nameTestId,
@@ -479,10 +482,11 @@ function DeviceSectionHeader({
           {role}
           {meta && (
             <>
-              {' · '}
+              {`${NB}· `}
               <span className="srv-sh-meta">{meta}</span>
             </>
           )}
+          {extra && <span className="srv-meta-procs">{`${NB}· ${extra}`}</span>}
         </p>
       </div>
       <span className="srv-sh-status">
@@ -712,9 +716,8 @@ function Disks({ snap, proxmox }: { snap: ServerSnapshot; proxmox?: ProxmoxSnaps
       )}
       {io && (
         <p className="srv-disk-io srv-micro" data-testid="server-host-diskio">
-          Disk{NB}I/O: čtení{NB}
-          {fmtRate(io.read_bps)} · zápis{NB}
-          {fmtRate(io.write_bps)} ({io.name})
+          Disk{NB}I/O: <span>{`čtení${NB}${fmtRate(io.read_bps)}`}</span>
+          {NB}· <span>{`zápis${NB}${fmtRate(io.write_bps)}`}</span> ({io.name})
         </p>
       )}
     </Card>
@@ -1061,6 +1064,11 @@ export default function ServerView({ connection }: ModuleViewProps) {
               name={hostName}
               role={proxmoxOk ? 'Proxmox VE' : 'Server'}
               meta={uptime}
+              extra={
+                snap.processes?.total != null
+                  ? czCount(snap.processes.total, 'proces', 'procesy', 'procesů')
+                  : null
+              }
               tone={ht}
               nameTestId="server-host-name"
               roleTestId="server-host-meta"

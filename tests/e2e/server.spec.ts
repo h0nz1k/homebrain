@@ -191,7 +191,6 @@ test.describe('Server', () => {
     for (const theme of ['light', 'dark'] as const) {
       await page.setViewportSize({ width: 1280, height: 900 });
       await page.goto(`/homebrain-server?server=proxmox-ok&theme=${theme}`);
-      const hero = page.getByTestId('server-hero');
       await expect(page.getByTestId('server-host-meta')).toContainText('Proxmox VE', {
         timeout: 20_000,
       });
@@ -199,7 +198,9 @@ test.describe('Server', () => {
         /^1 upozornění · ha-vm má plnou paměť \(93\s%\)$/,
       );
       await expect(page.getByTestId('server-node-state')).toHaveText(' · Připojen');
-      await expect(hero.getByTestId('server-proxmox-storage')).toHaveCount(2);
+      await expect(
+        page.getByTestId('server-host-section').getByTestId('server-proxmox-storage'),
+      ).toHaveCount(2);
       await expect(page.getByTestId('server-host-consumers')).toContainText('web');
       await expect(page.getByTestId('server-proxmox-node')).toHaveCount(0);
       const guests = page.getByTestId('server-proxmox-guest');
@@ -216,7 +217,7 @@ test.describe('Server', () => {
         await expect(page.locator('.srv-meta-procs')).toBeVisible({ visible: width > 480 });
         // Disk I/O: „čtení …“ and „zápis …“ each on one line.
         const ioLines = await page
-          .locator('[data-testid="server-host-diskio"] dd > span')
+          .locator('[data-testid="server-host-diskio"] > span')
           .evaluateAll((els) => els.map((el) => el.getClientRects().length));
         expect(ioLines).toEqual([1, 1]);
         const spill = await page.evaluate(() => {
@@ -632,7 +633,10 @@ test.describe('NAS Synology', () => {
           const tilesBox = (await page.locator('.srv-tiles').boundingBox())!;
           const vmNote = (await page.getByTestId('server-vms-note').boundingBox())!;
           expect(Math.abs(disks.width - tilesBox.width)).toBeLessThanOrEqual(1);
-          expect(vmNote.y + vmNote.height).toBeLessThanOrEqual(disks.y);
+          // The VM hint belongs to the host section (no guests section without Glances VMs).
+          await expect(
+            page.getByTestId('server-host-section').getByTestId('server-vms-note'),
+          ).toBeVisible();
           if (w === 1440) expect(vmNote.height).toBeLessThan(30);
           if (w === 360) {
             await noSidewaysScroll(page);
