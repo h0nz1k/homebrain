@@ -429,7 +429,9 @@ function Tiles({ snap, history }: { snap: ServerSnapshot; history: ServerHistory
 function Disks({ snap }: { snap: ServerSnapshot }) {
   const limits = snap.thresholds?.disk ?? DEFAULT_LIMITS;
   const swap = snap.swap;
-  const disks = snap.disks ?? [];
+  const disks = (snap.disks ?? []).filter(
+    ({ mount }) => mount !== '/boot' && !mount.startsWith('/boot/'),
+  );
   if (
     !swap?.total_bytes &&
     !disks.some(
@@ -483,53 +485,54 @@ function Disks({ snap }: { snap: ServerSnapshot }) {
   );
 }
 
+/** List Glances VM usage, with a compact status when no rows are available. */
 function Vms({ snap }: { snap: ServerSnapshot }) {
   const rows = vmRows(snap);
   const status = snap.vms?.status ?? 'off';
   let note: string | null = null;
-  if (status === 'off')
-    note =
-      'Využití jednotlivých VM čte HomeBrain z Glances API (jen čtení). Zapněte v Glances webový server (glances -w) a VM se tu objeví samy.';
+  if (status === 'off') note = 'Virtuální stroje se zobrazí po zapnutí webového serveru Glances.';
   else if (status === 'down')
     note = 'Glances API teď neodpovídá. Seznam VM se vrátí sám, ostatní údaje jsou aktuální.';
   else if (!rows.length) note = 'Na serveru teď neběží žádný virtuální stroj.';
+  if (!rows.length)
+    return (
+      <p className="srv-note" data-testid="server-vms-note">
+        {note}
+      </p>
+    );
   return (
     <Card className="srv-panel" data-testid="server-vms">
       <div className="srv-panel-head">
         <h3>Virtuální stroje</h3>
-        {rows.length > 0 && (
-          <span className="srv-micro">
-            podle paměti · pruh = podíl z {fmtBytes(snap.memory?.total_bytes)}
-          </span>
-        )}
+        <span className="srv-micro">
+          podle paměti · pruh = podíl z {fmtBytes(snap.memory?.total_bytes)}
+        </span>
       </div>
       {note && (
         <p className="srv-note" data-testid="server-vms-note">
           {note}
         </p>
       )}
-      {rows.length > 0 && (
-        <ul className="srv-list srv-vms">
-          {rows.map((vm) => (
-            <li key={vm.vmid} data-testid="server-vm" data-vmid={vm.vmid}>
-              <div className="srv-vm-name">
-                <b>{vm.name}</b>
-                <span className="srv-micro">VM {vm.vmid}</span>
-              </div>
-              <div className="srv-vm-metric">
-                <span className="srv-micro">CPU</span>
-                <Bar value={vm.cpuShare * 100} tone="neutral" />
-                <span className="srv-row-val">{vm.cpu}</span>
-              </div>
-              <div className="srv-vm-metric">
-                <span className="srv-micro">RAM</span>
-                <Bar value={vm.memShare * 100} tone="ok" />
-                <span className="srv-row-val">{vm.memLabel}</span>
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
+      <ul className="srv-list srv-vms">
+        {rows.map((vm) => (
+          <li key={vm.vmid} data-testid="server-vm" data-vmid={vm.vmid}>
+            <div className="srv-vm-name">
+              <b>{vm.name}</b>
+              <span className="srv-micro">VM {vm.vmid}</span>
+            </div>
+            <div className="srv-vm-metric">
+              <span className="srv-micro">CPU</span>
+              <Bar value={vm.cpuShare * 100} tone="neutral" />
+              <span className="srv-row-val">{vm.cpu}</span>
+            </div>
+            <div className="srv-vm-metric">
+              <span className="srv-micro">RAM</span>
+              <Bar value={vm.memShare * 100} tone="ok" />
+              <span className="srv-row-val">{vm.memLabel}</span>
+            </div>
+          </li>
+        ))}
+      </ul>
     </Card>
   );
 }

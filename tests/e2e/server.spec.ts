@@ -51,7 +51,7 @@ test.describe('Server', () => {
     for (const id of ['cpu', 'ram', 'temp', 'net'])
       await expect(page.getByTestId(`server-tile-${id}`)).toBeVisible();
     await expect(page.getByTestId('server-trend-cpu')).toBeVisible();
-    await expect(page.getByTestId('server-disk')).toHaveCount(3);
+    await expect(page.getByTestId('server-disk')).toHaveCount(2);
     const vms = page.getByTestId('server-vm');
     await expect(vms).toHaveCount(4);
     await expect(vms.first()).toContainText('home-assistant');
@@ -297,8 +297,12 @@ test.describe('NAS Synology', () => {
     await expect(page.getByTestId('server-nas-status')).toContainText('V pořádku');
     await expect(page.getByTestId('server-nas-dsm-link')).toBeVisible();
     await expect(page.getByTestId('server-nas-dsm-link')).toHaveAttribute('target', '_blank');
-    await expect(page.getByTestId('server-disk')).toHaveCount(3);
+    await expect(page.getByTestId('server-disk')).toHaveCount(2);
     await expect(page.getByTestId('server-trend-temperature').getByRole('img')).toBeVisible();
+    await expect(page.getByTestId('server-vms')).toHaveCount(0);
+    await expect(page.getByTestId('server-vms-note')).toHaveText(
+      'Virtuální stroje se zobrazí po zapnutí webového serveru Glances.',
+    );
     const trends = page.getByTestId('server-nas-trends');
     for (const [id, title] of [
       ['cpu', 'Procesor NAS'],

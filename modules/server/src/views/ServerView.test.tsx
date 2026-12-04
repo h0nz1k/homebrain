@@ -21,7 +21,8 @@ describe('ServerView', () => {
     expect(screen.getByTestId('server-hero').textContent).toContain(`běží 9${NB}dní`);
     for (const id of ['cpu', 'ram', 'temp', 'net'])
       expect(screen.getByTestId(`server-tile-${id}`)).toBeTruthy();
-    expect(screen.getAllByTestId('server-disk')).toHaveLength(3);
+    expect(screen.getAllByTestId('server-disk')).toHaveLength(2);
+    expect(screen.queryByText('/boot/efi')).toBeNull();
     const vms = screen.getAllByTestId('server-vm');
     expect(vms.map((v) => v.getAttribute('data-vmid'))).toEqual(['101', '102', '103', '104']);
     expect(vms[0]!.textContent).toContain('home-assistant');
