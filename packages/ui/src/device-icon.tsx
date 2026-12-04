@@ -26,6 +26,7 @@ const C = {
   darkFace: 'var(--hb-dev-dark-face)',
   darkDetail: 'var(--hb-dev-dark-detail)',
   darkPort: 'var(--hb-dev-dark-port)',
+  darkStroke: 'var(--hb-dev-dark-stroke)',
   virtBody: 'var(--hb-dev-virt-body)',
   virtEdge: 'var(--hb-dev-virt-edge)',
 };
@@ -35,7 +36,7 @@ const C = {
 function MiniPC(): ReactElement {
   return (
     <>
-      {/* body */}
+      {/* body — use darkStroke for visible edge on both light and dark backgrounds */}
       <rect
         x="14"
         y="10"
@@ -43,13 +44,13 @@ function MiniPC(): ReactElement {
         height="44"
         rx="4"
         fill={C.darkBody}
-        stroke={C.edge}
-        strokeWidth="1"
+        stroke={C.darkStroke}
+        strokeWidth="1.5"
       />
       {/* face highlight */}
       <rect x="17" y="13" width="30" height="38" rx="3" fill={C.darkFace} />
       {/* power button */}
-      <circle cx="32" cy="22" r="5" fill={C.darkDetail} stroke={C.edge} strokeWidth="1" />
+      <circle cx="32" cy="22" r="5" fill={C.darkDetail} stroke={C.darkStroke} strokeWidth="1" />
       <path d="M32 18v4" stroke={C.led} strokeWidth="2" strokeLinecap="round" />
       {/* USB ports */}
       <rect x="22" y="38" width="6" height="4" rx="1" fill={C.darkPort} />
@@ -72,7 +73,7 @@ function NAS({ bays = 2 }: { bays?: 1 | 2 | 4 }): ReactElement {
 
   return (
     <>
-      {/* body */}
+      {/* body — darkStroke for visibility on both themes */}
       <rect
         x="14"
         y="8"
@@ -80,8 +81,8 @@ function NAS({ bays = 2 }: { bays?: 1 | 2 | 4 }): ReactElement {
         height="48"
         rx="4"
         fill={C.darkBody}
-        stroke={C.edge}
-        strokeWidth="1"
+        stroke={C.darkStroke}
+        strokeWidth="1.5"
       />
       {/* face */}
       <rect x="17" y="11" width="30" height="42" rx="3" fill={C.darkFace} />
@@ -124,8 +125,8 @@ function VM(): ReactElement {
         rx="4"
         fill={C.virtBody}
         stroke={C.virtEdge}
-        strokeWidth="1.5"
-        strokeDasharray="4 2"
+        strokeWidth="2"
+        strokeDasharray="5 2.5"
         fillOpacity="0.7"
       />
       {/* inner screen */}
@@ -190,11 +191,11 @@ function CT(): ReactElement {
         strokeWidth="1.5"
         fillOpacity="0.4"
       />
-      {/* bracket symbol on front */}
+      {/* bracket symbol on front — bold enough to read at 28 px */}
       <path
         d="M20 32 L16 36 L20 40"
         stroke={C.virtEdge}
-        strokeWidth="2"
+        strokeWidth="2.5"
         strokeLinecap="round"
         strokeLinejoin="round"
         fill="none"
@@ -202,7 +203,7 @@ function CT(): ReactElement {
       <path
         d="M34 32 L38 36 L34 40"
         stroke={C.virtEdge}
-        strokeWidth="2"
+        strokeWidth="2.5"
         strokeLinecap="round"
         strokeLinejoin="round"
         fill="none"
@@ -333,27 +334,28 @@ function SwitchCompact(): ReactElement {
 }
 
 function SwitchMini(): ReactElement {
-  // tiny switch — 5 ports
+  // Clearly smaller and more square than compact — 5 ports on a small block.
+  // Distinct from compact by: squarer body, larger ports relative to size, single LED strip.
   return (
     <>
-      {/* body */}
+      {/* body — noticeably squarer and smaller than SwitchCompact */}
       <rect
-        x="10"
-        y="22"
-        width="44"
-        height="20"
+        x="16"
+        y="20"
+        width="32"
+        height="24"
         rx="4"
         fill={C.body}
         stroke={C.edge}
         strokeWidth="1"
       />
       {/* top highlight */}
-      <rect x="12" y="23" width="40" height="3.5" rx="1.5" fill={C.face} />
-      {/* 5 ports */}
+      <rect x="18" y="21" width="28" height="3.5" rx="1.5" fill={C.face} />
+      {/* 5 ports — larger spacing relative to body → more readable at 28 px */}
       {[0, 1, 2, 3, 4].map((i) => (
         <g key={i}>
-          <rect x={14 + i * 7} y="30" width="5" height="6" rx="1" fill={C.port} />
-          <circle cx={14 + i * 7 + 2.5} cy="28.5" r="1" fill={i === 0 ? C.led : C.detail} />
+          <rect x={18 + i * 5.6} y="29" width="4" height="7" rx="1" fill={C.port} />
+          <circle cx={18 + i * 5.6 + 2} cy="27.5" r="1.1" fill={i === 0 ? C.led : C.detail} />
         </g>
       ))}
     </>
@@ -481,11 +483,16 @@ function Generic(): ReactElement {
       />
       {/* top highlight */}
       <rect x="13" y="17" width="38" height="6" rx="3" fill={C.face} />
-      {/* question mark area */}
-      <circle cx="32" cy="34" r="8" fill={C.detail} fillOpacity="0.3" />
-      <text x="32" y="38" textAnchor="middle" fontSize="10" fill={C.detail} fontFamily="system-ui">
-        ?
-      </text>
+      {/* question-mark glyph as SVG path — no font dependency, reads at 28 px */}
+      <path
+        d="M28 28 Q28 23 32 23 Q36 23 36 27 Q36 30 32 31 L32 33"
+        stroke={C.detail}
+        strokeWidth="2.2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        fill="none"
+      />
+      <circle cx="32" cy="37" r="1.4" fill={C.detail} />
     </>
   );
 }

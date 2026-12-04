@@ -349,6 +349,8 @@
 [data-theme='dark'] {
   /* shared structure */
   --hb-dev-edge: rgb(226 234 248 / 18%);
+  /* stronger edge for dark-body icons so they read against dark bg */
+  --hb-dev-dark-stroke: rgb(200 215 240 / 40%);
   --hb-dev-led: #3d8bff;
   --hb-dev-poe: #f5a524;
 
@@ -371,6 +373,8 @@
 [data-theme='light'],
 [data-theme='system'] {
   --hb-dev-edge: rgb(14 24 40 / 14%);
+  /* dark-body stroke for light theme — keep visible on light card bg */
+  --hb-dev-dark-stroke: rgb(60 72 90 / 50%);
   --hb-dev-led: #2563eb;
   --hb-dev-poe: #b45309;
 
@@ -390,6 +394,7 @@
 @media (prefers-color-scheme: dark) {
   [data-theme='system'] {
     --hb-dev-edge: rgb(226 234 248 / 18%);
+    --hb-dev-dark-stroke: rgb(200 215 240 / 40%);
     --hb-dev-led: #3d8bff;
     --hb-dev-poe: #f5a524;
     --hb-dev-body: #c8d0dc;
