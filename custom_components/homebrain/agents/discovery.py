@@ -23,6 +23,7 @@ QUEUE_KEYS: Final = ("pending", "running", "blocked", "review")
 _MISSING: Final = {"unavailable", "unknown", "", None}
 _QUOTA: Final = re.compile(r"_kvota_([a-z0-9_]+)_zbyva$")
 _SERVICE: Final = re.compile(r"_sluzba_([a-z0-9_]+)$")
+_RESERVES_SUFFIX: Final = "_rezervy"
 # „Agenti – HumanAgentWiki“: the shared head before the dash is dropped for display.
 _NAME_SPLIT: Final = re.compile(r"\s+[–—-]\s+")
 
@@ -210,6 +211,34 @@ def _agents(active: State | None, waiting: State | None) -> dict[str, Any]:
     }
 
 
+def _reserves(state: State | None) -> dict[str, Any]:
+    """Parse ``sensor.<prefix>_rezervy`` attribute ``polozky`` into snapshot reserves."""
+    if not _ok(state):
+        return {"available": False, "items": [], "nearest_expiry": None}
+    items = []
+    for raw in state.attributes.get("polozky") or []:
+        if not isinstance(raw, dict):
+            continue
+        items.append(
+            {
+                "kind": str(raw.get("kind") or ""),
+                "provider": str(raw.get("provider") or ""),
+                "label": str(raw.get("label") or ""),
+                "count": _int(raw.get("count")),
+                "remaining_usd": _float(raw.get("remaining_usd")),
+                "initial_usd": _float(raw.get("initial_usd")),
+                "expires_at": _iso(raw.get("expires_at")),
+                "actionable_by": str(raw.get("actionable_by") or "") or None,
+                "estimate": _bool(raw.get("estimate")),
+            }
+        )
+    return {
+        "available": True,
+        "items": items,
+        "nearest_expiry": _iso(state.attributes.get("nejblizsi_vyprseni")),
+    }
+
+
 def empty_snapshot(configured: bool) -> dict[str, Any]:
     return {
         "configured": configured,
@@ -227,6 +256,7 @@ def empty_snapshot(configured: bool) -> dict[str, Any]:
         },
         "services": [],
         "queue": {"available": False, **dict.fromkeys(QUEUE_KEYS)},
+        "reserves": {"available": False, "items": [], "nearest_expiry": None},
         "monitor_url": None,
         "last_alert": None,
         "verdict": {"level": "unknown", "reasons": []},
@@ -281,6 +311,8 @@ def build_snapshot(hass: HomeAssistant) -> dict[str, Any]:
         queue[key] = _int(state.state) if _ok(state) else None
     queue["available"] = any(queue[k] is not None for k in QUEUE_KEYS)
     snap["queue"] = queue
+    reserves_state = hass.states.get(f"sensor.{prefix}_{_RESERVES_SUFFIX.lstrip('_')}")
+    snap["reserves"] = _reserves(reserves_state)
     alert = get("sensor", "posledni_upozorneni")
     snap["last_alert"] = alert.state if _ok(alert) else None
     snap["verdict"] = rules.verdict(snap)

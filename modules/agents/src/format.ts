@@ -135,6 +135,22 @@ export function resetLabel(resetAt: string | null | undefined, now = Date.now())
   return `reset za ${durationLabel(at - now)} · ${when}`;
 }
 
+/**
+ * „vyprší 12. 12." / „vyprší dnes" / null
+ * Uses same date/time formatters as the rest of the file.
+ */
+export function reserveExpiryLabel(
+  expiresAt: string | null | undefined,
+  now = Date.now(),
+): string | null {
+  if (!expiresAt) return null;
+  const t = Date.parse(expiresAt);
+  if (!Number.isFinite(t)) return null;
+  const d = new Date(t);
+  if (sameDay(d, new Date(now))) return 'vyprší dnes';
+  return `vyprší ${fmtDate(d)}`;
+}
+
 /** „dnes 8:15“ → „8:15“, otherwise „23. 11. 8:15“ (Europe/Prague). */
 export function whenLabel(iso: string | null | undefined, now = Date.now()): string | null {
   if (!iso) return null;

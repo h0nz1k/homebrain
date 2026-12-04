@@ -1,5 +1,5 @@
 import type { AgentsApi } from './api.js';
-import type { AgentsSnapshot, Level, Quota, Reason, Service } from './types.js';
+import type { AgentsSnapshot, Level, Quota, Reason, Reserve, Service } from './types.js';
 
 /**
  * Synthetic agent monitoring (no real agents, models, services, accounts or URLs).
@@ -80,6 +80,43 @@ function service(
   };
   return { ...base, level: serviceLevel(base) };
 }
+
+const NOW_RESERVES = Date.now();
+function reserve(
+  kind: 'reset' | 'credit',
+  provider: string,
+  label: string,
+  expiresInDays: number,
+  extra: Partial<Reserve> = {},
+): Reserve {
+  return {
+    kind,
+    provider,
+    label,
+    count: kind === 'reset' ? 2 : null,
+    remaining_usd: kind === 'credit' ? 100 : null,
+    initial_usd: kind === 'credit' ? 100 : null,
+    expires_at: new Date(NOW_RESERVES + expiresInDays * 86_400_000).toISOString(),
+    actionable_by: 'agent',
+    estimate: kind === 'credit',
+    ...extra,
+  };
+}
+
+const MOCK_RESERVES_AVAILABLE: AgentsSnapshot['reserves'] = {
+  available: true,
+  items: [
+    reserve('reset', 'provider_x', 'Poskytovatel X reset', 11),
+    reserve('credit', 'provider_y_kredit', 'Poskytovatel Y kredit', 29),
+  ],
+  nearest_expiry: new Date(NOW_RESERVES + 11 * 86_400_000).toISOString(),
+};
+
+const MOCK_RESERVES_EMPTY: AgentsSnapshot['reserves'] = {
+  available: false,
+  items: [],
+  nearest_expiry: null,
+};
 
 const STATUS_LEVEL: Record<string, Level> = {
   ok: 'ok',
@@ -162,6 +199,7 @@ function empty(configured: boolean): AgentsSnapshot {
     },
     services: [],
     queue: { available: false, pending: null, running: null, blocked: null, review: null },
+    reserves: MOCK_RESERVES_EMPTY,
     monitor_url: null,
     last_alert: null,
     verdict: { level: 'unknown', reasons: [] },
@@ -288,6 +326,7 @@ export function createMockSnapshot(
       },
       services,
       queue: { available: true, pending: 6, running: 3, blocked: 1, review: 1 },
+      reserves: MOCK_RESERVES_AVAILABLE,
       monitor_url: MONITOR_URL,
       last_alert: null,
       verdict: { level: 'unknown', reasons: [] },
@@ -321,6 +360,7 @@ export function createMockSnapshot(
         service('wiki', 'Služba Wiki', true, 'operational', 100),
       ],
       queue: { available: true, pending: 0, running: 1, blocked: 0, review: 0 },
+      reserves: MOCK_RESERVES_AVAILABLE,
       monitor_url: MONITOR_URL,
       last_alert: null,
       verdict: { level: 'unknown', reasons: [] },
@@ -453,6 +493,7 @@ export function createMockSnapshot(
           blocked: crit ? 2 : 0,
           review: ok ? 0 : 3,
         },
+    reserves: gone ? MOCK_RESERVES_EMPTY : MOCK_RESERVES_AVAILABLE,
     monitor_url: MONITOR_URL,
     last_alert: warn || crit ? iso(now - 25 * 60_000) : null,
     verdict: { level: 'unknown', reasons: [] },
