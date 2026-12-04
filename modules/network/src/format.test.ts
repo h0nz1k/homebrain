@@ -330,7 +330,7 @@ describe('Gateway formatters', () => {
     const api = createMockNetworkApi({ role: 'owner', scenario: 'ok', gateway: 'gw-warn' });
     const snap = await api.get();
     expect(snap.gateway?.outages?.count_24h).toBe(2);
-    expect(snap.gateway?.outages?.availability_7d_pct).toBe(98.9);
+    expect(snap.gateway?.outages?.availability_7d_pct).toBe(99.6);
     expect(snap.gateway?.latency_ms).toBe(140);
   });
 

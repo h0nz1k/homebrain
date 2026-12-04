@@ -55,7 +55,7 @@ describe('GatewayCard', () => {
     await screen.findByTestId('gateway-card');
     expect(screen.getByTestId('gateway-card').getAttribute('data-gw-status')).toBe('warn');
     // Availability shown
-    expect(screen.getByTestId('gateway-availability').textContent).toContain('98');
+    expect(screen.getByTestId('gateway-availability').textContent).toContain('99,6');
     // 2 outages shown
     expect(screen.getByTestId('gateway-outages').textContent).toContain('2');
   });

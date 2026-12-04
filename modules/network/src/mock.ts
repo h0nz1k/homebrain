@@ -476,7 +476,7 @@ function mockGatewaySnapshot(scenario: GatewayScenario, now: number): GatewaySna
     wan_down_bps: 38_000_000,
     wan_up_bps: 6_000_000,
     wan_down_pct: 38,
-    wan_up_pct: 12,
+    wan_up_pct: 30,
     uptime_s: 14 * 24 * 3600 + 7200,
     memory_free_bytes: 268_435_456,
     load: 0.42,
@@ -497,8 +497,8 @@ function mockGatewaySnapshot(scenario: GatewayScenario, now: number): GatewaySna
       ongoing: false,
       availability_7d_pct: 100,
     },
-    month_in_bytes: 12_500_000_000,
-    month_out_bytes: 3_200_000_000,
+    month_in_bytes: 185_000_000_000,
+    month_out_bytes: 42_000_000_000,
   };
   if (scenario === 'gw-ok') return base;
   if (scenario === 'gw-internet-down') {
@@ -539,7 +539,7 @@ function mockGatewaySnapshot(scenario: GatewayScenario, now: number): GatewaySna
         last_start: now - 7200,
         last_end: now - 6300,
         ongoing: false,
-        availability_7d_pct: 98.9,
+        availability_7d_pct: 99.6,
       },
     };
   }
@@ -549,29 +549,42 @@ function mockGatewaySnapshot(scenario: GatewayScenario, now: number): GatewaySna
 function mockGatewayHistory(scenario: GatewayScenario, now: number, hours = 24): GatewayHistory {
   if (scenario === 'gw-off') return { hours, series: {} };
   const pts = hours * 12;
-  // Deterministic pseudo-noise using index; offset gives each series a distinct shape
-  const gen = (base: number, noise: number, offset = 0): Array<[number, number]> =>
-    Array.from({ length: pts }, (_, i): [number, number] => [
-      now - (pts - i) * 300,
-      Math.max(0, base + (((i * 7 + offset) % 100) / 100 - 0.5) * noise),
-    ]);
+  // Deterministic, smooth pseudo-data: evening peak + per-series jitter + occasional bursts.
+  // `seed` changes phase/frequency so every series has its own shape.
+  const gen = (
+    base: number,
+    noise: number,
+    seed = 0,
+    burst = 0,
+    dayAmp = 0.5,
+  ): Array<[number, number]> =>
+    Array.from({ length: pts }, (_, i): [number, number] => {
+      const t = i / pts;
+      const day = Math.sin(2 * Math.PI * (t - 0.35));
+      const jitter = Math.sin(i * (0.21 + seed / 400) + seed) * Math.cos(i * 0.053 + seed * 1.7);
+      const spike = burst && (i * 13 + seed) % 41 === 0 ? burst : 0;
+      return [
+        now - (pts - i) * 300,
+        Math.max(0, base * (1 + dayAmp * day) + noise * jitter + spike),
+      ];
+    });
   if (scenario === 'gw-internet-down') {
     // WAN drops to nearly 0 for the last 40 min (8 × 5-min samples) during outage
     const outagePts = 8;
-    const wanDown = gen(90_000_000, 20_000_000, 0);
-    const wanUp = gen(18_000_000, 5_000_000, 23);
-    const internetLat = gen(18, 5, 71);
+    const wanDown = gen(6_000_000, 3_000_000, 3, 30_000_000);
+    const wanUp = gen(1_500_000, 800_000, 29, 8_000_000);
+    // Internet ping has no samples during the outage: the series simply ends (no fake 0 ms).
+    const internetLat = gen(17, 3, 71, 0, 0.1).slice(0, pts - outagePts);
     for (let i = pts - outagePts; i < pts; i++) {
-      wanDown[i] = [wanDown[i]![0], 50_000 + (i % 3) * 50_000]; // ~0–0.15 Mbit/s
+      wanDown[i] = [wanDown[i]![0], 0];
       wanUp[i] = [wanUp[i]![0], 0];
-      internetLat[i] = [internetLat[i]![0], 0]; // gap/zero tail during outage
     }
     return {
       hours,
       series: {
         wan_down: wanDown,
         wan_up: wanUp,
-        latency: gen(1.2, 0.5, 47),
+        latency: gen(1.2, 0.3, 47, 0, 0.1),
         internet_latency: internetLat,
       },
     };
@@ -579,10 +592,16 @@ function mockGatewayHistory(scenario: GatewayScenario, now: number, hours = 24):
   return {
     hours,
     series: {
-      wan_down: gen(90_000_000, 20_000_000, 0),
-      wan_up: gen(18_000_000, 5_000_000, 23),
-      latency: scenario === 'gw-warn' ? gen(130, 30, 47) : gen(1.2, 0.5, 47),
-      internet_latency: gen(18, 5, 71),
+      wan_down: gen(6_000_000, 3_000_000, 3, 30_000_000),
+      wan_up: gen(1_500_000, 800_000, 29, 8_000_000),
+      // Warn: router ping was fine, then rose to ~140 ms over the last 3 h.
+      latency:
+        scenario === 'gw-warn'
+          ? gen(1.2, 0.3, 47, 0, 0.1).map(([ts, v], i): [number, number] =>
+              i >= pts - 36 ? [ts, 130 + 12 * Math.sin(i * 0.7)] : [ts, v],
+            )
+          : gen(1.2, 0.3, 47, 0, 0.1),
+      internet_latency: gen(17, 3, 71, 0, 0.1),
     },
   };
 }

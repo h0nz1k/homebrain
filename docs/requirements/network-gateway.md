@@ -65,7 +65,7 @@ Funkce `build_gateway(hass, opts, now=None) -> dict`:
   "uptime_s": 864000,
   "memory_free_bytes": 268435456,
   "load": 0.42,
-  "problems": [{"level": "warn", "text": "Odezva 60 ms"}],
+  "problems": [{"level": "warn", "text": "Router odpovídá pomalu (60 ms, limit 50 ms)"}],
   "internet": {
     "reachable": true,
     "latency_ms": 20.0,
@@ -97,13 +97,15 @@ Klíč `speedtest` se vyskytuje pouze tehdy, je-li nakonfigurován alespoň jede
 | Podmínka                                     | Závažnost | Text                                     |
 |----------------------------------------------|-----------|------------------------------------------|
 | `reachable = off`                            | crit      | Brána nedostupná                         |
-| `internet_reachable = off` (brána dostupná) | crit      | Internet nefunguje (brána odpovídá)      |
+| `internet_reachable = off` (brána dostupná) | crit      | Internet nefunguje, router odpovídá      |
 | `packet_loss >= 4 × threshold`               | crit      | Ztráta paketů N %                        |
 | `packet_loss >= threshold`                   | warn      | Ztráta paketů N %                        |
-| `latency >= threshold`                       | warn      | Odezva N ms                              |
-| `internet_latency >= threshold`              | warn      | Latence internetu N ms                   |
+| `latency >= threshold`                       | warn      | Router odpovídá pomalu (N ms, limit L ms) |
+| `internet_latency >= threshold`              | warn      | Internet odpovídá pomalu (N ms, limit L ms) |
 | Všechny vázané entity nedostupné             | warn      | Údaje z brány nejsou k dispozici         |
 | `uptime < 1 h`                               | info      | Brána se nedávno restartovala            |
+
+Rada „Co s tím“ u výpadku internetu se řídí délkou probíhajícího výpadku: do 15 min kontrola ONT, od 15 min rovnou poruchová linka poskytovatele.
 
 Prahy: `latency_warn_ms` (výchozí 50 ms), `packet_loss_warn_pct` (výchozí 5 %),
 `internet_latency_warn_ms` (výchozí 100 ms).

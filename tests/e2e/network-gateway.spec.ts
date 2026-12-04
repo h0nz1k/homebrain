@@ -42,7 +42,8 @@ test.describe('Gateway card – gw-ok', () => {
     // WAN shows Mbit/s
     await expect(page.getByTestId('gateway-wan')).toContainText('Mbit/s');
     // Monthly stats
-    await expect(page.getByTestId('gateway-month')).toContainText('staženo');
+    await expect(page.getByTestId('gateway-month')).toContainText('Tento měsíc');
+    await expect(page.getByTestId('gateway-month')).toContainText('GB');
     // Router facts
     await expect(page.getByTestId('gateway-facts')).toContainText('Doba běhu');
     // Public IP shown (admin)
@@ -94,8 +95,8 @@ test.describe('Gateway card – gw-warn', () => {
     await expect(page.getByTestId('gateway-status-pill')).toContainText('Upozornění');
     // 2 outages today
     await expect(page.getByTestId('gateway-outages')).toContainText('2');
-    // Availability 98.9 %
-    await expect(page.getByTestId('gateway-availability')).toContainText('98');
+    // Availability 99.6 %
+    await expect(page.getByTestId('gateway-availability')).toContainText('99,6');
     // Warning problem is shown once, in the page hero (card suppresses its own note)
     await expect(page.getByTestId('gateway-problem-note')).toHaveCount(0);
     await expect(page.getByText(/odpovídá pomalu|Pomalá odezva/).first()).toBeVisible();

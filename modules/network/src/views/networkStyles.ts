@@ -355,9 +355,16 @@ export const networkStyles = `
 .gw-row-value[data-ok] { color: var(--hb-ok, var(--hb-ac)); }
 .gw-row-value[data-warn] { color: var(--hb-warn); }
 .gw-row-value:not([data-ok]):not([data-warn]) { color: var(--hb-crit); }
-.gw-row-inline-detail { color: var(--hb-t2); font-size: 13px; font-weight: 400; }
+.gw-row-inline-detail { color: var(--hb-t2); font-size: 13px; font-weight: 400; white-space: nowrap; }
+.gw-row-value { flex-wrap: wrap; row-gap: 2px; }
 .gw-row-detail { color: var(--hb-t2); font-size: 13px; text-align: right; }
-.gw-row-wan .gw-row-value { display: flex; flex-wrap: wrap; gap: 4px 16px; color: inherit; }
+.gw-row-wan .gw-row-value { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.gw-row-wan .gw-row-value[data-testid] { color: var(--hb-t1); }
+.gw-row-wan .gw-row-value[data-wan-warn] { color: var(--hb-warn); }
+.gw-row-wan .gw-row-value[data-wan-neutral] { color: var(--hb-t2); font-weight: 500; }
+@media (max-width: 520px) {
+  .gw-row { grid-template-columns: 104px minmax(0, 1fr); }
+}
 .gw-row-wan .gw-row-value[data-wan-warn] { color: var(--hb-warn); }
 .gw-row-wan .gw-row-value[data-wan-neutral] { color: var(--hb-t3); }
 .gw-outages { display: flex; flex-direction: column; gap: 4px; padding: 10px 14px; border-radius: var(--hb-radius-md, 14px); background: var(--hb-fill); }
