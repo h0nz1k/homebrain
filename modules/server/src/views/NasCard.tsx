@@ -322,7 +322,6 @@ export function NasCard({
       {item.serial && (
         <div className="srv-nas-trends" data-testid="server-nas-trends">
           <section className="srv-nas-chart">
-            <h3>Procesor</h3>
             <Trend
               history={history}
               metrics={[{ series: 'cpu', current: item.cpu_percent }]}
@@ -330,10 +329,10 @@ export function NasCard({
               title="Procesor NAS"
               testId="server-nas-trend-cpu"
               updatedAt={updatedAt}
+              showTitle
             />
           </section>
           <section className="srv-nas-chart">
-            <h3>Paměť</h3>
             <Trend
               history={history}
               metrics={[{ series: 'memory', current: item.memory_percent }]}
@@ -341,10 +340,10 @@ export function NasCard({
               title="Paměť NAS"
               testId="server-nas-trend-memory"
               updatedAt={updatedAt}
+              showTitle
             />
           </section>
           <section className="srv-nas-chart">
-            <h3>Síť</h3>
             <Trend
               history={history}
               metrics={[
@@ -355,6 +354,7 @@ export function NasCard({
               title="Síť NAS"
               testId="server-nas-trend-net"
               updatedAt={updatedAt}
+              showTitle
             />
           </section>
         </div>
