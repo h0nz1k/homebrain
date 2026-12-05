@@ -124,6 +124,10 @@ def build_topology(
 
     internet = snap.get("internet") or {}
     gateway = snap.get("gateway") or {}
+    # When gateway_label is unset, fall back to the name from build_gateway (if configured).
+    gw_label = str(options.get("gateway_label") or gateway.get("name") or DEFAULT_GATEWAY_LABEL)
+    # Accept both ``reachable`` (gateway.py) and legacy ``online`` (discovery.py).
+    gw_online = gateway.get("reachable") if gateway.get("configured") else gateway.get("online")
     node(
         INTERNET,
         "internet",
@@ -135,9 +139,9 @@ def build_topology(
     node(
         GATEWAY,
         "gateway",
-        str(options.get("gateway_label") or DEFAULT_GATEWAY_LABEL),
+        gw_label,
         INTERNET,
-        status=_status(gateway.get("online")),
+        status=_status(gw_online),
         latency_ms=gateway.get("latency_ms"),
     )
     edges.append(_edge(INTERNET, GATEWAY))
