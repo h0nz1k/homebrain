@@ -395,6 +395,79 @@ async def test_missing_siblings_and_status(hass: HomeAssistant):
     assert snap["verdict"]["level"] == "unknown"
 
 
+async def test_quota_label_stripping(hass: HomeAssistant):
+    """label derived from friendly_name, head + 'kvóta ' prefix stripped."""
+    _entry(hass)
+    hass.states.async_set(
+        STATUS,
+        "ok",
+        {"critical_count": 0, "attention_count": 0, "stale": False},
+    )
+    hass.states.async_set(
+        f"sensor.{P}_kvota_acme_5h_zbyva",
+        "75",
+        {
+            "provider": "Acme",
+            "okno": "5h",
+            "friendly_name": "Agenti – kvóta Acme 5 h",
+            "used_pct": 25,
+            "reset_at": None,
+            "exhausted": False,
+            "will_exhaust_before_reset": False,
+        },
+    )
+    snap = build_snapshot(hass)
+    q = next(x for x in snap["quotas"] if x["id"] == "acme_5h")
+    assert q["label"] == "Acme 5 h"
+    assert q["provider"] == "Acme"
+    assert q["available"] is True
+
+
+async def test_quota_label_unavailable_sensor(hass: HomeAssistant):
+    """Unavailable sensor: provider=None but label still read from friendly_name."""
+    _entry(hass)
+    hass.states.async_set(
+        STATUS,
+        "ok",
+        {"critical_count": 0, "attention_count": 0, "stale": False},
+    )
+    hass.states.async_set(
+        f"sensor.{P}_kvota_acme_tyden_zbyva",
+        "unavailable",
+        {"friendly_name": "Agenti – kvóta Acme týden"},
+    )
+    snap = build_snapshot(hass)
+    q = next(x for x in snap["quotas"] if x["id"] == "acme_tyden")
+    assert q["available"] is False
+    assert q["provider"] is None  # attrs empty when unavailable
+    assert q["label"] == "Acme týden"
+
+
+async def test_quota_label_no_friendly_name(hass: HomeAssistant):
+    """No friendly_name attribute → label is None."""
+    _entry(hass)
+    hass.states.async_set(
+        STATUS,
+        "ok",
+        {"critical_count": 0, "attention_count": 0, "stale": False},
+    )
+    hass.states.async_set(
+        f"sensor.{P}_kvota_acme_5h_zbyva",
+        "50",
+        {
+            "provider": "Acme",
+            "okno": "5h",
+            "used_pct": 50,
+            "reset_at": None,
+            "exhausted": False,
+            "will_exhaust_before_reset": False,
+        },
+    )
+    snap = build_snapshot(hass)
+    q = next(x for x in snap["quotas"] if x["id"] == "acme_5h")
+    assert q["label"] is None
+
+
 # ---------- WS + registration ----------
 
 
@@ -429,6 +502,7 @@ async def test_ws_shape(hass: HomeAssistant, setup, hass_ws_client):
     }
     assert set(result["quotas"][0]) >= {
         "id",
+        "label",
         "provider",
         "window_label",
         "remaining_pct",

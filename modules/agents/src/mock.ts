@@ -48,6 +48,7 @@ function quota(
   const base = {
     id,
     available: remaining != null,
+    label: null,
     provider,
     window,
     window_label: windowLabel,

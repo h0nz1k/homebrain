@@ -145,4 +145,37 @@ describe('AgentsView – redesign', () => {
     await screen.findByTestId('agents-headline');
     expect(screen.queryByTestId('agents-monitor-link')).toBeNull();
   });
+
+  it('#203: karta Kvóty neobsahuje syrové id nedostupné kvóty bez poskytovatele', async () => {
+    // acme_5h = raw id that must NOT appear in the rendered card text.
+    setAgentsApiFactory(() => ({
+      get: () =>
+        createMockAgentsApi({ scenario: 'ok' })
+          .get()
+          .then((s) => ({
+            ...s,
+            quotas: [
+              ...s.quotas,
+              {
+                id: 'acme_5h',
+                label: 'Acme 5 h',
+                available: false,
+                provider: null,
+                window: null,
+                window_label: null,
+                remaining_pct: null,
+                used_pct: null,
+                reset_at: null,
+                exhausted: false,
+                exhaust_before_reset: false,
+                level: 'unknown' as const,
+              },
+            ],
+          })),
+    }));
+    render(<AgentsView {...({ connection: {} } as unknown as ModuleViewProps)} />);
+    await screen.findByTestId('agents-headline');
+    const quotasCard = screen.getByTestId('agents-quotas');
+    expect(quotasCard.textContent).not.toContain('acme_5h');
+  });
 });
