@@ -33,7 +33,7 @@ const LEVEL_ORDER: Record<Level, number> = {
 
 function quotaTitle(q: Quota): string {
   // Prefer a compact label: provider name + window/family (not the full „ · “ subtitle chain).
-  const name = q.provider?.split(' · ')[0]?.trim() || q.id;
+  const name = q.provider?.split(' · ')[0]?.trim() || q.label || 'kvóta';
   const raw = (q.window ?? '').trim();
   const family = raw
     .replace(/\s+(?:week|weekly|týden|month|monthly|měsíc|day|daily|den|\d+\s*h|\d+\s*d)$/i, '')
@@ -70,7 +70,7 @@ function quotaAltName(q: Quota): string {
   const win = q.window_label?.trim();
   if (win) return win;
   const after = raw.includes(' ') ? raw.slice(raw.lastIndexOf(' ') + 1) : raw;
-  return after || q.provider?.split(' · ')[0]?.trim() || q.id;
+  return after || q.provider?.split(' · ')[0]?.trim() || q.label || 'kvóta';
 }
 
 /**

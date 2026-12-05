@@ -151,6 +151,7 @@ describe('buildTodoItems', () => {
       {
         id: 'p_week',
         available: true,
+        label: null,
         provider: 'Antigravity · Claude/GPT · Gemini',
         window: 'Claude/GPT week',
         window_label: 'týden',
@@ -164,6 +165,7 @@ describe('buildTodoItems', () => {
       {
         id: 'p_gem',
         available: true,
+        label: null,
         provider: 'Antigravity · Claude/GPT · Gemini',
         window: 'Gemini week',
         window_label: 'týden',

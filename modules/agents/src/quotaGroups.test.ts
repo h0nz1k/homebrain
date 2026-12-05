@@ -18,6 +18,7 @@ function q(
 ): Quota {
   const base: Quota = {
     available: true,
+    label: null,
     used_pct: partial.remaining_pct == null ? null : 100 - partial.remaining_pct,
     reset_at: null,
     exhausted: false,
@@ -151,5 +152,94 @@ describe('groupQuotas – structure from proposal (synthetic real)', () => {
     const z = layout.rows.find((r) => r.name === 'Poskytovatel Z');
     expect(z).toBeTruthy();
     expect(collapsedSummary(layout.collapsed)).toMatch(/kredit|41/);
+  });
+});
+
+describe('groupQuotas – unavailable quota handling (#203)', () => {
+  it('unavailable quota with no provider is excluded from rows and collapsed', () => {
+    const unavailable = q({
+      id: 'acme_5h',
+      provider: null as unknown as string,
+      window: null as unknown as string,
+      window_label: null,
+      remaining_pct: null,
+      available: false,
+      label: 'Acme 5 h',
+    });
+    const available = q({
+      id: 'acme_week',
+      provider: 'Acme',
+      window: 'week',
+      window_label: 'týden',
+      remaining_pct: 70,
+    });
+    const layout = groupQuotas([unavailable, available]);
+    // Unavailable+no-provider excluded; only the available one renders.
+    expect(layout.rows).toHaveLength(1);
+    expect(layout.rows[0]!.name).toBe('Acme');
+    const allSlotIds = layout.rows
+      .flatMap((r) => r.slots)
+      .filter(Boolean)
+      .map((s) => s!.quota.id);
+    expect(allSlotIds).not.toContain('acme_5h');
+    const collapsedIds = layout.collapsed.map((s) => s.quota.id);
+    expect(collapsedIds).not.toContain('acme_5h');
+  });
+
+  it('all quotas unavailable+no-provider → empty rows, empty text shown', () => {
+    const unavailable = q({
+      id: 'acme_5h',
+      provider: null as unknown as string,
+      window: null as unknown as string,
+      window_label: null,
+      remaining_pct: null,
+      available: false,
+      label: 'Acme 5 h',
+    });
+    const layout = groupQuotas([unavailable]);
+    expect(layout.rows).toHaveLength(0);
+    expect(layout.collapsed).toHaveLength(0);
+  });
+
+  it('unavailable quota WITH provider stays in its row; slot label is not the raw id', () => {
+    const unavailableWithProvider = q({
+      id: 'acme_5h',
+      provider: 'Acme',
+      window: null as unknown as string,
+      window_label: null,
+      remaining_pct: null,
+      available: false,
+      label: 'Acme 5 h',
+    });
+    const layout = groupQuotas([unavailableWithProvider]);
+    expect(layout.rows).toHaveLength(1);
+    const slot = layout.rows[0]!.slots[0]!;
+    // Label must not be the raw id.
+    expect(slot.label).not.toBe('acme_5h');
+    // Should use label field.
+    expect(slot.label).toBe('Acme 5 h');
+  });
+
+  it('slotLabel uses label over raw id for quota with no window', () => {
+    const noWindow = q({
+      id: 'acme_5h',
+      provider: 'Acme',
+      window: null as unknown as string,
+      window_label: null,
+      remaining_pct: 80,
+      label: 'Acme 5 h',
+    });
+    expect(slotLabel(noWindow)).toBe('Acme 5 h');
+  });
+
+  it('slotLabel falls back to kvóta when window and label are both absent', () => {
+    const noInfo = q({
+      id: 'acme_5h',
+      provider: 'Acme',
+      window: null as unknown as string,
+      window_label: null,
+      remaining_pct: 80,
+    });
+    expect(slotLabel(noInfo)).toBe('kvóta');
   });
 });
