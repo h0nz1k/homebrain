@@ -62,6 +62,7 @@ OPTIONS_FLOW_EXTRA = (
     "energy_pv",
     *(f"robots_{slot}" for slot in ROBOT_SLOTS),
     "network_unifi",
+    "network_gateway",
     "heating",
     "server",
     "agents",
@@ -329,6 +330,200 @@ class HomeBrainOptionsFlow(config_entries.OptionsFlow):
             data_schema=schema,
             errors=errors,
         )
+
+    async def async_step_network_gateway(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Optional SNMP/ping entity bindings for the LAN gateway (router outside UniFi).
+
+        All fields are optional.  Saving with every field empty clears the gateway binding.
+        Options are stored under entry.options['network']['gateway'] without touching other
+        network keys (UniFi, guest, important list, gateway_label).
+        """
+        net_opts: dict[str, Any] = dict(self.config_entry.options.get("network") or {})
+        current: dict[str, Any] = dict(net_opts.get("gateway") or {})
+
+        if user_input is not None:
+            gw: dict[str, Any] = {}
+            for key in (
+                # Brána
+                "reachable",
+                "latency",
+                "packet_loss",
+                "wan_down",
+                "wan_up",
+                "uptime",
+                "memory_free",
+                "load",
+                # Internet (scope A)
+                "internet_reachable",
+                "internet_latency",
+                "public_ip",
+                # Data counters (scope D)
+                "wan_in_total",
+                "wan_out_total",
+                # Speedtest (scope E)
+                "speedtest_down",
+                "speedtest_up",
+                "speedtest_ping",
+            ):
+                if val := user_input.get(key):
+                    gw[key] = val
+            if name := str(user_input.get("name") or "").strip():
+                gw["name"] = name
+            # Only persist thresholds when at least one sensor entity is configured.
+            if gw:
+                for num_key in (
+                    "latency_warn_ms",
+                    "packet_loss_warn_pct",
+                    # Internet threshold (scope A)
+                    "internet_latency_warn_ms",
+                    # Plan speeds (scope C)
+                    "plan_down_mbps",
+                    "plan_up_mbps",
+                ):
+                    if (val := user_input.get(num_key)) is not None:
+                        gw[num_key] = val
+                net_opts["gateway"] = gw
+            else:
+                net_opts.pop("gateway", None)
+            options = {**self.config_entry.options, "network": net_opts}
+            return self.async_create_entry(title="", data=options)
+
+        schema = vol.Schema(
+            {
+                vol.Optional(
+                    "name",
+                    description={"suggested_value": current.get("name", "")},
+                ): selector.TextSelector(),
+                # --- Brána ---
+                vol.Optional(
+                    "reachable",
+                    description={"suggested_value": current.get("reachable")},
+                ): selector.EntitySelector(selector.EntitySelectorConfig(domain=["binary_sensor"])),
+                vol.Optional(
+                    "latency",
+                    description={"suggested_value": current.get("latency")},
+                ): selector.EntitySelector(selector.EntitySelectorConfig(domain=["sensor"])),
+                vol.Optional(
+                    "packet_loss",
+                    description={"suggested_value": current.get("packet_loss")},
+                ): selector.EntitySelector(selector.EntitySelectorConfig(domain=["sensor"])),
+                vol.Optional(
+                    "wan_down",
+                    description={"suggested_value": current.get("wan_down")},
+                ): selector.EntitySelector(selector.EntitySelectorConfig(domain=["sensor"])),
+                vol.Optional(
+                    "wan_up",
+                    description={"suggested_value": current.get("wan_up")},
+                ): selector.EntitySelector(selector.EntitySelectorConfig(domain=["sensor"])),
+                vol.Optional(
+                    "uptime",
+                    description={"suggested_value": current.get("uptime")},
+                ): selector.EntitySelector(selector.EntitySelectorConfig(domain=["sensor"])),
+                vol.Optional(
+                    "memory_free",
+                    description={"suggested_value": current.get("memory_free")},
+                ): selector.EntitySelector(selector.EntitySelectorConfig(domain=["sensor"])),
+                vol.Optional(
+                    "load",
+                    description={"suggested_value": current.get("load")},
+                ): selector.EntitySelector(selector.EntitySelectorConfig(domain=["sensor"])),
+                vol.Optional(
+                    "latency_warn_ms",
+                    default=current.get("latency_warn_ms", 50),
+                ): selector.NumberSelector(
+                    selector.NumberSelectorConfig(
+                        min=1,
+                        max=5000,
+                        mode=selector.NumberSelectorMode.BOX,
+                        unit_of_measurement="ms",
+                    )
+                ),
+                vol.Optional(
+                    "packet_loss_warn_pct",
+                    default=current.get("packet_loss_warn_pct", 5),
+                ): selector.NumberSelector(
+                    selector.NumberSelectorConfig(
+                        min=0,
+                        max=100,
+                        mode=selector.NumberSelectorMode.BOX,
+                        unit_of_measurement="%",
+                    )
+                ),
+                # --- Internet (scope A) ---
+                vol.Optional(
+                    "internet_reachable",
+                    description={"suggested_value": current.get("internet_reachable")},
+                ): selector.EntitySelector(selector.EntitySelectorConfig(domain=["binary_sensor"])),
+                vol.Optional(
+                    "internet_latency",
+                    description={"suggested_value": current.get("internet_latency")},
+                ): selector.EntitySelector(selector.EntitySelectorConfig(domain=["sensor"])),
+                vol.Optional(
+                    "public_ip",
+                    description={"suggested_value": current.get("public_ip")},
+                ): selector.EntitySelector(selector.EntitySelectorConfig(domain=["sensor"])),
+                vol.Optional(
+                    "internet_latency_warn_ms",
+                    default=current.get("internet_latency_warn_ms", 100),
+                ): selector.NumberSelector(
+                    selector.NumberSelectorConfig(
+                        min=1,
+                        max=5000,
+                        mode=selector.NumberSelectorMode.BOX,
+                        unit_of_measurement="ms",
+                    )
+                ),
+                # --- Linka a data (scope C) ---
+                vol.Optional(
+                    "plan_down_mbps",
+                    description={"suggested_value": current.get("plan_down_mbps")},
+                ): selector.NumberSelector(
+                    selector.NumberSelectorConfig(
+                        min=0.1,
+                        max=100_000,
+                        step=0.1,
+                        mode=selector.NumberSelectorMode.BOX,
+                        unit_of_measurement="Mbit/s",
+                    )
+                ),
+                vol.Optional(
+                    "plan_up_mbps",
+                    description={"suggested_value": current.get("plan_up_mbps")},
+                ): selector.NumberSelector(
+                    selector.NumberSelectorConfig(
+                        min=0.1,
+                        max=100_000,
+                        step=0.1,
+                        mode=selector.NumberSelectorMode.BOX,
+                        unit_of_measurement="Mbit/s",
+                    )
+                ),
+                vol.Optional(
+                    "wan_in_total",
+                    description={"suggested_value": current.get("wan_in_total")},
+                ): selector.EntitySelector(selector.EntitySelectorConfig(domain=["sensor"])),
+                vol.Optional(
+                    "wan_out_total",
+                    description={"suggested_value": current.get("wan_out_total")},
+                ): selector.EntitySelector(selector.EntitySelectorConfig(domain=["sensor"])),
+                # --- Speedtest (scope E) ---
+                vol.Optional(
+                    "speedtest_down",
+                    description={"suggested_value": current.get("speedtest_down")},
+                ): selector.EntitySelector(selector.EntitySelectorConfig(domain=["sensor"])),
+                vol.Optional(
+                    "speedtest_up",
+                    description={"suggested_value": current.get("speedtest_up")},
+                ): selector.EntitySelector(selector.EntitySelectorConfig(domain=["sensor"])),
+                vol.Optional(
+                    "speedtest_ping",
+                    description={"suggested_value": current.get("speedtest_ping")},
+                ): selector.EntitySelector(selector.EntitySelectorConfig(domain=["sensor"])),
+            }
+        )
+        return self.async_show_form(step_id="network_gateway", data_schema=schema)
 
     async def async_step_heating(self, user_input: dict[str, Any] | None = None) -> FlowResult:
         """Topení: Tecomat PLC web (read-only), private variable map, poll interval.

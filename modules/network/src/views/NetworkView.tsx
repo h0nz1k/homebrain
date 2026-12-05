@@ -17,6 +17,7 @@ import {
   floorRows,
   glue,
   heroModel,
+  pastOutages24h,
   dbmText,
   isOnline,
   signalBars,
@@ -40,6 +41,7 @@ import { networkStyles } from './networkStyles.js';
 import { TopologyMap } from './TopologyMap.js';
 import { ApLoad } from './ApLoad.js';
 import type { TopoNode } from '../types.js';
+import { GatewayCard } from './GatewayCard.js';
 
 type TabId = 'prehled' | 'mapa' | 'zarizeni' | 'switche' | 'hoste';
 const TABS: ReadonlyArray<readonly [TabId, string]> = [
@@ -218,6 +220,7 @@ function ProblemCard({ p, now, inHero }: { p: NetProblem; now: number; inHero: b
   const since = p.since != null ? sinceLabel(p.since, now) : '';
   // „41 min“ once: skip the chip when the context sentence already says it.
   const showSince = since && !p.context.includes(since);
+  const showTitle = !inHero || p.rule === 'gateway_internet_down' || p.rule === 'gateway_latency';
   return (
     <Card
       id={problemAnchor(p.id)}
@@ -236,14 +239,13 @@ function ProblemCard({ p, now, inHero }: { p: NetProblem; now: number; inHero: b
         {p.important && <small>důležité zařízení</small>}
         {showSince && <small>{glue(since)}</small>}
       </div>
-      {/* The hero already names this problem; the card leads with the detail instead. */}
-      {inHero ? (
-        p.context && <h4>{glue(p.context)}</h4>
-      ) : (
+      {showTitle ? (
         <>
           <h4>{glue(p.title)}</h4>
           {p.context && <p>{glue(p.context)}</p>}
         </>
+      ) : (
+        p.context && <h4>{glue(p.context)}</h4>
       )}
       <div className="net-fix">
         <span>Co s tím</span>
@@ -253,12 +255,33 @@ function ProblemCard({ p, now, inHero }: { p: NetProblem; now: number; inHero: b
   );
 }
 
-function Overview({ snap }: { snap: NetSnapshot }) {
+function Overview({ snap, api, admin }: { snap: NetSnapshot; api: NetworkApi; admin: boolean }) {
   const { serious, tips } = splitProblems(snap.problems);
   const heroId = heroModel(snap).topId;
   const now = nowS();
+  // Hero shows top problem; if it's a gateway problem, suppress duplicate note in GatewayCard
+  const heroIsGateway = heroId != null && heroId.startsWith('gateway_');
+  const routerOk =
+    snap.gateway?.configured &&
+    snap.gateway.reachable &&
+    snap.gateway.status !== 'unknown' &&
+    !serious.some(
+      (p) =>
+        p.target.kind === 'gateway' &&
+        p.rule !== 'gateway_internet_down' &&
+        p.rule !== 'gateway_internet_latency',
+    );
+  const internetOk =
+    snap.internet?.online !== false &&
+    snap.gateway?.internet?.reachable !== false &&
+    !snap.problems.some(
+      (p) => p.rule.startsWith('internet') || p.rule.startsWith('gateway_internet'),
+    );
+  // Outages earlier today: the internet gets its own sentence instead of a plain „v pořádku“.
+  const pastOutages = internetOk ? pastOutages24h(snap) : null;
   const okAreas = [
-    !snap.problems.some((p) => p.rule.startsWith('internet')) && 'internet',
+    routerOk && 'router',
+    internetOk && !pastOutages && 'internet',
     !snap.problems.some((p) => p.rule === 'client_imbalance' || p.rule.startsWith('device_high')) &&
       'zátěž',
     !snap.problems.some((p) => p.target.kind === 'switch' || p.target.kind === 'port') && 'switche',
@@ -267,6 +290,14 @@ function Overview({ snap }: { snap: NetSnapshot }) {
   return (
     <>
       <Hero snap={snap} />
+      {snap.gateway?.configured && (
+        <GatewayCard
+          gateway={snap.gateway}
+          api={api}
+          admin={admin}
+          suppressProblems={heroIsGateway}
+        />
+      )}
       <div className="net-grid">
         <div className="net-col">
           <House snap={snap} />
@@ -303,8 +334,13 @@ function Overview({ snap }: { snap: NetSnapshot }) {
               ))}
             </Card>
           )}
-          {okAreas.length > 0 && (
-            <p className="net-ok-strip">Ostatní v pořádku: {okAreas.join(', ')}.</p>
+          {(okAreas.length > 0 || pastOutages) && (
+            <p className="net-ok-strip" data-testid="network-ok-strip">
+              {okAreas.length > 0 &&
+                `${serious.length > 0 ? 'Ostatní v pořádku' : 'Vše v pořádku'}: ${okAreas.join(', ')}.`}
+              {okAreas.length > 0 && pastOutages && ' '}
+              {pastOutages?.strip}
+            </p>
           )}
         </div>
       </div>
@@ -731,7 +767,7 @@ export default function NetworkView({ connection, route, kiosk }: ModuleViewProp
   else
     body =
       tab === 'prehled' ? (
-        <Overview snap={snap} />
+        <Overview snap={snap} api={api} admin={admin} />
       ) : tab === 'mapa' ? (
         <TopologyMap api={api} onOpen={openNode} />
       ) : tab === 'zarizeni' ? (

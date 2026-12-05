@@ -8,11 +8,15 @@ notice > info; notice/info are shown as tips.
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable
+from datetime import datetime
 from statistics import median
 from typing import Any, Final
+from zoneinfo import ZoneInfo
 
 Snapshot = dict[str, Any]
 Problem = dict[str, Any]
+
+_PRAGUE: Final = ZoneInfo("Europe/Prague")
 
 SEVERITY_ORDER: Final = {"critical": 0, "warning": 1, "notice": 2, "info": 3}
 PROBLEM_SEVERITIES: Final = frozenset({"critical", "warning"})
@@ -529,6 +533,123 @@ def same_channel_rules(snap: Snapshot, now: float) -> list[Problem]:
     return out
 
 
+def _gateway_fix(rule: str, outages: dict[str, Any], now: float) -> str:
+    """Advice for a gateway problem; internet-down advice depends on outage length."""
+    if rule == "gateway_internet_down":
+        start = outages.get("last_start")
+        if outages.get("ongoing") and isinstance(start, (int, float)) and now - start >= 900:
+            minutes = int((now - start) // 60)
+            return (
+                f"Výpadek trvá už {minutes} min – router běží, chyba je u poskytovatele. "
+                "Volejte poruchovou linku poskytovatele."
+            )
+        return (
+            "Router běží, chyba je za ním. Zkontrolujte optický převodník (ONT) "
+            "a jeho kontrolky; když výpadek potrvá déle než 15 minut, "
+            "volejte poruchovou linku poskytovatele."
+        )
+    if rule == "gateway_latency":
+        return (
+            "Restartujte router. Pokud odezva zůstane vysoká, podívejte se v kartě "
+            "Internetová brána na jeho zátěž "
+            "a volnou paměť."
+        )
+    return "Zkontrolujte stav brány a dostupnost internetu."
+
+
+def _round_half_up(value: float) -> int:
+    return int(value + 0.5)
+
+
+def _about(seconds: float) -> str:
+    """Rounded duration for prose: „asi 8 min“, „asi 40 min“, „asi 3 h“."""
+    minutes = max(1, _round_half_up(seconds / 60))
+    if minutes < 10:
+        return f"asi {minutes} min"
+    if (five := 5 * _round_half_up(minutes / 5)) < 60:
+        return f"asi {five} min"
+    return f"asi {_round_half_up(minutes / 60)} h"
+
+
+def _ms(value: float) -> str:
+    """Milliseconds as the card shows them: one decimal below 10 ms, else whole."""
+    if value < 10:
+        return f"{round(value, 1):g}".replace(".", ",") + " ms"
+    return f"{_round_half_up(value)} ms"
+
+
+def _latency_context(gw: dict[str, Any], now: float) -> str | None:
+    """„Od 03:00 (asi 3 h). Internet tím není ovlivněn (18 ms).“ – parts only when known.
+
+    The onset comes from ``router_latency_high_since``; the internet sentence only while the
+    internet answers within its own limit.  ``None`` when neither part is known.
+    """
+    parts = []
+    try:
+        since = datetime.fromisoformat(gw["router_latency_high_since"]).timestamp()
+    except (KeyError, TypeError, ValueError):
+        since = None
+    if since is not None and since <= now:
+        parts.append(f"Od {datetime.fromtimestamp(since, _PRAGUE):%H:%M} ({_about(now - since)}).")
+    inet = gw.get("internet") or {}
+    ms, warn = inet.get("latency_ms"), inet.get("latency_warn_ms")
+    if inet.get("reachable") is True and ms is not None and (warn is None or ms <= warn):
+        parts.append(f"Internet tím není ovlivněn ({_ms(ms)}).")
+    return " ".join(parts) or None
+
+
+def gateway_rules(snap: Snapshot, now: float) -> list[Problem]:
+    """Convert gateway.problems into the standard Problem list.
+
+    Reads ``snap['gateway']`` as produced by ``network.gateway.build_gateway``.
+    Returns an empty list when the feature is off (configured=False) or the
+    snapshot has no gateway key.
+    """
+    gw = snap.get("gateway") or {}
+    if not gw.get("configured"):
+        return []
+    name = gw.get("name", "Brána")
+    outages = gw.get("outages") or {}
+    out: list[Problem] = []
+    for p in gw.get("problems", []):
+        level = p.get("level", "warn")
+        text = p.get("text", "")
+        severity = "critical" if level == "crit" else "info" if level == "info" else "warning"
+        # Derive a stable rule id from the problem text
+        if "nedostupná" in text:
+            rule = "gateway_down"
+        elif "Internet nefunguje" in text:
+            rule = "gateway_internet_down"
+            start = outages.get("last_start")
+            text = "Výpadek internetu"
+            if outages.get("ongoing") and isinstance(start, (int, float)):
+                text += f" od {datetime.fromtimestamp(start, _PRAGUE):%H:%M}"
+        elif "Ztráta paketů" in text:
+            rule = "gateway_packet_loss"
+        elif "Router odpovídá pomalu" in text or text.startswith("Odezva"):
+            rule = "gateway_latency"
+        elif "Internet odpovídá pomalu" in text or "Latence internetu" in text:
+            rule = "gateway_internet_latency"
+        elif "restartovala" in text:
+            rule = "gateway_restarted"
+        else:
+            rule = "gateway_unavailable"
+        context = (_latency_context(gw, now) if rule == "gateway_latency" else None) or (
+            f"Brána: {name}"
+        )
+        out.append(
+            _problem(
+                rule,
+                severity,
+                ("gateway", "gateway"),
+                text,
+                context,
+                _gateway_fix(rule, outages, now),
+            )
+        )
+    return out
+
+
 RULES: Final[tuple[Callable[[Snapshot, float], list[Problem]], ...]] = (
     internet_rules,
     ap_rules,
@@ -543,6 +664,7 @@ RULES: Final[tuple[Callable[[Snapshot, float], list[Problem]], ...]] = (
     flapping_port_rules,
     channel_rules,
     same_channel_rules,
+    gateway_rules,
 )
 
 

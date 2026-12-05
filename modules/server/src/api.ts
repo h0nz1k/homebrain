@@ -7,9 +7,14 @@ export interface GuestRef {
   kind: 'vm' | 'ct';
 }
 
+/** NAS box identified by its Synology serial (history: cpu, memory, net_up, net_down). */
+export interface NasRef {
+  nas: string;
+}
+
 export interface ServerApi {
   get(): Promise<ServerSnapshot>;
-  history(hours?: number, guest?: GuestRef): Promise<ServerHistory>;
+  history(hours?: number, opts?: GuestRef | NasRef): Promise<ServerHistory>;
 }
 
 export function createWsServerApi(connection: ConnectionLike): ServerApi {
@@ -17,8 +22,12 @@ export function createWsServerApi(connection: ConnectionLike): ServerApi {
     connection.sendMessagePromise<T>({ type, ...extra } as { type: string });
   return {
     get: () => call<ServerSnapshot>('homebrain/server/get'),
-    history: (hours = 24, guest?: GuestRef) =>
-      call<ServerHistory>('homebrain/server/history', guest ? { hours, guest } : { hours }),
+    history: (hours = 24, opts?: GuestRef | NasRef) => {
+      const extra: Record<string, unknown> = { hours };
+      if (opts && 'nas' in opts) extra['nas'] = opts.nas;
+      else if (opts) extra['guest'] = opts;
+      return call<ServerHistory>('homebrain/server/history', extra);
+    },
   };
 }
 

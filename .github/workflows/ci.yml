@@ -122,40 +122,47 @@ jobs:
         run: pytest tests/python -rs
 
   # Sharded (playwright --shard): the whole suite takes ~16 min on one runner, ~4-5 min per shard.
+  # Runs in the official Playwright image (browsers + system deps baked in): `install-deps` via apt
+  # once cost 13-14 min on a slow Ubuntu mirror (#202). Image tag == @playwright/test in
+  # pnpm-lock.yaml, pinned by digest; tests/python/test_ci_playwright_image.py keeps them in sync.
+  # Root (image default): Chromium needs no extra flags (Playwright disables its sandbox itself).
   e2e:
     name: e2e (${{ matrix.shard }}/${{ strategy.job-total }})
     needs: gate
     if: ${{ needs.gate.outputs.e2e == 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # >= sum of the step limits that matter (install 6 + build 6 + Playwright 15) + image pull.
+    timeout-minutes: 30
+    container:
+      image: mcr.microsoft.com/playwright:v1.64.1-noble@sha256:2f05f8a734509a7b3f26a912639488ee08f58a7b292d14d62271bcff9038768f
+      # Chromium uses /dev/shm; Docker's default 64 MB is too small (Playwright Docker docs).
+      options: --ipc=host
     strategy:
       fail-fast: false
       matrix:
         shard: ${{ fromJSON(needs.gate.outputs.e2e_shards) }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        timeout-minutes: 3
       - uses: pnpm/action-setup@7088e561eb65bb68695d245aa206f005ef30921d # v4.1.0
+        timeout-minutes: 3
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        timeout-minutes: 4
         with:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+        timeout-minutes: 6
+      - name: Playwright image matches lockfile
+        timeout-minutes: 1
+        run: bash scripts/ci/check-playwright-image.sh
       # Panel itself too: waste-assets.spec.ts serves the real library bundle from apps/panel/dist.
       - run: pnpm --filter '@homebrain/panel...' build
-      - id: pw
-        run: echo "version=$(pnpm exec playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
-      - id: pw-cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}-chromium
-      - if: steps.pw-cache.outputs.cache-hit != 'true'
-        run: pnpm exec playwright install --with-deps chromium
-      - if: steps.pw-cache.outputs.cache-hit == 'true'
-        run: pnpm exec playwright install-deps chromium
+        timeout-minutes: 6
       # PR/main: desktop + mobile only (tablet runs in nightly.yml); specs scoped by the gate
       # (empty list = whole suite). One worker per vCPU (4 on public runners).
       - name: Playwright (desktop + mobile, scoped, sharded)
+        timeout-minutes: 15
         env:
           SPECS: ${{ needs.gate.outputs.e2e_specs }}
           SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
@@ -166,6 +173,7 @@ jobs:
             --shard="$SHARD" --pass-with-no-tests $SPECS
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: failure()
+        timeout-minutes: 3
         with:
           name: playwright-report-${{ matrix.shard }}
           # HTML report embeds traces/screenshots of failed tests (trace: retain-on-failure).
@@ -184,3 +192,31 @@ jobs:
           name: today-coffee-invite-screenshots-${{ matrix.shard }}
           path: test-results/coffee-invite-r1/
           retention-days: 14
+
+  # Single verdict for branch protection (require `ci-ok` on main, docs/ci.md): a cancelled or
+  # timed-out e2e shard next to a green `gate` must not look like a pass (#202). Skipped jobs are
+  # fine (the gate decided they are not needed); `gate` itself must succeed.
+  ci-ok:
+    needs: [gate, js, python, e2e]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: All needed jobs passed
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          ok=1
+          for job in gate js python e2e; do
+            result=$(jq -r --arg j "$job" '.[$j].result' <<<"$RESULTS")
+            echo "$job: $result"
+            case "$job:$result" in
+              gate:success | js:success | js:skipped | python:success | python:skipped) ;;
+              e2e:success | e2e:skipped) ;;
+              *) ok=0 ;;
+            esac
+          done
+          if [ "$ok" != 1 ]; then
+            echo "::error::CI neprošla: některý job selhal, byl zrušen nebo vypršel (výše)."
+            exit 1
+          fi

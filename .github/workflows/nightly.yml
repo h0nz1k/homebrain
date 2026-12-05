@@ -28,7 +28,7 @@ jobs:
   ha-compat:
     name: ha-compat (${{ matrix.ha }})
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     permissions:
       contents: read
       issues: write # beta failure → open/update the tracking issue
@@ -38,8 +38,13 @@ jobs:
         ha: [minimum, stable, beta]
     env:
       HB_HA_URL: http://127.0.0.1:8123
+      # Same pinned image as ci.yml `e2e` (#202). The job itself stays on the host (docker compose,
+      # HA on 127.0.0.1); only Playwright runs in the image via `docker run --network host`.
+      # renovate: datasource=docker depName=mcr.microsoft.com/playwright
+      PW_IMAGE: mcr.microsoft.com/playwright:v1.64.1-noble@sha256:2f05f8a734509a7b3f26a912639488ee08f58a7b292d14d62271bcff9038768f
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        timeout-minutes: 3
       - id: version
         name: Resolve HA image tag
         env:
@@ -48,34 +53,40 @@ jobs:
           if [ "$HA" = minimum ]; then tag=$(jq -r .homeassistant hacs.json); else tag="$HA"; fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "HA_VERSION=$tag" >> "$GITHUB_ENV"
-      - name: Pull HA image (in background while building)
-        run: docker compose -f ha-test/docker-compose.yml pull --quiet &
+      - name: Pull HA + Playwright images (in background while building)
+        run: |
+          docker compose -f ha-test/docker-compose.yml pull --quiet &
+          docker pull --quiet "$PW_IMAGE" > /dev/null &
       - uses: pnpm/action-setup@7088e561eb65bb68695d245aa206f005ef30921d # v4.1.0
+        timeout-minutes: 3
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        timeout-minutes: 4
         with:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+        timeout-minutes: 6
       - run: pnpm --filter '@homebrain/panel...' build && pnpm build:integration
+        timeout-minutes: 6
       - name: Start Home Assistant ${{ steps.version.outputs.tag }}
+        timeout-minutes: 7
         run: docker compose -f ha-test/docker-compose.yml up -d --wait --wait-timeout 300
       - name: Onboarding seed (user, HomeBrain config entry, demo bindings)
+        timeout-minutes: 4
         run: node ha-test/onboard.mjs
       - name: Compatibility checks (load, panels, WS API, system_log)
+        timeout-minutes: 3
         run: node ha-test/compat-check.mjs
-      - id: pw
-        run: echo "version=$(pnpm exec playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
-      - id: pw-cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}-chromium
-      - if: steps.pw-cache.outputs.cache-hit != 'true'
-        run: pnpm exec playwright install --with-deps chromium
-      - if: steps.pw-cache.outputs.cache-hit == 'true'
-        run: pnpm exec playwright install-deps chromium
+      # Workspace mounted at the same path (pnpm bin shims, .auth from onboard.mjs); host network for HA.
+      - name: Playwright image matches lockfile
+        timeout-minutes: 5
+        run: |
+          docker run --rm -v "$PWD:$PWD" -w "$PWD" "$PW_IMAGE" bash scripts/ci/check-playwright-image.sh
       - name: Playwright smoke against real HA (desktop)
-        run: pnpm test:e2e:ha
+        timeout-minutes: 10
+        run: |
+          docker run --rm --network host --ipc=host -v "$PWD:$PWD" -w "$PWD" -e CI -e HB_HA_URL \
+            "$PW_IMAGE" node_modules/.bin/playwright test -c playwright.ha.config.ts
       - name: system_log after e2e
         env:
           HB_COMPAT_LOGS_ONLY: '1'
@@ -133,33 +144,37 @@ jobs:
           GH_TOKEN: ${{ github.token }}
 
   # PR CI runs only touched specs on desktop + mobile; here: every spec on every project (incl. tablet).
+  # Same pinned Playwright image as ci.yml `e2e` (#202).
   e2e-full:
     if: inputs.scope != 'ha-compat'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
+    container:
+      image: mcr.microsoft.com/playwright:v1.64.1-noble@sha256:2f05f8a734509a7b3f26a912639488ee08f58a7b292d14d62271bcff9038768f
+      options: --ipc=host
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        timeout-minutes: 3
       - uses: pnpm/action-setup@7088e561eb65bb68695d245aa206f005ef30921d # v4.1.0
+        timeout-minutes: 3
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        timeout-minutes: 4
         with:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+        timeout-minutes: 6
+      - name: Playwright image matches lockfile
+        timeout-minutes: 1
+        run: bash scripts/ci/check-playwright-image.sh
       - run: pnpm --filter '@homebrain/panel...' build
-      - id: pw
-        run: echo "version=$(pnpm exec playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
-      - id: pw-cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}-chromium
-      - if: steps.pw-cache.outputs.cache-hit != 'true'
-        run: pnpm exec playwright install --with-deps chromium
-      - if: steps.pw-cache.outputs.cache-hit == 'true'
-        run: pnpm exec playwright install-deps chromium
+        timeout-minutes: 6
+      # Whole suite on all three projects on one runner (~16 min for two projects on PR CI).
       - run: pnpm exec playwright test --workers="$(nproc)"
+        timeout-minutes: 30
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: failure()
+        timeout-minutes: 3
         with:
           name: playwright-report-nightly
           path: playwright-report/

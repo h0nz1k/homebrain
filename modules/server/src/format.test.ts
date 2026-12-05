@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   barTone,
+  chartScaleMax,
   daysAgoLabel,
   daysLabel,
   diskName,
@@ -9,13 +10,17 @@ import {
   fmtPct,
   fmtRate,
   heroModel,
+  ringTone,
   seriesMax,
+  volumeTone,
+  worseTone,
   smoothSeries,
   hostConsumers,
   hostShare,
   loadModel,
   sortGuests,
   uptimeLabel,
+  uptimeSecondsLabel,
   uptimeShort,
   vmRows,
 } from './format.js';
@@ -27,7 +32,45 @@ describe('formáty', () => {
   it('bajty v binárních jednotkách s desetinnou čárkou', () => {
     expect(fmtBytes(24310 * 1024 ** 2)).toBe(`23,7${NB}GiB`);
     expect(fmtBytes(512 * 1024 ** 2)).toBe(`512${NB}MiB`);
+    expect(fmtBytes(1.76 * 1024 ** 4, 2)).toBe(`1,76${NB}TiB`);
+    expect(fmtBytes(2 * 1024 ** 4, 2)).toBe(`2,00${NB}TiB`);
     expect(fmtBytes(null)).toBe('–');
+  });
+  it('kapacitní řádek: GiB i TiB pod 10 na dvě desetinná místa, jinak beze změny', () => {
+    expect(fmtBytes(1.13 * 1024 ** 4, 2)).toBe(`1,13${NB}TiB`);
+    expect(fmtBytes(1.8 * 1024 ** 4, 2)).toBe(`1,80${NB}TiB`);
+    expect(fmtBytes(7.5 * 1024 ** 3, 2)).toBe(`7,50${NB}GiB`);
+    expect(fmtBytes(38.5 * 1024 ** 3, 2)).toBe(`38,5${NB}GiB`);
+    expect(fmtBytes(7.5 * 1024 ** 3)).toBe(`7,5${NB}GiB`);
+  });
+  it('barva svazku: selhaný červeně, degradovaný aspoň oranžově, jinak podle zaplnění', () => {
+    const limits: [number, number] = [85, 95];
+    expect(volumeTone({ status: 'normal', percent: 55 }, limits)).toBe('ok');
+    expect(volumeTone({ status: 'normal', percent: 88 }, limits)).toBe('warn');
+    expect(volumeTone({ status: 'normal', percent: 96 }, limits)).toBe('crit');
+    expect(volumeTone({ status: 'degraded', percent: 65 }, limits)).toBe('warn');
+    expect(volumeTone({ status: 'repairing', percent: 65 }, limits)).toBe('warn');
+    expect(volumeTone({ status: 'degraded', percent: 97 }, limits)).toBe('crit');
+    expect(volumeTone({ status: 'crashed', percent: 40 }, limits)).toBe('crit');
+    expect(volumeTone({ status: 'failing', percent: null }, limits)).toBe('crit');
+    expect(volumeTone({ status: null, percent: null }, limits)).toBe('neutral');
+  });
+  it('stupnice grafu sítě: hezký krok aspoň 1,2 × nad špičkou', () => {
+    expect(chartScaleMax(1_900_000)).toBe(2_500_000);
+    expect(chartScaleMax(5_300_000)).toBe(8_000_000);
+    expect(chartScaleMax(2_000_000)).toBe(2_500_000);
+    expect(chartScaleMax(212_000)).toBe(300_000);
+    expect(chartScaleMax(0)).toBe(1);
+    for (const peak of [1, 7, 830, 41_000, 1_284_000, 9_999_999])
+      expect(chartScaleMax(peak)).toBeGreaterThanOrEqual(peak * 1.2);
+  });
+  it('barva prstence: problém v barvě závažnosti, nikdy neutrální modrá', () => {
+    expect(ringTone('warn')).toBe('warn');
+    expect(ringTone('crit')).toBe('crit');
+    expect(ringTone('ok')).toBe('accent');
+    expect(ringTone('neutral')).toBe('muted');
+    expect(worseTone('warn', 'crit')).toBe('crit');
+    expect(worseTone('crit', 'ok')).toBe('crit');
   });
   it('rychlost sítě', () => {
     expect(fmtRate(152_400)).toBe(`152${NB}kB/s`);
@@ -40,6 +83,14 @@ describe('formáty', () => {
     expect(uptimeLabel('2026-10-30T06:00:00Z', now)).toBe(`běží 9${NB}dní 6${NB}h`);
     expect(uptimeLabel('2026-11-08T11:20:00Z', now)).toBe(`běží 40${NB}min`);
     expect(uptimeLabel(null, now)).toBeNull();
+  });
+  it('uptimeSecondsLabel: bez "běží", bez nulových hodin', () => {
+    expect(uptimeSecondsLabel(14 * 86400)).toBe(`14${NB}dní`);
+    expect(uptimeSecondsLabel(14 * 86400 + 3 * 3600)).toBe(`14${NB}dní 3${NB}h`);
+    expect(uptimeSecondsLabel(5 * 3600 + 12 * 60)).toBe(`5${NB}h 12${NB}min`);
+    expect(uptimeSecondsLabel(45 * 60)).toBe(`45${NB}min`);
+    expect(uptimeSecondsLabel(null)).toBeNull();
+    expect(uptimeSecondsLabel(undefined)).toBeNull();
   });
   it('disk / je systémový', () => {
     expect(diskName('/')).toBe('Systémový disk');
@@ -70,12 +121,12 @@ describe('hero verdikt', () => {
   });
   it('pozor: paměť', () => {
     const hero = heroModel(createMockSnapshot('warn'));
-    expect(hero.headline).toBe(`Pozor: paměť 87${NB}%`);
+    expect(hero.headline).toBe(`Paměť 87${NB}%`);
     expect(hero.tone).toBe('warn');
   });
   it('kritické první, další důvody v kontextu', () => {
     const hero = heroModel(createMockSnapshot('crit'));
-    expect(hero.headline).toBe(`Kritické: systémový disk 96${NB}%`);
+    expect(hero.headline).toBe(`Systémový disk 96${NB}%`);
     expect(hero.more).toEqual([`paměť 88${NB}%`]);
   });
   it('server nedostupný', () => {
@@ -89,7 +140,7 @@ describe('hero verdikt', () => {
   });
   it('problém hostitele vede, hosté jdou do „Dále“', () => {
     const hero = heroModel(createMockSnapshot('proxmox-load'));
-    expect(hero.headline).toBe('Pozor: zátěž 4,7 na 4 jádra');
+    expect(hero.headline).toBe('Zátěž 4,7 na 4 jádra');
     expect(hero.more).toContain(`ha-vm má plnou paměť (93${NB}%)`);
     expect(hero.more).toContain(`web vytěžuje procesor (97${NB}%)`);
   });
@@ -195,5 +246,39 @@ describe('Proxmox a trendy', () => {
     );
     expect(heroModel(createMockSnapshot('warn')).target).toBeUndefined();
     expect(heroModel(createMockSnapshot('ok')).target).toBeUndefined();
+  });
+
+  it('NAS kritické – propíše do verdiktu se správným textem', () => {
+    const hero = heroModel(createMockSnapshot('nas-crit'));
+    expect(hero.tone).toBe('crit');
+    expect(hero.headline).toBe(`Disk${NB}1 na DS‑TEST selhal`);
+    expect(hero.detail).toBe(`Svazek${NB}1 běží bez redundance – vyměňte disk.`);
+    const snap = createMockSnapshot('nas-crit');
+    snap.verdict.reasons.reverse();
+    expect(heroModel(snap)).toEqual(hero);
+    expect(hero.target).toBe('server-nas-section');
+    expect(hero.nas?.model).toBe('DS-TEST');
+    expect(hero.source).toBe(`DS‑TEST · NAS${NB}Synology`);
+  });
+
+  it('NAS s varováním – svazek 88 % = warn hero', () => {
+    const hero = heroModel(createMockSnapshot('nas-warn'));
+    expect(hero.tone).toBe('warn');
+    expect(hero.headline).toBe(`Svazek${NB}1 na DS‑TEST je zaplněn na${NB}88${NB}%`);
+    expect(hero.detail).toBe(`Při současném tempu bude plný za ~25${NB}dní.`);
+    expect(hero.nasUptime).toBe(`9${NB}dní 6${NB}h`);
+    expect(hero.target).toBe('server-nas-section');
+  });
+
+  it('NAS OK – žádné důvody, hero V pořádku', () => {
+    const hero = heroModel(createMockSnapshot('nas-ok'));
+    expect(hero.tone).toBe('ok');
+    expect(hero.headline).toBe('V pořádku');
+  });
+
+  it('NAS off – sekce skryta, snap nemá nas items', () => {
+    const snap = createMockSnapshot('nas-off');
+    expect(snap.nas?.status).toBe('off');
+    expect(snap.nas?.items).toHaveLength(0);
   });
 });

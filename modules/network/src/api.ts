@@ -1,5 +1,13 @@
 import { getSession, type ConnectionLike } from '@homebrain/ha-client';
-import type { GuestQr, NetRole, NetSettings, NetSnapshot, NetSummary, TopoGraph } from './types.js';
+import type {
+  GuestQr,
+  NetRole,
+  NetSettings,
+  NetSnapshot,
+  NetSummary,
+  TopoGraph,
+  GatewayHistory,
+} from './types.js';
 
 export interface NetworkApi {
   role(): Promise<NetRole>;
@@ -9,6 +17,8 @@ export interface NetworkApi {
   guestQr(): Promise<GuestQr>;
   settings(): Promise<NetSettings>;
   saveSettings(patch: Partial<NetSettings>): Promise<NetSettings>;
+  /** 5-minute averaged gateway history for the last `hours` hours (default 24, max 72). */
+  gatewayHistory(hours?: number): Promise<GatewayHistory>;
 }
 
 export function createWsNetworkApi(connection: ConnectionLike): NetworkApi {
@@ -26,6 +36,8 @@ export function createWsNetworkApi(connection: ConnectionLike): NetworkApi {
     guestQr: () => call<GuestQr>('homebrain/network/guest_qr'),
     settings: () => call<NetSettings>('homebrain/network/settings/get'),
     saveSettings: (patch) => call<NetSettings>('homebrain/network/settings/set', patch),
+    gatewayHistory: (hours = 24) =>
+      call<GatewayHistory>('homebrain/network/gateway_history', { hours }),
   };
 }
 

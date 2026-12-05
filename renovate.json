@@ -2,5 +2,22 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": ["config:recommended", "group:allNonMajor", "helpers:pinGitHubActionDigests"],
   "schedule": ["before 6am on monday"],
-  "timezone": "Etc/UTC"
+  "timezone": "Etc/UTC",
+  "customManagers": [
+    {
+      "description": "Docker image in workflow env vars marked with a renovate comment (nightly ha-compat PW_IMAGE, #202)",
+      "customType": "regex",
+      "managerFilePatterns": ["/^\\.github/workflows/[^/]+\\.ya?ml$/"],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\s+\\w+:\\s*\\S+?:(?<currentValue>[^@\\s]+)@(?<currentDigest>sha256:[0-9a-f]{64})"
+      ]
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "Playwright image tag must equal @playwright/test (tests/python/test_ci_playwright_image.py)",
+      "matchPackageNames": ["@playwright/test", "mcr.microsoft.com/playwright"],
+      "groupName": "playwright"
+    }
+  ]
 }

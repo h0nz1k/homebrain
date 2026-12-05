@@ -50,6 +50,25 @@ export function countLabel(summary: Pick<NetSummary, 'problems_count' | 'tips_co
   return parts.join(' · ') || 'Vše v pořádku';
 }
 
+/**
+ * Internet outages of the last 24 h while the internet works now, so a past outage never
+ * reads as plain „v pořádku“. `hero`: „Internet teď funguje, za 24 h 2× vypadl (nejdelší
+ * 15 min).“; `strip`: „Internet teď funguje (2 výpadky za 24 h).“ Null without outages in 24 h,
+ * during an ongoing outage or while the internet is down.
+ */
+export function pastOutages24h(snap: NetSnapshot): { hero: string; strip: string } | null {
+  const gw = snap.gateway;
+  const outages = gw?.configured ? gw.outages : null;
+  if (!outages || outages.ongoing || !(outages.count_24h > 0)) return null;
+  if (snap.internet?.online === false || gw?.internet?.reachable === false) return null;
+  const n = outages.count_24h;
+  const longest = outagesDurationLabel(outages.longest_s_24h);
+  return {
+    hero: `Internet teď funguje, za${NBSP}24${NBSP}h ${n}×${NBSP}vypadl${longest ? ` (nejdelší ${longest})` : ''}.`,
+    strip: `Internet teď funguje (${czCount(n, 'výpadek', 'výpadky', 'výpadků')} za${NBSP}24${NBSP}h).`,
+  };
+}
+
 export interface HeroModel {
   severity: 'critical' | 'warning' | 'ok';
   badge: string;
@@ -65,19 +84,33 @@ export function heroModel(snap: NetSnapshot): HeroModel {
   const internetOk = snap.internet?.online !== false;
   const top = serious[0];
   const badge = countLabel(snap.summary);
-  if (!top)
+  const past = pastOutages24h(snap);
+  if (!top) {
+    const aps = czCount(snap.aps.filter(isOnline).length, 'Wi-Fi bod', 'Wi-Fi body', 'Wi-Fi bodů');
     return {
       severity: 'ok',
       badge,
       headline: 'Síť v pořádku',
       topId: null,
-      context: internetOk
-        ? `Internet běží, ${czCount(snap.aps.filter(isOnline).length, 'Wi-Fi bod', 'Wi-Fi body', 'Wi-Fi bodů')} online.`
-        : 'Stav internetu neznáme.',
+      context: !internetOk
+        ? 'Stav internetu neznáme.'
+        : past
+          ? `${past.hero} ${aps} online.`
+          : `Internet běží, ${aps} online.`,
     };
+  }
   const rest =
     serious.length > 1
       ? ` Níže ${czCount(serious.length - 1, 'další problém', 'další problémy', 'dalších problémů')}.`
+      : '';
+  const behindRouter =
+    (top.rule === 'gateway_internet_down' || top.rule === 'internet_down') &&
+    snap.gateway?.reachable === true &&
+    snap.gateway.internet?.reachable === false;
+  const context = behindRouter
+    ? 'Router běží, porucha je za ním – modem/ONT nebo poskytovatel.'
+    : !top.rule.startsWith('internet') && internetOk
+      ? (past?.hero ?? 'Internet je v pořádku.')
       : '';
   return {
     severity: top.severity === 'critical' ? 'critical' : 'warning',
@@ -85,9 +118,7 @@ export function heroModel(snap: NetSnapshot): HeroModel {
     headline: top.title,
     topId: top.id,
     // Detail (context + fix) lives only in the problem card; the hero links there.
-    context: (
-      (top.rule.startsWith('internet') ? '' : internetOk ? 'Internet je v pořádku.' : '') + rest
-    ).trim(),
+    context: (context + rest).trim(),
   };
 }
 
@@ -507,4 +538,101 @@ export function apLoadModel(snap: NetSnapshot): {
       : 'všechny v pořádku',
     flagged,
   };
+}
+
+/* ---------- Gateway formatters ---------- */
+
+/** Format bit/s as Mbit/s, e.g. 95 000 000 → „95 Mbit/s". */
+export function fmtMbps(bps: number | null | undefined): string {
+  if (bps == null || !Number.isFinite(bps)) return '–';
+  const v = bps / 1_000_000;
+  return `${v.toLocaleString('cs-CZ', { maximumFractionDigits: 0 })}${NBSP}Mbit/s`;
+}
+
+/** Format bytes as GB, e.g. 12 500 000 000 → „12,5 GB". */
+export function fmtGb(bytes: number | null | undefined): string {
+  if (bytes == null || !Number.isFinite(bytes)) return '–';
+  const v = bytes / 1_000_000_000;
+  return `${v.toLocaleString('cs-CZ', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}${NBSP}GB`;
+}
+
+/** Format bytes as MiB for free-memory display, e.g. 268 435 456 → „256 MiB". */
+export function fmtMiB(bytes: number | null | undefined): string {
+  if (bytes == null || !Number.isFinite(bytes)) return '–';
+  const v = bytes / (1024 * 1024);
+  return `${v.toLocaleString('cs-CZ', { maximumFractionDigits: 0 })}${NBSP}MiB`;
+}
+
+/** Format uptime from seconds: „14 d 2 h", „3 h 42 min", „12 min". */
+export function gatewayUptimeLabel(seconds: number | null | undefined): string | null {
+  if (seconds == null || !Number.isFinite(seconds) || seconds < 0) return null;
+  const s = Math.floor(seconds);
+  const days = Math.floor(s / 86400);
+  const hours = Math.floor((s % 86400) / 3600);
+  const mins = Math.floor((s % 3600) / 60);
+  if (days > 0) return `${days}${NBSP}d${hours ? `${NBSP}${hours}${NBSP}h` : ''}`;
+  if (hours > 0) return `${hours}${NBSP}h${mins ? `${NBSP}${mins}${NBSP}min` : ''}`;
+  return `${mins}${NBSP}min`;
+}
+
+/**
+ * Display-only qualifier next to the router's load average: <0,7 nízká, <1,5 střední,
+ * else vysoká. Not a rule threshold – nothing raises a problem from it.
+ */
+export function gatewayLoadLevel(load: number): 'nízká' | 'střední' | 'vysoká' {
+  return load < 0.7 ? 'nízká' : load < 1.5 ? 'střední' : 'vysoká';
+}
+
+/**
+ * Format epoch seconds as local time HH:MM in Europe/Prague.
+ * Used for "Probíhající výpadek od HH:MM".
+ */
+export function localTimeHM(epochSeconds: number | null | undefined): string | null {
+  if (epochSeconds == null || !Number.isFinite(epochSeconds)) return null;
+  return new Date(epochSeconds * 1000).toLocaleTimeString('cs-CZ', {
+    timeZone: 'Europe/Prague',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+/** Format duration in seconds: „30 min", „1 h 30 min", „2 h". */
+export function outagesDurationLabel(seconds: number | null | undefined): string | null {
+  if (seconds == null || !Number.isFinite(seconds) || seconds <= 0) return null;
+  const s = Math.floor(seconds);
+  const mins = Math.floor(s / 60);
+  if (mins < 60) return `${mins}${NBSP}min`;
+  const h = Math.floor(mins / 60);
+  const rem = mins % 60;
+  return rem ? `${h}${NBSP}h${NBSP}${rem}${NBSP}min` : `${h}${NBSP}h`;
+}
+
+/** Format ISO timestamp as relative time, e.g. „před 4 h" / „před 15 min". */
+export function sinceIso(isoAt: string | null | undefined, nowMs = Date.now()): string | null {
+  if (!isoAt) return null;
+  const ms = Date.parse(isoAt);
+  if (!Number.isFinite(ms)) return null;
+  const min = Math.max(0, Math.round((nowMs - ms) / 60_000));
+  if (min < 1) return 'právě teď';
+  if (min < 60) return `před${NBSP}${min}${NBSP}min`;
+  const h = Math.floor(min / 60);
+  if (h < 48) return `před${NBSP}${h}${NBSP}h`;
+  return `před${NBSP}${Math.floor(h / 24)}${NBSP}d`;
+}
+
+/** Bucket means for sparkline smoothing (gateway variant). */
+export function smoothSeriesGw(values: number[], buckets = 72): number[] {
+  if (values.length <= buckets) return values;
+  const size = values.length / buckets;
+  return Array.from({ length: buckets }, (_, b) => {
+    const part = values.slice(Math.floor(b * size), Math.floor((b + 1) * size));
+    return part.reduce((s, v) => s + v, 0) / part.length;
+  });
+}
+
+/** Peak value from raw series, using the live `current` when it exceeds the history. */
+export function seriesMaxGw(raw: number[], current?: number | null): number | null {
+  const all = current != null ? [...raw, current] : raw;
+  const valid = all.filter((v) => Number.isFinite(v));
+  return valid.length ? Math.max(...valid) : null;
 }
