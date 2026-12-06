@@ -125,18 +125,14 @@ describe('NasCard – nas-crit', () => {
     expect(volStatus.textContent).toContain('degradovaný');
   });
 
-  it('degradovaný svazek: pruh i prstenec v hero oranžově, ne neutrální modrou', async () => {
+  it('degradovaný svazek: pruh i karta svazku oranžově, ne neutrální modrou', async () => {
     show('nas-crit');
     await screen.findByTestId('server-nas-card');
     const meter = screen.getByRole('meter', { name: /Zaplnění Svazek/ });
     expect(meter.getAttribute('data-tone')).toBe('warn');
     expect(screen.getByTestId('server-nas-volume').getAttribute('data-tone')).toBe('warn');
-    expect(
-      screen
-        .getByTestId('server-ring-volume')
-        .querySelector('[data-tone]')
-        ?.getAttribute('data-tone'),
-    ).toBe('warn');
+    // Hero rings removed in by-device layout – verify the NAS status pill in section header
+    expect(screen.getByTestId('server-nas-status').getAttribute('data-tone')).toBe('crit');
   });
 
   it('aktualizace DSM při degradovaném svazku jen tlumeně, bez výzvy', async () => {
@@ -158,9 +154,8 @@ describe('NasCard – nas-crit', () => {
       expect(pill.getAttribute('data-size')).toBeNull();
       expect(pill.getAttribute('data-tone')).toBe('crit');
     }
-    expect(screen.getByTestId('server-host-meta').textContent).toContain(
-      `DS‑TEST · NAS${'\u00a0'}Synology`,
-    );
+    // Hero meta removed in by-device polish (Refs #208 item 1); name appears in NAS section header.
+    expect(screen.getByTestId('server-nas-name').textContent).toContain('DS');
   });
 
   it('crashed disk zobrazí status v češtině', async () => {

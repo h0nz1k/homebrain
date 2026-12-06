@@ -14,9 +14,65 @@ export const isOnline = (d: NetDevice) => d.state === null || d.state === 'conne
 
 const SEV_RANK: Record<NetSeverity, number> = { critical: 0, warning: 1, notice: 2, info: 3 };
 
+/**
+ * Resolve the infrastructure device (AP or switch) for a problem/tip target.
+ * - `ap`     → AP by id
+ * - `switch` → switch by id
+ * - `radio`  → AP by `<apId>:<band>`
+ * - `port`   → switch by `<switchId>:<n>`
+ * - `gateway`, `client`, `internet`, `firmware` → null
+ */
+export function problemDevice(p: NetProblem, snap: NetSnapshot): NetDevice | null {
+  const { kind, id } = p.target;
+  switch (kind) {
+    case 'ap':
+      return snap.aps.find((a) => a.id === id) ?? null;
+    case 'switch':
+      return snap.switches.find((s) => s.id === id) ?? null;
+    case 'radio': {
+      const apId = id.split(':')[0];
+      return apId ? (snap.aps.find((a) => a.id === apId) ?? null) : null;
+    }
+    case 'port': {
+      const swId = id.split(':')[0];
+      return swId ? (snap.switches.find((s) => s.id === swId) ?? null) : null;
+    }
+    default:
+      return null;
+  }
+}
+
+/**
+ * Worst problem severity for a device (AP or switch) across ALL problems via problemDevice.
+ * Used for status dots: every AP/switch that is the device of any problem gets its worst severity.
+ */
+export function deviceWorstSeverity(deviceId: string, snap: NetSnapshot): NetSeverity | null {
+  let worst: NetSeverity | null = null;
+  for (const p of snap.problems) {
+    const dev = problemDevice(p, snap);
+    if (dev?.id === deviceId) {
+      if (worst == null || SEV_RANK[p.severity] < SEV_RANK[worst]) worst = p.severity;
+    }
+  }
+  return worst;
+}
+
+/** APs and switches that have a firmware update available, up to 3 (for firmware tip chips). */
+export function firmwareDevices(snap: NetSnapshot): Array<NetDevice & { role: 'ap' | 'switch' }> {
+  const aps = snap.aps.filter((d) => d.fw?.update).map((d) => ({ ...d, role: 'ap' as const }));
+  const sws = snap.switches
+    .filter((d) => d.fw?.update)
+    .map((d) => ({ ...d, role: 'switch' as const }));
+  return [...aps, ...sws].slice(0, 3);
+}
+
 /** Problems (critical before warning) and tips, each ordered by severity (stable). */
-export function splitProblems(problems: NetProblem[]) {
-  const sorted = [...problems].sort((a, b) => SEV_RANK[a.severity] - SEV_RANK[b.severity]);
+export function splitProblems(problems: NetProblem[], snap?: NetSnapshot) {
+  const eff = (p: NetProblem): number => {
+    if (!snap || !SERIOUS.has(p.severity)) return SEV_RANK[p.severity];
+    return SEV_RANK[effectiveSeverity(p, snap)];
+  };
+  const sorted = [...problems].sort((a, b) => eff(a) - eff(b));
   return {
     serious: sorted.filter((p) => SERIOUS.has(p.severity)),
     tips: sorted.filter((p) => !SERIOUS.has(p.severity)),
@@ -37,6 +93,7 @@ export function floorLabel(name: string): string {
  */
 export function glue(text: string): string {
   return floorLabel(text)
+    .replace(/(\d+)x(?!\p{L})/gu, '$1×') // normalise 3x → 3× (Latin x → multiplication sign)
     .replace(new RegExp(String.raw`(\d) (?=${UNIT})`, 'gu'), `$1${NBSP}`)
     .replace(/(^|[\s(])([kosuvzaiKOSUVZAI]) /g, `$1$2${NBSP}`);
 }
@@ -80,7 +137,7 @@ export interface HeroModel {
 
 /** The hero answers „Je v síti problém?“ in one sentence. */
 export function heroModel(snap: NetSnapshot): HeroModel {
-  const { serious } = splitProblems(snap.problems);
+  const { serious } = splitProblems(snap.problems, snap);
   const internetOk = snap.internet?.online !== false;
   const top = serious[0];
   const badge = countLabel(snap.summary);
@@ -113,7 +170,7 @@ export function heroModel(snap: NetSnapshot): HeroModel {
       ? (past?.hero ?? 'Internet je v pořádku.')
       : '';
   return {
-    severity: top.severity === 'critical' ? 'critical' : 'warning',
+    severity: effectiveSeverity(top, snap),
     badge,
     headline: top.title,
     topId: top.id,
@@ -136,10 +193,11 @@ export function statTiles(snap: NetSnapshot): StatTile[] {
   const net = snap.internet;
   const apsOn = snap.aps.filter(isOnline).length;
   const swOn = snap.switches.filter(isOnline).length;
-  const badAp = snap.problems.find((p) => p.target.kind === 'ap' && SERIOUS.has(p.severity));
   const wifi = snap.clients.filter((c) => c.online && !c.wired).length;
   const wired = snap.clients.filter((c) => c.online && c.wired).length;
   const clientTotal = snap.aps.reduce((n, a) => n + (a.clients ?? 0), 0);
+  // Count of APs needing attention: any problem or non-ok load tone (same basis as Zátěž summary).
+  const apNeedAttention = snap.aps.filter((a) => deviceTone(a.id, snap) !== null).length;
   return [
     {
       id: 'internet',
@@ -159,13 +217,13 @@ export function statTiles(snap: NetSnapshot): StatTile[] {
       id: 'aps',
       label: 'Wi-Fi body',
       value: `${apsOn} / ${snap.aps.length}`,
-      detail: badAp
-        ? `${new Set(snap.problems.filter((p) => p.target.kind === 'ap' && SERIOUS.has(p.severity)).map((p) => p.target.id)).size} nestabilní`
+      detail: apNeedAttention
+        ? `${apNeedAttention} k řešení`
         : apsOn === snap.aps.length
           ? 'vše online'
           : 'některé offline',
       tone: apsOn < snap.aps.length ? 'warn' : 'ok',
-      ...(badAp ? { detailTone: 'warn' as const } : {}),
+      ...(apNeedAttention > 0 ? { detailTone: 'warn' as const } : {}),
     },
     {
       id: 'switches',
@@ -188,21 +246,27 @@ export interface FloorRow {
   id: string;
   name: string;
   aps: Array<NetDevice & { problem: NetSeverity | null }>;
+  /** Count of switches on this floor (kept for backwards compat). */
   switches: number;
+  /** Switch devices on this floor, ordered by name (problem severity attached). */
+  switchDevices: Array<NetDevice & { problem: NetSeverity | null }>;
 }
 
 /** Floors top-down with their APs (problem severity attached); empty floors are skipped. */
 export function floorRows(snap: NetSnapshot): FloorRow[] {
-  const worst = (id: string) =>
-    snap.problems.find((p) => p.target.kind === 'ap' && p.target.id === id)?.severity ?? null;
-  const rows = snap.floors.map((f) => ({
-    id: f.id,
-    name: floorLabel(f.name),
-    aps: snap.aps
-      .filter((a) => a.floor_id === f.id)
-      .map((a) => ({ ...a, problem: isOnline(a) ? worst(a.id) : ('critical' as const) })),
-    switches: snap.switches.filter((s) => s.floor_id === f.id).length,
-  }));
+  const worst = (id: string) => deviceTone(id, snap);
+  const rows = snap.floors.map((f) => {
+    const floorSwitches = snap.switches.filter((s) => s.floor_id === f.id);
+    return {
+      id: f.id,
+      name: floorLabel(f.name),
+      aps: snap.aps
+        .filter((a) => a.floor_id === f.id)
+        .map((a) => ({ ...a, problem: isOnline(a) ? worst(a.id) : ('critical' as const) })),
+      switches: floorSwitches.length,
+      switchDevices: floorSwitches.map((sw) => ({ ...sw, problem: worst(sw.id) })),
+    };
+  });
   const unplaced = snap.aps.filter((a) => !snap.floors.some((f) => f.id === a.floor_id));
   if (unplaced.length)
     rows.push({
@@ -210,6 +274,7 @@ export function floorRows(snap: NetSnapshot): FloorRow[] {
       name: 'Bez patra',
       aps: unplaced.map((a) => ({ ...a, problem: worst(a.id) })),
       switches: 0,
+      switchDevices: [],
     });
   return rows.filter((r) => r.aps.length || r.switches);
 }
@@ -379,6 +444,12 @@ export interface ApLoadBand {
 export interface ApLoadRow {
   id: string;
   name: string;
+  /** Device model code (for deviceKind). */
+  model: string | null;
+  /** Display model label (for deviceKind). */
+  model_label: string | null;
+  /** Number of ports (for deviceKind). */
+  portsCount: number;
   online: boolean;
   clients: number;
   frac: number;
@@ -418,7 +489,7 @@ function bandModel(r: NetRadio): ApLoadBand {
   };
 }
 
-function apFlags(a: NetDevice): ApLoadFlag[] {
+export function apFlags(a: NetDevice): ApLoadFlag[] {
   if (!isOnline(a))
     return [
       {
@@ -500,6 +571,9 @@ export function apLoadModel(snap: NetSnapshot): {
     return {
       id: a.id,
       name: a.name,
+      model: a.model,
+      model_label: a.model_label,
+      portsCount: a.ports.length,
       online,
       clients: online ? (a.clients ?? 0) : 0,
       frac: online ? (a.clients ?? 0) / max : 0,
@@ -538,6 +612,54 @@ export function apLoadModel(snap: NetSnapshot): {
       : 'všechny v pořádku',
     flagged,
   };
+}
+
+/**
+ * Worst visual severity for a device (AP or switch): combines problem severity
+ * (via problemDevice) with the AP load tone (channel utilisation flags shown in
+ * Zátěž Wi-Fi bodů). Used for status dots in Dům, Zátěž, Switche and the topology map.
+ *
+ * Returns `'critical'` or `'warning'` only — notice/info problems never raise a dot.
+ * Example: Obývák with „Přetížený kanál" (crit load) → `'critical'`.
+ */
+export function deviceTone(id: string, snap: NetSnapshot): 'critical' | 'warning' | null {
+  // 1. Severity from problems (via problemDevice — covers radio/port sub-targets too).
+  const probSev = deviceWorstSeverity(id, snap);
+
+  // 2. AP load flags (channel_busy, flapping, offline, etc.) — same logic as ApLoad pills.
+  const ap = snap.aps.find((a) => a.id === id);
+  let loadTone: LoadTone = 'ok';
+  if (ap) {
+    const flags = apFlags(ap);
+    loadTone = flags.reduce<LoadTone>(
+      (t, f) => (TONE_RANK[f.tone] < TONE_RANK[t] ? f.tone : t),
+      'ok',
+    );
+  }
+
+  // Convert load tone to severity, then take the worst of both sources.
+  const fromLoad: 'critical' | 'warning' | null =
+    loadTone === 'crit' ? 'critical' : loadTone === 'warn' ? 'warning' : null;
+
+  if (probSev === 'critical' || fromLoad === 'critical') return 'critical';
+  if (probSev === 'warning' || fromLoad === 'warning') return 'warning';
+  return null;
+}
+
+/**
+ * Effective severity for a problem: critical when the backend says critical OR when
+ * the problem's device has a critical deviceTone (AP load, offline, etc.). Else warning.
+ * Used everywhere a problem's severity colour is shown so the visual always matches the
+ * worst indicator on the problem's device.
+ */
+export function effectiveSeverity(p: NetProblem, snap: NetSnapshot): 'critical' | 'warning' {
+  if (p.severity === 'critical') return 'critical';
+  const dev = problemDevice(p, snap);
+  if (dev) {
+    const dt = deviceTone(dev.id, snap);
+    if (dt === 'critical') return 'critical';
+  }
+  return 'warning';
 }
 
 /* ---------- Gateway formatters ---------- */

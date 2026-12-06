@@ -40,6 +40,8 @@ export const networkStyles = `
 }
 .net-hero-copy { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; min-width: 0; }
 .net-hero h2 { font-size: var(--hb-type-display, 30px); line-height: 1.15; letter-spacing: var(--hb-tracking-display, -0.02em); }
+.net-hero-headline-with-icon { display: flex; align-items: center; gap: 10px; }
+.net-hero-dev-icon { flex: none; }
 .net-hero p { color: var(--hb-t2); line-height: var(--hb-leading-body, 1.45); }
 .net-summary-grid { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 16px; align-items: stretch; }
 .net-summary-grid .net-hero { grid-template-columns: minmax(0, 1fr); align-content: center; }
@@ -71,37 +73,33 @@ export const networkStyles = `
 .net-floor {
   display: grid;
   grid-template-columns: 92px minmax(0, 1fr);
-  align-items: center;
+  align-items: flex-start;
   gap: 12px;
   padding: 12px 14px;
   border-radius: var(--hb-radius-md, 14px);
   background: var(--hb-fill);
 }
-.net-floor[data-outdoor] { background: none; box-shadow: inset 0 0 0 1px var(--hb-edge-strong); }
-.net-floor-name { font-size: 13px; font-weight: 600; color: var(--hb-t2); }
-.net-floor-aps { display: flex; flex-wrap: wrap; gap: 8px 18px; }
+.net-floor[data-outdoor] { background: var(--hb-fill); }
+.net-floor-name { font-size: 13px; font-weight: 600; color: var(--hb-t2); padding-top: 2px; }
+.net-floor-aps { display: flex; flex-direction: column; gap: 6px; }
+.net-floor-aps-row { display: flex; flex-wrap: wrap; gap: 8px 18px; }
+.net-floor-sws-row { display: flex; flex-wrap: wrap; gap: 8px 18px; }
 .net-ap { display: inline-flex; align-items: center; gap: 7px; font-size: 14px; }
-.net-ap-dot {
-  width: 12px; height: 12px; border-radius: 50%;
-  background: var(--hb-ac);
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--hb-ac) 18%, transparent);
-}
-.net-ap[data-problem='warning'] .net-ap-dot { background: var(--hb-warn); box-shadow: 0 0 0 4px color-mix(in srgb, var(--hb-warn) 25%, transparent); }
-.net-ap[data-problem='critical'] .net-ap-dot { background: var(--hb-crit); box-shadow: 0 0 0 4px color-mix(in srgb, var(--hb-crit) 25%, transparent); }
 .net-ap-n { color: var(--hb-t2); font-variant-numeric: tabular-nums; }
 .net-ap-n::before { content: '· '; }
-.net-ap-dot.net-sw-glyph { border-radius: 3px; background: var(--hb-t3); box-shadow: 0 0 0 4px color-mix(in srgb, var(--hb-t3) 18%, transparent); }
 /* Zátěž Wi-Fi bodů: one stacked block per AP (name + flags + count / bar / band chips / why). */
 .net-apl-card { container: netload / inline-size; }
 .net-apl-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px 32px; }
 .net-apl { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding-top: 14px; border-top: 1px solid var(--hb-edge, var(--hb-fill-strong)); }
 .net-apl:first-child { padding-top: 0; border-top: 0; }
-.net-apl-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; min-width: 0; }
-.net-apl-title { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-width: 0; }
-.net-apl-name { font-size: 16px; font-weight: 600; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.net-apl-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 12px; min-width: 0; }
+.net-apl-title { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; flex: 1; min-width: 0; }
+.net-apl-name-row { display: flex; align-items: center; gap: 8px; min-width: 0; width: 100%; }
+.net-apl-name { font-size: 16px; font-weight: 600; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+.net-apl-flags { display: flex; flex-wrap: wrap; gap: 4px 6px; min-width: 0; width: 100%; }
 .net-apl-flag { max-width: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: help; }
-.net-apl-count { display: inline-flex; align-items: baseline; gap: 5px; white-space: nowrap; }
-.net-apl-count strong { font-size: 24px; font-weight: 650; line-height: 1.15; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+.net-apl-count { display: inline-flex; align-items: baseline; gap: 4px; white-space: nowrap; }
+.net-apl-count strong { font-size: 15px; font-weight: 650; line-height: 1.4; font-variant-numeric: tabular-nums; }
 .net-apl-count small { color: var(--hb-t2); font-size: 13px; }
 .net-apl[data-offline] .net-apl-name, .net-apl[data-offline] .net-apl-count { color: var(--hb-t2); }
 .net-load-bar { display: block; height: 4px; border-radius: 99px; background: var(--hb-fill-strong); overflow: hidden; }
@@ -120,13 +118,14 @@ export const networkStyles = `
 .net-band[data-tone='crit'] .net-band-pct { color: var(--hb-crit); }
 .net-apl-why { margin: 0; color: var(--hb-t2); font-size: 13px; line-height: 1.45; }
 .net-apl-meta { color: var(--hb-t2); font-size: 13px; }
-.net-apl-legend { display: flex; align-items: baseline; gap: 8px; font-size: 13px; padding-top: 4px; }
-.net-apl-legend .net-band-meter { width: 24px; transform: translateY(-2px); }
+.net-apl-legend { display: block; font-size: 13px; padding-top: 4px; }
+.net-apl-legend .net-band-meter { display: inline-block; width: 24px; vertical-align: middle; transform: translateY(-1px); }
 .net-apl-card .net-note { margin: 0; }
 .net-apl-card .net-card-head span[data-flagged] { color: var(--hb-warn); font-weight: 600; }
 @container netload (min-width: 680px) {
   .net-apl-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .net-apl:nth-child(2) { padding-top: 0; border-top: 0; }
+  .net-apl-list li:last-child:nth-child(odd) { grid-column: 1 / -1; }
 }
 @container netload (max-width: 340px) {
   .net-apl-count strong { font-size: 21px; }
@@ -179,7 +178,7 @@ export const networkStyles = `
   padding: 6px 10px;
   min-height: 36px;
 }
-.net-switches { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr)); gap: 16px; }
+.net-switches { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr)); gap: 16px; align-items: start; }
 .net-budget { display: flex; flex-direction: column; gap: 6px; }
 .net-budget-head { display: flex; justify-content: space-between; font-size: 14px; color: var(--hb-t2); }
 .net-budget-head strong { color: var(--hb-t1); }
@@ -188,6 +187,15 @@ export const networkStyles = `
 .net-budget[data-level='warn'] .net-budget-bar span { background: var(--hb-warn); }
 .net-budget[data-level='crit'] .net-budget-bar span { background: var(--hb-crit); }
 .net-budget-bar i { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--hb-t2); opacity: 0.55; }
+/* Item 7: visible tick label and warning text */
+.net-budget-tick-label { font-size: 11px; color: var(--hb-t3); text-align: right; }
+.net-budget-warn-text { font-size: 12px; color: var(--hb-warn); font-weight: 600; }
+/* Item 5: warning text and „limit 80 %" caption on the same line (warning left, caption right) */
+.net-budget-footer { display: flex; justify-content: space-between; align-items: baseline; margin-top: 2px; }
+.net-budget-footer .net-budget-tick-label { margin-left: auto; }
+/* Item 6: no-PoE placeholder row keeps card height consistent */
+.net-budget-none { display: flex; align-items: center; padding: 4px 0; }
+.net-budget-none small { font-size: 13px; color: var(--hb-t3); }
 .net-ports { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); gap: 6px; }
 .net-ports li {
   display: flex; flex-direction: column; align-items: center; gap: 1px;
@@ -244,7 +252,7 @@ export const networkStyles = `
 .net-topo-trunk[data-type='wireless'], .net-topo-line[data-type='wireless'] { stroke: var(--topo-wifi); stroke-width: 2.5; stroke-dasharray: 0.01 5; stroke-linecap: round; }
 .net-topo-line[data-tone='slow'] { stroke: var(--hb-crit); stroke-width: 2.5; }
 .net-topo-line[data-tone='weak'] { stroke: var(--hb-warn); }
-.net-topo-line[data-tone='fast'] { stroke: var(--hb-ac); stroke-width: 2.5; }
+/* 2,5G links render in normal cable colour; mesh (blue dot-dash) stays unique. */
 .net-topo-chip {
   position: absolute; transform: translate(-50%, -50%); white-space: nowrap;
   font-size: 11px; font-weight: 600; line-height: 18px; padding: 0 7px; border-radius: var(--hb-radius-pill, 999px);
@@ -255,7 +263,6 @@ export const networkStyles = `
 .net-topo-chip[data-assumed] { color: var(--hb-t3); font-weight: 500; font-style: italic; }
 .net-topo-chip[data-tone='slow'] { color: var(--hb-crit); background: color-mix(in srgb, var(--hb-crit) 10%, var(--hb-s1)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--hb-crit) 35%, transparent); }
 .net-topo-chip[data-tone='weak'] { color: var(--hb-warn); }
-.net-topo-chip[data-tone='fast'] { color: var(--hb-ac); }
 .net-topo-node {
   position: absolute; display: flex; align-items: center; gap: 10px; margin: 0; border: 0;
   padding: 8px 12px 8px 8px; border-radius: var(--hb-radius-md, 14px); text-align: left; font: inherit;
@@ -273,7 +280,7 @@ export const networkStyles = `
 }
 .net-topo-node[data-kind='client'] .net-topo-tile, .net-topo-node[data-kind='more'] .net-topo-tile { width: 28px; height: 28px; border-radius: 50%; }
 .net-topo-node[data-kind='more'] .net-topo-tile { background: none; }
-.net-topo-ico { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.net-topo-ico { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .net-topo-node[data-kind='client'] .net-topo-ico { width: 16px; height: 16px; }
 .net-topo-dot { position: absolute; right: -3px; top: -3px; width: 10px; height: 10px; border-radius: 50%; background: var(--hb-ok); box-shadow: 0 0 0 2px var(--hb-s1); }
 .net-topo-node[data-kind='client'] .net-topo-dot { width: 8px; height: 8px; right: -1px; top: -1px; }
@@ -282,7 +289,8 @@ export const networkStyles = `
 .net-topo-node[data-severity='critical'] { box-shadow: var(--hb-elev-1), inset 0 0 0 1.5px var(--hb-crit); }
 .net-topo-node[data-severity='critical'] .net-topo-tile { background: color-mix(in srgb, var(--hb-crit) 14%, var(--hb-s1)); color: var(--hb-crit); }
 .net-topo-node[data-severity='warning'] { box-shadow: var(--hb-elev-1), inset 0 0 0 1.5px var(--hb-warn); }
-.net-topo-node[data-severity='warning'] .net-topo-tile { background: color-mix(in srgb, var(--hb-warn) 16%, var(--hb-s1)); color: var(--hb-warn); }
+/* Item 4: warning tile stays neutral — border + dot only indicate the warning, no fill. */
+.net-topo-node[data-severity='warning'] .net-topo-tile { background: var(--hb-fill); color: var(--hb-t1); }
 .net-topo-node[data-severity='critical'] .net-topo-dot { background: var(--hb-crit); }
 .net-topo-node[data-severity='warning'] .net-topo-dot { background: var(--hb-warn); }
 .net-topo-copy { display: flex; flex-direction: column; min-width: 0; flex: 1; }
@@ -291,11 +299,15 @@ export const networkStyles = `
 .net-topo-copy small { font-size: 12px; color: var(--hb-t2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.35; }
 .net-topo-node[data-kind='client'] .net-topo-copy small { display: none; }
 .net-topo-node[data-status='offline'] .net-topo-copy small { display: block; }
-.net-topo-badge { flex: none; min-width: 26px; height: 26px; padding: 0 7px; border-radius: 13px; display: grid; place-items: center; font-size: 12px; font-weight: 600; background: var(--hb-fill); color: var(--hb-t2); font-variant-numeric: tabular-nums; }
+.net-topo-badge { flex: none; min-width: 26px; height: 26px; padding: 0 7px; border-radius: 13px; display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; background: var(--hb-fill); color: var(--hb-t2); font-variant-numeric: tabular-nums; }
+.net-topo-badge-ico { flex: none; fill: currentColor; opacity: 0.7; }
 .net-topo-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; font-size: 12px; color: var(--hb-t2); padding-top: 12px; border-top: 1px solid var(--hb-edge); }
 .net-topo-legend span { display: inline-flex; align-items: center; gap: 6px; }
 .net-topo-legend span::before { content: ''; width: 26px; height: 2px; border-radius: 1px; background: var(--topo-line); }
 .net-topo-legend span[data-tone='slow']::before { background: var(--hb-crit); height: 3px; }
+/* Item 4: problem/warning node border swatches in the legend. */
+.net-topo-legend span[data-problem]::before { width: 16px; height: 16px; border-radius: 3px; background: var(--hb-fill); box-shadow: inset 0 0 0 1.5px var(--hb-warn); }
+.net-topo-legend span[data-problem='crit']::before { box-shadow: inset 0 0 0 1.5px var(--hb-crit); }
 /* Same patterns as the lines: round dots (mesh accent, Wi-Fi neutral) vs long dashes (předpoklad). */
 .net-topo-legend span[data-type='mesh']::before, .net-topo-legend span[data-type='wireless']::before {
   height: 4px; border-radius: 0; background: radial-gradient(circle, var(--hb-ac) 1.6px, transparent 2px) 0 50% / 6px 4px repeat-x;
@@ -339,7 +351,65 @@ export const networkStyles = `
 .net-tree-toggle[aria-expanded='true'] svg { transform: rotate(180deg); }
 @media (prefers-reduced-motion: reduce) { .net-topo-node, .net-tree-toggle svg { transition: none !important; } }
 
-/* ---- Internetová brána card ---- */
+/* ---- Device icon size classes (chip 18 px · row 28 px · header 40 px, phone header 32 px) ---- */
+.net-di-chip { flex: none; width: 14px; height: 14px; }
+.net-di-row  { flex: none; width: 28px; height: 28px; }
+.net-di-hdr  { flex: none; width: 32px; height: 32px; }
+
+/* AP icon wrapper in House/ApLoad/Switche: relative positioning for the status dot overlay */
+.net-ap-ico { position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center; }
+/* Status dot convention: 8 px, inside the icon box top-right, 2 px ring in card background colour.
+   healthy = NO dot (hidden by default); warning = amber; critical/offline = red. */
+.net-ap-ico .net-ap-dot {
+  display: none;
+  position: absolute; right: 1px; top: 1px;
+  width: 8px; height: 8px; border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--hb-s1);
+  pointer-events: none;
+}
+.net-ap[data-problem='warning'] .net-ap-ico .net-ap-dot,
+.net-ap-ico[data-problem='warning'] .net-ap-dot { display: block; background: var(--hb-warn); }
+.net-ap[data-problem='critical'] .net-ap-ico .net-ap-dot,
+.net-ap-ico[data-problem='critical'] .net-ap-dot { display: block; background: var(--hb-crit); }
+.net-ap-ico[data-problem='notice'] .net-ap-dot { display: none; }
+.net-ap-ico[data-problem='info'] .net-ap-dot { display: none; }
+
+/* Device chip in problem card head (item 2) */
+.net-problem-dev-chip {
+  display: inline-flex; align-items: center; gap: 5px;
+  font-size: 13px; font-weight: 600; color: var(--hb-t2);
+  padding: 2px 8px 2px 4px;
+  border-radius: var(--hb-radius-pill, 999px);
+  background: var(--hb-fill);
+  max-width: 180px; overflow: hidden;
+  flex-shrink: 0;
+}
+.net-problem-dev-chip-name {
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0;
+}
+/* On phone the chip may wrap to its own line under the pill row */
+@media (max-width: 600px) { .net-problem-head { row-gap: 6px; } }
+
+/* Switch chip in House floor row */
+.net-sw-chip { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; }
+.net-sw-chip-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 120px; }
+
+/* Firmware device chips inline in the firmware tip row */
+.net-fw-chips { display: inline-flex; flex-wrap: wrap; gap: 4px 6px; }
+.net-fw-chip { font-size: 12px; padding: 1px 7px 1px 3px; }
+
+/* GatewayCard and switch card header icon alignment (item 6: vertically centred) */
+.net-card-head-with-icon { display: flex; align-items: center; gap: 12px; }
+.net-card-head-with-icon .net-card-head { flex: 1 1 auto; min-width: 0; align-self: center; }
+
+/* Topology tile: DeviceIcon fills ~70% of the tile (item 7: 40 px tile → 28 px, 32 px tree tile → 22 px) */
+.net-topo-tile .hb-device-icon { width: 28px; height: 28px; }
+.net-tree .net-topo-tile .hb-device-icon { width: 22px; height: 22px; }
+/* Item 4: all switch kinds use the same icon box so USW Flex/Ultra are not ~40 % of the tile. */
+.net-topo-tile .hb-device-icon[data-kind^='switch'] { width: 30px; height: 30px; }
+.net-tree .net-topo-tile .hb-device-icon[data-kind^='switch'] { width: 24px; height: 24px; }
+
+
 .gw-card { gap: 14px; }
 .gw-header { align-items: center; }
 .gw-pills { display: flex; gap: 8px; flex-wrap: wrap; }
@@ -442,5 +512,40 @@ export const networkStyles = `
 @media (max-width: 600px) {
   .gw-row { grid-template-columns: 1fr 1fr; }
   .gw-row-detail, .gw-row-note { grid-column: 1 / -1; text-align: left; padding-left: 0; }
+}
+
+/* Item 5: Zátěž header meta on its own line under the title on phone (<560 px). */
+@media (max-width: 560px) {
+  .net-apl-card .net-card-head { flex-direction: column; align-items: flex-start; }
+}
+
+/* Item 6: Tipy — chips go BELOW the tip text, not in a side column. */
+.net-tip { display: flex; flex-direction: column; gap: 4px; padding: 10px 0; border-top: 1px solid var(--hb-edge); }
+.net-tip:first-child { border-top: 0; padding-top: 0; }
+.net-tip-label { font-size: 14px; font-weight: 500; }
+.net-tip-detail { color: var(--hb-t2); font-size: 13px; line-height: 1.45; }
+.net-tip-chips { display: flex; flex-wrap: wrap; gap: 4px 6px; margin-bottom: 2px; }
+.net-tip-chip { font-size: 12px; padding: 1px 7px 1px 3px; }
+
+/* Item 7: „přes" prefix label in client→AP chip. */
+.net-problem-dev-chip-prefix { font-size: 11px; font-weight: 500; color: var(--hb-t3); margin-right: 2px; }
+
+/* Item 8: Dark theme — light-body devices (switches, APs) must reach the same visual weight
+   as on light theme. Raise --hb-dev-* edge/body tokens in the .net scope only (never tokens.css). */
+[data-theme='dark'] .net {
+  --hb-dev-edge: rgba(200, 215, 235, 0.55);
+  --hb-dev-dark-stroke: rgba(255, 255, 255, 0.4);
+  --hb-dev-body: #d8dde3;
+  --hb-dev-face: #edf0f5;
+  --hb-dev-detail: #9aa8b8;
+}
+@media (prefers-color-scheme: dark) {
+  [data-theme='system'] .net {
+    --hb-dev-edge: rgba(200, 215, 235, 0.55);
+    --hb-dev-dark-stroke: rgba(255, 255, 255, 0.4);
+    --hb-dev-body: #d8dde3;
+    --hb-dev-face: #edf0f5;
+    --hb-dev-detail: #9aa8b8;
+  }
 }
 `;

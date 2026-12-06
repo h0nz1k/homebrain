@@ -15,7 +15,7 @@ export function ComponentSection({ s, mode }: { s: Spec; mode: ThemeMode }) {
       <Themed mode={mode}>{s.render()}</Themed>
       <div className="cat-meta">
         <div>
-          <h3>Stavy</h3>
+          <h3>{s.statesLabel ?? 'Stavy'}</h3>
           <ul>
             {s.states.map((x) => (
               <li key={x}>{x}</li>

@@ -61,4 +61,11 @@ describe('NetworkView', () => {
     expect(await screen.findByTestId('network-guest-hint')).toBeTruthy();
     expect(document.querySelector('svg.hb-qr')).toBeNull();
   });
+
+  it('ok strip omits zátěž when any AP has load flags (problems scenario)', async () => {
+    mount({ role: 'owner', scenario: 'problems' });
+    await screen.findByTestId('network-hero');
+    const strip = await screen.findByTestId('network-ok-strip');
+    expect(strip.textContent).not.toContain('zátěž');
+  });
 });
