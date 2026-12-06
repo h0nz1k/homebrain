@@ -168,12 +168,16 @@ export interface HeroModel {
 
 /** Card anchors the hero „Co s tím“ button scrolls to. */
 export const SERVER_ANCHORS = {
+  /** New by-device layout: host section (Proxmox + Glances metrics). */
+  host: 'server-host',
   disk: 'server-disks',
   node: 'server-proxmox-node',
   storage: 'server-proxmox-storages',
   backup: 'server-proxmox-backup',
   consumers: 'server-host-consumers',
   nas: 'server-nas-section',
+  /** Guests section (ProxmoxGuests or Glances VMs). */
+  guests: 'server-guests',
 } as const;
 
 const reasonTarget: Partial<Record<ServerSnapshot['verdict']['reasons'][number]['kind'], string>> =

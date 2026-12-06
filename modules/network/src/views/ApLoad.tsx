@@ -1,11 +1,18 @@
-import { Card, Pill, czPlural } from '@homebrain/ui';
-import { apLoadModel, glue, UTIL_CRIT, UTIL_WARN, type ApLoadRow } from '../format.js';
+import { Card, DeviceIcon, Pill, czPlural } from '@homebrain/ui';
+import { apLoadModel, deviceTone, glue, UTIL_CRIT, UTIL_WARN, type ApLoadRow } from '../format.js';
+import { deviceKind } from '@homebrain/ui';
 import type { NetSnapshot } from '../types.js';
 
 const PILL_TONE = { warn: 'warn', crit: 'crit' } as const;
 
-function ApRow({ r }: { r: ApLoadRow }) {
+function ApRow({ r, severity }: { r: ApLoadRow; severity: string | undefined }) {
   const why = r.flags.map((f) => f.why);
+  const apKind = deviceKind({
+    role: 'ap',
+    model: r.model,
+    model_label: r.model_label,
+    ports: r.portsCount,
+  });
   return (
     <li
       className="net-apl"
@@ -16,23 +23,35 @@ function ApRow({ r }: { r: ApLoadRow }) {
     >
       <div className="net-apl-head">
         <div className="net-apl-title">
-          <span className="net-apl-name" title={`${r.name} · ${r.stats}`}>
-            {r.name}
-          </span>
-          {r.flags.map((f) => (
-            <Pill
-              key={f.id}
-              tone={PILL_TONE[f.tone]}
-              size="sm"
-              dot
-              className="net-apl-flag"
-              title={f.why}
-              data-testid="network-ap-flag"
-              data-flag={f.id}
-            >
-              {glue(f.label)}
-            </Pill>
-          ))}
+          {/* Row 1: icon + name */}
+          <div className="net-apl-name-row">
+            <span className="net-ap-ico" data-problem={severity}>
+              <DeviceIcon kind={apKind} size={28} className="net-di-row" />
+              <span className="net-ap-dot" aria-hidden="true" />
+            </span>
+            <span className="net-apl-name" title={`${r.name} · ${r.stats}`}>
+              {r.name}
+            </span>
+          </div>
+          {/* Row 2: flag pills (always on own line under the name) */}
+          {r.flags.length > 0 && (
+            <div className="net-apl-flags">
+              {r.flags.map((f) => (
+                <Pill
+                  key={f.id}
+                  tone={PILL_TONE[f.tone]}
+                  size="sm"
+                  dot
+                  className="net-apl-flag"
+                  title={f.why}
+                  data-testid="network-ap-flag"
+                  data-flag={f.id}
+                >
+                  {glue(f.label)}
+                </Pill>
+              ))}
+            </div>
+          )}
         </div>
         <span className="net-apl-count" data-testid="network-ap-clients">
           <strong>{r.online ? r.clients : '–'}</strong>
@@ -95,7 +114,7 @@ export function ApLoad({ snap }: { snap: NetSnapshot }) {
       </header>
       <ul className="net-apl-list">
         {rows.map((r) => (
-          <ApRow key={r.id} r={r} />
+          <ApRow key={r.id} r={r} severity={deviceTone(r.id, snap) ?? undefined} />
         ))}
       </ul>
       {hasBands && (

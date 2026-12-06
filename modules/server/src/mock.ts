@@ -35,7 +35,11 @@ export type ServerScenario =
   | 'nas-ok'
   | 'nas-warn'
   | 'nas-crit'
-  | 'nas-off';
+  | 'nas-off'
+  /** Production-like (Proxmox + Glances + NAS) full scenarios for the by-device layout. */
+  | 'full-ok'
+  | 'full-nas-warn'
+  | 'full-guest-warn';
 
 const GIB = 1024 ** 3;
 const TOTAL = 31.2 * GIB;
@@ -369,7 +373,97 @@ function mockNas(scenario: ServerScenario): NasSnapshot {
   return { status: item.status, items: [item] };
 }
 
+/**
+ * Full production-like scenario: Proxmox + Glances + NAS composed from existing builders.
+ * full-ok  → all healthy (guests adjusted to healthy RAM so verdict is V pořádku).
+ * full-nas-warn  → NAS svazek 88 % + ha-vm still at 93 % RAM (both show up in hero).
+ * full-guest-warn → ha-vm at 93 % RAM, NAS ok.
+ */
+function createFullMockSnapshot(
+  variant: 'full-ok' | 'full-nas-warn' | 'full-guest-warn',
+): ServerSnapshot {
+  const nasVariant = variant === 'full-nas-warn' ? 'nas-warn' : 'nas-ok';
+  const nas = mockNas(nasVariant);
+  const proxmox = mockProxmox('proxmox-ok'); // ok node + healthy proxmox data
+  // For full-ok lower ha-vm RAM to 60 % so no guest warnings exist.
+  const guests =
+    variant === 'full-ok'
+      ? proxmox.guests.map((g) =>
+          g.vmid === 101 ? { ...g, mem_percent: 60, mem_level: 'ok' as const } : g,
+        )
+      : proxmox.guests; // full-nas-warn / full-guest-warn keep ha-vm at 93 %
+  const proxmoxWithGuests = { ...proxmox, guests };
+  const memPct = 64.8;
+  const used = (TOTAL * memPct) / 100;
+
+  // Build reasons: storage + nas reasons, then guest issue (full-ok has none)
+  const reasons: Reason[] = [];
+  if (nas.items[0]) {
+    const nasItem = nas.items[0];
+    const nasId = nasItem.model ?? nasItem.name;
+    for (const vol of nasItem.volumes) {
+      if (vol.status && vol.status !== 'normal') {
+        reasons.push({
+          kind: 'nas_volume',
+          label: `${vol.label} na ${nasId} ${vol.status === 'degraded' ? 'je degradovaný' : 'je v chybném stavu'}`,
+          value: null,
+          level: 'critical',
+        });
+      } else if (vol.percent != null && vol.percent >= 85) {
+        reasons.push({
+          kind: 'nas_volume',
+          label: `${vol.label} na ${nasId}`,
+          value: vol.percent,
+          level: vol.percent >= 95 ? 'critical' : 'warning',
+        });
+      }
+    }
+  }
+  const severity: Level = reasons.some((r) => r.level === 'critical')
+    ? 'critical'
+    : reasons.length
+      ? 'warning'
+      : 'ok';
+  return {
+    available: true,
+    state: 'ok',
+    host: { title: 'Proxmox (pve)', entry_id: 'demo' },
+    updated_at: new Date().toISOString(),
+    cpu: { percent: 18.6, load: 1.18, load_avg: [1.42, 1.31, 1.18], cores: 4 },
+    memory: {
+      percent: memPct,
+      used_bytes: used,
+      free_bytes: TOTAL - used,
+      total_bytes: TOTAL,
+      level: 'ok',
+    },
+    swap: { percent: 3, used_bytes: 0.24 * GIB, total_bytes: 8 * GIB },
+    disks: mockHostDisks(41),
+    temperatures: mockHostTemperatures(),
+    network: {
+      primary: 'vmbr0',
+      interfaces: [
+        { name: 'vmbr0', rx_bps: 1_284_000, tx_bps: 212_000 },
+        { name: 'enp1s0', rx_bps: 1_280_000, tx_bps: 210_000 },
+      ],
+    },
+    diskio: {
+      primary: 'nvme0n1',
+      disks: [{ name: 'nvme0n1', read_bps: 2_410_000, write_bps: 862_000 }],
+    },
+    processes: { running: 2, total: 312 },
+    up_since: hoursAgo(HOST_UPTIME_H),
+    verdict: { severity, reasons },
+    proxmox: proxmoxWithGuests,
+    vms: { status: 'off', items: [] },
+    nas,
+    thresholds: { memory: [85, 95], disk: [85, 95] },
+  };
+}
+
 export function createMockSnapshot(scenario: ServerScenario = 'ok'): ServerSnapshot {
+  if (scenario === 'full-ok' || scenario === 'full-nas-warn' || scenario === 'full-guest-warn')
+    return createFullMockSnapshot(scenario);
   if (scenario === 'unconfigured')
     return {
       available: false,

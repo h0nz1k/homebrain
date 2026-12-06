@@ -112,7 +112,8 @@ describe('edge labels and tones', () => {
     expect(edgeTone(edge({ speed_mbps: 100, slow: true }))).toBe('slow');
     expect(edgeTone(edge({ type: 'mesh', signal_dbm: -72 }))).toBe('weak');
     expect(edgeTone(edge({ type: 'mesh', signal_dbm: -55 }))).toBeNull();
-    expect(edgeTone(edge({ speed_mbps: 2500 }))).toBe('fast');
+    // 2,5G links render in normal cable colour (chip already shows "2,5G"); keep mesh blue unique.
+    expect(edgeTone(edge({ speed_mbps: 2500 }))).toBeNull();
     expect(edgeTone(edge({ speed_mbps: 1000 }))).toBeNull();
   });
 });

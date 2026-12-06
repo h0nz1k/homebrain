@@ -46,7 +46,9 @@ export const serverStyles = `
   .srv-tile > .srv-trend { margin-top: 0; }
   .srv-tiles > .srv-note { grid-row: span 2; }
 }
-.srv-tile h3, .srv-panel h3 { font-size: 14px; font-weight: 600; color: var(--hb-t2); letter-spacing: 0; }
+.srv-tile h3 { font-size: 14px; font-weight: 600; color: var(--hb-t2); letter-spacing: 0; }
+.srv-panel h3 { font-size: 15px; font-weight: 600; color: var(--hb-t1); letter-spacing: 0; }
+.srv-subheading { font-size: 14px; font-weight: 600; color: var(--hb-t2); margin: 0; }
 .srv-value { font-size: 34px; line-height: 1.15; font-weight: 650; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .srv-value span { color: var(--hb-t2); font-weight: 500; margin-right: 4px; }
 .srv-value .srv-value-prefix { margin-right: 0; }
@@ -181,7 +183,7 @@ export const serverStyles = `
 .srv-guest-head b { font-weight: 600; font-size: 15px; overflow-wrap: anywhere; }
 .srv-guest-head small, .srv-guest-alloc { color: var(--hb-t2); font-size: 13px; font-variant-numeric: tabular-nums; }
 .srv-guest-head .srv-guest-state { margin-left: auto; align-self: center; }
-.srv-guest-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px 20px; }
+.srv-guest-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px 20px; align-items: end; }
 .srv-gm { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .srv-gm > small { color: var(--hb-t2); font-size: 12px; }
 .srv-gm-val { font-size: 14px; font-weight: 500; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
@@ -275,6 +277,79 @@ export const serverStyles = `
   .srv-bar i { transition: none !important; }
 }
 
+/* ─── Zařízení card (device tiles overview) ─────────────────────────────── */
+.srv-devices-card { padding: 20px 24px; display: flex; flex-direction: column; gap: 12px; }
+.srv-devices-heading { font-size: 14px; font-weight: 600; color: var(--hb-t2); letter-spacing: 0; margin: 0; }
+.srv-device-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.srv-device-tiles--skeleton { gap: 12px; }
+
+/* Device tile — tappable button, ≥44 px, icon-left layout */
+.srv-device-tile {
+  appearance: none; background: var(--hb-s1, #fff); border: 1px solid var(--hb-edge, color-mix(in srgb, var(--hb-t1) 10%, transparent));
+  border-radius: 12px; padding: 14px 16px; min-height: 44px; display: grid;
+  grid-template-columns: auto 1fr auto auto; grid-template-rows: auto auto; gap: 2px 12px;
+  align-items: center; text-align: left; font: inherit; color: var(--hb-t1); cursor: pointer;
+  min-width: 0; transition: background var(--hb-dur-1, 120ms);
+}
+.srv-device-tile:hover { background: color-mix(in srgb, var(--hb-t1) 5%, transparent); }
+.srv-device-tile:focus-visible { outline: 2px solid var(--hb-ac); outline-offset: 2px; }
+.srv-device-tile[data-tone='warn'] { border-color: var(--hb-warn); }
+.srv-device-tile[data-tone='crit'] { border-color: var(--hb-crit); }
+.srv-dt-icon { grid-row: 1 / 3; grid-column: 1; display: flex; align-items: center; }
+.srv-dt-body { grid-row: 1; grid-column: 2; display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.srv-dt-name { font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.srv-dt-role { font-size: 12px; color: var(--hb-t2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.srv-dt-status { grid-row: 1; grid-column: 3; align-self: start; }
+.srv-dt-chevron { grid-row: 1 / 3; grid-column: 4; display: flex; align-items: center; padding-left: 4px; color: var(--hb-t2); }
+.srv-dt-values { grid-row: 2; grid-column: 2 / 4; display: flex; flex-wrap: wrap; gap: 2px 10px; font-size: 13px; color: var(--hb-t2); font-variant-numeric: tabular-nums; }
+.srv-dt-values span[data-tone='warn'] { color: var(--hb-warn); font-weight: 600; }
+.srv-dt-values span[data-tone='crit'] { color: var(--hb-crit); font-weight: 600; }
+
+/* ─── Device section header (above each device's cards) ─────────────────── */
+.srv-device-section { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+/* Hairline + 32 px gap above every section except the first */
+.srv-device-section + .srv-device-section { margin-top: 20px; padding-top: 32px; border-top: 1px solid var(--hb-edge, color-mix(in srgb, var(--hb-t1) 10%, transparent)); }
+.srv-section-header {
+  display: grid; grid-template-columns: auto 1fr auto; gap: 2px 12px;
+  align-items: center; padding: 4px 0; min-width: 0;
+}
+.srv-section-header--nas { grid-template-columns: auto 1fr auto auto; }
+/* Icon aligns with the title row only (item 4) */
+.srv-sh-icon { display: flex; align-items: center; grid-row: 1; }
+/* Section header icon: 40 px on desktop, 32 px on phone (overridden below) */
+.srv-sh-icon svg { width: 40px; height: 40px; }
+.srv-sh-name { grid-column: 2; grid-row: 1; align-self: center; font-size: 22px; font-weight: 650; letter-spacing: -0.01em; margin: 0; color: var(--hb-t1); }
+.srv-sh-role { grid-column: 2 / -1; grid-row: 2; font-size: 13px; color: var(--hb-t2); margin: 0; }
+.srv-sh-meta { font-weight: 400; }
+.srv-sh-status { grid-column: 3; grid-row: 1; align-self: center; }
+.srv-sh-right { grid-column: 4; grid-row: 1; align-self: center; }
+/* Disk I/O one-liner inside Disky a úložiště card */
+.srv-disk-io { margin-top: 8px; }
+/* Hairline separator between mounts and storages */
+.srv-hairline { border: none; border-top: 1px solid var(--hb-edge, color-mix(in srgb, var(--hb-t1) 10%, transparent)); margin: 8px 0; }
+
+/* Tablet: 2 tiles per row */
+@media (max-width: 1100px) {
+  .srv-device-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+/* Phone: tiles stack full width, icon left, text right */
+@media (max-width: 560px) {
+  .srv-device-tiles { grid-template-columns: minmax(0, 1fr); }
+  .srv-devices-card { padding: 18px 16px; }
+  .srv-device-tile { grid-template-columns: auto 1fr auto auto; }
+  .srv-dt-icon svg { width: 40px !important; height: 40px !important; }
+  /* Section header: smaller icon and tighter spacing on phone */
+  .srv-sh-icon svg { width: 32px !important; height: 32px !important; }
+  .srv-device-section + .srv-device-section { padding-top: 24px; margin-top: 0; }
+  /* NAS section header phone: status pill inline with title (row 1), subtitle row 2, DSM button row 3 (items 3+4) */
+  .srv-section-header--nas { grid-template-columns: auto 1fr auto; row-gap: 6px; }
+  .srv-section-header--nas .srv-sh-right { grid-column: 2 / -1; grid-row: 3; }
+  .srv-section-header--nas .srv-nas-dsm-link { width: 100%; min-height: 44px; }
+  /* Guest net metric: ↓/↑ always on separate lines on phone */
+  .srv-gm[data-metric='net'] .srv-gm-val { display: flex; flex-direction: column; gap: 1px; }
+  .srv-gm[data-metric='net'] .srv-gm-val span { white-space: nowrap; }
+}
+
 /* NAS (Synology DSM) */
 .srv-nas-section { display: flex; flex-direction: column; gap: 16px; }
 .srv-nas-card { gap: 16px; }
@@ -296,11 +371,13 @@ export const serverStyles = `
 .srv-nas-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 8px 12px; }
 .srv-nas-update { grid-column: 1 / -1; justify-self: start; }
 .srv-nas-update[data-blocked] { font-size: 13px; white-space: normal; }
+/* DSM update info row: normal-contrast (t1), 13 px, with info glyph (item 2) */
+.srv-nas-update-row { display: flex; align-items: center; gap: 5px; color: var(--hb-t1); font-size: 13px; margin: 0; }
 .srv-nas-head-actions { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; flex: none; }
 .srv-nas-bar-row { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .srv-nas-bar-row > :first-child { flex: 1; min-width: 0; }
 .srv-nas-forecast-inline { color: var(--hb-warn); font-weight: 600; font-size: 13px; white-space: nowrap; }
-.srv-nas-badge--warn { color: var(--hb-warn); }
+.srv-nas-badge--warn { color: var(--hb-warn); font-size: 13px; font-weight: 650; }
 .srv-nas-drives .srv-nas-badge--crit { font-size: 14px; font-weight: 700; }
 .srv-nas-warnings { display: flex; flex-wrap: wrap; gap: 4px 12px; }
 .srv-nas-warning { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; color: var(--hb-warn); font-weight: 600; }
@@ -311,13 +388,15 @@ export const serverStyles = `
 .srv-nas-note--warn { color: var(--hb-warn); font-weight: 600; }
 .srv-nas-trends { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; gap: 8px 20px; }
 .srv-nas-trends > .srv-trend { margin-top: 0; }
+.srv-nas-chart { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.srv-nas-chart h3 { margin: 0; font-size: 14px; font-weight: 600; color: var(--hb-t2); }
 @media (max-width: 1050px) {
   .srv-nas-trends { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .srv-nas-trends > :last-child { grid-column: 1 / -1; }
 }
-.srv-nas-dsm-link { display: inline-flex; align-items: center; gap: 4px; font-size: 14px; color: var(--hb-ac); text-decoration: none; font-weight: 500; }
-.srv-nas-dsm-link:hover { text-decoration: underline; }
-.srv-nas-dsm-link:focus-visible { outline: 2px solid var(--hb-ac); outline-offset: 2px; border-radius: 4px; }
+.srv-nas-dsm-link { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 6px 12px; border-radius: 8px; min-height: 36px; border: 1.5px solid color-mix(in srgb, var(--hb-ac) 40%, transparent); font-size: 14px; color: var(--hb-ac); text-decoration: none; font-weight: 500; transition: background var(--hb-dur-1, 120ms); }
+.srv-nas-dsm-link:hover { text-decoration: none; background: color-mix(in srgb, var(--hb-ac) 8%, transparent); }
+.srv-nas-dsm-link:focus-visible { outline: 2px solid var(--hb-ac); outline-offset: 2px; border-radius: 8px; }
 @media (max-width: 560px) {
   .srv-nas-trends { grid-template-columns: minmax(0, 1fr); }
   .srv-nas-facts > div:nth-child(odd):last-child { grid-column: 1 / -1; }
@@ -329,7 +408,11 @@ export const serverStyles = `
 @media (max-width: 560px) {
   .srv-nas-facts[data-count='5'] { column-gap: 12px; }
 }
+.srv-disk-io > span { white-space: nowrap; }
+/* Four facts (uptime lives in the section header): 2 + 2, one row on wide screens. */
+.srv-nas-facts[data-count='4'] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @media (min-width: 1200px) {
+  .srv-nas-facts[data-count='4'] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .srv-nas-facts[data-count='5'] { grid-template-columns: repeat(5, minmax(0, 1fr)); }
   .srv-nas-facts[data-count='5'] > div, .srv-nas-facts[data-count='5'] > div:nth-child(n + 4) { grid-column: auto; }
 }

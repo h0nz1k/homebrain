@@ -427,9 +427,18 @@ for (const state of GW_STATES) {
         } else {
           const charts = page.getByTestId('gateway-card').locator('.gw-chart');
           await expect(charts).toHaveCount(4, { timeout: 20_000 });
+          // Phones fold the charts when the gateway is fine: open the fold before measuring.
+          const fold = page.getByTestId('gateway-charts-fold');
+          if (
+            (await fold.count()) > 0 &&
+            !(await fold.evaluate((d) => (d as HTMLDetailsElement).open))
+          )
+            await fold.locator('summary').click();
           for (const chart of await charts.all()) {
-            const box = await chart.boundingBox();
-            expect(box?.height).toBeGreaterThanOrEqual(64);
+            // Charts size themselves after layout; poll instead of reading the first frame.
+            await expect
+              .poll(async () => (await chart.boundingBox())?.height ?? 0)
+              .toBeGreaterThanOrEqual(64);
           }
         }
         await page.screenshot({ path: screenshotPath(state, theme, w, h), fullPage: true });
