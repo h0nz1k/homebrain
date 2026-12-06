@@ -9,7 +9,7 @@ gate není jistý, spustí víc, ne míň.
 
 | Workflow | Kdy | Co |
 |---|---|---|
-| `ci.yml` | PR (i draft), push na `main` | `gate` (cesty + gitleaks + reuse) → souběžně `js` (lint/typecheck/vitest/build), `python`, `e2e (k/n)` |
+| `ci.yml` | PR (i draft), push na `main` | `gate` (cesty + gitleaks + reuse) → souběžně `js` (lint/typecheck/vitest/build), `python`, `e2e (k/n)` → `ci-ok` (souhrnný verdikt) |
 | `nightly.yml` | týdně (po 03:23 UTC) + ručně | gitleaks celé historie, **celé** e2e na všech projektech (vč. `tablet`), python s nejnovějšími HA deps |
 | `release.yml` | tag `v*` | build + balíček; testy jen když CI daný commit neověřilo |
 
@@ -78,8 +78,45 @@ s `-rs`, důvody přeskočení jsou v logu.
   (`e2e_shards`). Shardy nejsou `fail-fast`, aby bylo vidět všechna selhání.
 - Při selhání se nahraje artefakt `playwright-report-<k>` (HTML report + traces z `test-results/`,
   retence 7 dní): `gh run download <id> -n playwright-report-<k>`.
-- Cache: pnpm store (`setup-node cache: pnpm`), prohlížeče Playwright (`~/.cache/ms-playwright`,
-  klíč = verze Playwright); při zásahu se instalují jen systémové závislosti.
+- Cache: pnpm store (`setup-node cache: pnpm`). Prohlížeče a systémové knihovny nese obraz
+  Playwright (viz níže), nic se neinstaluje.
+
+## Kontejner Playwright, limity kroků, ci-ok
+
+Proč (#202): za 45 běhů `ci.yml` (115 e2e shardů) trvaly samotné testy medián 5,6 min, max. 7,6 min
+na shard a shardy byly vyvážené. Dva shardy ale ztratily 13–14 min v `playwright install-deps
+chromium` (apt z pomalého zrcadla `azure.archive.ubuntu.com`) a jeden zrušil 20min limit jobu.
+`main` nemá povinné checky, takže zrušený shard vedle zeleného `gate` snadno zapadl.
+
+- **Obraz:** `e2e` v `ci.yml` a `e2e-full` v `nightly.yml` běží v kontejneru
+  `mcr.microsoft.com/playwright:v<verze>-noble@sha256:…` (prohlížeče + závislosti uvnitř, bez apt).
+  `ha-compat` zůstává na runneru (docker compose, HA na `127.0.0.1`) a spouští v tomtéž obrazu jen
+  Playwright přes `docker run --network host` (`PW_IMAGE`). Kontejner běží jako root (výchozí
+  v obrazu); Chromium žádné extra přepínače nepotřebuje, `--ipc=host` kvůli `/dev/shm`.
+  `setup-node` (`.nvmrc`) a cache pnpm fungují i v kontejneru.
+- **Kontrola verze:** hned po `pnpm install` krok `Playwright image matches lockfile`
+  (`scripts/ci/check-playwright-image.sh`) porovná `driverVersion` z `/ms-playwright/.docker-info`
+  s `playwright --version`; při neshodě job hned spadne s jasnou hláškou.
+- **Synchronizace:** `tests/python/test_ci_playwright_image.py` (job `python`) hlídá, že všechny
+  odkazy na obraz v `ci.yml` a `nightly.yml` mají tag `v<verze @playwright/test z pnpm-lock.yaml>-noble`,
+  digest `sha256` a jsou totožné. Renovate je seskupuje (`groupName: playwright` v `renovate.json`).
+- **Limity kroků:** setup kroky mají malé `timeout-minutes` (checkout/pnpm/node 3–4, install 6,
+  build 6), Playwright 15 (nightly celá sada 30); limit jobu ≥ jejich součet pro podstatné kroky
+  (`e2e` 30 min). Zaseknutý krok tak spadne sám a srozumitelně, ne až na limitu jobu.
+- **`ci-ok`:** poslední job `ci.yml` (`needs: [gate, js, python, e2e]`, `if: always()`). Projde jen
+  když `gate` je `success` a ostatní `success` nebo `skipped`; vypíše řádek za každý job. **Tento
+  check má být povinný v ochraně větve `main`** (nastavuje vlastník).
+
+Zvednutí Playwright (vždy najednou v jednom PR):
+
+1. `pnpm up -r @playwright/test@<verze>` → `pnpm-lock.yaml`.
+2. Ověřit, že tag existuje: `curl -s https://mcr.microsoft.com/v2/playwright/tags/list`
+   (hledat `v<verze>-noble`).
+3. Digest multi-arch indexu: `docker buildx imagetools inspect mcr.microsoft.com/playwright:v<verze>-noble`
+   (řádek `Digest:`), bez Dockeru `curl -sI -H 'Accept: application/vnd.oci.image.index.v1+json'
+   https://mcr.microsoft.com/v2/playwright/manifests/v<verze>-noble` → `docker-content-digest`.
+4. Nahradit `tag@digest` ve všech třech místech (`ci.yml` `e2e`, `nightly.yml` `PW_IMAGE` a
+   `e2e-full`) a pustit `pytest tests/python/test_ci_playwright_image.py`.
 
 ## Secret scan
 

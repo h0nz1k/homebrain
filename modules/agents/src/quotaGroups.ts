@@ -95,7 +95,7 @@ export function slotLabel(q: Quota): string {
   if (low === 'api') return 'API';
   if (low === 'actions min' || low === 'minuty') return 'minuty';
   const wl = q.window_label?.trim();
-  if (!raw) return wl || q.id;
+  if (!raw) return wl || (q.label ?? 'kvóta');
   // Strip a trailing window token and keep the family/prefix when present —
   // but drop a prefix that only repeats the provider name („Claude week“ → „týden“).
   const stripped = raw.replace(
@@ -256,12 +256,15 @@ function pickSlots(candidates: QuotaSlot[]): {
  * Deterministic: same input → same layout.
  */
 export function groupQuotas(quotas: Quota[]): QuotaLayout {
-  if (!quotas.length) return { rows: [], collapsed: [] };
+  // Exclude unavailable quotas with no provider — they have no row to show and no
+  // meaningful label beyond the raw id (issue #203).
+  const visible = quotas.filter((q) => q.available || (q.provider != null && q.provider !== ''));
+  if (!visible.length) return { rows: [], collapsed: [] };
 
-  const names = [...new Set(quotas.map((q) => splitProvider(q.provider).name))];
+  const names = [...new Set(visible.map((q) => splitProvider(q.provider).name))];
   const buckets = new Map<string, Bucket>();
 
-  for (const q of quotas) {
+  for (const q of visible) {
     const { name, subtitle } = splitProvider(q.provider);
     const { family, secondary } = resolveFamily(name, names);
     const bucketName = familyKey(family);

@@ -11,6 +11,8 @@ export interface Reason {
 export interface Quota {
   id: string;
   available: boolean;
+  /** Czech display name derived from sensor's friendly_name (head-stripped). */
+  label: string | null;
   provider: string | null;
   /** Raw window attribute (`okno`). */
   window: string | null;
