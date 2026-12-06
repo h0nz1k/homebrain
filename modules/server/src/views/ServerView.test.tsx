@@ -184,7 +184,7 @@ describe('Proxmox VE', () => {
     expect(screen.queryByTestId('server-backup-stale')).toBeNull();
   });
 
-  it('hosté: běžící podle CPU, VM jen přidělený disk, rychlost sítě, vypnutý na konci', async () => {
+  it('hosté: běžící podle CPU, VM s guest diskem, rychlost sítě, vypnutý na konci', async () => {
     show('proxmox-ok');
     await screen.findByTestId('server-headline');
     const guests = screen.getAllByTestId('server-proxmox-guest');
@@ -198,7 +198,7 @@ describe('Proxmox VE', () => {
     const [web, ha, db, backup, lab] = guests;
     expect(web!.textContent).toContain(`VM 102`);
     expect(web!.textContent).toContain(`31${NB}% · 4${NB}vCPU`);
-    expect(web!.textContent).toContain(`přiděleno 64,0${NB}GiB`);
+    expect(web!.textContent).toContain(`35,2${NB}GiB${NB}volno`);
     expect(web!.textContent).toContain(`↓${NB}640${NB}kB/s ↑${NB}150${NB}kB/s`);
     expect(web!.textContent).toContain(`běží 36${NB}dní`);
     const ram = ha!.querySelector('.srv-gm[data-tone="warn"]');
@@ -225,7 +225,9 @@ describe('Proxmox VE', () => {
     expect(screen.getByTestId('server-guest-cpu').textContent).toBe(
       `14${NB}% · 2${NB}vCPU7${NB}% celého hostitele`,
     );
-    expect(screen.getByTestId('server-guest-disk').textContent).toBe(`přiděleno 32,0${NB}GiB`);
+    expect(screen.getByTestId('server-guest-disk').textContent).toBe(
+      `10,2${NB}GiB${NB}volno68${NB}%`,
+    );
     const cpuTrend = await screen.findByTestId('server-guest-trend-cpu');
     const memTrend = screen.getByTestId('server-guest-trend-memory');
     expect([...memTrend.querySelectorAll('line')].map((l) => l.getAttribute('y1'))).toEqual([
