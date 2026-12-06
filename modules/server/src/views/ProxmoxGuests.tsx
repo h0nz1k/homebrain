@@ -72,6 +72,12 @@ function memText(guest: ProxmoxGuest) {
 
 /** CT: real usage; VM: PVE only knows the allocation (no guest agent → 0 B used). */
 function diskText(guest: ProxmoxGuest) {
+  // Guest sensor path: show free bytes if available, else percent
+  if (guest.disk_source === 'guest') {
+    if (guest.disk_free_bytes != null) return `${fmtBytes(guest.disk_free_bytes)}\u00a0volno`;
+    if (guest.disk_percent != null) return fmtPct(guest.disk_percent);
+    return null;
+  }
   if (guest.disk_bytes != null && guest.disk_max_bytes != null)
     return `${fmtBytes(guest.disk_bytes)} z ${fmtBytes(guest.disk_max_bytes)}`;
   if (guest.disk_max_bytes != null) return `přiděleno ${fmtBytes(guest.disk_max_bytes)}`;

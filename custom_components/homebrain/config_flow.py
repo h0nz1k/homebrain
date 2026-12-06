@@ -51,7 +51,7 @@ from .robots.config import (
 )
 from .robots.discovery import discover_bindings, discover_floor, missing_bindings
 from .roles import ASSIGNABLE_ROLES, CONF_ROLES
-from .server.rules import BACKUP_MAX_AGE, BACKUP_MAX_AGE_DAYS, BACKUP_MAX_AGE_RANGE
+from .server.rules import BACKUP_MAX_AGE, BACKUP_MAX_AGE_DAYS, BACKUP_MAX_AGE_RANGE, GUEST_DISKS
 from .server.rules import OPTION as SERVER_OPTION
 from .today import coffee
 
@@ -628,32 +628,102 @@ class HomeBrainOptionsFlow(config_entries.OptionsFlow):
         return self.async_show_form(step_id="heating", data_schema=schema, errors=errors)
 
     async def async_step_server(self, user_input: dict[str, Any] | None = None) -> FlowResult:
-        """Server: age limit of the last Proxmox backup (days)."""
+        """Server: Proxmox backup age limit + optional guest-disk sensor assignment per VM."""
+        from homeassistant.helpers import device_registry as dr
+        from homeassistant.helpers import entity_registry as er
+
+        from .server.proxmox import _GUEST, PROXMOX
+
+        def proxmox_vms() -> list[tuple[int, str]]:
+            """Return [(vmid, name)] for each registered PVE VM, sorted by vmid."""
+            entries = self.hass.config_entries.async_entries(PROXMOX)
+            if not entries:
+                return []
+            entry_id = entries[0].entry_id
+            prefix = f"{entry_id}_"
+            reg = er.async_get(self.hass)
+            devices_reg = dr.async_get(self.hass)
+            vms: dict[int, str] = {}
+            for ent in er.async_entries_for_config_entry(reg, entry_id):
+                if ent.platform != PROXMOX or not ent.unique_id.startswith(prefix):
+                    continue
+                suffix = ent.unique_id[len(prefix) :]
+                m = _GUEST.fullmatch(suffix)
+                if m and m.group(2) == "vm":
+                    vmid = int(m.group(1))
+                    if vmid not in vms:
+                        device = devices_reg.async_get(ent.device_id) if ent.device_id else None
+                        name = (device.name_by_user or device.name) if device else None
+                        vms[vmid] = name or str(vmid)
+            return sorted(vms.items())
+
+        vms = proxmox_vms()
+        current_server: dict[str, Any] = self.config_entry.options.get(SERVER_OPTION) or {}
+        current_disks: dict[str, dict[str, str]] = current_server.get(GUEST_DISKS) or {}
+
         if user_input is not None:
-            days = int(user_input.get(BACKUP_MAX_AGE) or BACKUP_MAX_AGE_DAYS)
+            try:
+                days = int(user_input.get(BACKUP_MAX_AGE) or BACKUP_MAX_AGE_DAYS)
+            except (TypeError, ValueError):
+                days = BACKUP_MAX_AGE_DAYS
+            guest_disks: dict[str, dict[str, str]] = {}
+            for vmid, _ in vms:
+                pct = user_input.get(f"vm_{vmid}_percent") or None
+                free = user_input.get(f"vm_{vmid}_free") or None
+                vm_entry: dict[str, str] = {}
+                if pct:
+                    vm_entry["percent"] = pct
+                if free:
+                    vm_entry["free"] = free
+                if vm_entry:
+                    guest_disks[str(vmid)] = vm_entry
+            server_opts: dict[str, Any] = {BACKUP_MAX_AGE: days}
+            if guest_disks:
+                server_opts[GUEST_DISKS] = guest_disks
             return self.async_create_entry(
                 title="",
-                data={**self.config_entry.options, SERVER_OPTION: {BACKUP_MAX_AGE: days}},
+                data={**self.config_entry.options, SERVER_OPTION: server_opts},
             )
-        current = (self.config_entry.options.get(SERVER_OPTION) or {}).get(BACKUP_MAX_AGE)
+
+        current = current_server.get(BACKUP_MAX_AGE)
         low, high = BACKUP_MAX_AGE_RANGE
-        schema = vol.Schema(
-            {
-                vol.Required(BACKUP_MAX_AGE, default=int(current or BACKUP_MAX_AGE_DAYS)): vol.All(
-                    selector.NumberSelector(
-                        selector.NumberSelectorConfig(
-                            min=low,
-                            max=high,
-                            step=1,
-                            unit_of_measurement="d",
-                            mode=selector.NumberSelectorMode.BOX,
-                        )
-                    ),
-                    vol.Coerce(int),
+        fields: dict[Any, Any] = {
+            vol.Required(BACKUP_MAX_AGE, default=int(current or BACKUP_MAX_AGE_DAYS)): vol.All(
+                selector.NumberSelector(
+                    selector.NumberSelectorConfig(
+                        min=low,
+                        max=high,
+                        step=1,
+                        unit_of_measurement="d",
+                        mode=selector.NumberSelectorMode.BOX,
+                    )
+                ),
+                vol.Coerce(int),
+            )
+        }
+        # One EntitySelector pair per VM: senzor využití disku % + volné místo.
+        for vmid, _vm_name in vms:
+            vm_disks = current_disks.get(str(vmid)) or {}
+            fields[
+                vol.Optional(
+                    f"vm_{vmid}_percent",
+                    description={"suggested_value": vm_disks.get("percent")},
                 )
-            }
+            ] = selector.EntitySelector(selector.EntitySelectorConfig(domain="sensor"))
+            fields[
+                vol.Optional(
+                    f"vm_{vmid}_free",
+                    description={"suggested_value": vm_disks.get("free")},
+                )
+            ] = selector.EntitySelector(selector.EntitySelectorConfig(domain="sensor"))
+
+        vm_list = ", ".join(f"VM\u00a0{vmid} ({name})" for vmid, name in vms) if vms else "žádné VM"
+        schema = vol.Schema(fields)
+        return self.async_show_form(
+            step_id="server",
+            data_schema=schema,
+            description_placeholders={"vm_list": vm_list},
         )
-        return self.async_show_form(step_id="server", data_schema=schema)
 
     async def async_step_agents(self, user_input: dict[str, Any] | None = None) -> FlowResult:
         """Agenti: the monitoring status sensor (siblings by prefix) + AgentsMonitoring URL."""
