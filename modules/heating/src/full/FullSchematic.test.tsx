@@ -176,4 +176,29 @@ describe('FullSchematic (live data)', () => {
     expect(text('stub_tank_solar_out')).toBe('do soláru');
     expect(text('stub_valve_dhw_a')).toBe('do horní části (TUV)');
   });
+
+  it('outdoor tag: renders temperature value from snap.outdoor.temp', () => {
+    render(<FullSchematic snap={buildMockSnapshot('heating', 0, NOW)} theme="dark" />);
+    const tag = document.querySelector('[data-testid="heating-full-outdoor"]');
+    expect(tag).toBeTruthy();
+    // Both text nodes present (label + value)
+    const texts = Array.from(tag!.querySelectorAll('text'));
+    expect(texts.length).toBeGreaterThanOrEqual(2);
+    // Value text contains a number (non-dashed), mock outdoor temp is −1,8 °C
+    const valueText = texts[1]!.textContent ?? '';
+    expect(valueText).toMatch(/\d/u);
+    expect(valueText).toContain('°C');
+  });
+
+  it('outdoor tag: shows – with no-data class when outdoor.temp is null', () => {
+    const snap = buildMockSnapshot('heating', 0, NOW);
+    snap.outdoor.temp = null;
+    render(<FullSchematic snap={snap} theme="dark" />);
+    const tag = document.querySelector('[data-testid="heating-full-outdoor"]');
+    expect(tag).toBeTruthy();
+    const texts = Array.from(tag!.querySelectorAll('text'));
+    const valText = texts[1]!;
+    expect(valText.textContent?.trim()).toBe('\u2013');
+    expect(valText.getAttribute('class')).toContain('fs-nodata');
+  });
 });

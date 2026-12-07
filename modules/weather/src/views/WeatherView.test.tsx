@@ -100,4 +100,38 @@ describe('WeatherView', () => {
     const bad = createWsAdapter({ sendMessagePromise: () => Promise.resolve({}) } as never);
     await expect(bad.fetch()).rejects.toThrow('Neplatná');
   });
+
+  it('U domu cell: shown with delta text when t_house present in fixture', async () => {
+    setWeatherAdapterFactory(() => createMockWeatherAdapter('default'));
+    render(<WeatherView />);
+    const cell = await screen.findByTestId('weather-house-temp');
+    expect(cell).toBeTruthy();
+    // value must contain a number and °C
+    const val = cell.querySelector('.wx-val');
+    expect(val?.textContent).toMatch(/\d/u);
+    expect(val?.textContent).toContain('°C');
+    // sub must have sign (+/−) and 'proti stanici'
+    const sub = cell.querySelector('.wx-sub');
+    expect(sub?.textContent).toMatch(/^[+−±]/u);
+    expect(sub?.textContent).toContain('proti\u00a0stanici');
+  });
+
+  it('U domu cell: hidden when t_house is null', async () => {
+    setWeatherAdapterFactory(() => {
+      const base = createMockWeatherAdapter('default');
+      return {
+        ...base,
+        fetch: async () => {
+          const snap = await base.fetch();
+          // Remove t_house from station values to simulate unbound key
+          // eslint-disable-next-line @typescript-eslint/no-unused-vars
+          const { t_house: _unused, ...rest } = snap.station.values;
+          return { ...snap, station: { ...snap.station, values: rest } };
+        },
+      };
+    });
+    render(<WeatherView />);
+    await screen.findByTestId('weather-now-temp'); // wait for data
+    expect(screen.queryByTestId('weather-house-temp')).toBeNull();
+  });
 });

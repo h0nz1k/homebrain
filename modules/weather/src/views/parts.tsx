@@ -51,14 +51,16 @@ export function Cell({
   value,
   unit,
   sub,
+  testId,
 }: {
   label: string;
   value: string;
   unit?: string;
   sub?: ReactNode;
+  testId?: string;
 }) {
   return (
-    <div className="wx-cell">
+    <div className="wx-cell" data-testid={testId}>
       <span className="wx-lbl">{label}</span>
       <span className="wx-val">
         {value}

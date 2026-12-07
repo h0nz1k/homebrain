@@ -2,7 +2,7 @@ import { Fragment, useId, useState, type ReactNode } from 'react';
 import { HEATING_LOGO_ROOT, useHeatingLogoManifest } from '../logo.js';
 import type { HeatingSnapshot } from '../types.js';
 import { logoFile, usePageTheme } from '../views/Schematic.js';
-import { fullState, type FullState, type PipeState, type Tri } from './fullState.js';
+import { fullState, fsT, type FullState, type PipeState, type Tri } from './fullState.js';
 import { FULL_GEOMETRY as G } from './geometry.gen.js';
 import {
   Aquarium,
@@ -28,6 +28,13 @@ import {
 import type { GeoLabel } from './types.js';
 
 export const FULL_CANVAS = { w: G.canvas[0]!, h: G.canvas[1]! };
+
+/**
+ * Position of the outdoor temperature tag: in the outdoor air zone, to the left of the
+ * rybarna exterior wall (x < G.regions.rybarna[0] = 288), well above grade (< 950).
+ * Must not overlap the Architecture, pipes or existing labels in that area.
+ */
+const OUTDOOR_TAG = { x: 155, y: 240 } as const;
 
 /** Payload field behind each readout / device (service view shows the PLC address of the map). */
 const SERVICE_FIELD: Record<string, string> = {
@@ -959,6 +966,33 @@ export function FullSchematic({ snap, service = false, theme }: FullSchematicPro
       </g>
       <FishState st={st} />
       <PoolCard st={st} />
+      {/* outdoor temperature tag – secondary north-wall probe (heat-pump regulation) */}
+      <g data-testid="heating-full-outdoor" data-label-group="outdoor_house">
+        <text
+          x={OUTDOOR_TAG.x}
+          y={OUTDOOR_TAG.y}
+          fontSize="13"
+          textAnchor="middle"
+          className="fs-t fs-t-s"
+          stroke="var(--fs-bg)"
+          strokeWidth="4"
+          paintOrder="stroke"
+        >
+          Venku · sever
+        </text>
+        <text
+          x={OUTDOOR_TAG.x}
+          y={OUTDOOR_TAG.y + 22}
+          fontSize="18"
+          textAnchor="middle"
+          className={`fs-t ${snap.outdoor.temp == null ? 'fs-nodata' : 'fs-t-m'}`}
+          stroke="var(--fs-bg)"
+          strokeWidth="4"
+          paintOrder="stroke"
+        >
+          {fsT(snap.outdoor.temp) ?? '\u2013'}
+        </text>
+      </g>
       {service && (
         <text
           x={G.arch.blockR + 360}

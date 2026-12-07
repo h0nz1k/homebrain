@@ -313,6 +313,19 @@ function StationCard({ d, now }: { d: WeatherSnapshot; now: number }) {
           unit="°C"
           sub={val('indoor_rh') != null ? `${nf(val('indoor_rh'), 0)} %` : undefined}
         />
+        {val('t_house') != null && (
+          <Cell
+            label="U domu"
+            value={nf(val('t_house'))}
+            unit="°C"
+            sub={
+              t != null
+                ? `${signed(val('t_house')! - t)}\u00a0°C\u00a0proti\u00a0stanici`
+                : undefined
+            }
+            testId="weather-house-temp"
+          />
+        )}
       </div>
     </Card>
   );
