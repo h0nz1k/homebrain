@@ -34,7 +34,8 @@ export const FULL_CANVAS = { w: G.canvas[0]!, h: G.canvas[1]! };
  * rybarna exterior wall (x < G.regions.rybarna[0] = 288), well above grade (< 950).
  * Must not overlap the Architecture, pipes or existing labels in that area.
  */
-const OUTDOOR_TAG = { x: 155, y: 240 } as const;
+/** Outdoor probe chip in the air outside the rybárna's north wall, just above grade (950). */
+const OUTDOOR_TAG = { x: 47, y: 912 } as const;
 
 /** Payload field behind each readout / device (service view shows the PLC address of the map). */
 const SERVICE_FIELD: Record<string, string> = {
@@ -966,31 +967,19 @@ export function FullSchematic({ snap, service = false, theme }: FullSchematicPro
       </g>
       <FishState st={st} />
       <PoolCard st={st} />
-      {/* outdoor temperature tag – secondary north-wall probe (heat-pump regulation) */}
       <g data-testid="heating-full-outdoor" data-label-group="outdoor_house">
+        <Sensor c={[OUTDOOR_TAG.x, OUTDOOR_TAG.y]} />
         <text
-          x={OUTDOOR_TAG.x}
-          y={OUTDOOR_TAG.y}
-          fontSize="13"
-          textAnchor="middle"
-          className="fs-t fs-t-s"
+          x={OUTDOOR_TAG.x + 11}
+          y={OUTDOOR_TAG.y + 5.1}
+          fontSize="15"
+          className="fs-t fs-t-p"
           stroke="var(--fs-bg)"
           strokeWidth="4"
           paintOrder="stroke"
         >
-          Venku · sever
-        </text>
-        <text
-          x={OUTDOOR_TAG.x}
-          y={OUTDOOR_TAG.y + 22}
-          fontSize="18"
-          textAnchor="middle"
-          className={`fs-t ${snap.outdoor.temp == null ? 'fs-nodata' : 'fs-t-m'}`}
-          stroke="var(--fs-bg)"
-          strokeWidth="4"
-          paintOrder="stroke"
-        >
-          {fsT(snap.outdoor.temp) ?? '\u2013'}
+          T venku · sever
+          <Reading value={fsT(snap.outdoor.temp)} />
         </text>
       </g>
       {service && (

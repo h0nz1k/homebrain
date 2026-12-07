@@ -126,6 +126,7 @@ export const weatherStyles = `
 .wx-daily{grid-column:span 7}.wx-sources{grid-column:span 5}
 .wx-cells{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border:0;border-radius:var(--hb-radius-md,14px);overflow:hidden;background:transparent;gap:4px;margin-top:auto}
 .wx-cell{background:var(--hb-fill,var(--hb-s2));border-radius:var(--hb-radius-xs,6px);padding:10px 12px;display:flex;flex-direction:column;gap:2px;min-width:0}
+.wx-cell--wide{grid-column:1/-1}
 .wx-val{font-size:16px;font-weight:600;white-space:nowrap}
 .wx-val small{font-size:12px;font-weight:500;color:var(--hb-t2)}
 .wx-sub{font-size:13px;color:var(--hb-t2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

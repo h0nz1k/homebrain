@@ -260,7 +260,7 @@ export function buildMockSnapshot(scenario: WeatherScenario = 'default'): Weathe
       values: {
         t2m: v(7.8, '°C'),
         // Secondary outdoor probe (north wall, heat-pump regulation); synthetic: warmer at night.
-        t_house: v(10.6, '°C'),
+        t_house: v(7.1, '°C'),
         rh: v(84, '%'),
         td2m: v(5.3, '°C'),
         feels_like: v(5.9, '°C'),

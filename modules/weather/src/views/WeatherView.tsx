@@ -242,6 +242,11 @@ function StationCard({ d, now }: { d: WeatherSnapshot; now: number }) {
           : 'nedostupné';
   const updated = s.updated_at ? (now - Date.parse(s.updated_at)) / 1000 : null;
   const t = d.current.t2m;
+  // Delta vs station must come from the raw station measurement, not from current.t2m which
+  // may fall back to the model blend when the station lacks t2m (see coordinator._current()).
+  // Show the delta only when the station is fresh and has a numeric t2m reading.
+  const stationT2m: number | null =
+    s.status === 'fresh' && typeof s.values.t2m?.v === 'number' ? (s.values.t2m.v as number) : null;
   return (
     <Card
       title="Naměřeno"
@@ -315,15 +320,16 @@ function StationCard({ d, now }: { d: WeatherSnapshot; now: number }) {
         />
         {val('t_house') != null && (
           <Cell
-            label="U domu"
+            label={'Venku u\u00a0domu (sever)'}
             value={nf(val('t_house'))}
             unit="°C"
             sub={
-              t != null
-                ? `${signed(val('t_house')! - t)}\u00a0°C\u00a0proti\u00a0stanici`
+              stationT2m != null
+                ? `${signed(val('t_house')! - stationT2m)}\u00a0°C oproti\u00a0stanici`
                 : undefined
             }
             testId="weather-house-temp"
+            wide
           />
         )}
       </div>

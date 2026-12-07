@@ -52,15 +52,18 @@ export function Cell({
   unit,
   sub,
   testId,
+  wide = false,
 }: {
   label: string;
   value: string;
   unit?: string;
   sub?: ReactNode;
   testId?: string;
+  /** Full-width row (optional extra reading that would otherwise orphan the grid). */
+  wide?: boolean;
 }) {
   return (
-    <div className="wx-cell" data-testid={testId}>
+    <div className={wide ? 'wx-cell wx-cell--wide' : 'wx-cell'} data-testid={testId}>
       <span className="wx-lbl">{label}</span>
       <span className="wx-val">
         {value}
