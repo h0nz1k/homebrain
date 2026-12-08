@@ -119,7 +119,7 @@ describe('Historie poruch (Poruchy a upozornění)', () => {
     expect(screen.queryAllByTestId('heating-fault-record')).toHaveLength(0);
     expect(
       screen.getByTestId('heating-fault-counters-quiet').querySelector('summary')?.textContent,
-    ).toBe('Žádný havarijní stav (4 hlídaných)');
+    ).toBe('Žádný havarijní stav nenastal (4 čítače)');
   });
 
   it('older map without the sections: no card, the rest of the tab is unchanged', async () => {

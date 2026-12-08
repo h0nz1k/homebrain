@@ -125,6 +125,23 @@ faults:
   - {key: f_02, page: 8, var: R7100.1, label: "Nízký tlak sání"}
   - {key: f_11, page: 8, var: R7102.2, label: "Porucha čidla venkovní teploty"}
 
+# Optional: the regulation's own fault log (read-only, same polling as any page). Each entry
+# = time (LREAL, seconds since 1970 on the PLC clock → converted with plc_utc_offset_minutes)
+# + fault number (USINT, 0 = empty slot). Number N shows the label of fault key f_NN above;
+# unknown numbers show as "Porucha č. N". Leave the section out and the card stays hidden.
+# fault_history:
+#   page: 8
+#   entries:
+#     - {time: R9300, code: R9340}
+#     - {time: R9304, code: R9341}
+#     # … one line per slot (the regulation usually keeps 10)
+
+# Optional: emergency-state counters (INT = how many times it happened). `key` becomes the
+# entity id suffix (sensor.heating_fault_counter_<key>), lowercase letters, digits and _ only.
+# fault_counters:
+#   - {key: max_discharge, label: "MAX tlak výtlačných par", page: 8, var: R9360}
+#   - {key: min_suction_temp, label: "MIN T sacích par < −8 °C", page: 8, var: R9362}
+
 # Time programs: `slots` = [[on_var, off_var], …]; optional `days` (1 = Monday … 7 = Sunday)
 # overrides `slots` for that weekday. 00:00–00:00 / equal times are skipped.
 schedules:

@@ -311,10 +311,11 @@ export const heatingStyles = `
 .ht-fault-log { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; font-size: 14px; }
 .ht-fault-log li { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; padding: 9px 0; border-bottom: 1px solid color-mix(in srgb, var(--hb-t1) 7%, transparent); }
 .ht-fault-log li:last-child { border-bottom: 0; }
-.ht-fault-when { color: var(--hb-t2); font-variant-numeric: tabular-nums; white-space: nowrap; min-width: 8.5ch; }
+.ht-fault-when { color: var(--hb-t2); font-variant-numeric: tabular-nums; white-space: nowrap; min-width: 5.9em; }
 .ht-fault-what { font-weight: 550; }
 .ht-fault-empty { color: var(--hb-t2); font-size: 14px; padding: 4px 0; }
 .ht-fault-counters h4 { font-size: 13px; font-weight: 600; color: var(--hb-t2); margin: 4px 0 2px; }
+.ht-fault-counters .ht-kv span { color: var(--hb-t1); }
 .ht-fault-counters .ht-kv b { color: var(--hb-warn); font-variant-numeric: tabular-nums; }
 .ht-fault-quiet summary { cursor: pointer; color: var(--hb-t2); font-size: 13px; padding: 8px 0; }
 .ht-fault-quiet .ht-kv li { padding: 7px 0; font-size: 13px; }

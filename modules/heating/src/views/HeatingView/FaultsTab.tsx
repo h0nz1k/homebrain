@@ -64,7 +64,7 @@ function FaultHistoryCard({ snap }: { snap: HeatingSnapshot }) {
             <details className="ht-fault-quiet" data-testid="heating-fault-counters-quiet">
               <summary>
                 {fired.length === 0 && allZero
-                  ? `Žádný havarijní stav (${quiet.length} hlídaných)`
+                  ? `Žádný havarijní stav nenastal (${czCount(quiet.length, 'čítač', 'čítače', 'čítačů')})`
                   : allZero
                     ? `Bez výskytu: ${quiet.length}`
                     : `Ostatní: ${quiet.length}`}
