@@ -53,6 +53,13 @@ def backup_max_age_days(hass: HomeAssistant) -> int:
     return rules.BACKUP_MAX_AGE_DAYS
 
 
+def _guest_disk_options(hass: HomeAssistant) -> dict[str, dict[str, str]]:
+    """Return guest_disks option: {vmid_str: {percent?: entity_id, free?: entity_id}}."""
+    for entry in hass.config_entries.async_entries(DOMAIN):
+        return (entry.options.get(rules.OPTION) or {}).get(rules.GUEST_DISKS) or {}
+    return {}
+
+
 def _rates(hass: HomeAssistant) -> CounterRates:
     """Previous guest network counters (memory only, shared by all panels)."""
     data = hass.data.setdefault(DOMAIN, {})
@@ -64,7 +71,9 @@ def _rates(hass: HomeAssistant) -> CounterRates:
 
 async def async_snapshot(hass: HomeAssistant, use_api: bool = True) -> dict[str, Any]:
     snap = build_snapshot(hass)
-    proxmox = build_proxmox(hass, backup_max_age_days(hass), _rates(hass))
+    proxmox = build_proxmox(
+        hass, backup_max_age_days(hass), _rates(hass), _guest_disk_options(hass)
+    )
     nas = build_nas(hass)
     collect_vms = proxmox["status"] == "off"
     vms = {"status": "off", "items": []}

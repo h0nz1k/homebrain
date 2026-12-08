@@ -31,7 +31,7 @@
           "roles": "Users and roles",
           "people": "Who is home",
           "heating": "Heating – Tecomat PLC",
-          "server": "Server – backups",
+          "server": "Server – backups and VM disks",
           "agents": "Agents – monitoring",
           "communication": "Communication hub"
         }
@@ -349,7 +349,7 @@
       },
       "server": {
         "title": "Server",
-        "description": "Proxmox VE backups: the last backup older than this limit is a warning, twice as old is critical.",
+        "description": "Proxmox VE backups: the last backup older than this limit is a warning, twice as old is critical.\n\nVMs without the QEMU guest agent do not report used disk to Proxmox. For each VM below you can pick a sensor from inside the VM: disk usage (%) and/or free space. Leave a field empty and the disk stays unknown.",
         "data": {
           "backup_max_age_days": "Backup age limit"
         }

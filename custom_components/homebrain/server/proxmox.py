@@ -19,6 +19,17 @@ from .rates import CounterRates
 PROXMOX: Final = "proxmoxve"
 _GUEST: Final = re.compile(r"(\d+)_(vm|container)_(.+)")
 _DURATION: Final = {"ms": 0.001, "s": 1, "min": 60, "h": 3600, "d": 86400}
+_DISK_UNITS: Final[dict[str, float]] = {
+    "B": 1,
+    "kB": 1e3,
+    "MB": 1e6,
+    "GB": 1e9,
+    "TB": 1e12,
+    "KiB": 1024.0,
+    "MiB": 1024.0**2,
+    "GiB": 1024.0**3,
+    "TiB": 1024.0**4,
+}
 States = dict[str, State]
 
 
@@ -72,9 +83,46 @@ def _round(value: float | None, digits: int = 1) -> float | None:
     return round(value, digits) if value is not None else None
 
 
+def _sensor_value(state: State | None) -> float | None:
+    """Finite non-negative number from a guest sensor; missing or garbage = ``None``."""
+    if state is None or state.state in _MISSING:
+        return None
+    try:
+        value = float(state.state)
+    except ValueError:
+        return None
+    return value if math.isfinite(value) and value >= 0 else None
+
+
+def _guest_disk(ext_disk: dict[str, State | None]) -> tuple[float | None, float | None]:
+    """(percent used, free bytes) from sensors inside a VM.
+
+    Only a size unit from ``_DISK_UNITS`` is trusted: a missing or unknown unit makes the
+    free space unknown rather than silently read as bytes. Nothing is derived from the PVE
+    virtual disk size – it is not the size of the filesystem inside the VM.
+    """
+    percent = _sensor_value(ext_disk.get("percent"))
+    if percent is not None and percent > 100:
+        percent = None
+    free_state = ext_disk.get("free")
+    unit = free_state.attributes.get("unit_of_measurement") if free_state else None
+    factor = _DISK_UNITS.get(unit) if unit else None
+    free = _sensor_value(free_state)
+    return percent, free * factor if free is not None and factor is not None else None
+
+
 def _guest(
-    vmid: int, kind: str, name: str, states: States, rates: CounterRates | None = None
+    vmid: int,
+    kind: str,
+    name: str,
+    states: States,
+    rates: CounterRates | None = None,
+    ext_disk: dict[str, State | None] | None = None,
 ) -> dict[str, Any]:
+    """Build the guest payload. ``ext_disk`` carries pre-fetched sensor State objects
+    for VM disk when PVE reports 0 (no guest agent): {'percent': State, 'free': State}.
+    PVE data takes priority when disk > 0 (containers are never modified); guest sensors
+    yield only the percent and free bytes, ``disk_bytes`` then stays ``None``."""
     status = _value(states, "status")
     if status is None:
         status = {True: "running", False: "stopped"}.get(_binary(states, "running"))
@@ -92,7 +140,18 @@ def _guest(
     netout, netout_bytes = _network(states, "netout", rates, (vmid, kind, "out"))
     cpu = _number(states, "cpu")
     cpus = _number(states, "max_cpu")
+
+    # CT and a VM with guest-agent data: PVE is authoritative. A VM without it may have
+    # sensors from inside the VM; used bytes stay unknown (the threshold follows the percent).
+    disk_source: str | None = "pve" if kind != "vm" or disk is not None else None
     disk_percent = _percent(disk, disk_max)
+    disk_free_bytes: float | None = None
+    if disk_source is None and ext_disk:
+        guest_percent, guest_free = _guest_disk(ext_disk)
+        if guest_percent is not None or guest_free is not None:
+            disk_source = "guest"
+            disk_percent, disk_free_bytes = guest_percent, guest_free
+
     running = status == "running"
     return {
         "vmid": vmid,
@@ -108,6 +167,8 @@ def _guest(
         "disk_bytes": disk,
         "disk_max_bytes": disk_max,
         "disk_percent": disk_percent,
+        "disk_free_bytes": disk_free_bytes,
+        "disk_source": disk_source,
         "netin_bps": _round(netin) if running or status is None else None,
         "netout_bps": _round(netout) if running or status is None else None,
         "netin_bytes": netin_bytes,
@@ -182,7 +243,14 @@ def build_proxmox(
     hass: HomeAssistant,
     backup_max_age_days: float = rules.BACKUP_MAX_AGE_DAYS,
     rates: CounterRates | None = None,
+    guest_disks: dict[str, dict[str, str]] | None = None,
 ) -> dict[str, Any]:
+    """Build the Proxmox snapshot payload.
+
+    ``guest_disks`` maps vmid string to ``{'percent': entity_id, 'free': entity_id}``.
+    When a VM has no PVE disk data (guest agent absent) and an assignment exists the
+    disk values are read from those sensors. PVE data (> 0) always takes priority.
+    """
     entries = hass.config_entries.async_entries(PROXMOX)
     result: dict[str, Any] = {
         "status": "off",
@@ -298,7 +366,17 @@ def build_proxmox(
         if vmid in running:
             states["running"] = running[vmid]
         name = names.get((vmid, kind), str(vmid))
-        result["guests"].append(_guest(vmid, kind, name, states, rates))
+        ext_disk: dict[str, State | None] | None = None
+        if kind == "vm" and guest_disks:
+            cfg = guest_disks.get(str(vmid)) or {}
+            if cfg:
+                pct_eid = cfg.get("percent")
+                free_eid = cfg.get("free")
+                ext_disk = {
+                    "percent": hass.states.get(pct_eid) if pct_eid else None,
+                    "free": hass.states.get(free_eid) if free_eid else None,
+                }
+        result["guests"].append(_guest(vmid, kind, name, states, rates, ext_disk))
     if rates is not None:
         rates.prune({(vmid, kind, way) for vmid, kind in guests for way in ("in", "out")})
     # Running first, busiest CPU on top; stopped guests by ID at the end.

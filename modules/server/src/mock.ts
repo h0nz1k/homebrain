@@ -39,7 +39,11 @@ export type ServerScenario =
   /** Production-like (Proxmox + Glances + NAS) full scenarios for the by-device layout. */
   | 'full-ok'
   | 'full-nas-warn'
-  | 'full-guest-warn';
+  | 'full-guest-warn'
+  /** Proxmox: VM with guest-disk sensor at ≥ threshold (shows disk warning in header). */
+  | 'proxmox-guest-disk-warn'
+  /** Proxmox: running VM without any disk assignment (shows "neznámé"). */
+  | 'proxmox-vm-no-assign';
 
 const GIB = 1024 ** 3;
 const TOTAL = 31.2 * GIB;
@@ -87,6 +91,8 @@ const guestRow = (g: Partial<ProxmoxGuest> & Pick<ProxmoxGuest, 'vmid' | 'name' 
     disk_bytes: null,
     disk_max_bytes: null,
     disk_percent: null,
+    disk_free_bytes: null,
+    disk_source: null as 'pve' | 'guest' | null,
     netin_bps: null,
     netout_bps: null,
     netin_bytes: null,
@@ -100,10 +106,27 @@ const guestRow = (g: Partial<ProxmoxGuest> & Pick<ProxmoxGuest, 'vmid' | 'name' 
 };
 
 /**
- * Synthetic guests: one VM at 93 % RAM, a CT still on its first network sample, one stopped.
+ * Guest-sensor disk of a VM (`disk_source: 'guest'`) as the backend sends it: percent and free
+ * space from inside the VM, used bytes unknown; the allocation from Proxmox stays alongside.
+ */
+const guestDisk = (allocatedGib: number, percent: number, freeGib: number) => ({
+  disk_bytes: null,
+  disk_max_bytes: allocatedGib * GIB,
+  disk_percent: percent,
+  disk_free_bytes: freeGib * GIB,
+  disk_source: 'guest' as const,
+});
+
+/**
+ * Synthetic guests: one VM at 93 % RAM, two VMs with a disk sensor from inside the VM
+ * (`diskWarn` pushes `web` over the 85 % threshold), a CT still on its first network sample,
+ * one stopped; `noAssignVm` adds a running VM without any disk sensor assigned.
  * Guest rates sum below the host bridge (vmbr0 ↓ 1,3 MB/s, ↑ 212 kB/s) – the bridge carries them all.
  */
-function mockGuests(busy: boolean): ProxmoxGuest[] {
+function mockGuests(
+  busy: boolean,
+  opts: { diskWarn?: boolean; noAssignVm?: boolean } = {},
+): ProxmoxGuest[] {
   const up = hoursAgo(36 * 24 + 4);
   return [
     guestRow({
@@ -116,7 +139,7 @@ function mockGuests(busy: boolean): ProxmoxGuest[] {
       mem_max_bytes: 4 * GIB,
       mem_percent: 93,
       up_since: up,
-      disk_max_bytes: 32 * GIB,
+      ...guestDisk(32, 68, 10.2),
       netin_bps: 42_300,
       netout_bps: 18_100,
       netin_bytes: 118 * GIB,
@@ -132,7 +155,7 @@ function mockGuests(busy: boolean): ProxmoxGuest[] {
       mem_max_bytes: 8 * GIB,
       mem_percent: 38.8,
       up_since: up,
-      disk_max_bytes: 64 * GIB,
+      ...(opts.diskWarn ? guestDisk(64, 87, 8.3) : guestDisk(64, 45, 35.2)),
       netin_bps: 640_000,
       netout_bps: 150_000,
       netin_bytes: 2.1 * 1024 * GIB,
@@ -151,6 +174,7 @@ function mockGuests(busy: boolean): ProxmoxGuest[] {
       disk_bytes: 9.3 * GIB,
       disk_max_bytes: 30 * GIB,
       disk_percent: 31,
+      disk_source: 'pve',
       netin_bps: 310_000,
       netout_bps: 31_000,
       netin_bytes: 84 * GIB,
@@ -169,6 +193,7 @@ function mockGuests(busy: boolean): ProxmoxGuest[] {
       disk_bytes: 92 * GIB,
       disk_max_bytes: 200 * GIB,
       disk_percent: 46,
+      disk_source: 'pve',
       // Just started: the first counter sample, no rate yet.
       netin_bytes: 2.1 * 1024 ** 2,
       netout_bytes: 0.4 * 1024 ** 2,
@@ -182,6 +207,25 @@ function mockGuests(busy: boolean): ProxmoxGuest[] {
       mem_max_bytes: 4 * GIB,
       disk_max_bytes: 32 * GIB,
     }),
+    ...(opts.noAssignVm
+      ? [
+          guestRow({
+            vmid: 106,
+            name: 'worker',
+            kind: 'vm',
+            cpu_percent: 1.2,
+            cpus: 2,
+            mem_bytes: 1.8 * GIB,
+            mem_max_bytes: 4 * GIB,
+            mem_percent: 45,
+            up_since: up,
+            // No sensor assigned: Proxmox knows only the allocation (`disk_source: null`).
+            disk_max_bytes: 20 * GIB,
+            netin_bps: 12_000,
+            netout_bps: 3_000,
+          }),
+        ]
+      : []),
   ];
 }
 
@@ -196,6 +240,8 @@ function mockProxmox(scenario: ServerScenario): ProxmoxSnapshot {
 
   const poolPct = scenario === 'proxmox-storage-critical' ? 96 : 42;
   const busy = scenario === 'proxmox-load';
+  const diskWarn = scenario === 'proxmox-guest-disk-warn';
+  const noAssignVm = scenario === 'proxmox-vm-no-assign';
   return {
     status: 'ok',
     // Same synthetic host as the Glances hero (Glances runs on the hypervisor itself).
@@ -212,7 +258,7 @@ function mockProxmox(scenario: ServerScenario): ProxmoxSnapshot {
       disk_max_bytes: 93.9 * GIB,
       disk_percent: 41,
     },
-    guests: mockGuests(busy),
+    guests: mockGuests(busy, { diskWarn, noAssignVm }),
     storages: [
       {
         name: 'local',

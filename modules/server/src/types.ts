@@ -65,6 +65,10 @@ export interface ProxmoxGuest {
   /** Allocated disk size. */
   disk_max_bytes?: number | null;
   disk_percent: number | null;
+  /** Free disk bytes, populated only when disk_source='guest'. */
+  disk_free_bytes?: number | null;
+  /** Data origin: 'pve' | 'guest' | null (unknown). */
+  disk_source?: 'pve' | 'guest' | null;
   /** Rate from the cumulative counter delta (backend); `null` on the first sample or a reset. */
   netin_bps: number | null;
   netout_bps: number | null;
