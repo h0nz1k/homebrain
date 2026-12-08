@@ -30,14 +30,18 @@ Proxmox u VM bez QEMU guest agenta hlásí obsazený disk 0. HomeBrain to bere j
 - Uloženo v options pod `server.guest_disks`, klíč je VMID: `{"110": {"percent": …, "free": …}}`.
 - Údaj z Proxmoxu větší než 0 má přednost. Jinak: procento ze senzoru %, volné místo
   ze senzoru volna (jednotka podle `unit_of_measurement`: B, kB, MB, GB, TB, KiB, MiB, GiB,
-  TiB). Jsou-li oba, velikost = obsazeno + volno; bez senzoru volna je obsazené místo jen
-  odhad z procenta a velikosti virtuálního disku. Nedostupný senzor = neznámé.
+  TiB; chybějící nebo jiná jednotka = volno neznámé). Obsazené bajty se nedopočítávají:
+  velikost virtuálního disku z Proxmoxu není velikost souborového systému uvnitř VM, takže
+  `disk_bytes` zůstává `null`. Nedostupný senzor = neznámé.
 - WS payload hosta má `disk_source`: `pve`, `guest` nebo `null` a `disk_free_bytes`.
-  `disk_level` používá stejné prahy jako disky z Glances.
-- Řádek VM ukazuje stejný pruh jako kontejner (osa 0–100 %, barva podle prahu) a volné
-  místo („35,2 GiB volno“). Detail VM doplní poznámku „údaj zevnitř VM“.
-- Běžící VM bez přiřazení ukazuje „neznámé“, detail nápovědu „přiřaď senzor v nastavení
-  modulu Server“. Vypnuté VM dál ukazuje přidělenou velikost.
+  `disk_level` se řídí jen procentem (stejné prahy jako disky z Glances); se samotným
+  senzorem volna je `disk_percent` i `disk_level` neznámé.
+- Pruh vždy ukazuje zaplnění (osa 0–100 %, barva podle prahu). Text VM: „87 % plno ·
+  8,3 GiB volno“, jen s volnem „8,3 GiB volno“, jen s procentem „87 % plno“ – nikdy
+  „z X GiB“. Detail VM ukazuje totéž a poznámku „údaj zevnitř VM“.
+- Běžící VM bez přiřazení ukazuje „neznámé · přiděleno 32,0 GiB“ (je-li přidělená velikost
+  známá), detail nápovědu „Přiřaď senzor v nastavení modulu Server“. Vypnuté VM dál ukazuje
+  přidělenou velikost.
 - Disk VM nad prahem je upozornění na řádku a stejně jako plná paměť hosta se promítne do
   hlavičky (počet upozornění + nejhorší položka). Do verdiktu hostitele se nepočítá dvakrát.
 

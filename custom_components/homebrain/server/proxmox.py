@@ -83,6 +83,34 @@ def _round(value: float | None, digits: int = 1) -> float | None:
     return round(value, digits) if value is not None else None
 
 
+def _sensor_value(state: State | None) -> float | None:
+    """Finite non-negative number from a guest sensor; missing or garbage = ``None``."""
+    if state is None or state.state in _MISSING:
+        return None
+    try:
+        value = float(state.state)
+    except ValueError:
+        return None
+    return value if math.isfinite(value) and value >= 0 else None
+
+
+def _guest_disk(ext_disk: dict[str, State | None]) -> tuple[float | None, float | None]:
+    """(percent used, free bytes) from sensors inside a VM.
+
+    Only a size unit from ``_DISK_UNITS`` is trusted: a missing or unknown unit makes the
+    free space unknown rather than silently read as bytes. Nothing is derived from the PVE
+    virtual disk size – it is not the size of the filesystem inside the VM.
+    """
+    percent = _sensor_value(ext_disk.get("percent"))
+    if percent is not None and percent > 100:
+        percent = None
+    free_state = ext_disk.get("free")
+    unit = free_state.attributes.get("unit_of_measurement") if free_state else None
+    factor = _DISK_UNITS.get(unit) if unit else None
+    free = _sensor_value(free_state)
+    return percent, free * factor if free is not None and factor is not None else None
+
+
 def _guest(
     vmid: int,
     kind: str,
@@ -93,7 +121,8 @@ def _guest(
 ) -> dict[str, Any]:
     """Build the guest payload. ``ext_disk`` carries pre-fetched sensor State objects
     for VM disk when PVE reports 0 (no guest agent): {'percent': State, 'free': State}.
-    PVE data takes priority when disk > 0 (containers are never modified)."""
+    PVE data takes priority when disk > 0 (containers are never modified); guest sensors
+    yield only the percent and free bytes, ``disk_bytes`` then stays ``None``."""
     status = _value(states, "status")
     if status is None:
         status = {True: "running", False: "stopped"}.get(_binary(states, "running"))
@@ -112,58 +141,16 @@ def _guest(
     cpu = _number(states, "cpu")
     cpus = _number(states, "max_cpu")
 
-    # --- disk source & enrichment from guest sensors (VM only, PVE disk absent) ---
-    disk_source: str | None = None
+    # CT and a VM with guest-agent data: PVE is authoritative. A VM without it may have
+    # sensors from inside the VM; used bytes stay unknown (the threshold follows the percent).
+    disk_source: str | None = "pve" if kind != "vm" or disk is not None else None
+    disk_percent = _percent(disk, disk_max)
     disk_free_bytes: float | None = None
-    disk_percent_override: float | None = None
-    if kind != "vm":
-        # CT: PVE is authoritative
-        disk_source = "pve"
-    elif disk is not None:
-        # VM: PVE has real data (guest agent reported a non-zero value)
-        disk_source = "pve"
-    elif ext_disk:
-        # VM: PVE has no data, try guest sensors
-        pct_state = ext_disk.get("percent")
-        free_state = ext_disk.get("free")
-        pct_val: float | None = None
-        free_val: float | None = None
-        if pct_state is not None and pct_state.state not in _MISSING:
-            try:
-                v = float(pct_state.state)
-                pct_val = v if math.isfinite(v) and 0 <= v <= 100 else None
-            except ValueError:
-                pass
-        if free_state is not None and free_state.state not in _MISSING:
-            unit = free_state.attributes.get("unit_of_measurement") or ""
-            factor = _DISK_UNITS.get(unit, 1.0)
-            try:
-                v = float(free_state.state) * factor
-                free_val = v if math.isfinite(v) and v >= 0 else None
-            except ValueError:
-                pass
-        if pct_val is not None or free_val is not None:
+    if disk_source is None and ext_disk:
+        guest_percent, guest_free = _guest_disk(ext_disk)
+        if guest_percent is not None or guest_free is not None:
             disk_source = "guest"
-            disk_free_bytes = free_val
-            if free_val is not None and disk_max is not None:
-                disk = max(0.0, disk_max - free_val)
-            elif pct_val is not None and disk_max is not None:
-                disk = pct_val * disk_max / 100
-            # pct_val overrides PVE-derived percent for guest source
-            if pct_val is not None:
-                disk_percent_override: float | None = pct_val
-            else:
-                disk_percent_override = _percent(disk, disk_max)
-        else:
-            # Sensors unavailable or missing – treat as unknown
-            disk_source = None
-            disk_percent_override = None
-            disk = None
-
-    if disk_source == "guest":
-        disk_percent = disk_percent_override
-    else:
-        disk_percent = _percent(disk, disk_max)
+            disk_percent, disk_free_bytes = guest_percent, guest_free
 
     running = status == "running"
     return {

@@ -1490,26 +1490,44 @@ async def test_guest_disk_from_percent_sensor(hass: HomeAssistant, proxmox_vm) -
     assert vm["disk_percent"] == 60.0
     assert vm["disk_free_bytes"] == pytest.approx(20.0 * GIB)
     assert vm["disk_level"] == "ok"
+    # Used bytes are not derived from the virtual disk size (not the filesystem inside the VM).
+    assert vm["disk_bytes"] is None
+    assert vm["disk_max_bytes"] == pytest.approx(50 * GIB)
 
 
 async def test_guest_disk_from_free_only(hass: HomeAssistant, proxmox_vm) -> None:
-    """Only the free sensor is assigned; percent is derived from free + disk_max."""
+    """Only the free sensor: free bytes only, no percent or used bytes, threshold unknown."""
     from custom_components.homebrain.server.proxmox import build_proxmox
 
     entry, add_pve, add_sensor = proxmox_vm
     add_pve("101_vm_disk", "vm_disk", "0", "B")  # PVE has no data
-
-    free_gib = 10.0
-    total_gib = 50.0
-    add_sensor("sensor.vm_disk_free", str(free_gib), "GiB")
+    add_sensor("sensor.vm_disk_free", "1.0", "GiB")  # 49 GiB „used“ of the 50 GiB virtual disk
 
     guest_disks = {"101": {"free": "sensor.vm_disk_free"}}
     result = build_proxmox(hass, guest_disks=guest_disks)
     vm = result["guests"][0]
     assert vm["disk_source"] == "guest"
-    assert vm["disk_free_bytes"] == pytest.approx(free_gib * GIB)
-    # disk_bytes = max - free = (50 - 10) GiB
-    assert vm["disk_bytes"] == pytest.approx((total_gib - free_gib) * GIB)
+    assert vm["disk_free_bytes"] == pytest.approx(1.0 * GIB)
+    assert (vm["disk_bytes"], vm["disk_percent"], vm["disk_level"]) == (None, None, "unknown")
+
+
+@pytest.mark.parametrize("unit", [None, "", "blocks"])
+async def test_guest_disk_free_unknown_unit(hass: HomeAssistant, proxmox_vm, unit) -> None:
+    """A free sensor without a known size unit is unknown, not read as bytes."""
+    from custom_components.homebrain.server.proxmox import build_proxmox
+
+    entry, add_pve, add_sensor = proxmox_vm
+    add_pve("101_vm_disk", "vm_disk", "0", "B")
+    add_sensor("sensor.vm_disk_free", "12.5", unit)
+    add_sensor("sensor.vm_disk_pct", "40", "%")
+
+    free_only = build_proxmox(hass, guest_disks={"101": {"free": "sensor.vm_disk_free"}})
+    vm = free_only["guests"][0]
+    assert (vm["disk_source"], vm["disk_free_bytes"], vm["disk_percent"]) == (None, None, None)
+
+    both = {"101": {"percent": "sensor.vm_disk_pct", "free": "sensor.vm_disk_free"}}
+    vm = build_proxmox(hass, guest_disks=both)["guests"][0]
+    assert (vm["disk_source"], vm["disk_free_bytes"], vm["disk_percent"]) == ("guest", None, 40)
 
 
 async def test_guest_disk_unavailable_sensors(hass: HomeAssistant, proxmox_vm) -> None:
