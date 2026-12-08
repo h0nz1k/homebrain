@@ -370,7 +370,11 @@ export const weatherStyles = `
 .wx-score .wx-info{margin-top:auto}.wx-score .wx-rank-k{margin-bottom:12px}
 /* Hourly forecast: a single scroll track owns the buttons and every chart layer. */
 .wx-mg-card{min-width:0;scroll-margin-block-start:80px}
-.wx-hour-card{--wx-hour-inset:16px;--wx-hour-tile:83px;--wx-hour-plot:112px;--wx-hour-curve:var(--wx-rain-ink);padding-inline:0}
+.wx-ic-snow,.wx-hour-card{--wx-snow-ink:#b8a7ff}
+[data-theme='light'] :is(.wx-ic-snow,.wx-hour-card){--wx-snow-ink:#6746a0}
+@media (prefers-color-scheme:light){[data-theme='system'] :is(.wx-ic-snow,.wx-hour-card){--wx-snow-ink:#6746a0}}
+.wx-ic-snow{stroke:var(--wx-snow-ink)}
+.wx-hour-card{--wx-hour-inset:16px;--wx-hour-tile:83px;--wx-hour-plot:76px;--wx-hour-curve:var(--wx-rain-ink);padding-inline:0}
 .wx-hour-card>.wx-ch,.wx-hour-card>.wx-empty,.wx-hour-detail{margin-inline:var(--wx-hour-inset)}
 .wx-hour-card>.wx-ch{align-items:center}
 .wx-hour-card .wx-ct{font-size:14px}
@@ -381,10 +385,10 @@ export const weatherStyles = `
 .wx-hour-actions button:disabled{opacity:.45;cursor:default}
 .wx-hour-actions .wx-hour-now-button{padding:0 12px;font-size:12px;font-weight:650}
 .wx-hour-nav button{width:32px;font-size:21px;line-height:1}
-.wx-hour-scroll{--wx-hour-fade-left:13px;--wx-hour-fade-right:26px;--wx-hour-edge:0px;container-type:inline-size;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;overscroll-behavior-x:contain;scroll-snap-type:x mandatory;scroll-padding-inline:var(--wx-hour-inset);mask-image:linear-gradient(90deg,transparent,#000 var(--wx-hour-fade-left),#000 calc(100% - var(--wx-hour-fade-right)),transparent calc(100% - var(--wx-hour-edge)))}
+.wx-hour-scroll{--wx-hour-fade-left:16px;--wx-hour-fade-right:52px;container-type:inline-size;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;overscroll-behavior-x:contain;scroll-snap-type:x mandatory;scroll-padding-inline:var(--wx-hour-inset);mask-image:linear-gradient(90deg,transparent,#000 var(--wx-hour-fade-left),#000 calc(100% - var(--wx-hour-fade-right)),transparent)}
 .wx-hour-scroll::-webkit-scrollbar{display:none}
 .wx-hour-scroll[data-start='true']{--wx-hour-fade-left:0px}
-.wx-hour-scroll[data-end='true']{--wx-hour-fade-right:0px;--wx-hour-edge:0px}
+.wx-hour-scroll[data-end='true']{--wx-hour-fade-right:0px}
 .wx-hour-scroll[data-start='true'][data-end='true']{mask-image:none}
 .wx-hour-track{--wx-hour-step:62px;position:relative;display:grid;grid-template-columns:repeat(var(--wx-hour-count),var(--wx-hour-step));width:max-content;padding:3px var(--wx-hour-inset) 0}
 .wx-hour-column{position:relative;display:flex;justify-content:center;align-items:flex-start;height:calc(var(--wx-hour-tile) + var(--wx-hour-plot));min-width:0;padding:0 2px;border:0;background:none;color:var(--hb-t1);font:inherit;cursor:pointer;scroll-snap-align:start}
@@ -395,8 +399,8 @@ export const weatherStyles = `
 .wx-hour-pop{color:var(--wx-rain-ink)}
 .wx-hour-tile .wx-ic{width:26px;height:26px}
 .wx-hour-tile b{font-size:16px;font-weight:650;line-height:1}
-.wx-hour-column[data-now] .wx-hour-tile{box-shadow:inset 0 0 0 1px var(--hb-b2)}
-.wx-hour-column[data-now] .wx-hour-time{text-decoration:underline 2px var(--hb-ac);text-underline-offset:3px}
+.wx-hour-column[data-clipped] :is(.wx-hour-time,.wx-hour-pop,b){visibility:hidden}
+.wx-hour-column[data-now] .wx-hour-time{color:var(--hb-t1);font-weight:750;text-decoration:underline 2px var(--hb-ac);text-underline-offset:3px}
 .wx-hour-column[aria-pressed='true'] .wx-hour-tile{background:color-mix(in srgb,var(--hb-ac) 13%,var(--hb-s1));box-shadow:inset 0 0 0 2px var(--hb-ac)}
 .wx-hour-column:focus-visible{outline:0}
 .wx-hour-column:focus-visible .wx-hour-tile{outline:2px solid var(--hb-t1);outline-offset:-4px}
@@ -411,10 +415,11 @@ export const weatherStyles = `
 .wx-hour-guide{stroke:var(--hb-ac);stroke-opacity:.55;stroke-width:1.5}
 .wx-hour-curve{stroke:var(--wx-hour-curve);stroke-width:2.5;stroke-linecap:round}
 .wx-hour-bar{fill:var(--wx-rain-ink);opacity:.78}
+.wx-hour-bar--snow{fill:var(--wx-snow-ink);opacity:1}
 .wx-hour-dot{position:absolute;transform:translate(-50%,-50%);width:6px;height:6px;border:1.5px solid var(--wx-hour-curve);border-radius:50%;background:var(--hb-s1)}
-.wx-hour-dot.is-selected{width:10px;height:10px;border-width:2px}
+.wx-hour-dot.is-selected{width:8px;height:8px;border-width:2px}
 .wx-hour-peak,.wx-hour-zero-label{z-index:1;font-size:11px;line-height:1.2;font-weight:650;white-space:nowrap;color:var(--hb-t1);background:var(--hb-s1);border-radius:4px;padding:1px 3px}
-.wx-hour-peak{position:absolute;transform:translate(-50%,calc(-100% - 2px))}
+.wx-hour-peak{position:absolute;transform:translateX(-50%)}
 .wx-hour-zero-level{position:absolute;inset-inline:0;transform:translateY(calc(-100% - 1px));display:flow-root}
 .wx-hour-zero-label{position:sticky;left:calc(var(--wx-hour-inset) + 2px);display:table;margin-left:2px;color:var(--hb-t2)}
 .wx-hour-detail{display:flex;align-items:baseline;flex-wrap:wrap;gap:3px 16px;min-height:23px;margin-top:3px;padding-inline:2px;font-size:13px;line-height:1.45}
@@ -422,12 +427,14 @@ export const weatherStyles = `
 .wx-day-button{justify-self:start;padding:4px 5px;margin-left:-5px;min-height:28px;color:var(--hb-t1);font:inherit;font-weight:650;background:none;border:0;border-radius:5px;text-align:left;white-space:nowrap;cursor:pointer;text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--hb-ac)}
 .wx-day-button::after{content:"";position:absolute;inset:0}
 .wx-day-button:hover,.wx-day-button[aria-pressed='true']{background:var(--hb-ac-s)}
+@media (min-width:1200px){
+  .wx-hour-track{--wx-hour-step:clamp(44px,calc((100cqi - 2 * var(--wx-hour-inset)) / var(--wx-hour-count)),62px)}
+}
 @media (max-width:760px){
-  .wx-hour-card{--wx-hour-inset:12px;--wx-hour-plot:96px}
+  .wx-hour-card{--wx-hour-inset:12px}
   .wx-hour-track{--wx-hour-step:max(43px,calc((100cqi - 24px) / 6.42));--wx-hour-step:max(43px,round(nearest,calc((100cqi - 24px) / 6.42),1px))}
-  .wx-hour-scroll[data-end='false']{--wx-hour-fade-right:38px;--wx-hour-edge:3px}
+  .wx-hour-scroll[data-end='false']{--wx-hour-fade-right:45px}
   .wx-hour-card>.wx-ch{display:grid;gap:2px}
-  .wx-hour-column[data-clipped] :is(.wx-hour-time,.wx-hour-pop,b){visibility:hidden}
   .wx-hour-nav{display:none}
   .wx-hour-actions,.wx-hour-actions .wx-hour-now-button{min-height:36px}
   .wx-hour-detail{display:grid;grid-template-columns:max-content minmax(0,1fr);column-gap:12px;font-size:12px}

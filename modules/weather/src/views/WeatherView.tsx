@@ -112,6 +112,7 @@ const MODEL_COLOR: Record<string, string> = {
 const isNight = (iso: string) => sunElevationDeg(new Date(iso)) < -0.8;
 
 // ---------- small pieces ----------
+/** A common weather glyph for the hero, forecast tiles and detailed views. */
 function CondIcon({
   c,
   night = false,
@@ -124,7 +125,7 @@ function CondIcon({
   hero?: boolean;
 }) {
   const sun = c === 'clear' || c === 'partly';
-  const cloud = c !== 'clear';
+  const cloud = c !== 'clear' && c !== 'fog' && c !== 'snow';
   return (
     <svg
       className={`wx-ic wx-ic--${c}${hero ? ' wx-ic--hero' : ''}`}
@@ -148,7 +149,7 @@ function CondIcon({
         </g>
       )}
       {sun && night && <path className="wx-ic-moon" d="M21 19a8 8 0 0 1-9-11 9 9 0 1 0 9 11Z" />}
-      {cloud && c !== 'fog' && (
+      {cloud && (
         <path className="wx-ic-cloud" d="M10 23a5 5 0 1 1 1-10 7 7 0 0 1 13 2 4 4 0 0 1 0 8Z" />
       )}
       {c === 'fog' && <path className="wx-ic-cloud" d="M6 13h20M4 18h24M8 23h16" />}
@@ -158,7 +159,12 @@ function CondIcon({
           d={c === 'rain' ? 'M13 26l-1 3m7-3-1 3' : 'M11 26l-1 3m5-3-1 3m5-3-1 3m5-3-1 3'}
         />
       )}
-      {c === 'snow' && <path className="wx-ic-rain" d="M12 27h.01M16 29h.01M20 27h.01" />}
+      {c === 'snow' && (
+        <path
+          className="wx-ic-snow"
+          d="M16 5v22M6.5 10.5l19 11M6.5 21.5l19-11M12 7l4 4 4-4M12 25l4-4 4 4M6 15l5.5-1.6L10 8M22 24l-1.5-5.4L26 17M6 17l5.5 1.6L10 24M22 8l-1.5 5.4L26 15"
+        />
+      )}
       {c === 'thunder' && <path className="wx-ic-bolt" d="m17 22-3 5h4l-2 4" />}
     </svg>
   );
@@ -1513,24 +1519,26 @@ function MeteogramCard({
                 Teď
               </button>
             )}
-            <div className="wx-hour-nav">
-              <button
-                type="button"
-                onClick={() => move(-1)}
-                disabled={edges.start}
-                aria-label="Dřívější hodiny"
-              >
-                ‹
-              </button>
-              <button
-                type="button"
-                onClick={() => move(1)}
-                disabled={edges.end}
-                aria-label="Pozdější hodiny"
-              >
-                ›
-              </button>
-            </div>
+            {(!edges.start || !edges.end) && (
+              <div className="wx-hour-nav">
+                <button
+                  type="button"
+                  onClick={() => move(-1)}
+                  disabled={edges.start}
+                  aria-label="Dřívější hodiny"
+                >
+                  ‹
+                </button>
+                <button
+                  type="button"
+                  onClick={() => move(1)}
+                  disabled={edges.end}
+                  aria-label="Pozdější hodiny"
+                >
+                  ›
+                </button>
+              </div>
+            )}
           </div>
         )
       }

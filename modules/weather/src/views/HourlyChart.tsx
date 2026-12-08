@@ -3,9 +3,13 @@ import { smoothPath, type Pt } from './curve.js';
 import { hourlyMillimetres, temperatureAxis } from './hourly.js';
 
 const STEP = 100;
-const HEIGHT = 112;
-const BASE = 106;
-const PRECIP_HEIGHT = 28;
+const HEIGHT = 76;
+const BASE = 70;
+const PRECIP_HEIGHT = 24;
+const TEMP_TOP = 13;
+const TEMP_HEIGHT = 13;
+// Reserve the selected temperature dot's radius above the precipitation labels.
+const PEAK_LABEL_TOP = TEMP_TOP + TEMP_HEIGHT + 4;
 const center = (index: number) => (index + 0.5) * STEP;
 
 /** Keep discontinuities in the source visible when an hour has no value. */
@@ -48,7 +52,7 @@ function precipitationPeaks(hours: BlendPoint[]) {
   return peaks;
 }
 
-/** One plot shares the hour columns' width and baseline. Text stays in CSS pixels. */
+/** Keep the temperature scale and precipitation baseline fixed across the scroll track. */
 export function HourlyChart({
   hours,
   nights,
@@ -59,7 +63,7 @@ export function HourlyChart({
   selected: number;
 }) {
   const axis = temperatureAxis(hours.map((hour) => hour.t2m));
-  const tempY = (value: number) => 11 + (axis?.position(value) ?? 0) * 67;
+  const tempY = (value: number) => TEMP_TOP + (axis?.position(value) ?? 0) * TEMP_HEIGHT;
   const zero = axis && axis.low <= 0 && axis.high >= 0 ? tempY(0) : null;
   const temperature = series(hours, (hour) => hour.t2m, tempY);
   const probability = series(
@@ -108,13 +112,13 @@ export function HourlyChart({
         {temperature.map((run) => (
           <path key={run[0]![0]} className="wx-hour-curve" d={smoothPath(run)} />
         ))}
-        {hours.map(({ t, precip }, i) => {
+        {hours.map(({ t, precip, condition }, i) => {
           if (precip == null || precip <= 0) return null;
           const bar = ratio(precip);
           return (
             <rect
               key={t}
-              className="wx-hour-bar"
+              className={`wx-hour-bar${condition === 'snow' ? ' wx-hour-bar--snow' : ''}`}
               x={center(i) - 19}
               y={BASE - bar}
               width={38}
@@ -142,7 +146,7 @@ export function HourlyChart({
         <span
           key={index}
           className="wx-hour-peak"
-          style={{ left: x(index), top: y(BASE - ratio(mm)) }}
+          style={{ left: x(index), top: y(PEAK_LABEL_TOP) }}
         >
           {hourlyMillimetres(mm)}
         </span>
