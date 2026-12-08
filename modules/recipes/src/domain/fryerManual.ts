@@ -39,7 +39,7 @@ export interface FryerInfo {
   capabilities: { airSpeed: boolean; probe: boolean; addTime: boolean };
   limits: FryerLimits;
   blockers: string[];
-  /** Built-in AutoCook programs: never startable through the cloud integration (yet). */
+  /** Initial AutoCook snapshot. The picker reads current availability from the entity store. */
   presets: { supported: boolean; programs: string[] };
   favourites: FryerFavourite[];
 }
@@ -119,6 +119,9 @@ const BLOCKER_TEXT: Record<string, string> = {
   NOT_CONFIGURED: 'Fritéza není v Home Assistantu připojená.',
   AIRFRYER_UNAVAILABLE: 'Fritéza je offline. Zapněte ji do zásuvky a zkuste to znovu.',
   AIRFRYER_BUSY: 'Fritéza právě peče. Novou přípravu spustíte, až ji zastavíte.',
+  AIRFRYER_NOT_IDLE: 'Fritéza musí být v klidovém stavu.',
+  AIRFRYER_START_PENDING: 'Fritéza už zpracovává příkaz ke spuštění.',
+  AUTOCOOK_OPTION_CHANGED: 'Výběr programu se nepodařilo potvrdit. Zkontrolujte nabídku programů.',
   AIRFRYER_DRAWER_OPEN: 'Šuplík je otevřený. Zasuňte ho, pak půjde spustit.',
   AIRFRYER_ERROR: 'Fritéza hlásí chybu. Zkontrolujte displej fritézy.',
   AIRFRYER_PROBE_UNPLUGGED: 'Sonda není zapojená. Zapojte ji, nebo pečte bez sondy.',

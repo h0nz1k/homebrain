@@ -28,7 +28,9 @@ import {
   type SettingKey,
 } from '../domain/fryerManual.js';
 import { detectFryerEntities, fryerPhase, fryerVisible } from '../domain/fryerLive.js';
+import { autoCookCapability } from '../domain/fryerAutoCook.js';
 import { readFryerStates } from '../fryerSignal.js';
+import { FryerAutoCook } from './FryerAutoCook.js';
 import { FryerLiveCard } from './FryerLive.js';
 import { FryerVisual } from './FryerPhoto.js';
 import { Icon } from './parts.js';
@@ -326,6 +328,7 @@ function Blocker({ code, onStop }: { code: string; onStop?: () => void }) {
   );
 }
 
+/** Fryer page for recipe-independent starts and live status, backed by the fryer API. */
 export function FryerRoute({ api, store }: { api: RecipesApi; store: EntityStore }) {
   const fryer = api.fryer;
   const [info, setInfo] = useState<FryerInfo | null>(null);
@@ -383,6 +386,7 @@ export function FryerRoute({ api, store }: { api: RecipesApi; store: EntityStore
   );
   const liveShown =
     liveEntities !== null && fryerVisible(fryerPhase(readFryerStates(store, liveEntities)));
+  const autoCook = liveEntities ? autoCookCapability(liveEntities, store.getSnapshot) : null;
   const control = (action: 'add_time', minutes: number) =>
     fryer
       .control(action, { minutes })
@@ -558,18 +562,29 @@ export function FryerRoute({ api, store }: { api: RecipesApi; store: EntityStore
         </div>
       ) : null}
 
-      {tab === 'presets' && !busy ? (
+      {(tab === 'presets' && !busy) || (busy && autoCook) ? (
         <div className="rcf-panel" data-testid="fryer-presets">
-          {info.presets.supported ? null : (
-            <EmptyState title="Vestavěné programy spustíte jen na fritéze">
-              Tahle fritéza je připojená přes cloud a její programy (hranolky, kuře, ryba…) na dálku
-              spustit nejde. Uložte si vlastní nastavení do oblíbených – spustíte ho jedním
-              klepnutím.
-            </EmptyState>
+          {autoCook && liveEntities ? (
+            <FryerAutoCook
+              key={autoCook.select}
+              fryer={fryer}
+              store={store}
+              entities={{ ...liveEntities, ...info.entities }}
+              capability={autoCook}
+              canControl={can}
+            />
+          ) : (
+            <>
+              <EmptyState title="Vestavěné programy spustíte jen na fritéze">
+                Tahle fritéza je připojená přes cloud a její programy (hranolky, kuře, ryba…) na
+                dálku spustit nejde. Uložte si vlastní nastavení do oblíbených – spustíte ho jedním
+                klepnutím.
+              </EmptyState>
+              <Button icon={<Icon name="heart" />} onClick={() => setTab('favourites')}>
+                Otevřít oblíbené
+              </Button>
+            </>
           )}
-          <Button icon={<Icon name="heart" />} onClick={() => setTab('favourites')}>
-            Otevřít oblíbené
-          </Button>
         </div>
       ) : null}
 
@@ -685,6 +700,11 @@ export const fryerControlStyles = `
 .rcf-fav-a { display:flex; align-items:center; gap:4px; margin-left:auto; }
 .rcf-name { display:flex; flex-direction:column; gap:6px; font-size:14px; font-weight:600; margin-bottom:8px; }
 .rcf-name input { height:48px; padding:0 14px; border-radius:12px; border:0; font:inherit; font-weight:500; font-size:16px; color:var(--hb-t1); background:color-mix(in srgb, var(--hb-t1) 7%, var(--hb-s1)); box-shadow:inset 0 0 0 1px color-mix(in srgb, var(--hb-t1) 12%, transparent); box-sizing:border-box; width:100%; }
+.rcf-autocook { list-style:none; display:grid; gap:6px; margin:0; padding:3px; max-height:min(480px, 55dvh); overflow:auto; }
+.rcf-autocook li { display:grid; grid-template-columns:minmax(0, 1fr) 52px; align-items:center; gap:6px; border-radius:12px; background:color-mix(in srgb, var(--hb-t1) 5%, var(--hb-s1)); }
+.rcf-autocook li > :first-child { min-width:0; justify-content:flex-start; text-align:left; white-space:normal; overflow-wrap:anywhere; }
+.rcf-autocook li > span { padding:12px; }
+.rcf-autocook button[aria-pressed='true'] svg { fill:currentColor; }
 .rcf-err { margin:8px 0 0; color:var(--hb-crit, #dc2626); font-size:14px; }
 .rcf-hint { margin:0; color:var(--hb-t2); font-size:14px; }
 @media (max-width: 700px) {
