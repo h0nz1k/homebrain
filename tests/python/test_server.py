@@ -1586,3 +1586,43 @@ async def test_guest_disk_units_normalization(hass: HomeAssistant, proxmox_vm) -
     result = build_proxmox(hass, guest_disks=guest_disks)
     vm = result["guests"][0]
     assert vm["disk_free_bytes"] == pytest.approx(10_240 * 1e6)
+
+
+async def test_options_flow_guest_disks(hass: HomeAssistant, setup, proxmox_vm) -> None:
+    """Per-VM fields name the VM (vmid + name); empty ones are dropped; backup limit stays."""
+    hass.config_entries.async_update_entry(
+        setup, options={rules.OPTION: {rules.BACKUP_MAX_AGE: 14}}
+    )
+    pct_key = "VM 101 (web-01) – využití disku %"
+    free_key = "VM 101 (web-01) – volné místo"
+
+    async def open_server() -> dict:
+        result = await hass.config_entries.options.async_init(setup.entry_id)
+        return await hass.config_entries.options.async_configure(
+            result["flow_id"], {"next_step_id": "server"}
+        )
+
+    result = await open_server()
+    fields = {str(key): key for key in result["data_schema"].schema}
+    assert set(fields) == {rules.BACKUP_MAX_AGE, pct_key, free_key}
+    assert fields[rules.BACKUP_MAX_AGE].default() == 14
+    assert fields[pct_key].description == {"suggested_value": None}
+
+    # the frontend omits a cleared EntitySelector, so an empty field is a missing key
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {rules.BACKUP_MAX_AGE: 14, pct_key: "sensor.web_disk_use"}
+    )
+    assert setup.options[rules.OPTION] == {
+        rules.BACKUP_MAX_AGE: 14,
+        rules.GUEST_DISKS: {"101": {"percent": "sensor.web_disk_use"}},
+    }
+    assert backup_max_age_days(hass) == 14
+
+    result = await open_server()
+    fields = {str(key): key for key in result["data_schema"].schema}
+    assert fields[pct_key].description == {"suggested_value": "sensor.web_disk_use"}
+    # clearing both fields removes the VM assignment, the backup limit is kept
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {rules.BACKUP_MAX_AGE: 14}
+    )
+    assert setup.options[rules.OPTION] == {rules.BACKUP_MAX_AGE: 14}

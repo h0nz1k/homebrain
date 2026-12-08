@@ -657,6 +657,14 @@ class HomeBrainOptionsFlow(config_entries.OptionsFlow):
                         vms[vmid] = name or str(vmid)
             return sorted(vms.items())
 
+        def vm_keys(vmid: int, name: str) -> tuple[str, str]:
+            """Field keys (percent, free) for one VM.
+
+            HA translations are static, so a per-VM label cannot come from `data.*`; the
+            frontend falls back to the field name – hence a readable key with vmid + name.
+            """
+            return f"VM {vmid} ({name}) – využití disku %", f"VM {vmid} ({name}) – volné místo"
+
         vms = proxmox_vms()
         current_server: dict[str, Any] = self.config_entry.options.get(SERVER_OPTION) or {}
         current_disks: dict[str, dict[str, str]] = current_server.get(GUEST_DISKS) or {}
@@ -667,9 +675,10 @@ class HomeBrainOptionsFlow(config_entries.OptionsFlow):
             except (TypeError, ValueError):
                 days = BACKUP_MAX_AGE_DAYS
             guest_disks: dict[str, dict[str, str]] = {}
-            for vmid, _ in vms:
-                pct = user_input.get(f"vm_{vmid}_percent") or None
-                free = user_input.get(f"vm_{vmid}_free") or None
+            for vmid, name in vms:
+                pct_key, free_key = vm_keys(vmid, name)
+                pct = user_input.get(pct_key) or None
+                free = user_input.get(free_key) or None
                 vm_entry: dict[str, str] = {}
                 if pct:
                     vm_entry["percent"] = pct
@@ -702,28 +711,14 @@ class HomeBrainOptionsFlow(config_entries.OptionsFlow):
             )
         }
         # One EntitySelector pair per VM: senzor využití disku % + volné místo.
-        for vmid, _vm_name in vms:
+        for vmid, name in vms:
             vm_disks = current_disks.get(str(vmid)) or {}
-            fields[
-                vol.Optional(
-                    f"vm_{vmid}_percent",
-                    description={"suggested_value": vm_disks.get("percent")},
+            for key, slot in zip(vm_keys(vmid, name), ("percent", "free"), strict=True):
+                fields[vol.Optional(key, description={"suggested_value": vm_disks.get(slot)})] = (
+                    selector.EntitySelector(selector.EntitySelectorConfig(domain="sensor"))
                 )
-            ] = selector.EntitySelector(selector.EntitySelectorConfig(domain="sensor"))
-            fields[
-                vol.Optional(
-                    f"vm_{vmid}_free",
-                    description={"suggested_value": vm_disks.get("free")},
-                )
-            ] = selector.EntitySelector(selector.EntitySelectorConfig(domain="sensor"))
 
-        vm_list = ", ".join(f"VM\u00a0{vmid} ({name})" for vmid, name in vms) if vms else "žádné VM"
-        schema = vol.Schema(fields)
-        return self.async_show_form(
-            step_id="server",
-            data_schema=schema,
-            description_placeholders={"vm_list": vm_list},
-        )
+        return self.async_show_form(step_id="server", data_schema=vol.Schema(fields))
 
     async def async_step_agents(self, user_input: dict[str, Any] | None = None) -> FlowResult:
         """Agenti: the monitoring status sensor (siblings by prefix) + AgentsMonitoring URL."""
