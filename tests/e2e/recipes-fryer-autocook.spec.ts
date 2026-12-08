@@ -29,10 +29,12 @@ test.beforeEach(async ({ page }, { project }) => {
   await page.setViewportSize(VIEWPORTS[project.name as keyof typeof VIEWPORTS]);
 });
 
+type Box = { x: number; y: number; width: number; height: number };
+
 /** WCAG relative-luminance contrast of two computed CSS colours (`rgb()` or `color(srgb …)`). */
 const contrast = (page: Page, a: string, b: string) =>
   page.evaluate(
-    ([first, second]) => {
+    ([first, second]: [string, string]) => {
       const channels = (css: string) => {
         const srgb = /color\(srgb ([\d.]+) ([\d.]+) ([\d.]+)/.exec(css);
         if (srgb) return srgb.slice(1, 4).map(Number);
@@ -50,7 +52,7 @@ const contrast = (page: Page, a: string, b: string) =>
       const [hi, lo] = [luminance(first), luminance(second)].sort((x, y) => y - x);
       return (hi! + 0.05) / (lo! + 0.05);
     },
-    [a, b],
+    [a, b] as [string, string],
   );
 
 for (const theme of ['light', 'dark']) {
@@ -78,9 +80,9 @@ for (const theme of ['light', 'dark']) {
     const row = all.getByRole('listitem').filter({ hasText: 'Kuřecí kousky' });
     const heart = row.getByRole('button', { name: 'Oblíbený program Kuřecí kousky' });
     const run = row.getByRole('button', { name: 'Spustit Kuřecí kousky' });
-    const [heartBox, runBox, rowBox] = await Promise.all(
+    const [heartBox, runBox, rowBox] = (await Promise.all(
       [heart, run, row].map(async (target) => (await target.boundingBox())!),
-    );
+    )) as [Box, Box, Box];
     expect(heartBox.width).toBeGreaterThanOrEqual(48);
     expect(heartBox.height).toBeGreaterThanOrEqual(48);
     expect(heartBox.x).toBeGreaterThan(rowBox.x);
@@ -100,9 +102,9 @@ for (const theme of ['light', 'dark']) {
 
     const width = page.viewportSize()!.width;
     if (width >= 1200) {
-      const [first, second] = await Promise.all(
+      const [first, second] = (await Promise.all(
         [0, 1].map(async (n) => (await all.getByRole('listitem').nth(n).boundingBox())!),
-      );
+      )) as [Box, Box];
       expect(second.y).toBe(first.y);
       const searchBox = (await search.boundingBox())!;
       expect(searchBox.x).toBe(first.x);
