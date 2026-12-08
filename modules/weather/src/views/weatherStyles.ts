@@ -374,7 +374,7 @@ export const weatherStyles = `
 [data-theme='light'] :is(.wx-ic-snow,.wx-hour-card){--wx-snow-ink:#6746a0}
 @media (prefers-color-scheme:light){[data-theme='system'] :is(.wx-ic-snow,.wx-hour-card){--wx-snow-ink:#6746a0}}
 .wx-ic-snow{stroke:var(--wx-snow-ink)}
-.wx-hour-card{--wx-hour-inset:16px;--wx-hour-tile:83px;--wx-hour-plot:76px;--wx-hour-curve:var(--wx-rain-ink);padding-inline:0}
+.wx-hour-card{--wx-hour-inset:16px;--wx-hour-tile:83px;--wx-hour-plot:76px;--wx-hour-curve:var(--wx-rain-ink);container-type:inline-size;padding-inline:0}
 .wx-hour-card>.wx-ch,.wx-hour-card>.wx-empty,.wx-hour-detail{margin-inline:var(--wx-hour-inset)}
 .wx-hour-card>.wx-ch{align-items:center}
 .wx-hour-card .wx-ct{font-size:14px}
@@ -385,7 +385,7 @@ export const weatherStyles = `
 .wx-hour-actions button:disabled{opacity:.45;cursor:default}
 .wx-hour-actions .wx-hour-now-button{padding:0 12px;font-size:12px;font-weight:650}
 .wx-hour-nav button{width:32px;font-size:21px;line-height:1}
-.wx-hour-scroll{--wx-hour-fade-left:16px;--wx-hour-fade-right:52px;container-type:inline-size;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;overscroll-behavior-x:contain;scroll-snap-type:x mandatory;scroll-padding-inline:var(--wx-hour-inset);mask-image:linear-gradient(90deg,transparent,#000 var(--wx-hour-fade-left),#000 calc(100% - var(--wx-hour-fade-right)),transparent)}
+.wx-hour-scroll{--wx-hour-fade-left:16px;--wx-hour-fade-right:52px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;overscroll-behavior-x:contain;scroll-snap-type:x mandatory;scroll-padding-inline:var(--wx-hour-inset);mask-image:linear-gradient(90deg,transparent,#000 var(--wx-hour-fade-left),#000 calc(100% - var(--wx-hour-fade-right)),transparent)}
 .wx-hour-scroll::-webkit-scrollbar{display:none}
 .wx-hour-scroll[data-start='true']{--wx-hour-fade-left:0px}
 .wx-hour-scroll[data-end='true']{--wx-hour-fade-right:0px}
