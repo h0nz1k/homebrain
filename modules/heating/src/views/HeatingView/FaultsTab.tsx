@@ -44,10 +44,12 @@ function FaultHistoryCard({ snap }: { snap: HeatingSnapshot }) {
                 <time className="ht-fault-when" dateTime={r.ts ?? undefined}>
                   {formatFaultTime(r.ts)}
                 </time>
-                <span className="ht-muted" aria-hidden="true">
-                  {' – '}
+                <span className="ht-fault-what">
+                  <span className="ht-muted" aria-hidden="true">
+                    {' – '}
+                  </span>
+                  {r.label}
                 </span>
-                <span className="ht-fault-what">{r.label}</span>
               </li>
             ))}
           </ol>

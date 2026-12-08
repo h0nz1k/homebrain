@@ -95,9 +95,9 @@ describe('Historie poruch (Poruchy a upozornění)', () => {
     expect(card.querySelector('h3')?.textContent).toBe('Historie poruch');
     const rows = screen.getAllByTestId('heating-fault-record');
     expect(rows).toHaveLength(4);
-    expect(rows[0]?.textContent).toMatch(/^\d{1,2}\. \d{1,2}\. 3:46 – Porucha napájení$/);
+    expect(rows[0]?.textContent).toMatch(/^\d{1,2}\. \d{1,2}\. \d{4} 3:46 – Porucha napájení$/);
     expect(rows[3]?.textContent).toContain('Porucha č. 17');
-    expect(rows[3]?.textContent).toMatch(/\d{4} 14:05/); // older than a year → with year
+    expect(rows[3]?.textContent).toMatch(/\d{4} 14:05/); // year always present
     const counters = screen.getByTestId('heating-fault-counters');
     const quiet = screen.getByTestId('heating-fault-counters-quiet');
     const fired = [...counters.querySelectorAll('[data-testid="heating-fault-counter"]')].filter(

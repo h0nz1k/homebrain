@@ -28,7 +28,7 @@ test.describe('Topení – Historie poruch', () => {
     await expect(card.locator('h3')).toHaveText('Historie poruch');
     const rows = card.getByTestId('heating-fault-record');
     await expect(rows).toHaveCount(4);
-    await expect(rows.first()).toHaveText(/^\d{1,2}\. \d{1,2}\. 3:46 – Porucha napájení$/);
+    await expect(rows.first()).toHaveText(/^\d{1,2}\. \d{1,2}\. \d{4} 3:46 – Porucha napájení$/);
     await expect(rows.last()).toContainText('Porucha č. 17');
     const quiet = card.getByTestId('heating-fault-counters-quiet');
     await expect(quiet.locator('summary')).toHaveText('Bez výskytu: 2');

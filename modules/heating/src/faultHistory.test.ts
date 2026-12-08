@@ -11,22 +11,22 @@ import { formatChangeLine } from './model.js';
 const NOW = Date.parse('2026-12-08T12:00:00Z');
 
 describe('Historie poruch helpers', () => {
-  it('formats the time in Prague (winter UTC+1, summer UTC+2) like "22. 11. 3:46"', () => {
-    expect(formatFaultTime('2026-11-22T02:46:00+00:00', NOW)).toBe('22. 11. 3:46');
-    expect(formatFaultTime('2026-07-01T20:05:00Z', NOW)).toBe('1. 7. 22:05');
-    // New Year in Prague although still the old year in UTC → no year shown
+  it('formats the time in Prague (winter UTC+1, summer UTC+2) with year always, like "22. 11. 2026 3:46"', () => {
+    expect(formatFaultTime('2026-11-22T02:46:00+00:00', NOW)).toBe('22. 11. 2026 3:46');
+    expect(formatFaultTime('2026-07-01T20:05:00Z', NOW)).toBe('1. 7. 2026 22:05');
+    // New Year in Prague although still the old year in UTC
     expect(formatFaultTime('2025-12-31T23:30:00Z', Date.parse('2026-01-02T08:00:00Z'))).toBe(
-      '1. 1. 0:30',
+      '1. 1. 2026 0:30',
     );
   });
 
-  it('adds the year for older entries and copes with missing times', () => {
+  it('always includes the year and copes with missing times', () => {
     expect(formatFaultTime('2025-11-22T02:46:00Z', NOW)).toBe('22. 11. 2025 3:46');
     expect(formatFaultTime(null, NOW)).toBe('čas neznámý');
     expect(formatFaultTime('garbage', NOW)).toBe('čas neznámý');
     expect(
       formatFaultRecord({ ts: '2026-11-22T02:46:00Z', code: 3, label: 'Porucha napájení' }, NOW),
-    ).toBe('22. 11. 3:46 – Porucha napájení');
+    ).toBe('22. 11. 2026 3:46 – Porucha napájení');
   });
 
   it('splits counters into fired and quiet (zero or unreadable)', () => {

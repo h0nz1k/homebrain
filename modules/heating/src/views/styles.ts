@@ -309,10 +309,11 @@ export const heatingStyles = `
 .ht-mini em[data-cold] { color: var(--ht-c-out); font-weight: 600; }
 .ht-fault-history { display: flex; flex-direction: column; gap: 12px; }
 .ht-fault-log { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; font-size: 14px; }
-.ht-fault-log li { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; padding: 9px 0; border-bottom: 1px solid color-mix(in srgb, var(--hb-t1) 7%, transparent); }
+/* Fixed-width timestamp column so labels share one x-origin (longest ≈ "31. 12. 2026 23:59"). */
+.ht-fault-log li { display: flex; align-items: baseline; gap: 0.5rem; padding: 9px 0; border-bottom: 1px solid color-mix(in srgb, var(--hb-t1) 7%, transparent); }
 .ht-fault-log li:last-child { border-bottom: 0; }
-.ht-fault-when { color: var(--hb-t2); font-variant-numeric: tabular-nums; white-space: nowrap; min-width: 5.9em; }
-.ht-fault-what { font-weight: 550; }
+.ht-fault-when { flex: 0 0 10.75rem; width: 10.75rem; color: var(--hb-t2); font-variant-numeric: tabular-nums; white-space: nowrap; text-align: left; }
+.ht-fault-what { flex: 1 1 auto; min-width: 0; font-weight: 550; }
 .ht-fault-empty { color: var(--hb-t2); font-size: 14px; padding: 4px 0; }
 .ht-fault-counters h4 { font-size: 13px; font-weight: 600; color: var(--hb-t2); margin: 4px 0 2px; }
 .ht-fault-counters .ht-kv span { color: var(--hb-t1); }
@@ -364,6 +365,9 @@ export const heatingStyles = `
 .ht-solar-days { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 4px 24px; }
 .ht-faults { display: flex; flex-direction: column; gap: 12px; }
 .ht-fault { padding: 22px 24px; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+/* Local override only: shared Card severity border (22% mix) is too faint on dark backgrounds. */
+.ht-fault[data-severity='warning'] { border-width: 2px; border-color: color-mix(in srgb, var(--hb-warn) 70%, var(--hb-edge)); }
+.ht-fault[data-severity='critical'] { border-width: 2px; border-color: color-mix(in srgb, var(--hb-crit) 70%, var(--hb-edge)); }
 .ht-fault h2 { font-size: 22px; font-weight: 600; letter-spacing: -0.015em; }
 .ht-fault p { font-size: 14px; line-height: 1.5; max-width: 70ch; }
 

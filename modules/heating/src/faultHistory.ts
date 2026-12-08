@@ -12,24 +12,27 @@ export function hasFaultHistory(snap: HeatingSnapshot): boolean {
   return snap.fault_history != null || snap.fault_counters != null;
 }
 
-/** `22. 11. 3:46` in Prague time; the year is added for entries from another year. */
+/**
+ * `22. 11. 2026 3:46` in Prague time.
+ * Year is always shown so mixed-year logs do not look out of order (e.g. 28. 10. vs 13. 11. 2025).
+ * `now` is kept for call-site compatibility; formatting no longer depends on it.
+ */
 export function formatFaultTime(ts: string | null, now = Date.now()): string {
+  void now; // API compatibility; year is always shown regardless of "today"
   if (!ts) return 'čas neznámý';
   const d = new Date(ts);
   if (Number.isNaN(d.getTime())) return 'čas neznámý';
-  const year = (ms: number | Date) =>
-    new Intl.DateTimeFormat('cs-CZ', { year: 'numeric', timeZone: ZONE }).format(ms);
   return d.toLocaleString('cs-CZ', {
     day: 'numeric',
     month: 'numeric',
-    year: year(d) === year(now) ? undefined : 'numeric',
+    year: 'numeric',
     hour: 'numeric',
     minute: '2-digit',
     timeZone: ZONE,
   });
 }
 
-/** `22. 11. 3:46 – Porucha napájení` */
+/** `22. 11. 2026 3:46 – Porucha napájení` */
 export function formatFaultRecord(record: HeatingFaultRecord, now = Date.now()): string {
   return `${formatFaultTime(record.ts, now)} – ${record.label}`;
 }
