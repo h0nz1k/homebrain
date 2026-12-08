@@ -6,7 +6,11 @@ import HeatingView from './HeatingView/index.js';
 
 const base = {} as ModuleViewProps;
 import { setHeatingApiFactory } from '../api.js';
-import { createMockHeatingApi, type HeatingScenario } from '../mock.js';
+import {
+  createMockHeatingApi,
+  type HeatingFaultHistoryMode,
+  type HeatingScenario,
+} from '../mock.js';
 
 function mount(scenario: HeatingScenario, rooms = 4, path = '') {
   const api = createMockHeatingApi({ scenario, rooms });
@@ -77,6 +81,53 @@ it('season run median is explicitly approximate hourly data', async () => {
   mount('heating', 0, '/sezony');
   await waitFor(() => expect(screen.getAllByTestId('heating-season')).toHaveLength(10));
   expect(screen.getAllByText('Medián délky běhu (hodinová data, orientační)')).toHaveLength(10);
+});
+
+describe('Historie poruch (Poruchy a upozornění)', () => {
+  function mountFaults(faultHistory: HeatingFaultHistoryMode) {
+    setHeatingApiFactory(() => createMockHeatingApi({ scenario: 'idle', faultHistory }));
+    return render(<HeatingView {...base} route={{ path: '/poruchy' }} />);
+  }
+
+  it('lists the regulation log newest first and fired counters prominently', async () => {
+    mountFaults('records');
+    const card = await screen.findByTestId('heating-fault-history');
+    expect(card.querySelector('h3')?.textContent).toBe('Historie poruch');
+    const rows = screen.getAllByTestId('heating-fault-record');
+    expect(rows).toHaveLength(4);
+    expect(rows[0]?.textContent).toMatch(/^\d{1,2}\. \d{1,2}\. 3:46 – Porucha napájení$/);
+    expect(rows[3]?.textContent).toContain('Porucha č. 17');
+    expect(rows[3]?.textContent).toMatch(/\d{4} 14:05/); // older than a year → with year
+    const counters = screen.getByTestId('heating-fault-counters');
+    const quiet = screen.getByTestId('heating-fault-counters-quiet');
+    const fired = [...counters.querySelectorAll('[data-testid="heating-fault-counter"]')].filter(
+      (li) => !quiet.contains(li),
+    );
+    expect(fired.map((li) => li.textContent)).toEqual([
+      'MAX tlak výtlačných par2×',
+      'MIN tlak sacích par1×',
+    ]);
+    expect(quiet.hasAttribute('open')).toBe(false);
+    expect(quiet.querySelector('summary')?.textContent).toBe('Bez výskytu: 2');
+    expect(screen.queryByTestId('heating-fault-history-empty')).toBeNull();
+  });
+
+  it('empty log says so and collapses the all-zero counters', async () => {
+    mountFaults('empty');
+    const empty = await screen.findByTestId('heating-fault-history-empty');
+    expect(empty.textContent).toBe('Žádné zaznamenané poruchy');
+    expect(screen.queryAllByTestId('heating-fault-record')).toHaveLength(0);
+    expect(
+      screen.getByTestId('heating-fault-counters-quiet').querySelector('summary')?.textContent,
+    ).toBe('Žádný havarijní stav (4 hlídaných)');
+  });
+
+  it('older map without the sections: no card, the rest of the tab is unchanged', async () => {
+    mountFaults('unmapped');
+    await screen.findByTestId('heating-faults-ok');
+    expect(screen.getByText('Co hlídáme')).not.toBeNull();
+    expect(screen.queryByTestId('heating-fault-history')).toBeNull();
+  });
 });
 
 describe('Doporučení', () => {

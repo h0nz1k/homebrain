@@ -143,11 +143,18 @@ export function formatChangeWhen(ts: string, now = Date.now()): string {
       });
 }
 
+/** Change-log key of a new row in the regulation's fault log (`new` = fault label, no `old`). */
+export const FAULT_HISTORY_CHANGE_KEY = 'fault_history';
+
+/** `Solár: zapnuto → vypnuto` part; a new fault-log row is just its label. */
+export function formatChangeValues(entry: HeatingChangeEntry): string {
+  if (entry.key === FAULT_HISTORY_CHANGE_KEY) return formatChangeValue(entry.new, entry.key);
+  return `${formatChangeValue(entry.old, entry.key)} → ${formatChangeValue(entry.new, entry.key)}`;
+}
+
 /** `dnes 08:51 · Solár: zapnuto → vypnuto` */
 export function formatChangeLine(entry: HeatingChangeEntry, now = Date.now()): string {
-  const label = changeSettingLabel(entry);
-  const values = `${formatChangeValue(entry.old, entry.key)} → ${formatChangeValue(entry.new, entry.key)}`;
-  return `${formatChangeWhen(entry.ts, now)} · ${label}: ${values}`;
+  return `${formatChangeWhen(entry.ts, now)} · ${changeSettingLabel(entry)}: ${formatChangeValues(entry)}`;
 }
 
 /** Teď hero section title – state vs heat store overview. */

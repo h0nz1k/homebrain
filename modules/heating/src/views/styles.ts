@@ -307,6 +307,18 @@ export const heatingStyles = `
 .ht-mini li { display: grid; grid-template-columns: 1fr auto 3.2em; gap: 10px; align-items: baseline; padding: 10px 12px; border-radius: var(--hb-radius-md, 12px); background: color-mix(in srgb, var(--hb-t1) 4%, transparent); }
 .ht-mini em { font-style: normal; text-align: right; color: var(--hb-t2); font-variant-numeric: tabular-nums; }
 .ht-mini em[data-cold] { color: var(--ht-c-out); font-weight: 600; }
+.ht-fault-history { display: flex; flex-direction: column; gap: 12px; }
+.ht-fault-log { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; font-size: 14px; }
+.ht-fault-log li { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; padding: 9px 0; border-bottom: 1px solid color-mix(in srgb, var(--hb-t1) 7%, transparent); }
+.ht-fault-log li:last-child { border-bottom: 0; }
+.ht-fault-when { color: var(--hb-t2); font-variant-numeric: tabular-nums; white-space: nowrap; min-width: 8.5ch; }
+.ht-fault-what { font-weight: 550; }
+.ht-fault-empty { color: var(--hb-t2); font-size: 14px; padding: 4px 0; }
+.ht-fault-counters h4 { font-size: 13px; font-weight: 600; color: var(--hb-t2); margin: 4px 0 2px; }
+.ht-fault-counters .ht-kv b { color: var(--hb-warn); font-variant-numeric: tabular-nums; }
+.ht-fault-quiet summary { cursor: pointer; color: var(--hb-t2); font-size: 13px; padding: 8px 0; }
+.ht-fault-quiet .ht-kv li { padding: 7px 0; font-size: 13px; }
+.ht-fault-quiet .ht-kv span, .ht-fault-quiet .ht-kv b { color: var(--hb-t2); font-weight: 400; }
 .ht-kv { display: flex; flex-direction: column; }
 .ht-kv li { display: flex; justify-content: space-between; gap: 16px; padding: 10px 0; border-bottom: 1px solid color-mix(in srgb, var(--hb-t1) 7%, transparent); font-size: 14px; }
 .ht-kv li:last-child { border-bottom: 0; }
