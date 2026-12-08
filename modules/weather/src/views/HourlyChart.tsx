@@ -1,0 +1,152 @@
+import type { BlendPoint } from '../contract.js';
+import { smoothPath, type Pt } from './curve.js';
+import { hourlyMillimetres, temperatureAxis } from './hourly.js';
+
+const STEP = 100;
+const HEIGHT = 112;
+const BASE = 106;
+const PRECIP_HEIGHT = 28;
+const center = (index: number) => (index + 0.5) * STEP;
+
+/** Keep discontinuities in the source visible when an hour has no value. */
+function series(
+  hours: BlendPoint[],
+  value: (hour: BlendPoint) => number | null,
+  y: (value: number) => number,
+) {
+  const runs: Pt[][] = [];
+  let previous = -1;
+  let previousTime = NaN;
+  hours.forEach((hour, i) => {
+    const v = value(hour);
+    if (v == null) return;
+    const time = Date.parse(hour.t);
+    if (i !== previous + 1 || time - previousTime !== 3_600_000) runs.push([]);
+    runs.at(-1)!.push([center(i), y(v)]);
+    previous = i;
+    previousTime = time;
+  });
+  return runs;
+}
+
+/** Label the strongest hour in each wet spell, including the overall maximum. */
+function precipitationPeaks(hours: BlendPoint[]) {
+  const peaks: { index: number; mm: number }[] = [];
+  let active: { index: number; mm: number } | undefined;
+  hours.forEach(({ precip }, index) => {
+    const mm = precip ?? 0;
+    if (mm <= 0) {
+      active = undefined;
+    } else if (!active) {
+      active = { index, mm };
+      peaks.push(active);
+    } else if (mm > active.mm) {
+      active.index = index;
+      active.mm = mm;
+    }
+  });
+  return peaks;
+}
+
+/** One plot shares the hour columns' width and baseline. Text stays in CSS pixels. */
+export function HourlyChart({
+  hours,
+  nights,
+  selected,
+}: {
+  hours: BlendPoint[];
+  nights: boolean[];
+  selected: number;
+}) {
+  const axis = temperatureAxis(hours.map((hour) => hour.t2m));
+  const tempY = (value: number) => 11 + (axis?.position(value) ?? 0) * 67;
+  const zero = axis && axis.low <= 0 && axis.high >= 0 ? tempY(0) : null;
+  const temperature = series(hours, (hour) => hour.t2m, tempY);
+  const probability = series(
+    hours,
+    (hour) => hour.pop,
+    (pop) => BASE - pop * PRECIP_HEIGHT,
+  );
+  const peaks = precipitationPeaks(hours);
+  const peak = Math.max(0.1, ...peaks.map(({ mm }) => mm));
+  const ratio = (value: number) => (value / peak) * PRECIP_HEIGHT;
+  const x = (index: number) => `${((index + 0.5) / hours.length) * 100}%`;
+  const y = (value: number) => `${(value / HEIGHT) * 100}%`;
+
+  return (
+    <div className="wx-hour-chart" aria-hidden="true" data-testid="weather-hour-chart">
+      <svg viewBox={`0 0 ${hours.length * STEP} ${HEIGHT}`} preserveAspectRatio="none">
+        {nights.map(
+          (night, i) =>
+            night && (
+              <rect
+                key={hours[i]!.t}
+                className="wx-hour-night"
+                x={i * STEP}
+                width={STEP}
+                height={BASE}
+              />
+            ),
+        )}
+        {probability.map((run) => {
+          // A single measured probability still has a visible area within its column.
+          const first = run[0]!;
+          const last = run[run.length - 1]!;
+          const start: Pt = [first[0] - STEP / 2, first[1]];
+          const end: Pt = [last[0] + STEP / 2, last[1]];
+          return (
+            <path
+              key={first[0]}
+              className="wx-hour-probability"
+              d={`${smoothPath([start, ...run, end])}L${end[0]},${BASE}H${start[0]}Z`}
+            />
+          );
+        })}
+        {zero != null && <path className="wx-hour-zero" d={`M0,${zero}H${hours.length * STEP}`} />}
+        <path className="wx-hour-base" d={`M0,${BASE}H${hours.length * STEP}`} />
+        <path className="wx-hour-guide" d={`M${center(selected)},0V${BASE}`} />
+        {temperature.map((run) => (
+          <path key={run[0]![0]} className="wx-hour-curve" d={smoothPath(run)} />
+        ))}
+        {hours.map(({ t, precip }, i) => {
+          if (precip == null || precip <= 0) return null;
+          const bar = ratio(precip);
+          return (
+            <rect
+              key={t}
+              className="wx-hour-bar"
+              x={center(i) - 19}
+              y={BASE - bar}
+              width={38}
+              height={bar}
+              rx={2}
+            />
+          );
+        })}
+      </svg>
+      {hours.map(({ t, t2m }, i) =>
+        t2m == null ? null : (
+          <i
+            key={t}
+            className={`wx-hour-dot${i === selected ? ' is-selected' : ''}`}
+            style={{ left: x(i), top: y(tempY(t2m)) }}
+          />
+        ),
+      )}
+      {zero != null && (
+        <div className="wx-hour-zero-level" style={{ top: y(zero) }}>
+          <span className="wx-hour-zero-label">0 °C</span>
+        </div>
+      )}
+      {peaks.map(({ index, mm }) => (
+        <span
+          key={index}
+          className="wx-hour-peak"
+          style={{ left: x(index), top: y(BASE - ratio(mm)) }}
+        >
+          {hourlyMillimetres(mm)}
+        </span>
+      ))}
+    </div>
+  );
+}

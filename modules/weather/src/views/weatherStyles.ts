@@ -157,17 +157,15 @@ export const weatherStyles = `
 .wx-foot{font-size:12px;color:var(--hb-t2);margin:10px 0 0}
 .wx-info{margin:10px 0 0;padding:9px 11px;border-radius:var(--hb-radius-nested,10px);background:var(--hb-ac-s);font-size:13px;color:var(--hb-t2);line-height:1.4}
 .wx-info b{color:var(--hb-t1)}
-.wx-hscroll{overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch}
 .wx-ic{width:20px;height:20px;flex:none;color:var(--hb-t2)}
 .wx-ic-sun{color:var(--hb-weather-sun);stroke:var(--hb-weather-sun)}
 .wx-ic-moon{stroke:var(--hb-t3)}
 .wx-ic-rain{stroke:var(--hb-weather-rain)}
 .wx-ic-bolt{stroke:var(--hb-warn)}
 .wx-days{list-style:none;margin:0;padding:0}
-.wx-day{display:grid;grid-template-columns:44px 44px 24px 44px 30px minmax(80px,1fr) 30px 56px 72px;gap:10px;align-items:center;padding:7px 0;border-top:1px solid var(--hb-b1);font-size:13px}
+.wx-day{position:relative;display:grid;grid-template-columns:44px 44px 24px 44px 30px minmax(80px,1fr) 30px 56px 72px;gap:10px;align-items:center;padding:7px 0;border-top:1px solid var(--hb-b1);font-size:13px}
 .wx-day:first-child{border-top:0}
 .wx-day-d{white-space:nowrap}
-@media (max-width:760px){.wx-hscroll{mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent);-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent)}}
 .wx-day-p,.wx-day-min,.wx-day-max,.wx-day-w{text-align:right;white-space:nowrap}
 .wx-day-c{justify-self:end}
 .wx-range{position:relative;height:6px;border-radius:3px;background:var(--hb-s3)}
@@ -192,8 +190,7 @@ export const weatherStyles = `
   .wx-radar{order:0}.wx-score{order:5}.wx-sources{order:6}
   .wx-ct{font-size:15px}.wx-cs,.wx-sub,.wx-nc-s,.wx-src-d,.wx-src-s,.wx-seg button,.wx-legend,.wx-info,.wx-val small,.wx-warn-t,.wx-warn-foot{font-size:13px !important}
   .wx-day,.wx-src{font-size:14px}
-  .wx-hs{grid-template-columns:repeat(var(--wx-cols),minmax(52px,1fr));min-width:calc(var(--wx-cols) * 52px)}
-  .wx-hs-dn,.wx-hs-h,.wx-hs-p,.wx-hs-w,.wx-rank-sub,.wx-rank-k,.wx-hs-key{font-size:13px}.wx-hs-key{gap:4px 12px}
+  .wx-rank-sub,.wx-rank-k{font-size:13px}
   .wx-val{font-size:17px}
   .wx-cells{grid-template-columns:repeat(2,minmax(0,1fr))}
   .wx-chart{height:200px}
@@ -371,30 +368,71 @@ export const weatherStyles = `
 .wx-prank-more p{margin:6px 0 0}
 .wx-info--warn{background:color-mix(in srgb,var(--hb-warn) 13%,transparent)}.wx-score .wx-info.wx-info--warn{margin:0 0 10px}
 .wx-score .wx-info{margin-top:auto}.wx-score .wx-rank-k{margin-bottom:12px}
-/* ---- r2: 48 h hourly strip ---- */
-.wx-hs-key{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:12px;color:var(--hb-t2)}
-.wx-hs-key>span{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
-.wx-sw--temp{background:var(--hb-weather-temp)}.wx-sw--rain{background:var(--hb-weather-rain);width:6px;height:10px;border-radius:2px}
-.wx-hs{position:relative;display:grid;grid-template-columns:repeat(var(--wx-cols),minmax(46px,1fr));min-width:calc(var(--wx-cols) * 46px)}
-.wx-hs>*{grid-row:1}
-.wx-hs-day{align-self:stretch;box-shadow:inset 1px 0 0 color-mix(in srgb,var(--hb-t1) 12%,transparent)}
-.wx-hs-now{align-self:stretch;margin:0 2px;border-radius:14px;background:color-mix(in srgb,var(--hb-ac) 9%,transparent)}
-.wx-hs-col{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;padding:8px 0 6px;min-width:0}
-.wx-hs-h{height:20px;font-size:13px;font-weight:500;color:var(--hb-t2);white-space:nowrap;line-height:20px}
-.wx-hs-h.is-day,.wx-hs-h.is-now{color:var(--hb-t1);font-weight:650}
-.wx-hs-i{height:34px;display:grid;place-items:center}.wx-hs-i .wx-ic{width:24px;height:24px}
-.wx-hs-tgap{height:88px;flex:none}
-.wx-hs-rain{height:44px;width:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:3px;box-shadow:inset 0 -1px 0 color-mix(in srgb,var(--hb-t1) 10%,transparent)}
-.wx-hs-rain em{font-style:normal;font-size:12px;font-weight:650;color:var(--wx-rain-ink);line-height:1}
-.wx-hs-rain i{display:block;width:18px;border-radius:6px 6px 2px 2px;background:linear-gradient(180deg,var(--hb-weather-rain),color-mix(in srgb,var(--hb-weather-rain) 45%,transparent))}
-.wx-hs-p{height:20px;margin-top:4px;font-size:12px;font-weight:500;color:var(--hb-t3);white-space:nowrap;line-height:20px}.wx-hs-p.on{color:var(--wx-rain-ink);font-weight:650}
-.wx-hs-w{height:20px;font-size:12px;color:var(--hb-t2);white-space:nowrap;line-height:20px}.wx-hs-w small{font-size:inherit;color:var(--hb-t3)}.wx-hs-w.wx-warnc,.wx-hs-w.wx-warnc small{color:var(--hb-warn);font-weight:650}
-.wx-hs-temp{position:absolute;left:0;right:0;top:104px;height:88px;z-index:2;pointer-events:none}
-.wx-hs-temp svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
-.wx-hs-band{fill:var(--hb-weather-temp);opacity:.1}
-.wx-hs-tv{height:24px;line-height:24px;font-size:15px;font-weight:600;white-space:nowrap}
-.wx-hs-dn{align-self:flex-start;height:18px;padding-left:8px;font-size:12px;font-weight:650;line-height:18px;color:var(--hb-t1);white-space:nowrap;overflow:visible;width:0}
-.wx-hs-pt{position:absolute;width:8px;height:8px;margin:-4px 0 0 -4px;border-radius:50%;background:var(--hb-s1);box-shadow:0 0 0 2.5px var(--hb-weather-temp)}
+/* Hourly forecast: a single scroll track owns the buttons and every chart layer. */
+.wx-mg-card{min-width:0;scroll-margin-block-start:80px}
+.wx-hour-card{--wx-hour-inset:16px;--wx-hour-tile:83px;--wx-hour-plot:112px;--wx-hour-curve:var(--wx-rain-ink);padding-inline:0}
+.wx-hour-card>.wx-ch,.wx-hour-card>.wx-empty,.wx-hour-detail{margin-inline:var(--wx-hour-inset)}
+.wx-hour-card>.wx-ch{align-items:center}
+.wx-hour-card .wx-ct{font-size:14px}
+.wx-hour-actions,.wx-hour-nav{display:flex;align-items:center;gap:6px}
+.wx-hour-actions{flex-wrap:wrap;gap:8px 12px}
+.wx-hour-actions button{border:1px solid var(--hb-b1);background:var(--hb-s2);color:var(--hb-t1);border-radius:999px;cursor:pointer;font:inherit;min-height:32px}
+.wx-hour-actions button:focus-visible,.wx-day-button:focus-visible{outline:2px solid var(--hb-ac);outline-offset:2px}
+.wx-hour-actions button:disabled{opacity:.45;cursor:default}
+.wx-hour-actions .wx-hour-now-button{padding:0 12px;font-size:12px;font-weight:650}
+.wx-hour-nav button{width:32px;font-size:21px;line-height:1}
+.wx-hour-scroll{--wx-hour-fade-left:13px;--wx-hour-fade-right:26px;--wx-hour-edge:0px;container-type:inline-size;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;overscroll-behavior-x:contain;scroll-snap-type:x mandatory;scroll-padding-inline:var(--wx-hour-inset);mask-image:linear-gradient(90deg,transparent,#000 var(--wx-hour-fade-left),#000 calc(100% - var(--wx-hour-fade-right)),transparent calc(100% - var(--wx-hour-edge)))}
+.wx-hour-scroll::-webkit-scrollbar{display:none}
+.wx-hour-scroll[data-start='true']{--wx-hour-fade-left:0px}
+.wx-hour-scroll[data-end='true']{--wx-hour-fade-right:0px;--wx-hour-edge:0px}
+.wx-hour-scroll[data-start='true'][data-end='true']{mask-image:none}
+.wx-hour-track{--wx-hour-step:62px;position:relative;display:grid;grid-template-columns:repeat(var(--wx-hour-count),var(--wx-hour-step));width:max-content;padding:3px var(--wx-hour-inset) 0}
+.wx-hour-column{position:relative;display:flex;justify-content:center;align-items:flex-start;height:calc(var(--wx-hour-tile) + var(--wx-hour-plot));min-width:0;padding:0 2px;border:0;background:none;color:var(--hb-t1);font:inherit;cursor:pointer;scroll-snap-align:start}
+.wx-hour-column:last-child{scroll-snap-align:end}
+.wx-hour-tile{width:100%;height:calc(var(--wx-hour-tile) - 4px);display:grid;grid-template-rows:16px 27px 14px 18px;place-items:center;border-radius:12px}
+.wx-hour-time,.wx-hour-pop{font-size:12px;font-weight:600;white-space:nowrap;line-height:1}
+.wx-hour-time{color:var(--hb-t2);padding-top:4px}
+.wx-hour-pop{color:var(--wx-rain-ink)}
+.wx-hour-tile .wx-ic{width:26px;height:26px}
+.wx-hour-tile b{font-size:16px;font-weight:650;line-height:1}
+.wx-hour-column[data-now] .wx-hour-tile{box-shadow:inset 0 0 0 1px var(--hb-b2)}
+.wx-hour-column[data-now] .wx-hour-time{text-decoration:underline 2px var(--hb-ac);text-underline-offset:3px}
+.wx-hour-column[aria-pressed='true'] .wx-hour-tile{background:color-mix(in srgb,var(--hb-ac) 13%,var(--hb-s1));box-shadow:inset 0 0 0 2px var(--hb-ac)}
+.wx-hour-column:focus-visible{outline:0}
+.wx-hour-column:focus-visible .wx-hour-tile{outline:2px solid var(--hb-t1);outline-offset:-4px}
+@media (hover:hover){.wx-hour-column:hover:not([aria-pressed='true']) .wx-hour-tile{background:var(--hb-s2)}}
+.wx-hour-chart{position:absolute;inset:auto var(--wx-hour-inset) 0;height:var(--wx-hour-plot);pointer-events:none}
+.wx-hour-chart svg{display:block;width:100%;height:100%}
+.wx-hour-night{fill:color-mix(in srgb,var(--hb-t1) 7%,transparent)}
+.wx-hour-probability{fill:color-mix(in srgb,var(--wx-rain-ink) 18%,transparent)}
+.wx-hour-base,.wx-hour-zero,.wx-hour-guide,.wx-hour-curve{fill:none;vector-effect:non-scaling-stroke}
+.wx-hour-base{stroke:var(--hb-b2)}
+.wx-hour-zero{stroke:var(--hb-t2);stroke-opacity:.55;stroke-dasharray:4 4}
+.wx-hour-guide{stroke:var(--hb-ac);stroke-opacity:.55;stroke-width:1.5}
+.wx-hour-curve{stroke:var(--wx-hour-curve);stroke-width:2.5;stroke-linecap:round}
+.wx-hour-bar{fill:var(--wx-rain-ink);opacity:.78}
+.wx-hour-dot{position:absolute;transform:translate(-50%,-50%);width:6px;height:6px;border:1.5px solid var(--wx-hour-curve);border-radius:50%;background:var(--hb-s1)}
+.wx-hour-dot.is-selected{width:10px;height:10px;border-width:2px}
+.wx-hour-peak,.wx-hour-zero-label{z-index:1;font-size:11px;line-height:1.2;font-weight:650;white-space:nowrap;color:var(--hb-t1);background:var(--hb-s1);border-radius:4px;padding:1px 3px}
+.wx-hour-peak{position:absolute;transform:translate(-50%,calc(-100% - 2px))}
+.wx-hour-zero-level{position:absolute;inset-inline:0;transform:translateY(calc(-100% - 1px));display:flow-root}
+.wx-hour-zero-label{position:sticky;left:calc(var(--wx-hour-inset) + 2px);display:table;margin-left:2px;color:var(--hb-t2)}
+.wx-hour-detail{display:flex;align-items:baseline;flex-wrap:wrap;gap:3px 16px;min-height:23px;margin-top:3px;padding-inline:2px;font-size:13px;line-height:1.45}
+.wx-hour-detail>span{min-width:0}
+.wx-day-button{justify-self:start;padding:4px 5px;margin-left:-5px;min-height:28px;color:var(--hb-t1);font:inherit;font-weight:650;background:none;border:0;border-radius:5px;text-align:left;white-space:nowrap;cursor:pointer;text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--hb-ac)}
+.wx-day-button::after{content:"";position:absolute;inset:0}
+.wx-day-button:hover,.wx-day-button[aria-pressed='true']{background:var(--hb-ac-s)}
+@media (max-width:760px){
+  .wx-hour-card{--wx-hour-inset:12px;--wx-hour-plot:96px}
+  .wx-hour-track{--wx-hour-step:max(43px,calc((100cqi - 24px) / 6.42));--wx-hour-step:max(43px,round(nearest,calc((100cqi - 24px) / 6.42),1px))}
+  .wx-hour-scroll[data-end='false']{--wx-hour-fade-right:38px;--wx-hour-edge:3px}
+  .wx-hour-card>.wx-ch{display:grid;gap:2px}
+  .wx-hour-column[data-clipped] :is(.wx-hour-time,.wx-hour-pop,b){visibility:hidden}
+  .wx-hour-nav{display:none}
+  .wx-hour-actions,.wx-hour-actions .wx-hour-now-button{min-height:36px}
+  .wx-hour-detail{display:grid;grid-template-columns:max-content minmax(0,1fr);column-gap:12px;font-size:12px}
+  .wx-hour-detail>span{grid-column:2}
+}
 @media (prefers-reduced-motion:reduce){.wx-rank-bar i,.wx-prank-bar i{animation:none}}
 @media (max-width:760px){.wx-rank-i{grid-template-columns:24px minmax(0,1fr) auto;grid-template-areas:'n name val' 'n sub sub' 'n bar bar';row-gap:5px}}
 @media (prefers-reduced-motion:reduce){.wx-hero,.wx-tip{animation:none}}
@@ -406,7 +444,7 @@ export const weatherStyles = `
   .wx-hero-s{font-size:18px}.wx-hero-meta{font-size:14px;gap:4px 14px}
   .wx-chart{margin-right:76px}.wx-xlabs{margin-right:76px}
   .wx-models .wx-xl-noon{display:none}
-  .wx-hours-p,.wx-hero-src,.wx-hw-foot,.wx-hw-tlx,.wx-spark-x,.wx-hs-w,.wx-hs-key,.wx-foot,.wx-rank-k,.wx-attr,.wx-xlabs span,.wx-ylab,.wx-lg-w{font-size:13px}
+  .wx-hours-p,.wx-hero-src,.wx-hw-foot,.wx-hw-tlx,.wx-spark-x,.wx-foot,.wx-rank-k,.wx-attr,.wx-xlabs span,.wx-ylab,.wx-lg-w{font-size:13px}
 }
 /* Včera a dnes + Historie (issue #131 A): own station statistics, gaps shown, never filled. */
 .wx-yt{grid-column:span 5;align-self:start}.wx-hist{grid-column:span 7}
