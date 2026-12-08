@@ -100,4 +100,84 @@ describe('WeatherView', () => {
     const bad = createWsAdapter({ sendMessagePromise: () => Promise.resolve({}) } as never);
     await expect(bad.fetch()).rejects.toThrow('Neplatná');
   });
+
+  it('U domu cell: shown with delta text when t_house present in fixture', async () => {
+    setWeatherAdapterFactory(() => createMockWeatherAdapter('default'));
+    render(<WeatherView />);
+    const cell = await screen.findByTestId('weather-house-temp');
+    expect(cell).toBeTruthy();
+    // exact house value: fixture t_house = 7,1 °C (Cell renders value + <small> unit</small>)
+    const val = cell.querySelector('.wx-val');
+    expect(val?.textContent).toBe('7,1 °C');
+    // exact delta: station t2m 7,8 − t_house 7,1 = −0,7 (U+2212, U+00A0 around °C)
+    const sub = cell.querySelector('.wx-sub');
+    expect(sub?.textContent).toBe('\u22120,7\u00a0°C oproti\u00a0stanici');
+  });
+
+  it('U domu cell: žádné delta, pokud station.values.t2m chybí (current.t2m je z modelu)', async () => {
+    setWeatherAdapterFactory(() => {
+      const base = createMockWeatherAdapter('default');
+      return {
+        ...base,
+        fetch: async () => {
+          const snap = await base.fetch();
+          // Remove t2m from station values – backend would then fall back to blend for current.t2m
+          // eslint-disable-next-line @typescript-eslint/no-unused-vars
+          const { t2m: _unused, ...restValues } = snap.station.values;
+          return {
+            ...snap,
+            station: { ...snap.station, values: restValues },
+            // current.t2m comes from the model blend, not the station
+            current: {
+              ...snap.current,
+              t2m: 7.8,
+              provenance: { ...snap.current.provenance, t2m: 'blend' as const },
+            },
+          };
+        },
+      };
+    });
+    render(<WeatherView />);
+    await screen.findByTestId('weather-now-temp');
+    const cell = screen.getByTestId('weather-house-temp');
+    // delta sub must be absent when station t2m is not directly measured
+    expect(cell.querySelector('.wx-sub')).toBeNull();
+  });
+
+  it('U domu cell: žádné delta, pokud je stanice zastaralá', async () => {
+    setWeatherAdapterFactory(() => {
+      const base = createMockWeatherAdapter('default');
+      return {
+        ...base,
+        fetch: async () => {
+          const snap = await base.fetch();
+          return { ...snap, station: { ...snap.station, status: 'stale' as const } };
+        },
+      };
+    });
+    render(<WeatherView />);
+    await screen.findByTestId('weather-now-temp');
+    const cell = screen.getByTestId('weather-house-temp');
+    // delta sub must be absent when station is stale
+    expect(cell.querySelector('.wx-sub')).toBeNull();
+  });
+
+  it('U domu cell: hidden when t_house is null', async () => {
+    setWeatherAdapterFactory(() => {
+      const base = createMockWeatherAdapter('default');
+      return {
+        ...base,
+        fetch: async () => {
+          const snap = await base.fetch();
+          // Remove t_house from station values to simulate unbound key
+          // eslint-disable-next-line @typescript-eslint/no-unused-vars
+          const { t_house: _unused, ...rest } = snap.station.values;
+          return { ...snap, station: { ...snap.station, values: rest } };
+        },
+      };
+    });
+    render(<WeatherView />);
+    await screen.findByTestId('weather-now-temp'); // wait for data
+    expect(screen.queryByTestId('weather-house-temp')).toBeNull();
+  });
 });

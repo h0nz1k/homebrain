@@ -160,6 +160,7 @@ BINDING_MODULES = {
     # Station entities (e.g. Ecowitt) + the met.no weather entity; see weather/station.py.
     "weather": (
         "weather_temperature",
+        "weather_temperature_house",
         "weather_humidity",
         "weather_dew_point",
         "weather_feels_like",

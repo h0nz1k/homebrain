@@ -19,6 +19,9 @@ from .units import convert
 # logical key -> (output key, conversion kind, valid range)
 STATION_KEYS: dict[str, tuple[str, str, tuple[float, float] | None]] = {
     "weather_temperature": ("t2m", "temp", (-40, 45)),
+    # Secondary outdoor probe (e.g. heat-pump regulation sensor on the north wall).
+    # Optional; when absent the station block simply has no t_house value.
+    "weather_temperature_house": ("t_house", "temp", (-40, 45)),
     "weather_humidity": ("rh", "num", (1, 100)),
     "weather_dew_point": ("td2m", "temp", (-50, 35)),
     "weather_feels_like": ("feels_like", "temp", (-60, 55)),
