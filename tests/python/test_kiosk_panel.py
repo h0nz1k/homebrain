@@ -127,6 +127,11 @@ PAYLOADS: dict[str, dict] = {
     "homebrain/recipes/airfryer_program": {"program": 1},
     "homebrain/fryer/get": {},
     "homebrain/fryer/start": {"temperature": 180, "minutes": 5},
+    "homebrain/fryer/autocook/start": {
+        "select_entity_id": "select.demo_fryer_autocook_program",
+        "option": "Pečené brambory",
+        "confirmed": False,
+    },
     "homebrain/fryer/control": {"action": "stop"},
     "homebrain/fryer/favourites/save": {
         "favourite": {"name": "x", "temperature": 180, "minutes": 5}

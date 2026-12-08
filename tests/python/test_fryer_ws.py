@@ -1,13 +1,15 @@
-"""Fritéza (manual airfryer control) WS API ``homebrain/fryer/*``.
+"""Fritéza (manual and AutoCook control) WS API ``homebrain/fryer/*``.
 
 Fake device only: the button/number/select/switch services are registered by the test and
 record every call; pressing start flips the synthetic status sensor like the real appliance.
 """
 
+import asyncio
 from unittest.mock import patch
 
 import pytest
 from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.setup import async_setup_component
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
@@ -34,6 +36,9 @@ ENTITIES = {
     f"number.{P}_set_probe_temperature": "60",
 }
 METHODS = ["manual", "auto_cook", "keep_warm", "recipe", "no_selection"]
+AUTOCOOK_SELECT = f"select.{P}_autocook_program"
+AUTOCOOK_SEND = f"button.{P}_send_autocook_program"
+AUTOCOOK_OPTION = "Pečené brambory"
 
 
 class FakeFryer:
@@ -60,9 +65,12 @@ class FakeFryer:
             status = f"sensor.{P}_cooking_status"
             if domain == "number":
                 self.hass.states.async_set(eid, str(int(data["value"])))
+            if eid == AUTOCOOK_SELECT:
+                options = self.hass.states.get(eid).attributes["options"]
+                self.hass.states.async_set(eid, data["option"], {"options": options})
             if not self.reacts or domain != "button":
                 return
-            if eid.endswith("_start_cooking"):
+            if eid.endswith("_start_cooking") or eid == AUTOCOOK_SEND:
                 self.hass.states.async_set(status, "cooking")
             elif eid.endswith("_pause"):
                 self.hass.states.async_set(status, "pause")
@@ -98,6 +106,19 @@ async def _call(client, **msg):
 
 
 START = {"type": "homebrain/fryer/start", "temperature": 200, "minutes": 18, "air_speed": 2}
+AUTOCOOK_START = {
+    "type": "homebrain/fryer/autocook/start",
+    "select_entity_id": AUTOCOOK_SELECT,
+    "option": AUTOCOOK_OPTION,
+    "confirmed": True,
+}
+
+
+@pytest.fixture
+def autocook(hass, setup):
+    """Expose the synthetic Philips select and a button that has never been pressed."""
+    hass.states.async_set(AUTOCOOK_SELECT, "unknown", {"options": [AUTOCOOK_OPTION]})
+    hass.states.async_set(AUTOCOOK_SEND, "unknown")
 
 
 def test_resolve_entities_from_status_prefix_and_bindings():
@@ -118,9 +139,145 @@ async def test_get_reports_capabilities_and_no_builtin_presets(hass, setup, hass
     assert res["entities"]["status"] == f"sensor.{P}_cooking_status"
     assert res["capabilities"] == {"airSpeed": True, "probe": True, "addTime": True}
     assert res["limits"]["minutes"] == [1, 60] and res["limits"]["temperature"] == [40, 200]
-    # The cloud (MQTT) integration exposes no startable AutoCook programs.
+    # The experimental entities are absent.
     assert res["presets"] == {"supported": False, "programs": []}
     assert res["favourites"] == [] and res["blockers"] == []
+
+
+async def test_autocook_selects_then_presses(hass, autocook, hass_ws_client):
+    dev = FakeFryer(hass)
+    ws = await hass_ws_client(hass)
+    info = (await _call(ws, type="homebrain/fryer/get"))["result"]
+    assert info["presets"] == {"supported": True, "programs": [AUTOCOOK_OPTION]}
+    assert (await _call(ws, **AUTOCOOK_START))["result"] == {"verified": True}
+    assert dev.calls == [
+        ("select", "select_option", {"entity_id": AUTOCOOK_SELECT, "option": AUTOCOOK_OPTION}),
+        ("button", "press", {"entity_id": AUTOCOOK_SEND}),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("entity", "state", "code"),
+    [
+        (AUTOCOOK_SEND, "unavailable", "AIRFRYER_UNAVAILABLE"),
+        (f"sensor.{P}_cooking_status", "unavailable", "AIRFRYER_UNAVAILABLE"),
+        (f"sensor.{P}_cooking_status", "cooking", "AIRFRYER_BUSY"),
+        (f"sensor.{P}_cooking_status", "setting", "AIRFRYER_NOT_IDLE"),
+        (f"binary_sensor.{P}_drawer", "on", "AIRFRYER_DRAWER_OPEN"),
+    ],
+)
+async def test_autocook_blocks_unsafe_states(hass, autocook, hass_ws_client, entity, state, code):
+    dev = FakeFryer(hass)
+    hass.states.async_set(entity, state)
+    ws = await hass_ws_client(hass)
+    assert (await _call(ws, **AUTOCOOK_START))["error"]["code"] == code
+    assert not dev.calls
+
+
+async def test_autocook_rejects_unconfirmed_and_stale_requests(hass, autocook, hass_ws_client):
+    dev = FakeFryer(hass)
+    ws = await hass_ws_client(hass)
+    assert (await _call(ws, **{**AUTOCOOK_START, "confirmed": False}))["error"]["code"] == (
+        "CONFIRMATION_REQUIRED"
+    )
+    for changed in (
+        {"select_entity_id": "select.other_demo_fryer_autocook_program"},
+        {"option": "Odebraný program"},
+    ):
+        assert (await _call(ws, **{**AUTOCOOK_START, **changed}))["error"]["code"] == (
+            "AUTOCOOK_OPTION_CHANGED"
+        )
+    assert not dev.calls
+
+
+@pytest.mark.parametrize(
+    ("outcome", "code"),
+    [
+        ("device_failure", "DEVICE_FAILED"),
+        ("wrong_selection", "AUTOCOOK_OPTION_CHANGED"),
+        ("now_cooking", "AIRFRYER_BUSY"),
+    ],
+)
+async def test_autocook_never_presses_after_select_problem(
+    hass, autocook, hass_ws_client, outcome, code
+):
+    dev = FakeFryer(hass)
+    set_option = dev._handler("select", "select_option")
+
+    async def select(call):
+        await set_option(call)
+        if outcome == "device_failure":
+            raise HomeAssistantError("synthetic select failure")
+        if outcome == "wrong_selection":
+            hass.states.async_set(AUTOCOOK_SELECT, "unknown", {"options": [AUTOCOOK_OPTION]})
+        if outcome == "now_cooking":
+            hass.states.async_set(f"sensor.{P}_cooking_status", "cooking")
+
+    hass.services.async_register("select", "select_option", select)
+    ws = await hass_ws_client(hass)
+    assert (await _call(ws, **AUTOCOOK_START))["error"]["code"] == code
+    assert [domain for domain, _, _ in dev.calls] == ["select"]
+
+
+async def test_autocook_does_not_repeat_failed_press(hass, autocook, hass_ws_client):
+    dev = FakeFryer(hass)
+    press = dev._handler("button", "press")
+
+    async def fail(call):
+        await press(call)
+        raise HomeAssistantError("synthetic press failure")
+
+    hass.services.async_register("button", "press", fail)
+    ws = await hass_ws_client(hass)
+    assert (await _call(ws, **AUTOCOOK_START))["error"]["code"] == "DEVICE_FAILED"
+    assert [domain for domain, _, _ in dev.calls] == ["select", "button"]
+
+
+async def test_autocook_rejects_overlapping_starts(hass, setup, autocook, hass_ws_client):
+    hass.config_entries.async_update_entry(
+        setup,
+        options={
+            "bindings": {
+                "recipes": {
+                    "recipes_airfryer_start": f"button.{P}_start_cooking",
+                    "recipes_airfryer_temperature": f"number.{P}_set_temperature",
+                    "recipes_airfryer_cook_time": f"number.{P}_set_cook_time",
+                    "recipes_airfryer_drawer": f"binary_sensor.{P}_drawer",
+                }
+            }
+        },
+    )
+    dev = FakeFryer(hass)
+    set_option = dev._handler("select", "select_option")
+    selecting = asyncio.Event()
+    release = asyncio.Event()
+
+    async def select(call):
+        selecting.set()
+        await release.wait()
+        await set_option(call)
+
+    hass.services.async_register("select", "select_option", select)
+    ws = await hass_ws_client(hass)
+    other = await hass_ws_client(hass)
+    await ws.send_json_auto_id(AUTOCOOK_START)
+    await asyncio.wait_for(selecting.wait(), timeout=2)
+    try:
+        for request in (
+            AUTOCOOK_START,
+            {**START, "confirmed": True},
+            {
+                "type": "homebrain/recipes/airfryer",
+                "temperature": 200,
+                "minutes": 18,
+                "confirmed": True,
+            },
+        ):
+            assert (await _call(other, **request))["error"]["code"] == "AIRFRYER_START_PENDING"
+    finally:
+        release.set()
+    assert (await ws.receive_json())["result"] == {"verified": True}
+    assert [domain for domain, _, _ in dev.calls] == ["select", "button"]
 
 
 async def test_manual_start_sets_method_first_then_values_then_presses_start(
@@ -274,6 +431,7 @@ async def test_child_and_kiosk_only_see_status(hass, setup, hass_ws_client, hass
     assert res["canControl"] is False
     for msg in (
         {**START, "confirmed": True},
+        AUTOCOOK_START,
         {"type": "homebrain/fryer/control", "action": "pause"},
         {
             "type": "homebrain/fryer/favourites/save",

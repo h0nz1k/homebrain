@@ -9,12 +9,10 @@ Works with the Philips HomeID integration's entities, found next to the
   ONLY with ``confirmed: true``; refused while the drawer is open, on a device error or while the
   fryer already cooks; then waits until the status sensor reports cooking (``verified``);
 * ``control`` – pause / resume / stop (confirmed) / add_time on a running fryer;
+* ``autocook/start`` – confirmed start through the optional Philips cloud select and send button;
 * ``favourites/save|delete`` – user quick presets in HA storage (owner/adult).
 
-The fryer's built-in AutoCook programs are NOT startable: the integration only exposes them
-(select ``autocook_program`` + button ``autocook_send``) for local-HTTP models, and a cloud
-(MQTT/Fusion) appliance gets neither entity, so ``presets.supported`` is always false here.
-The integration also drops the preheat flag on cloud models, so there is no preheat option.
+Philips HomeID must expose both experimental AutoCook entities for the configured fryer.
 """
 
 from __future__ import annotations
@@ -23,7 +21,8 @@ import asyncio
 import logging
 import time
 import uuid
-from collections.abc import Callable, Iterable
+from collections.abc import AsyncIterator, Callable, Iterable
+from contextlib import asynccontextmanager
 from functools import wraps
 from typing import Any
 
@@ -69,6 +68,8 @@ SUFFIXES: dict[str, tuple[str, str]] = {
     "start": ("button", "start_cooking"),
     "pause": ("button", "pause"),
     "stop": ("button", "stop"),
+    "autocook_select": ("select", "autocook_program"),
+    "autocook_send": ("button", "send_autocook_program"),
 }
 BINDING_ROLES = {
     "recipes_airfryer_status": "status",
@@ -87,10 +88,12 @@ BUSY = frozenset({"cooking", "pause", "user_action", "maintain", "finish", "preh
 RUNNING = frozenset({"cooking", "user_action", "preheat", "preheating"})
 STARTED = RUNNING
 NO_ERROR = frozenset({"0", "none", "no_error", "ok"})
+AUTOCOOK_IDLE = frozenset({"standby", "idle", "mainmenu"})
 
 _STATUS_SUFFIX = "_cooking_status"
 _STORE_KEY = "homebrain.fryer_favourites"
 _DATA_KEY = "fryer_favourites"
+_START_LOCK_KEY = "fryer_start_lock"
 
 
 class FryerError(Exception):
@@ -147,6 +150,32 @@ def start_blockers(hass: HomeAssistant, entities: dict[str, str]) -> list[str]:
     if error is not None and error not in UNAVAILABLE and error.lower() not in NO_ERROR:
         out.append("AIRFRYER_ERROR")
     return out
+
+
+def _autocook_options(hass: HomeAssistant, entities: dict[str, str]) -> list[str]:
+    """Read the fryer select options while both AutoCook entities are available."""
+    selection = hass.states.get(entities.get("autocook_select", ""))
+    send = hass.states.get(entities.get("autocook_send", ""))
+    # HA uses 'unknown' before the first button press or when no option is selected.
+    if not selection or not send or any(s.state in {"unavailable", ""} for s in (selection, send)):
+        return []
+    options = selection.attributes.get("options")
+    if not isinstance(options, (list, tuple)):
+        return []
+    return [option for option in options if isinstance(option, str) and option.strip()]
+
+
+def _check_autocook(hass: HomeAssistant, entities: dict[str, str], option: str) -> None:
+    """Fail closed before either service call when state or capability changes."""
+    options = _autocook_options(hass, entities)
+    if not options:
+        raise FryerError("AIRFRYER_UNAVAILABLE")
+    if option not in options:
+        raise FryerError("AUTOCOOK_OPTION_CHANGED")
+    if blockers := start_blockers(hass, entities):
+        raise FryerError(blockers[0])
+    if _state(hass, entities["status"]) not in AUTOCOOK_IDLE:
+        raise FryerError("AIRFRYER_NOT_IDLE")
 
 
 def limits(hass: HomeAssistant, entities: dict[str, str]) -> dict[str, list[int]]:
@@ -237,8 +266,21 @@ def _role(hass: HomeAssistant, connection) -> str:
     return resolve_role(connection.user, entry_roles(hass))
 
 
-def _guard(*, control: bool) -> Callable:
-    """Mapped roles may read; only owner/adult control. FryerError -> WS error."""
+@asynccontextmanager
+async def start_sequence(hass: HomeAssistant) -> AsyncIterator[None]:
+    """Keep recipe, manual, and AutoCook starts from interleaving device commands."""
+    data = hass.data.setdefault(DOMAIN, {})
+    lock = data.get(_START_LOCK_KEY)
+    if lock is None:
+        lock = data[_START_LOCK_KEY] = asyncio.Lock()
+    if lock.locked():
+        raise FryerError("AIRFRYER_START_PENDING")
+    async with lock:
+        yield
+
+
+def _guard(*, control: bool, starts: bool = False) -> Callable:
+    """Enforce fryer roles and translate fryer command failures to WS errors."""
 
     def decorator(func: Callable) -> Callable:
         @wraps(func)
@@ -247,11 +289,15 @@ def _guard(*, control: bool) -> Callable:
             if role == "guest" or (control and role not in FRYER_CONTROL_ROLES):
                 raise Unauthorized
             try:
-                await func(hass, connection, msg, role)
+                if starts:
+                    async with start_sequence(hass):
+                        await func(hass, connection, msg, role)
+                else:
+                    await func(hass, connection, msg, role)
             except FryerError as err:
                 connection.send_error(msg["id"], err.code, err.message)
             except (HomeAssistantError, TimeoutError) as err:
-                _LOGGER.warning("Fryer command %s failed: %s", msg["type"], err)
+                _LOGGER.warning("Fryer command %s failed (%s)", msg["type"], type(err).__name__)
                 connection.send_error(msg["id"], "DEVICE_FAILED", "fryer")
 
         return wrapper
@@ -285,6 +331,7 @@ def _payload(hass: HomeAssistant, connection, role: str, entities: dict[str, str
         "probe": "probe_temperature" in entities,
         "addTime": "cook_time" in entities,
     }
+    programs = _autocook_options(hass, entities)
     return {
         "configured": all(r in entities for r in REQUIRED),
         "canControl": role in FRYER_CONTROL_ROLES,
@@ -292,7 +339,7 @@ def _payload(hass: HomeAssistant, connection, role: str, entities: dict[str, str
         "capabilities": caps,
         "limits": limits(hass, entities),
         "blockers": start_blockers(hass, entities) if entities else ["NOT_CONFIGURED"],
-        "presets": {"supported": False, "programs": []},
+        "presets": {"supported": bool(programs), "programs": programs},
     }
 
 
@@ -318,8 +365,9 @@ async def ws_get(hass, connection, msg, role):
     }
 )
 @websocket_api.async_response
-@_guard(control=True)
+@_guard(control=True, starts=True)
 async def ws_start(hass, connection, msg, role):
+    """Run the manual start sequence and wait for the fryer status."""
     entities = _entities(hass)
     if not entities or not all(r in entities for r in REQUIRED):
         raise FryerError("NOT_CONFIGURED")
@@ -367,6 +415,37 @@ async def ws_start(hass, connection, msg, role):
         await _service(hass, domain, service, data)
     verified = await _wait_status(hass, entities["status"], STARTED)
     connection.send_result(msg["id"], {"started": True, "verified": verified, "minutes": minutes})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "homebrain/fryer/autocook/start",
+        vol.Required("select_entity_id"): str,
+        vol.Required("option"): str,
+        vol.Required("confirmed"): bool,
+    }
+)
+@websocket_api.async_response
+@_guard(control=True, starts=True)
+async def ws_autocook_start(hass, connection, msg, role):
+    """Select the confirmed program on the configured fryer, then send it once."""
+    if not msg["confirmed"]:
+        raise FryerError("CONFIRMATION_REQUIRED")
+    entities = _entities(hass)
+    selection = entities.get("autocook_select")
+    if not selection or selection != msg["select_entity_id"]:
+        raise FryerError("AUTOCOOK_OPTION_CHANGED")
+    option = msg["option"]
+    _check_autocook(hass, entities, option)
+    await _service(hass, "select", "select_option", {"entity_id": selection, "option": option})
+    if not await _wait_status(hass, selection, {option}):
+        raise FryerError("AUTOCOOK_OPTION_CHANGED")
+    if _entities(hass) != entities:
+        raise FryerError("AUTOCOOK_OPTION_CHANGED")
+    _check_autocook(hass, entities, option)
+    await _service(hass, "button", "press", {"entity_id": entities["autocook_send"]})
+    verified = await _wait_status(hass, entities["status"], STARTED)
+    connection.send_result(msg["id"], {"verified": verified})
 
 
 @websocket_api.websocket_command(
@@ -452,4 +531,4 @@ async def ws_favourite_delete(hass, connection, msg, role):
     connection.send_result(msg["id"], {"favourites": items})
 
 
-COMMANDS = (ws_get, ws_start, ws_control, ws_favourite_save, ws_favourite_delete)
+COMMANDS = (ws_get, ws_start, ws_autocook_start, ws_control, ws_favourite_save, ws_favourite_delete)
