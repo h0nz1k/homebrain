@@ -1,0 +1,55 @@
+import { describe, expect, it } from 'vitest';
+import { buildMockSnapshot, MOCK_NOW } from '../fixtures.js';
+import { pragueDate } from './sky.js';
+import {
+  hourlyColumnTime,
+  hourlyDetailTime,
+  hourlyMillimetres,
+  hourlyWindow,
+  temperatureAxis,
+} from './hourly.js';
+
+const now = Date.parse(MOCK_NOW);
+const hours = buildMockSnapshot().hourly;
+
+describe('hodinový pás', () => {
+  it('drží jedinou osu pro všechny sloupce a rozpětí nejméně 8 °C', () => {
+    const axis = temperatureAxis([null, -2, 0, 3, 0])!;
+    expect(axis.high - axis.low).toBe(8);
+    expect(axis.position(0)).toBeCloseTo(0.5625);
+    expect(axis.position(0)).toBeGreaterThan(axis.position(3));
+    const wide = temperatureAxis([-12, 4, 9])!;
+    expect(wide.position(-12)).toBe(1);
+    expect(wide.position(9)).toBe(0);
+    expect(temperatureAxis([null])).toBeNull();
+  });
+
+  it('bere jednotlivé hodiny od Teď a při výběru dne respektuje pražskou půlnoc', () => {
+    const main = hourlyWindow(hours, now, null);
+    expect(main).toEqual(hours.slice(0, 24));
+    const today = hourlyWindow(hours, now, '2026-10-31');
+    expect(today[0]).toBe(hours[0]);
+    expect(today).toHaveLength(14);
+    const tomorrow = hourlyWindow(hours, now, '2026-11-01');
+    expect(tomorrow).toHaveLength(24);
+    expect(tomorrow.every((hour) => pragueDate(Date.parse(hour.t)) === '2026-11-01')).toBe(true);
+    expect(hourlyWindow(hours, now, '2026-11-08')).toEqual([]);
+  });
+
+  it('formátuje Teď, dnešní hodinu, zítřejší hodinu a přechod dne', () => {
+    expect(hourlyDetailTime(Date.parse(hours[0]!.t), now)).toBe('Teď');
+    expect(hourlyDetailTime(Date.parse(hours[10]!.t), now)).toBe('20 h');
+    expect(hourlyDetailTime(Date.parse(hours[29]!.t), now)).toBe('zítra 15 h');
+    expect(hourlyColumnTime(Date.parse(hours[14]!.t), now, Date.parse(hours[13]!.t))).toBe('Ne');
+  });
+
+  it('formátuje úhrny s desetinnou čárkou a zachová setiny u stopových srážek', () => {
+    expect(hourlyMillimetres(0.5)).toBe('0,5 mm');
+    expect(hourlyMillimetres(0.03)).toBe('0,03 mm');
+  });
+
+  it('určuje zítřek kalendářně i v noci s návratem zimního času', () => {
+    const sunday = Date.parse('2026-10-24T22:00:00Z');
+    expect(hourlyDetailTime(Date.parse('2026-10-26T14:00:00Z'), sunday)).toBe('zítra 15 h');
+  });
+});
