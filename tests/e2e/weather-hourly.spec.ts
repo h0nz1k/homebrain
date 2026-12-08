@@ -21,7 +21,10 @@ for (const theme of ['light', 'dark']) {
         { width: 390, height: 844 },
       ],
       tablet: [{ width: 800, height: 1280 }],
-      desktop: [{ width: 1280, height: 900 }],
+      desktop: [
+        { width: 1200, height: 900 },
+        { width: 1280, height: 900 },
+      ],
     };
     const viewports = layouts[testInfo.project.name];
     expect(viewports).toBeDefined();
@@ -60,9 +63,23 @@ for (const theme of ['light', 'dark']) {
         const bars = Array.from(el.querySelectorAll('.wx-hour-bar')).map((e) =>
           e.getBoundingClientRect(),
         );
+        const peaks = Array.from(el.querySelectorAll('.wx-hour-peak')).map((e) =>
+          e.getBoundingClientRect(),
+        );
+        const visible = (box: DOMRect) => box.left >= bounds.left && box.right <= bounds.right;
+        const precipTop = Math.min(
+          ...[...bars, ...peaks].filter(visible).map((precip) => precip.top),
+        );
+        const visibleDots = dots.filter(visible);
+        const curve = el.querySelector('.wx-hour-curve')!;
+        const halfStroke = parseFloat(getComputedStyle(curve).strokeWidth) / 2;
+        const curveBottom =
+          Math.max(...visibleDots.map((dot) => dot.y + dot.height / 2)) + halfStroke;
         return {
           pageOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+          scrollOverflow: el.scrollWidth - el.clientWidth,
           right: bounds.right,
+          rightLast: cols.at(-1)!.right,
           inset: cols[0]!.left - bounds.left,
           rightSix: cols[5]!.right,
           rightSeven: cols[6]!.right,
@@ -75,12 +92,18 @@ for (const theme of ['light', 'dark']) {
           ),
           barBaselineSpread:
             Math.max(...bars.map((bar) => bar.bottom)) - Math.min(...bars.map((bar) => bar.bottom)),
+          precipGap: precipTop - curveBottom,
+          dotClearance: precipTop - Math.max(...visibleDots.map((dot) => dot.bottom)),
         };
       });
       expect(layout.pageOverflow).toBeLessThanOrEqual(0);
       expect(layout.inset).toBeGreaterThanOrEqual(12);
       expect(layout.maxDotOffset).toBeLessThan(1);
       expect(layout.barBaselineSpread).toBeLessThan(1);
+      if (width === 390 || width === 1280) {
+        expect(layout.dotClearance).toBeGreaterThan(0);
+        expect(layout.precipGap).toBeLessThanOrEqual(12);
+      }
       const tiny = await card.evaluate((el) =>
         Array.from(el.querySelectorAll('span, button, strong, b, h2'))
           .filter(
@@ -112,6 +135,12 @@ for (const theme of ['light', 'dark']) {
         );
         await card.getByRole('button', { name: 'Zpět na Teď' }).click();
         await expect.poll(() => scroll.evaluate((el) => el.scrollLeft)).toBe(0);
+      } else if (width >= 1200) {
+        expect(layout.scrollOverflow).toBe(0);
+        expect(layout.rightLast).toBeLessThan(layout.right);
+        expect(layout.step).toBeGreaterThanOrEqual(44);
+        await expect(card.locator('.wx-hour-peak').last()).toBeInViewport({ ratio: 1 });
+        await expect(card.getByRole('button', { name: 'Pozdější hodiny' })).toHaveCount(0);
       } else {
         const next = card.getByRole('button', { name: 'Pozdější hodiny' });
         await expect(next).toBeEnabled();
@@ -122,6 +151,13 @@ for (const theme of ['light', 'dark']) {
       await hours.nth(3).click();
       await expect(hours.nth(3)).toHaveAttribute('aria-pressed', 'true');
       await expect(detail.locator('strong')).toHaveText('13 h');
+      await expect(first.locator('.wx-hour-tile')).toHaveCSS('box-shadow', 'none');
+      await expect(first.locator('.wx-hour-time')).toHaveCSS('text-decoration-line', 'underline');
+      const guide = card.locator('.wx-hour-guide');
+      await expect(guide).toHaveCount(1);
+      const guideX = await guide.evaluate((el) => el.getBoundingClientRect().x);
+      const picked = (await hours.nth(3).boundingBox())!;
+      expect(Math.abs(guideX - (picked.x + picked.width / 2))).toBeLessThan(1);
       if (width === 390) await screenshot(page, `mobil-vyber-${theme}`);
       if (width === 1280) await screenshot(page, `desktop-${theme}`);
       await hours.nth(3).press('ArrowRight');
@@ -143,6 +179,10 @@ for (const theme of ['light', 'dark']) {
       await expect(day).toHaveAttribute('aria-pressed', 'false');
 
       if (width === 390) {
+        const rainFill = await card
+          .locator('.wx-hour-bar')
+          .first()
+          .evaluate((el) => getComputedStyle(el).fill);
         await page.goto(`/homebrain-pocasi?weather=frost&theme=${theme}`);
         await expect(card.locator('.wx-hour-peak')).toHaveText('0,5 mm');
         await expect(card.locator('.wx-hour-zero-label')).toHaveText('0 °C');
@@ -154,6 +194,11 @@ for (const theme of ['light', 'dark']) {
         await expect(hours).toHaveCount(24);
         const snow = card.getByRole('button', { name: /^zítra 15 h, Sněžení,/ });
         await snow.click();
+        await expect(snow.locator('.wx-ic-snow')).toBeVisible();
+        const snowFill = await card
+          .locator('.wx-hour-bar--snow')
+          .evaluate((el) => getComputedStyle(el).fill);
+        expect(snowFill).not.toBe(rainFill);
         await expect(detail.locator('strong')).toHaveText('zítra 15 h');
         await expect(detail).toContainText('Sníh 0,5 mm');
         await expect(detail).toContainText(/−\d,\d °C/);
