@@ -105,12 +105,15 @@ const guestRow = (g: Partial<ProxmoxGuest> & Pick<ProxmoxGuest, 'vmid' | 'name' 
   } satisfies ProxmoxGuest;
 };
 
-/** Guest-sensor disk of a VM (`disk_source: 'guest'`): used and free derived from size × percent. */
-const guestDisk = (sizeGib: number, percent: number) => ({
-  disk_bytes: (sizeGib * GIB * percent) / 100,
-  disk_max_bytes: sizeGib * GIB,
+/**
+ * Guest-sensor disk of a VM (`disk_source: 'guest'`) as the backend sends it: percent and free
+ * space from inside the VM, used bytes unknown; the allocation from Proxmox stays alongside.
+ */
+const guestDisk = (allocatedGib: number, percent: number, freeGib: number) => ({
+  disk_bytes: null,
+  disk_max_bytes: allocatedGib * GIB,
   disk_percent: percent,
-  disk_free_bytes: (sizeGib * GIB * (100 - percent)) / 100,
+  disk_free_bytes: freeGib * GIB,
   disk_source: 'guest' as const,
 });
 
@@ -136,7 +139,7 @@ function mockGuests(
       mem_max_bytes: 4 * GIB,
       mem_percent: 93,
       up_since: up,
-      ...guestDisk(32, 68),
+      ...guestDisk(32, 68, 10.2),
       netin_bps: 42_300,
       netout_bps: 18_100,
       netin_bytes: 118 * GIB,
@@ -152,7 +155,7 @@ function mockGuests(
       mem_max_bytes: 8 * GIB,
       mem_percent: 38.8,
       up_since: up,
-      ...guestDisk(64, opts.diskWarn ? 87 : 45),
+      ...(opts.diskWarn ? guestDisk(64, 87, 8.3) : guestDisk(64, 45, 35.2)),
       netin_bps: 640_000,
       netout_bps: 150_000,
       netin_bytes: 2.1 * 1024 * GIB,

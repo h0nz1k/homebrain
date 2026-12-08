@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { ModuleViewProps } from '@homebrain/ha-client';
 import { setServerApiFactory } from '../api.js';
 import { createMockServerApi, createMockSnapshot, type ServerScenario } from '../mock.js';
+import type { ProxmoxGuest } from '../types.js';
 import ServerView from './ServerView.js';
 
 const NB = '\u00a0';
@@ -198,7 +199,7 @@ describe('Proxmox VE', () => {
     const [web, ha, db, backup, lab] = guests;
     expect(web!.textContent).toContain(`VM 102`);
     expect(web!.textContent).toContain(`31${NB}% · 4${NB}vCPU`);
-    expect(web!.textContent).toContain(`35,2${NB}GiB${NB}volno`);
+    expect(web!.textContent).toContain(`45${NB}%${NB}plno · 35,2${NB}GiB${NB}volno`);
     expect(web!.textContent).toContain(`↓${NB}640${NB}kB/s ↑${NB}150${NB}kB/s`);
     expect(web!.textContent).toContain(`běží 36${NB}dní`);
     const ram = ha!.querySelector('.srv-gm[data-tone="warn"]');
@@ -226,7 +227,7 @@ describe('Proxmox VE', () => {
       `14${NB}% · 2${NB}vCPU7${NB}% celého hostitele`,
     );
     expect(screen.getByTestId('server-guest-disk').textContent).toBe(
-      `10,2${NB}GiB${NB}volno68${NB}%`,
+      `68${NB}%${NB}plno · 10,2${NB}GiB${NB}volno`,
     );
     const cpuTrend = await screen.findByTestId('server-guest-trend-cpu');
     const memTrend = screen.getByTestId('server-guest-trend-memory');
@@ -253,14 +254,15 @@ describe('Proxmox VE', () => {
     const web = screen.getByRole('button', { name: /^web, VM 102/ });
     const db = screen.getByRole('button', { name: /^db, CT 103/ });
     const vmDisk = diskMetric(web);
-    expect(vmDisk?.textContent).toBe(`Disk35,2${NB}GiB${NB}volno`);
+    expect(vmDisk?.textContent).toBe(`Disk45${NB}%${NB}plno · 35,2${NB}GiB${NB}volno`);
     expect(vmDisk?.querySelector('.srv-bar')?.getAttribute('data-tone')).toBe('ok');
     expect(vmDisk?.querySelector('.srv-bar i')?.getAttribute('style')).toContain('width: 45%');
     expect(diskMetric(db)?.querySelector('.srv-bar')?.getAttribute('data-tone')).toBe('ok');
+    expect(diskMetric(db)?.textContent).toBe(`Disk9,3${NB}GiB z 30,0${NB}GiB`);
 
     fireEvent.click(web);
     expect(screen.getByTestId('server-guest-disk').textContent).toBe(
-      `35,2${NB}GiB${NB}volno45${NB}%`,
+      `45${NB}%${NB}plno · 35,2${NB}GiB${NB}volno`,
     );
     const meter = screen.getByRole('meter', { name: 'Zaplnění disku' });
     expect(meter.getAttribute('aria-valuenow')).toBe('45');
@@ -270,18 +272,41 @@ describe('Proxmox VE', () => {
     expect(screen.queryByTestId('server-guest-disk-hint')).toBeNull();
   });
 
-  it('VM bez přiřazeného senzoru: disk neznámé a nápověda k nastavení', async () => {
+  it('VM jen se senzorem volna nebo jen procenta: text bez „z X GiB“, pruh jen z procenta', async () => {
+    const snapshot = createMockSnapshot('proxmox-ok');
+    const disk: Record<string, Partial<ProxmoxGuest>> = {
+      web: { disk_percent: null, disk_level: 'unknown' },
+      'ha-vm': { disk_free_bytes: null },
+    };
+    const guests = snapshot.proxmox!.guests.map((g) => ({ ...g, ...disk[g.name] }));
+    setServerApiFactory(() => ({
+      ...createMockServerApi({ scenario: 'proxmox-ok' }),
+      get: async () => ({ ...snapshot, proxmox: { ...snapshot.proxmox!, guests } }),
+    }));
+    render(<ServerView {...({ connection: {} } as unknown as ModuleViewProps)} />);
+    await screen.findByTestId('server-headline');
+    const web = diskMetric(screen.getByRole('button', { name: /^web, VM 102/ }));
+    expect(web?.textContent).toBe(`Disk35,2${NB}GiB${NB}volno`);
+    expect(web?.querySelector('.srv-bar')).toBeNull();
+    const ha = diskMetric(screen.getByRole('button', { name: /^ha-vm, VM 101/ }));
+    expect(ha?.textContent).toBe(`Disk68${NB}%${NB}plno`);
+    expect(ha?.querySelector('.srv-bar i')?.getAttribute('style')).toContain('width: 68%');
+  });
+
+  it('VM bez přiřazeného senzoru: disk neznámé s přidělenou velikostí a nápověda', async () => {
     show('proxmox-vm-no-assign');
     await screen.findByTestId('server-headline');
     const worker = screen.getByRole('button', { name: /^worker, VM 106/ });
     const metric = diskMetric(worker);
-    expect(metric?.textContent).toBe('Diskneznámé');
+    expect(metric?.textContent).toBe(`Diskneznámé · přiděleno 20,0${NB}GiB`);
     expect(metric?.querySelector('.srv-bar')).toBeNull();
 
     fireEvent.click(worker);
-    expect(screen.getByTestId('server-guest-disk').textContent).toBe('neznámé');
+    expect(screen.getByTestId('server-guest-disk').textContent).toBe(
+      `neznámé · přiděleno 20,0${NB}GiB`,
+    );
     expect(screen.getByTestId('server-guest-disk-hint').textContent).toBe(
-      'přiřaď senzor v nastavení modulu Server',
+      'Přiřaď senzor v nastavení modulu Server',
     );
     expect(screen.queryByTestId('server-guest-disk-source')).toBeNull();
     expect(screen.queryByRole('meter', { name: 'Zaplnění disku' })).toBeNull();
@@ -297,7 +322,7 @@ describe('Proxmox VE', () => {
     const metric = diskMetric(screen.getByRole('button', { name: /^web, VM 102/ }));
     expect(metric?.getAttribute('data-tone')).toBe('warn');
     expect(metric?.querySelector('[data-testid="server-guest-flag"]')?.textContent).toBe('plný');
-    expect(metric?.textContent).toContain(`8,3${NB}GiB${NB}volno`);
+    expect(metric?.textContent).toContain(`87${NB}%${NB}plno · 8,3${NB}GiB${NB}volno`);
   });
 
   it('zátěž nad počtem jader = pozor v hero i v kartě hostitele', async () => {

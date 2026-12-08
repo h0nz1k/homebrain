@@ -73,6 +73,27 @@ async function noSidewaysScroll(page: Page) {
   expect(overflow).toBeLessThanOrEqual(0);
 }
 
+/**
+ * Guest sheet fully open: the rise/fade animation fades from opacity 0 (a screenshot taken
+ * earlier looks see-through) and the 24 h history arrives after a short mock delay.
+ */
+async function sheetSettled(page: Page) {
+  const sheet = page.getByTestId('server-guest-sheet');
+  await expect(sheet.getByTestId('server-guest-trend-cpu')).toBeVisible();
+  await expect(sheet.getByTestId('server-guest-trend-memory')).toBeVisible();
+  await sheet.evaluate((el) =>
+    Promise.all(
+      el
+        .closest('.hb-scrim')!
+        .getAnimations({ subtree: true })
+        .filter((a) => a.effect?.getTiming().iterations !== Infinity)
+        .map((a) => a.finished),
+    ),
+  );
+  await expect(sheet).toHaveCSS('opacity', '1');
+  await expect(sheet.locator('xpath=..')).toHaveCSS('opacity', '1');
+}
+
 /** Check actual text lines and bounds in both the host and NAS charts. */
 async function expectChartLabelsToFit(page: Page) {
   const issues = await page.locator('.srv-chart').evaluateAll((charts) =>
@@ -268,7 +289,9 @@ test.describe('Server', () => {
       );
       await expect(page.getByTestId('server-hero')).toContainText(/web má plný disk \(87\s%\)/);
       const web = page.getByRole('button', { name: /^web, VM 102/ });
-      await expect(web.locator('.srv-gm[data-tone="warn"]')).toContainText(/8,3\sGiB\svolno/);
+      await expect(web.locator('.srv-gm[data-tone="warn"]')).toContainText(
+        /87\s%\splno · 8,3\sGiB\svolno/,
+      );
       for (const [width, height] of [
         [360, 800],
         [800, 1280],
@@ -284,6 +307,10 @@ test.describe('Server', () => {
         await web.click();
         const sheet = page.getByTestId('server-guest-sheet');
         await expect(sheet.getByTestId('server-guest-disk-source')).toHaveText('údaj zevnitř VM');
+        await expect(sheet.getByTestId('server-guest-disk')).toHaveText(
+          /^87\s%\splno · 8,3\sGiB\svolno$/,
+        );
+        await sheetSettled(page);
         await noSidewaysScroll(page);
         if (process.env.SERVER_SCREENSHOTS)
           await page.screenshot({ path: `${dir}/server-vm-disk-sheet-${width}-${theme}.png` });
@@ -294,11 +321,12 @@ test.describe('Server', () => {
       await page.setViewportSize({ width: 360, height: 800 });
       await page.goto(`/homebrain-server?server=proxmox-vm-no-assign&theme=${theme}`);
       const worker = page.getByRole('button', { name: /^worker, VM 106/ });
-      await expect(worker).toContainText('neznámé', { timeout: 20_000 });
+      await expect(worker).toContainText(/neznámé · přiděleno 20,0\sGiB/, { timeout: 20_000 });
       await worker.click();
       await expect(page.getByTestId('server-guest-disk-hint')).toHaveText(
-        'přiřaď senzor v nastavení modulu Server',
+        'Přiřaď senzor v nastavení modulu Server',
       );
+      await sheetSettled(page);
       await noSidewaysScroll(page);
       if (process.env.SERVER_SCREENSHOTS)
         await page.screenshot({ path: `${dir}/server-vm-no-assign-sheet-360-${theme}.png` });

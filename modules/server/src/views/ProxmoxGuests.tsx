@@ -70,25 +70,34 @@ function memText(guest: ProxmoxGuest) {
   return fmtPct(guest.mem_percent);
 }
 
+const allocatedDisk = (guest: ProxmoxGuest) =>
+  guest.disk_max_bytes != null ? `přiděleno ${fmtBytes(guest.disk_max_bytes)}` : null;
+
 /**
- * CT: real usage from PVE; VM with a sensor from inside the VM: free space (or the percent);
- * otherwise PVE only knows the allocation (no guest agent → 0 B used).
+ * CT: real usage from PVE. VM with sensors from inside the VM: percent full and free space,
+ * never „z X GiB“ – the virtual disk size is not the filesystem size inside the VM.
+ * Otherwise PVE only knows the allocation (no guest agent → 0 B used).
  */
 function diskText(guest: ProxmoxGuest) {
   if (guest.disk_source === 'guest') {
-    if (guest.disk_free_bytes != null) return `${fmtBytes(guest.disk_free_bytes)}\u00a0volno`;
-    if (guest.disk_percent != null) return fmtPct(guest.disk_percent);
-    return null;
+    const parts = [
+      guest.disk_percent != null ? `${fmtPct(guest.disk_percent)}${NB}plno` : null,
+      guest.disk_free_bytes != null ? `${fmtBytes(guest.disk_free_bytes)}${NB}volno` : null,
+    ].filter(Boolean);
+    return parts.length ? parts.join(' · ') : null;
   }
   if (guest.disk_bytes != null && guest.disk_max_bytes != null)
     return `${fmtBytes(guest.disk_bytes)} z ${fmtBytes(guest.disk_max_bytes)}`;
-  if (guest.disk_max_bytes != null) return `přiděleno ${fmtBytes(guest.disk_max_bytes)}`;
-  return null;
+  return allocatedDisk(guest);
 }
 
 /** True for a running VM with no disk assignment (neither PVE nor guest sensor). */
 const isVmNoAssign = (guest: ProxmoxGuest, running: boolean) =>
   running && guest.kind === 'vm' && guest.disk_source == null;
+
+/** Unknown usage of a VM without a sensor; the allocation is still worth showing. */
+const unknownDiskText = (guest: ProxmoxGuest) =>
+  ['neznámé', allocatedDisk(guest)].filter(Boolean).join(' · ');
 
 function netText(guest: ProxmoxGuest) {
   if (guest.netin_bps == null && guest.netout_bps == null)
@@ -199,7 +208,7 @@ function GuestRow({ guest, onOpen }: { guest: ProxmoxGuest; onOpen: () => void }
                 bar={guest.disk_percent}
               />
             )}
-            {noAssign && <Metric label="Disk" value="neznámé" />}
+            {noAssign && <Metric label="Disk" value={unknownDiskText(guest)} />}
             {net && <Metric label="Síť" value={netValue(guest)} metricId="net" />}
           </span>
         ) : (
@@ -301,9 +310,9 @@ function GuestSheet({
         {noAssign ? (
           <div>
             <dt>Disk</dt>
-            <dd data-testid="server-guest-disk">neznámé</dd>
+            <dd data-testid="server-guest-disk">{unknownDiskText(guest)}</dd>
             <small data-testid="server-guest-disk-hint">
-              přiřaď senzor v nastavení modulu Server
+              Přiřaď senzor v nastavení modulu Server
             </small>
           </div>
         ) : disk ? (
@@ -311,7 +320,9 @@ function GuestSheet({
             <dt>Disk</dt>
             <dd data-testid="server-guest-disk">
               {disk}
-              {guest.disk_percent != null && <small>{fmtPct(guest.disk_percent)}</small>}
+              {guest.disk_source !== 'guest' && guest.disk_percent != null && (
+                <small>{fmtPct(guest.disk_percent)}</small>
+              )}
             </dd>
             {guest.disk_percent != null && (
               <Bar value={guest.disk_percent} tone={diskTone ?? 'ok'} label="Zaplnění disku" />
