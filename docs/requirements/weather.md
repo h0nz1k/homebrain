@@ -11,6 +11,7 @@ Modul zobrazuje lokální měření (meteostanice Ecowitt přes HA), předpově�
 | klíč | doména/typ | jednotka | povinný (MVP) | poznámka |
 | --- | --- | --- | --- | --- |
 | `weather_station_temperature` | sensor | °C | ano | venkovní teplota |
+| `weather_station_temperature_house` | sensor | °C | ne | druhé venkovní čidlo u domu (např. regulace TČ); doplňkové, ne hlavní teplota |
 | `weather_station_feels_like` | sensor | °C | ano | pocitová teplota |
 | `weather_station_humidity` | sensor | % | ano | venkovní vlhkost |
 | `weather_station_dew_point` | sensor | °C | ne | |

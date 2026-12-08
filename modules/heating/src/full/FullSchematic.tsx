@@ -2,7 +2,7 @@ import { Fragment, useId, useState, type ReactNode } from 'react';
 import { HEATING_LOGO_ROOT, useHeatingLogoManifest } from '../logo.js';
 import type { HeatingSnapshot } from '../types.js';
 import { logoFile, usePageTheme } from '../views/Schematic.js';
-import { fullState, type FullState, type PipeState, type Tri } from './fullState.js';
+import { fullState, fsT, type FullState, type PipeState, type Tri } from './fullState.js';
 import { FULL_GEOMETRY as G } from './geometry.gen.js';
 import {
   Aquarium,
@@ -28,6 +28,14 @@ import {
 import type { GeoLabel } from './types.js';
 
 export const FULL_CANVAS = { w: G.canvas[0]!, h: G.canvas[1]! };
+
+/**
+ * Position of the outdoor temperature tag: in the outdoor air zone, to the left of the
+ * rybarna exterior wall (x < G.regions.rybarna[0] = 288), well above grade (< 950).
+ * Must not overlap the Architecture, pipes or existing labels in that area.
+ */
+/** Outdoor probe chip in the air outside the rybárna's north wall, just above grade (950). */
+const OUTDOOR_TAG = { x: 47, y: 912 } as const;
 
 /** Payload field behind each readout / device (service view shows the PLC address of the map). */
 const SERVICE_FIELD: Record<string, string> = {
@@ -959,6 +967,21 @@ export function FullSchematic({ snap, service = false, theme }: FullSchematicPro
       </g>
       <FishState st={st} />
       <PoolCard st={st} />
+      <g data-testid="heating-full-outdoor" data-label-group="outdoor_house">
+        <Sensor c={[OUTDOOR_TAG.x, OUTDOOR_TAG.y]} />
+        <text
+          x={OUTDOOR_TAG.x + 11}
+          y={OUTDOOR_TAG.y + 5.1}
+          fontSize="15"
+          className="fs-t fs-t-p"
+          stroke="var(--fs-bg)"
+          strokeWidth="4"
+          paintOrder="stroke"
+        >
+          T venku · sever
+          <Reading value={fsT(snap.outdoor.temp)} />
+        </text>
+      </g>
       {service && (
         <text
           x={G.arch.blockR + 360}
