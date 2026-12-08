@@ -88,7 +88,10 @@ BUSY = frozenset({"cooking", "pause", "user_action", "maintain", "finish", "preh
 RUNNING = frozenset({"cooking", "user_action", "preheat", "preheating"})
 STARTED = RUNNING
 NO_ERROR = frozenset({"0", "none", "no_error", "ok"})
-AUTOCOOK_IDLE = frozenset({"standby", "idle", "mainmenu"})
+# Verified on the device: the cloud start is accepted only from the main menu.
+AUTOCOOK_IDLE = frozenset({"mainmenu", "idle"})
+# Dark display (standby) or a finished program: the owner has to wake the panel first.
+AUTOCOOK_ASLEEP = frozenset({"standby", "finish"})
 
 _STATUS_SUFFIX = "_cooking_status"
 _STORE_KEY = "homebrain.fryer_favourites"
@@ -172,6 +175,8 @@ def _check_autocook(hass: HomeAssistant, entities: dict[str, str], option: str) 
         raise FryerError("AIRFRYER_UNAVAILABLE")
     if option not in options:
         raise FryerError("AUTOCOOK_OPTION_CHANGED")
+    if _state(hass, entities["status"]) in AUTOCOOK_ASLEEP:
+        raise FryerError("AIRFRYER_WAKE_PANEL")
     if blockers := start_blockers(hass, entities):
         raise FryerError(blockers[0])
     if _state(hass, entities["status"]) not in AUTOCOOK_IDLE:

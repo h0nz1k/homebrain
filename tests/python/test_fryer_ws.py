@@ -117,6 +117,7 @@ AUTOCOOK_START = {
 @pytest.fixture
 def autocook(hass, setup):
     """Expose the synthetic Philips select and a button that has never been pressed."""
+    hass.states.async_set(f"sensor.{P}_cooking_status", "mainmenu")
     hass.states.async_set(AUTOCOOK_SELECT, "unknown", {"options": [AUTOCOOK_OPTION]})
     hass.states.async_set(AUTOCOOK_SEND, "unknown")
 
@@ -163,6 +164,8 @@ async def test_autocook_selects_then_presses(hass, autocook, hass_ws_client):
         (f"sensor.{P}_cooking_status", "unavailable", "AIRFRYER_UNAVAILABLE"),
         (f"sensor.{P}_cooking_status", "cooking", "AIRFRYER_BUSY"),
         (f"sensor.{P}_cooking_status", "setting", "AIRFRYER_NOT_IDLE"),
+        (f"sensor.{P}_cooking_status", "standby", "AIRFRYER_WAKE_PANEL"),
+        (f"sensor.{P}_cooking_status", "finish", "AIRFRYER_WAKE_PANEL"),
         (f"binary_sensor.{P}_drawer", "on", "AIRFRYER_DRAWER_OPEN"),
     ],
 )

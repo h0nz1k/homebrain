@@ -221,7 +221,8 @@ export type FryerDemoScenario =
   | 'error'
   | 'off';
 
-export type AutoCookDemoScenario = 'present' | 'offline' | 'running';
+/** `asleep` = display off (standby): programs are listed but the start waits for the panel. */
+export type AutoCookDemoScenario = 'present' | 'asleep' | 'offline' | 'running';
 
 export const DEMO_AUTOCOOK_SELECT = 'select.demo_fryer_autocook_program';
 export const DEMO_AUTOCOOK_SEND = 'button.demo_fryer_send_autocook_program';
@@ -238,7 +239,9 @@ export function fryerAutoCookDemoStates(scenario: AutoCookDemoScenario, now: Dat
   const states = fryerDemoStates(scenario === 'running' ? 'cooking' : 'off', now);
   const stamp = now.toISOString();
   const state = scenario === 'offline' ? 'unavailable' : 'unknown';
-  if (scenario === 'offline') states['sensor.demo_fryer_cooking_status']!.state = state;
+  const status = states['sensor.demo_fryer_cooking_status']!;
+  if (scenario === 'offline') status.state = state;
+  else if (scenario === 'present') status.state = 'mainmenu';
   for (const [entity_id, attributes] of [
     [DEMO_AUTOCOOK_SELECT, { options: DEMO_AUTOCOOK_OPTIONS }],
     [DEMO_AUTOCOOK_SEND, {}],

@@ -173,6 +173,7 @@ export function createMockFryerApi(
       if (!confirmed) throw new RecipesApiError('CONFIRMATION_REQUIRED');
       if (!supportsAutoCook) throw new RecipesApiError('AIRFRYER_UNAVAILABLE');
       if (options.autoCook === 'running') throw new RecipesApiError('AIRFRYER_BUSY');
+      if (options.autoCook === 'asleep') throw new RecipesApiError('AIRFRYER_WAKE_PANEL');
       if (select !== DEMO_AUTOCOOK_SELECT || !DEMO_AUTOCOOK_OPTIONS.includes(option))
         throw new RecipesApiError('AUTOCOOK_OPTION_CHANGED');
       log.push({ kind: 'select.select_option', payload: { entity_id: select, option } });

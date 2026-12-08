@@ -17,10 +17,11 @@ const fryerLive = () =>
   (devQuery.get('fryerlive') ??
     (devQuery.get('cooking') === 'active' ? 'cooking' : null)) as FryerDemoScenario | null;
 
-// `?autocook=present|offline|running` on the fryer page. Omission leaves the entities absent.
+// `?autocook=present|asleep|offline|running` on the fryer page. Omission leaves the entities absent.
 const fryerAutoCook = (): AutoCookDemoScenario | undefined => {
   const scenario = devQuery.get('autocook');
-  if (scenario === 'present' || scenario === 'offline' || scenario === 'running') return scenario;
+  if (['present', 'asleep', 'offline', 'running'].includes(scenario ?? ''))
+    return scenario as AutoCookDemoScenario;
 };
 
 /**

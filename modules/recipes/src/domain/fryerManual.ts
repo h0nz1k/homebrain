@@ -120,6 +120,7 @@ const BLOCKER_TEXT: Record<string, string> = {
   AIRFRYER_UNAVAILABLE: 'Fritéza je offline. Zapněte ji do zásuvky a zkuste to znovu.',
   AIRFRYER_BUSY: 'Fritéza právě peče. Novou přípravu spustíte, až ji zastavíte.',
   AIRFRYER_NOT_IDLE: 'Fritéza musí být v klidovém stavu.',
+  AIRFRYER_WAKE_PANEL: 'Probuďte fritézu na panelu (hlavní menu)',
   AIRFRYER_START_PENDING: 'Fritéza už zpracovává příkaz ke spuštění.',
   AUTOCOOK_OPTION_CHANGED: 'Výběr programu se nepodařilo potvrdit. Zkontrolujte nabídku programů.',
   AIRFRYER_DRAWER_OPEN: 'Šuplík je otevřený. Zasuňte ho, pak půjde spustit.',
