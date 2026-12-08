@@ -37,6 +37,8 @@ CONTRACT_TOP = {
     "pumps",
     "backup_heater",
     "faults",
+    "fault_history",
+    "fault_counters",
     "curve",
     "schedules",
     "clock",

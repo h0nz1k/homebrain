@@ -5,6 +5,8 @@ No Home Assistant imports here; everything is unit-tested with synthetic values.
 
 from __future__ import annotations
 
+import math
+import re
 import statistics
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta, tzinfo
@@ -71,9 +73,74 @@ class Resolved:
     plc_utc_offset_minutes: int = DEFAULT_PLC_UTC_OFFSET
     # when the page carrying ``plc.clock_minute`` was read (clock drift needs it)
     clock_read_at: datetime | None = None
+    # ``None`` = not in the map or its page not read (the panel hides the card then)
+    fault_history: list[dict[str, Any]] | None = None
+    fault_counters: list[dict[str, Any]] | None = None
 
     def active_faults(self) -> set[str]:
         return {key for key, _label, active in self.faults if active}
+
+
+_FAULT_KEY_RE = re.compile(r"^f_(\d+)$")
+# PLC fault log times outside this window are garbage (uninitialised LREAL), not a date.
+_HISTORY_MIN_S = 946_684_800  # 2000-01-01
+_HISTORY_MAX_S = 4_102_444_800  # 2100-01-01
+
+
+def fault_code_labels(hmap: HeatingMap) -> dict[int, str]:
+    """Fault number → lamp label: code N belongs to the ``faults:`` key ``f_NN``."""
+    out: dict[int, str] = {}
+    for fault in hmap.faults:
+        if (match := _FAULT_KEY_RE.match(fault.key)) is not None:
+            out.setdefault(int(match.group(1)), fault.label)
+    return out
+
+
+def plc_seconds_to_utc(seconds: Any, offset_minutes: int) -> datetime | None:
+    """PLC wall-clock seconds since 1970 (no zone) → aware UTC; ``None`` when not a date."""
+    if isinstance(seconds, bool) or not isinstance(seconds, int | float):
+        return None
+    if not math.isfinite(seconds) or not _HISTORY_MIN_S <= seconds < _HISTORY_MAX_S:
+        return None
+    return datetime.fromtimestamp(seconds, UTC) - timedelta(minutes=offset_minutes)
+
+
+def _fault_history(
+    hmap: HeatingMap, pages: dict[int, dict[str, str]], idx: dict[int, dict[str, str]]
+) -> list[dict[str, Any]] | None:
+    spec = hmap.fault_history
+    if spec is None or spec.page not in pages:
+        return None
+    labels = fault_code_labels(hmap)
+    rows: list[tuple[datetime | None, int]] = []
+    for time_var, code_var in spec.entries:
+        code = _value(VarSpec(spec.page, code_var), pages, idx)
+        if isinstance(code, bool) or not isinstance(code, int | float) or int(code) <= 0:
+            continue  # 0 = empty slot
+        ts = _value(VarSpec(spec.page, time_var), pages, idx)
+        rows.append((plc_seconds_to_utc(ts, hmap.plc_utc_offset_minutes), int(code)))
+    # newest first; a slot with an unreadable time goes last
+    rows.sort(key=lambda row: (row[0] is not None, row[0] or datetime.min.replace(tzinfo=UTC)))
+    rows.reverse()
+    return [
+        {"ts": _iso(ts), "code": code, "label": labels.get(code, f"Porucha č. {code}")}
+        for ts, code in rows
+    ]
+
+
+def _fault_counters(
+    hmap: HeatingMap, pages: dict[int, dict[str, str]], idx: dict[int, dict[str, str]]
+) -> list[dict[str, Any]] | None:
+    if not any(counter.var.page in pages for counter in hmap.fault_counters):
+        return None
+    out = []
+    for counter in hmap.fault_counters:
+        value = _value(counter.var, pages, idx)
+        valid = isinstance(value, int | float) and not isinstance(value, bool) and value >= 0
+        out.append(
+            {"key": counter.key, "label": counter.label, "value": int(value) if valid else None}
+        )
+    return out
 
 
 def resolve(
@@ -98,6 +165,8 @@ def resolve(
     for fault in hmap.faults:
         active = _value(fault.var, pages, idx)
         res.faults.append((fault.key, fault.label, active if isinstance(active, bool) else None))
+    res.fault_history = _fault_history(hmap, pages, idx)
+    res.fault_counters = _fault_counters(hmap, pages, idx)
     for sched in hmap.schedules:
         week: dict[int, list[tuple[int, int]]] = {}
         for day in range(1, 8):
@@ -590,6 +659,10 @@ def build_payload(
             "compressor_block": bool(v("faults.compressor_block")),
             "monitored": len(res.faults) if monitored is None else monitored,
         },
+        # The regulation's own fault log (newest first, ISO UTC) and emergency counters;
+        # ``None`` = not in the map (older maps) or the page is not readable.
+        "fault_history": res.fault_history,
+        "fault_counters": res.fault_counters,
         "curve": {
             "points": curve,
             "outdoor_now": _r(v("outdoor.temp")),

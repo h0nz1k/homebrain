@@ -5,12 +5,17 @@ variable. ``var`` is either an address (``X264``, ``R6509.3`` – any name forma
 page matches) or a full WebMaker name (``__X264_REAL_04.1f``). Optional per key:
 ``invert`` (bool flags with 0 = active) and ``scale`` (multiplier). Unknown keys are
 ignored with a warning, so a newer map keeps working with an older HomeBrain.
+
+Optional sections ``fault_history`` (the regulation's own fault log: time + fault number per
+slot) and ``fault_counters`` (emergency-state counters) only add variables to read; their
+pages are polled like any other page, nothing is ever written.
 See ``docs/modules/heating-map.example.yaml``.
 """
 
 from __future__ import annotations
 
 import logging
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -25,6 +30,8 @@ _LOGGER = logging.getLogger(__name__)
 
 DEFAULT_PLC_UTC_OFFSET = 60  # fixed winter time (UTC+1), the usual Foxtrot setting
 SCHEDULE_FORMATS = ("start_end", "start_duration")
+# Counter keys end up in entity ids (``sensor.heating_fault_counter_<key>``).
+_COUNTER_KEY_RE = re.compile(r"^[a-z0-9_]{1,40}$")
 
 
 class MapError(ValueError):
@@ -57,11 +64,28 @@ class ScheduleSpec:
     format: str = "start_end"
 
 
+@dataclass(frozen=True)
+class FaultHistorySpec:
+    """The regulation's fault log on one page: ``entries`` = (time var, code var) per slot."""
+
+    page: int
+    entries: tuple[tuple[str, str], ...]
+
+
+@dataclass(frozen=True)
+class CounterSpec:
+    key: str
+    label: str
+    var: VarSpec
+
+
 @dataclass
 class HeatingMap:
     keys: dict[str, VarSpec] = field(default_factory=dict)
     faults: list[FaultSpec] = field(default_factory=list)
     schedules: list[ScheduleSpec] = field(default_factory=list)
+    fault_history: FaultHistorySpec | None = None
+    fault_counters: list[CounterSpec] = field(default_factory=list)
     pages: dict[int, int] = field(default_factory=dict)  # page -> poll interval (s)
     ucid: dict[int, str] = field(default_factory=dict)
     kwh_per_run_hour: float | None = None
@@ -73,6 +97,9 @@ class HeatingMap:
         pages = {spec.page for spec in self.keys.values()}
         pages |= {fault.var.page for fault in self.faults}
         pages |= {sched.page for sched in self.schedules}
+        if self.fault_history is not None:
+            pages.add(self.fault_history.page)
+        pages |= {counter.var.page for counter in self.fault_counters}
         return pages
 
 
@@ -115,6 +142,47 @@ def _int_map(raw: Any, name: str, warnings: list[str]) -> dict[int, Any]:
             out[int(page)] = value
         except (TypeError, ValueError):
             warnings.append(f"'{name}.{page}' ignored: not a page number")
+    return out
+
+
+def _fault_history(raw: Any) -> FaultHistorySpec:
+    if not isinstance(raw, dict):
+        raise ValueError("fault_history: expected a mapping")
+    page = raw.get("page")
+    if isinstance(page, bool) or not isinstance(page, int) or page < 0:
+        raise ValueError("fault_history: 'page' must be a page number")
+    items = raw.get("entries")
+    if not isinstance(items, list) or not items:
+        raise ValueError("fault_history: 'entries' must be a non-empty list")
+    entries = []
+    for i, item in enumerate(items):
+        time_var = item.get("time") if isinstance(item, dict) else None
+        code_var = item.get("code") if isinstance(item, dict) else None
+        if not all(isinstance(v, str) and v.strip() for v in (time_var, code_var)):
+            raise ValueError(f"fault_history.entries[{i}]: 'time' and 'code' are required")
+        entries.append((time_var.strip(), code_var.strip()))
+    return FaultHistorySpec(page, tuple(entries))
+
+
+def _fault_counters(raw: Any, warn: list[str]) -> list[CounterSpec]:
+    if raw is None:
+        return []
+    if not isinstance(raw, list):
+        warn.append("'fault_counters' ignored: expected a list")
+        return []
+    out: list[CounterSpec] = []
+    for i, item in enumerate(raw):
+        try:
+            key = item.get("key") if isinstance(item, dict) else None
+            if not isinstance(key, str) or not _COUNTER_KEY_RE.match(key):
+                raise ValueError(f"fault_counters[{i}]: 'key' must match [a-z0-9_]")
+            if any(c.key == key for c in out):
+                raise ValueError(f"fault_counters[{i}]: duplicate key '{key}'")
+            out.append(
+                CounterSpec(key, str(item.get("label") or key), _var(item, f"fault_counters[{i}]"))
+            )
+        except ValueError as err:
+            warn.append(str(err))
     return out
 
 
@@ -183,6 +251,12 @@ def parse_map(text: str) -> HeatingMap:
             )
         except (ValueError, TypeError) as err:
             warn.append(str(err))
+    if raw.get("fault_history") is not None:
+        try:
+            hmap.fault_history = _fault_history(raw["fault_history"])
+        except ValueError as err:
+            warn.append(str(err))
+    hmap.fault_counters = _fault_counters(raw.get("fault_counters"), warn)
     for page, seconds in _int_map(raw.get("pages"), "pages", warn).items():
         if isinstance(seconds, int) and not isinstance(seconds, bool) and seconds >= 15:
             hmap.pages[page] = seconds

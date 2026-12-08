@@ -409,6 +409,8 @@ class HeatingPoller:
             self._res.mapped,
             self._res.schedules,
             late=self._late_poll,
+            fault_history=self._res.fault_history,
+            fault_counters=self._res.fault_counters,
         )
         if not new_entries or not self.opts.alert_recipient:
             return
@@ -479,6 +481,14 @@ class HeatingPoller:
         if key == "activity":
             return self.payload()["activity"] if self._updated_at else None
         return self._res.values.get(key)
+
+    def fault_history(self) -> list[dict[str, Any]] | None:
+        """The regulation's fault log, newest first (``None`` = unmapped / not readable)."""
+        return self._res.fault_history
+
+    def fault_counter(self, key: str) -> int | None:
+        rows = self._res.fault_counters or []
+        return next((row["value"] for row in rows if row["key"] == key), None)
 
     def runtime_sample(self, key: str) -> tuple[datetime, bool] | None:
         """Timestamp and value of the most recent usable sample of a mapped output."""
