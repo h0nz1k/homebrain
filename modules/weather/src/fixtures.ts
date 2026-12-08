@@ -15,7 +15,7 @@ import type {
 } from './contract.js';
 
 /** Synthetic, deterministic snapshot for dev server, tests and screenshots. Not real data. */
-export type WeatherScenario = 'default' | 'stale' | 'calm' | 'unavailable' | 'storm';
+export type WeatherScenario = 'default' | 'stale' | 'calm' | 'unavailable' | 'storm' | 'frost';
 export const MOCK_NOW = '2026-10-31T09:40:00Z';
 
 const MODELS: [string, string, string, number, number][] = [
@@ -49,12 +49,15 @@ function basePrecip(ms: number): number {
   return front < 0.05 ? 0 : round(front, 1);
 }
 
+/** Synthetic snapshot for the mock adapter, including a frost and snow forecast. */
 export function buildMockSnapshot(scenario: WeatherScenario = 'default'): WeatherSnapshot {
   const now = Date.parse(MOCK_NOW);
   const start = now - (now % 3600000);
   const unavailable = scenario === 'unavailable';
   const calm = scenario === 'calm';
   const storm = scenario === 'storm';
+  const frost = scenario === 'frost';
+  const frostShift = (h: number) => (frost ? 7 + (h >= 29 ? 3.2 + (h - 29) * 0.35 : 0) : 0);
   const models: ModelSeries[] = unavailable
     ? []
     : MODELS.map(([id, label, detail, offset, horizon], i) => ({
@@ -65,7 +68,9 @@ export function buildMockSnapshot(scenario: WeatherScenario = 'default'): Weathe
         corrected: i < 3,
         points: Array.from({ length: Math.min(49, horizon) }, (_, h) => {
           const ms = start + h * 3600000;
-          const t2m = round(baseTemp(ms) + offset * (0.4 + h / 40) + Math.sin(h / 5 + i) * 0.3);
+          const t2m = round(
+            baseTemp(ms) - frostShift(h) + offset * (0.4 + h / 40) + Math.sin(h / 5 + i) * 0.3,
+          );
           const p = calm ? 0 : Math.max(0, basePrecip(ms) + (i % 3 === 0 ? 0.3 : -0.2));
           return {
             t: iso(ms),
@@ -83,13 +88,16 @@ export function buildMockSnapshot(scenario: WeatherScenario = 'default'): Weathe
         const ms = start + h * 3600000;
         const temps = models.map((m) => m.points[h]?.t2m).filter((v): v is number => v != null);
         const sorted = [...temps].sort((a, b) => a - b);
-        const t2m = round(baseTemp(ms) + 0.1);
-        const precip = calm ? 0 : basePrecip(ms);
+        const t2m = round(baseTemp(ms) + 0.1 - frostShift(h));
+        // Two synthetic snow showers: visible at the start and at Sunday 15:00 in Prague.
+        const snow = frost && (h === 2 || h === 29);
+        const precip = frost ? (snow ? 0.5 : 0) : calm ? 0 : basePrecip(ms);
         const pop = calm ? 0.05 : Math.min(0.95, precip > 0 ? 0.55 + precip / 4 : 0.1);
         const hourLocal = (new Date(ms).getUTCHours() + 1) % 24;
         const night = hourLocal < 7 || hourLocal >= 17;
-        const condition: Condition =
-          precip >= 2.5
+        const condition: Condition = snow
+          ? 'snow'
+          : precip >= 2.5
             ? 'heavy_rain'
             : precip >= 0.1
               ? 'rain'
