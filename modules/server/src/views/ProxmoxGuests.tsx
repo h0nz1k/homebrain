@@ -70,9 +70,11 @@ function memText(guest: ProxmoxGuest) {
   return fmtPct(guest.mem_percent);
 }
 
-/** CT: real usage; VM: PVE only knows the allocation (no guest agent → 0 B used). */
+/**
+ * CT: real usage from PVE; VM with a sensor from inside the VM: free space (or the percent);
+ * otherwise PVE only knows the allocation (no guest agent → 0 B used).
+ */
 function diskText(guest: ProxmoxGuest) {
-  // Guest sensor path: show free bytes if available, else percent
   if (guest.disk_source === 'guest') {
     if (guest.disk_free_bytes != null) return `${fmtBytes(guest.disk_free_bytes)}\u00a0volno`;
     if (guest.disk_percent != null) return fmtPct(guest.disk_percent);
@@ -300,7 +302,9 @@ function GuestSheet({
           <div>
             <dt>Disk</dt>
             <dd data-testid="server-guest-disk">neznámé</dd>
-            <small>přiřaď senzor v nastavení modulu Server</small>
+            <small data-testid="server-guest-disk-hint">
+              přiřaď senzor v nastavení modulu Server
+            </small>
           </div>
         ) : disk ? (
           <div data-tone={diskTone}>
@@ -312,7 +316,9 @@ function GuestSheet({
             {guest.disk_percent != null && (
               <Bar value={guest.disk_percent} tone={diskTone ?? 'ok'} label="Zaplnění disku" />
             )}
-            {guest.disk_source === 'guest' && <small>údaj zevnitř VM</small>}
+            {guest.disk_source === 'guest' && (
+              <small data-testid="server-guest-disk-source">údaj zevnitř VM</small>
+            )}
           </div>
         ) : null}
         {running && (

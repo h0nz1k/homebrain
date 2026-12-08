@@ -1530,7 +1530,10 @@ async def test_guest_disk_unavailable_sensors(hass: HomeAssistant, proxmox_vm) -
 
 
 async def test_guest_disk_verdict_warning(hass: HomeAssistant, proxmox_vm) -> None:
-    """Guest disk above warning threshold contributes to verdict."""
+    """Guest disk ≥ threshold → disk_level warning; the panel rolls guest levels into the hero.
+
+    Like guest RAM, a guest disk is not a host reason: a `rules.verdict` entry would show twice.
+    """
     from custom_components.homebrain.server.proxmox import build_proxmox
 
     entry, add_pve, add_sensor = proxmox_vm
@@ -1543,20 +1546,8 @@ async def test_guest_disk_verdict_warning(hass: HomeAssistant, proxmox_vm) -> No
     assert vm["disk_source"] == "guest"
     assert vm["disk_level"] == "warning"
 
-    # verdict() must surface the vm_disk reason
-    full_snap: dict = {
-        "cpu": None,
-        "memory": None,
-        "disks": None,
-        "temperatures": None,
-        "proxmox": snap,
-        "vms": {"status": "off", "items": []},
-        "nas": {"status": "off", "items": []},
-    }
-    v = rules.verdict(full_snap)
-    assert v["severity"] == "warning"
-    kinds = [r["kind"] for r in v["reasons"]]
-    assert "vm_disk" in kinds
+    assert vm["disk_percent"] == 87
+    assert rules.verdict({"proxmox": snap})["reasons"] == []
 
 
 async def test_guest_disk_no_assignment(hass: HomeAssistant, proxmox_vm) -> None:

@@ -38,17 +38,16 @@ _KIND: Final = {
     "memory": 1,
     "disk": 2,
     "storage": 3,
-    "vm_disk": 4,
-    "temperature": 5,
-    "backup": 6,
-    "backup_age": 7,
-    "load": 8,
-    "nas": 9,
-    "nas_volume": 10,
-    "nas_drive": 11,
-    "nas_security": 12,
-    "nas_temp": 13,
-    "nas_drive_temp": 14,
+    "temperature": 4,
+    "backup": 5,
+    "backup_age": 6,
+    "load": 7,
+    "nas": 8,
+    "nas_volume": 9,
+    "nas_drive": 10,
+    "nas_security": 11,
+    "nas_temp": 12,
+    "nas_drive_temp": 13,
 }
 
 
@@ -114,10 +113,6 @@ def verdict(snap: dict[str, Any]) -> dict[str, Any]:
         add("node", node["name"], None, "critical")
     for storage in proxmox.get("storages") or []:
         add("storage", storage["name"], storage["percent"], level(storage["percent"], *DISK))
-    for guest in proxmox.get("guests") or []:
-        if guest.get("disk_source") == "guest":
-            disk_pct = guest.get("disk_percent")
-            add("vm_disk", guest.get("name", ""), disk_pct, level(disk_pct, *DISK))
     backup = proxmox.get("backup") or {}
     if backup.get("ok") is False:
         add("backup", node.get("name", ""), None, "warning")

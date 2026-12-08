@@ -105,8 +105,19 @@ const guestRow = (g: Partial<ProxmoxGuest> & Pick<ProxmoxGuest, 'vmid' | 'name' 
   } satisfies ProxmoxGuest;
 };
 
+/** Guest-sensor disk of a VM (`disk_source: 'guest'`): used and free derived from size × percent. */
+const guestDisk = (sizeGib: number, percent: number) => ({
+  disk_bytes: (sizeGib * GIB * percent) / 100,
+  disk_max_bytes: sizeGib * GIB,
+  disk_percent: percent,
+  disk_free_bytes: (sizeGib * GIB * (100 - percent)) / 100,
+  disk_source: 'guest' as const,
+});
+
 /**
- * Synthetic guests: one VM at 93 % RAM, a CT still on its first network sample, one stopped.
+ * Synthetic guests: one VM at 93 % RAM, two VMs with a disk sensor from inside the VM
+ * (`diskWarn` pushes `web` over the 85 % threshold), a CT still on its first network sample,
+ * one stopped; `noAssignVm` adds a running VM without any disk sensor assigned.
  * Guest rates sum below the host bridge (vmbr0 ↓ 1,3 MB/s, ↑ 212 kB/s) – the bridge carries them all.
  */
 function mockGuests(
@@ -114,10 +125,7 @@ function mockGuests(
   opts: { diskWarn?: boolean; noAssignVm?: boolean } = {},
 ): ProxmoxGuest[] {
   const up = hoursAgo(36 * 24 + 4);
-  const ha101DiskPct = opts.diskWarn ? 87 : 68;
-  const ha101DiskFree = opts.diskWarn ? 4.16 * GIB : 10.24 * GIB;
-  const ha101DiskBytes = opts.diskWarn ? 27.84 * GIB : 21.76 * GIB;
-  const base = [
+  return [
     guestRow({
       vmid: 101,
       name: 'ha-vm',
@@ -128,11 +136,7 @@ function mockGuests(
       mem_max_bytes: 4 * GIB,
       mem_percent: 93,
       up_since: up,
-      disk_bytes: ha101DiskBytes,
-      disk_max_bytes: 32 * GIB,
-      disk_percent: ha101DiskPct,
-      disk_free_bytes: ha101DiskFree,
-      disk_source: 'guest',
+      ...guestDisk(32, 68),
       netin_bps: 42_300,
       netout_bps: 18_100,
       netin_bytes: 118 * GIB,
@@ -148,11 +152,7 @@ function mockGuests(
       mem_max_bytes: 8 * GIB,
       mem_percent: 38.8,
       up_since: up,
-      disk_bytes: 28.8 * GIB,
-      disk_max_bytes: 64 * GIB,
-      disk_percent: 45,
-      disk_free_bytes: 35.2 * GIB,
-      disk_source: 'guest',
+      ...guestDisk(64, opts.diskWarn ? 87 : 45),
       netin_bps: 640_000,
       netout_bps: 150_000,
       netin_bytes: 2.1 * 1024 * GIB,
@@ -216,15 +216,14 @@ function mockGuests(
             mem_max_bytes: 4 * GIB,
             mem_percent: 45,
             up_since: up,
+            // No sensor assigned: Proxmox knows only the allocation (`disk_source: null`).
             disk_max_bytes: 20 * GIB,
-            // disk_source deliberately null: no guest sensor assigned
             netin_bps: 12_000,
             netout_bps: 3_000,
           }),
         ]
       : []),
   ];
-  return base;
 }
 
 const lvlBackup = (days: number): Level =>
