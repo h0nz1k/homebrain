@@ -13,6 +13,7 @@ TEMPERATURE: Final = (80.0, 95.0)
 # Entry options of the Server module (options flow step „server“).
 OPTION: Final = "server"
 BACKUP_MAX_AGE: Final = "backup_max_age_days"
+GUEST_DISKS: Final = "guest_disks"
 # Last Proxmox backup older than this many days = warning, twice as old = critical.
 BACKUP_MAX_AGE_DAYS: Final = 8
 BACKUP_MAX_AGE_RANGE: Final = (1, 365)

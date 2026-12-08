@@ -481,6 +481,8 @@ async def test_proxmox_registry_and_units(hass: HomeAssistant, proxmox_entity, f
         "disk_bytes": None,
         "disk_max_bytes": None,
         "disk_percent": None,
+        "disk_free_bytes": None,
+        "disk_source": None,
         "netin_bps": None,  # first counter sample: no rate yet
         "netout_bps": None,
         "netin_bytes": 2 * GIB,
@@ -1405,3 +1407,231 @@ async def test_ws_nas_history_disabled_entity_absent(
     syno_entity("SYNO.Core.System.Utilization:cpu_total_load", "23", "%", disabled=True)
     entities = nas_history_entities(hass, SYNO_SERIAL)
     assert "cpu" not in entities
+
+
+# --- E: Guest VM disk sensor assignment ---
+
+
+GIB = 1024**3  # noqa: F811 (redeclare for local clarity in this section)
+
+
+@pytest.fixture
+def proxmox_vm(hass: HomeAssistant):
+    """Minimal PVE fixture: one VM (101/web-01) + node status."""
+    entry = MockConfigEntry(domain="proxmoxve")
+    entry.add_to_hass(hass)
+    reg = er.async_get(hass)
+    devices = dr.async_get(hass)
+
+    device_id = devices.async_get_or_create(
+        config_entry_id=entry.entry_id,
+        identifiers={("proxmoxve", f"{entry.entry_id}_vm_101")},
+        name="web-01",
+    ).id
+
+    def add_pve(unique_suffix, key, value, unit=None):
+        entity = reg.async_get_or_create(
+            "sensor",
+            "proxmoxve",
+            f"{entry.entry_id}_{unique_suffix}",
+            suggested_object_id="pve_synth",
+            config_entry=entry,
+            device_id=device_id,
+            translation_key=key,
+        )
+        attrs = {"unit_of_measurement": unit} if unit else {}
+        hass.states.async_set(entity.entity_id, value, attrs)
+        return entity.entity_id
+
+    def add_sensor(entity_id, value, unit=None):
+        attrs = {"unit_of_measurement": unit} if unit else {}
+        hass.states.async_set(entity_id, value, attrs)
+
+    add_pve("node/node_demo_node_status", "node_status", "online")
+    add_pve("101_vm_status", "vm_status", "running")
+    add_pve("101_vm_max_disk", "vm_max_disk", "50", "GiB")
+    return entry, add_pve, add_sensor
+
+
+async def test_guest_disk_pve_takes_priority(hass: HomeAssistant, proxmox_vm) -> None:
+    """When PVE reports a non-zero disk value, disk_source='pve' even with an assignment."""
+    from custom_components.homebrain.server.proxmox import build_proxmox
+
+    entry, add_pve, add_sensor = proxmox_vm
+    add_pve("101_vm_disk", "vm_disk", str(10 * GIB), "B")
+
+    # Also set up guest sensors (they must NOT override)
+    add_sensor("sensor.vm_disk_pct", "72", "%")
+    add_sensor("sensor.vm_disk_free", "14.0", "GiB")
+
+    guest_disks = {"101": {"percent": "sensor.vm_disk_pct", "free": "sensor.vm_disk_free"}}
+    result = build_proxmox(hass, guest_disks=guest_disks)
+    vm = result["guests"][0]
+    assert vm["disk_source"] == "pve"
+    assert vm["disk_bytes"] == 10 * GIB
+    assert vm["disk_free_bytes"] is None  # not populated from guest when pve present
+
+
+async def test_guest_disk_from_percent_sensor(hass: HomeAssistant, proxmox_vm) -> None:
+    """VM without PVE disk data reads percent + free from guest sensors."""
+    from custom_components.homebrain.server.proxmox import build_proxmox
+
+    entry, add_pve, add_sensor = proxmox_vm
+    # PVE disk = 0 → converted to None internally
+    add_pve("101_vm_disk", "vm_disk", "0", "B")
+
+    add_sensor("sensor.vm_disk_pct", "60", "%")
+    add_sensor("sensor.vm_disk_free", "20.0", "GiB")
+
+    guest_disks = {"101": {"percent": "sensor.vm_disk_pct", "free": "sensor.vm_disk_free"}}
+    result = build_proxmox(hass, guest_disks=guest_disks)
+    vm = result["guests"][0]
+    assert vm["disk_source"] == "guest"
+    assert vm["disk_percent"] == 60.0
+    assert vm["disk_free_bytes"] == pytest.approx(20.0 * GIB)
+    assert vm["disk_level"] == "ok"
+    # Used bytes are not derived from the virtual disk size (not the filesystem inside the VM).
+    assert vm["disk_bytes"] is None
+    assert vm["disk_max_bytes"] == pytest.approx(50 * GIB)
+
+
+async def test_guest_disk_from_free_only(hass: HomeAssistant, proxmox_vm) -> None:
+    """Only the free sensor: free bytes only, no percent or used bytes, threshold unknown."""
+    from custom_components.homebrain.server.proxmox import build_proxmox
+
+    entry, add_pve, add_sensor = proxmox_vm
+    add_pve("101_vm_disk", "vm_disk", "0", "B")  # PVE has no data
+    add_sensor("sensor.vm_disk_free", "1.0", "GiB")  # 49 GiB „used“ of the 50 GiB virtual disk
+
+    guest_disks = {"101": {"free": "sensor.vm_disk_free"}}
+    result = build_proxmox(hass, guest_disks=guest_disks)
+    vm = result["guests"][0]
+    assert vm["disk_source"] == "guest"
+    assert vm["disk_free_bytes"] == pytest.approx(1.0 * GIB)
+    assert (vm["disk_bytes"], vm["disk_percent"], vm["disk_level"]) == (None, None, "unknown")
+
+
+@pytest.mark.parametrize("unit", [None, "", "blocks"])
+async def test_guest_disk_free_unknown_unit(hass: HomeAssistant, proxmox_vm, unit) -> None:
+    """A free sensor without a known size unit is unknown, not read as bytes."""
+    from custom_components.homebrain.server.proxmox import build_proxmox
+
+    entry, add_pve, add_sensor = proxmox_vm
+    add_pve("101_vm_disk", "vm_disk", "0", "B")
+    add_sensor("sensor.vm_disk_free", "12.5", unit)
+    add_sensor("sensor.vm_disk_pct", "40", "%")
+
+    free_only = build_proxmox(hass, guest_disks={"101": {"free": "sensor.vm_disk_free"}})
+    vm = free_only["guests"][0]
+    assert (vm["disk_source"], vm["disk_free_bytes"], vm["disk_percent"]) == (None, None, None)
+
+    both = {"101": {"percent": "sensor.vm_disk_pct", "free": "sensor.vm_disk_free"}}
+    vm = build_proxmox(hass, guest_disks=both)["guests"][0]
+    assert (vm["disk_source"], vm["disk_free_bytes"], vm["disk_percent"]) == ("guest", None, 40)
+
+
+async def test_guest_disk_unavailable_sensors(hass: HomeAssistant, proxmox_vm) -> None:
+    """Unavailable sensors → disk_source=None (not 'guest')."""
+    from custom_components.homebrain.server.proxmox import build_proxmox
+
+    entry, add_pve, add_sensor = proxmox_vm
+    add_pve("101_vm_disk", "vm_disk", "0", "B")
+
+    add_sensor("sensor.vm_disk_pct", "unavailable", "%")
+    add_sensor("sensor.vm_disk_free", "unknown", "GiB")
+
+    guest_disks = {"101": {"percent": "sensor.vm_disk_pct", "free": "sensor.vm_disk_free"}}
+    result = build_proxmox(hass, guest_disks=guest_disks)
+    vm = result["guests"][0]
+    assert vm["disk_source"] is None
+    assert vm["disk_percent"] is None
+
+
+async def test_guest_disk_verdict_warning(hass: HomeAssistant, proxmox_vm) -> None:
+    """Guest disk ≥ threshold → disk_level warning; the panel rolls guest levels into the hero.
+
+    Like guest RAM, a guest disk is not a host reason: a `rules.verdict` entry would show twice.
+    """
+    from custom_components.homebrain.server.proxmox import build_proxmox
+
+    entry, add_pve, add_sensor = proxmox_vm
+    add_pve("101_vm_disk", "vm_disk", "0", "B")
+    add_sensor("sensor.vm_disk_pct", "87", "%")  # above 85 % warning
+
+    guest_disks = {"101": {"percent": "sensor.vm_disk_pct"}}
+    snap = build_proxmox(hass, guest_disks=guest_disks)
+    vm = snap["guests"][0]
+    assert vm["disk_source"] == "guest"
+    assert vm["disk_level"] == "warning"
+
+    assert vm["disk_percent"] == 87
+    assert rules.verdict({"proxmox": snap})["reasons"] == []
+
+
+async def test_guest_disk_no_assignment(hass: HomeAssistant, proxmox_vm) -> None:
+    """VM with no PVE disk and no assignment: disk_source=None, no crash."""
+    from custom_components.homebrain.server.proxmox import build_proxmox
+
+    entry, add_pve, add_sensor = proxmox_vm
+    add_pve("101_vm_disk", "vm_disk", "0", "B")
+
+    result = build_proxmox(hass)
+    vm = result["guests"][0]
+    assert vm["disk_source"] is None
+    assert vm["disk_percent"] is None
+    assert vm["disk_level"] == "unknown"
+
+
+async def test_guest_disk_units_normalization(hass: HomeAssistant, proxmox_vm) -> None:
+    """_DISK_UNITS: MB/KB/MiB/etc. are correctly converted to bytes."""
+    from custom_components.homebrain.server.proxmox import build_proxmox
+
+    entry, add_pve, add_sensor = proxmox_vm
+    add_pve("101_vm_disk", "vm_disk", "0", "B")
+
+    # 10 240 MB = 10 240 000 000 B  (SI unit)
+    add_sensor("sensor.vm_free_mb", "10240", "MB")
+    guest_disks = {"101": {"free": "sensor.vm_free_mb"}}
+    result = build_proxmox(hass, guest_disks=guest_disks)
+    vm = result["guests"][0]
+    assert vm["disk_free_bytes"] == pytest.approx(10_240 * 1e6)
+
+
+async def test_options_flow_guest_disks(hass: HomeAssistant, setup, proxmox_vm) -> None:
+    """Per-VM fields name the VM (vmid + name); empty ones are dropped; backup limit stays."""
+    hass.config_entries.async_update_entry(
+        setup, options={rules.OPTION: {rules.BACKUP_MAX_AGE: 14}}
+    )
+    pct_key = "VM 101 (web-01) – využití disku %"
+    free_key = "VM 101 (web-01) – volné místo"
+
+    async def open_server() -> dict:
+        result = await hass.config_entries.options.async_init(setup.entry_id)
+        return await hass.config_entries.options.async_configure(
+            result["flow_id"], {"next_step_id": "server"}
+        )
+
+    result = await open_server()
+    fields = {str(key): key for key in result["data_schema"].schema}
+    assert set(fields) == {rules.BACKUP_MAX_AGE, pct_key, free_key}
+    assert fields[rules.BACKUP_MAX_AGE].default() == 14
+    assert fields[pct_key].description == {"suggested_value": None}
+
+    # the frontend omits a cleared EntitySelector, so an empty field is a missing key
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {rules.BACKUP_MAX_AGE: 14, pct_key: "sensor.web_disk_use"}
+    )
+    assert setup.options[rules.OPTION] == {
+        rules.BACKUP_MAX_AGE: 14,
+        rules.GUEST_DISKS: {"101": {"percent": "sensor.web_disk_use"}},
+    }
+    assert backup_max_age_days(hass) == 14
+
+    result = await open_server()
+    fields = {str(key): key for key in result["data_schema"].schema}
+    assert fields[pct_key].description == {"suggested_value": "sensor.web_disk_use"}
+    # clearing both fields removes the VM assignment, the backup limit is kept
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {rules.BACKUP_MAX_AGE: 14}
+    )
+    assert setup.options[rules.OPTION] == {rules.BACKUP_MAX_AGE: 14}
