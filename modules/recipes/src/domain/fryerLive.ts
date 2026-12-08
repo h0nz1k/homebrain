@@ -31,7 +31,9 @@ export type FryerRole =
   | 'power'
   | 'pause'
   | 'stop'
-  | 'keepWarm';
+  | 'keepWarm'
+  | 'autoCookSelect'
+  | 'autoCookSend';
 
 /** Entity id = `<domain>.<prefix>_<suffix>` where prefix comes from the status sensor. */
 export const FRYER_SUFFIXES: Record<FryerRole, readonly [domain: string, suffix: string]> = {
@@ -51,6 +53,8 @@ export const FRYER_SUFFIXES: Record<FryerRole, readonly [domain: string, suffix:
   pause: ['button', 'pause'],
   stop: ['button', 'stop'],
   keepWarm: ['button', 'keep_warm'],
+  autoCookSelect: ['select', 'autocook_program'],
+  autoCookSend: ['button', 'send_autocook_program'],
 };
 
 export type FryerEntities = Partial<Record<FryerRole, string>>;

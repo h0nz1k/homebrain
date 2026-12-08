@@ -1,6 +1,13 @@
 import type { ConnectionLike } from '@homebrain/ha-client';
 import type { ImportPreview, Recipe, RecipeDraft, RecipeSummary, RecipesConfig } from './types.js';
-import { createSyntheticRecipes, syntheticPreview } from './mock.js';
+import {
+  createSyntheticRecipes,
+  DEMO_AUTOCOOK_OPTIONS,
+  DEMO_AUTOCOOK_SELECT,
+  DEMO_AUTOCOOK_SEND,
+  syntheticPreview,
+  type AutoCookDemoScenario,
+} from './mock.js';
 import type { Timer, TimerBackend, TimerSnapshot } from './domain/timers.js';
 import type { FryerControl } from './domain/fryerLive.js';
 import type {
@@ -18,6 +25,8 @@ export interface FryerApi {
   start(
     request: FryerStartRequest,
   ): Promise<{ started: boolean; verified: boolean; minutes: number }>;
+  /** Select and send a confirmed program once. Verification comes from the status sensor. */
+  startAutoCook(select: string, option: string, confirmed: boolean): Promise<{ verified: boolean }>;
   control(
     action: FryerAction,
     options?: { minutes?: number; confirmed?: boolean },
@@ -84,10 +93,19 @@ function fryerCall<T>(
     });
 }
 
+/** Send fryer commands through the server's role and device checks. */
 export function createWsFryerApi(connection: ConnectionLike): FryerApi {
   return {
     get: () => fryerCall<FryerInfo>(connection, 'get'),
     start: (request) => fryerCall(connection, 'start', { ...request }),
+    async startAutoCook(select, option, confirmed) {
+      if (connection.connected === false) throw new RecipesApiError('AIRFRYER_UNAVAILABLE');
+      return fryerCall(connection, 'autocook/start', {
+        select_entity_id: select,
+        option,
+        confirmed,
+      });
+    },
     control: (action, options = {}) => fryerCall(connection, 'control', { action, ...options }),
     saveFavourite: async (favourite) =>
       (
@@ -108,6 +126,7 @@ export interface MockFryerOptions {
   /** false = the kitchen kiosk / a child: status only. */
   canControl?: boolean;
   favourites?: FryerFavourite[];
+  autoCook?: AutoCookDemoScenario;
 }
 
 /** Dev/tests: synthetic `demo_fryer` entities; commands are logged, never sent anywhere. */
@@ -120,6 +139,7 @@ export function createMockFryerApi(
   const guard = () => {
     if (options.canControl === false) throw new RecipesApiError('unauthorized');
   };
+  const supportsAutoCook = Boolean(options.autoCook && options.autoCook !== 'offline');
   return {
     async get() {
       return {
@@ -134,7 +154,10 @@ export function createMockFryerApi(
         capabilities: { airSpeed: true, probe: true, addTime: true },
         limits: DEFAULT_LIMITS,
         blockers: [],
-        presets: { supported: false, programs: [] },
+        presets: {
+          supported: supportsAutoCook,
+          programs: supportsAutoCook ? [...DEMO_AUTOCOOK_OPTIONS] : [],
+        },
         favourites: favourites.map((f) => ({ ...f })),
       };
     },
@@ -144,6 +167,21 @@ export function createMockFryerApi(
       log.push({ kind: 'fryer_start', payload: request });
       // Probe mode sends no time; the server answers with its safety cap (max minutes).
       return { started: true, verified: true, minutes: request.minutes ?? 60 };
+    },
+    async startAutoCook(select, option, confirmed) {
+      guard();
+      if (!confirmed) throw new RecipesApiError('CONFIRMATION_REQUIRED');
+      if (!supportsAutoCook) throw new RecipesApiError('AIRFRYER_UNAVAILABLE');
+      if (options.autoCook === 'running') throw new RecipesApiError('AIRFRYER_BUSY');
+      if (options.autoCook === 'asleep') throw new RecipesApiError('AIRFRYER_WAKE_PANEL');
+      if (select !== DEMO_AUTOCOOK_SELECT || !DEMO_AUTOCOOK_OPTIONS.includes(option))
+        throw new RecipesApiError('AUTOCOOK_OPTION_CHANGED');
+      log.push({ kind: 'select.select_option', payload: { entity_id: select, option } });
+      log.push({
+        kind: 'button.press',
+        payload: { entity_id: DEMO_AUTOCOOK_SEND },
+      });
+      return { verified: true };
     },
     async control(action, opts = {}) {
       guard();
