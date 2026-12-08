@@ -1,11 +1,11 @@
-import { useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { useBackClosable, type EntityStore } from '@homebrain/ha-client';
-import { Button, ConfirmDialog, runMutation, toast } from '@homebrain/ui';
+import { ConfirmDialog, runMutation, toast } from '@homebrain/ui';
 import { RecipesApiError, type FryerApi } from '../api.js';
 import {
   autoCookBlocker,
   autoCookCapability,
-  autoCookPrograms,
+  autoCookSections,
   type AutoCookHistory,
 } from '../domain/fryerAutoCook.js';
 import type { FryerEntities } from '../domain/fryerLive.js';
@@ -25,7 +25,10 @@ function readHistory(key: string): AutoCookHistory {
   }
 }
 
-/** Search and start the active fryer's programs. History stays in the current browser. */
+/**
+ * Search and start the active fryer's programs. History stays in the current browser.
+ * A row only opens the confirmation; the server re-checks state before any write.
+ */
 export function FryerAutoCook({
   fryer,
   store,
@@ -45,7 +48,9 @@ export function FryerAutoCook({
   const [pending, setPending] = useState<string | null>(null);
   const read = store.getSnapshot;
   const blocker = autoCookBlocker(entities, read);
-  const programs = autoCookPrograms(capability.programs, history, search);
+  const sections = autoCookSections(capability.programs, history, search);
+  const input = useRef<HTMLInputElement>(null);
+  const headings = useId();
 
   const save = (next: AutoCookHistory) => {
     setHistory(next);
@@ -87,55 +92,88 @@ export function FryerAutoCook({
   };
 
   return (
-    <>
-      <label className="rcf-name">
-        <span>Vyhledat program AutoCook</span>
-        <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} />
-      </label>
+    <div className="rcf-ac">
+      <div className="rcf-ac-search">
+        <Icon name="search" />
+        <input
+          ref={input}
+          type="search"
+          aria-label="Vyhledat program AutoCook"
+          placeholder="Hledat program…"
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+        />
+        {search ? (
+          <button
+            type="button"
+            className="rcf-ac-clear"
+            aria-label="Vymazat hledání"
+            onClick={() => {
+              setSearch('');
+              input.current?.focus();
+            }}
+          >
+            <Icon name="close" />
+          </button>
+        ) : null}
+      </div>
       {canControl && blocker ? (
         <p className="rcf-note" role="status">
-          {blockerText(blocker)}
+          <Icon name="alert" />
+          <span>{blockerText(blocker)}</span>
         </p>
       ) : null}
-      {programs.length ? (
-        <ul className="rcf-autocook" aria-label="Programy AutoCook">
-          {programs.map((program) => {
-            const favourite = history.favourites.includes(program);
-            return (
-              <li key={program}>
-                {canControl ? (
-                  <Button
-                    variant="ghost"
-                    size="lg"
-                    icon={<Icon name="play" />}
-                    disabled={Boolean(blocker)}
-                    aria-label={`Spustit ${program}`}
-                    onClick={() => setPending(program)}
-                  >
-                    {program}
-                  </Button>
-                ) : (
-                  <span>{program}</span>
-                )}
-                <Button
-                  variant={favourite ? 'secondary' : 'ghost'}
-                  size="lg"
-                  icon={<Icon name="heart" />}
-                  aria-label={`Oblíbený program ${program}`}
-                  aria-pressed={favourite}
-                  onClick={() =>
-                    save({
-                      ...history,
-                      favourites: favourite
-                        ? history.favourites.filter((name) => name !== program)
-                        : [program, ...history.favourites],
-                    })
-                  }
-                />
-              </li>
-            );
-          })}
-        </ul>
+      {sections.length ? (
+        sections.map((section) => (
+          <section key={section.id} className="rcf-ac-sec">
+            {section.id === 'results' ? null : (
+              <h3 id={`${headings}-${section.id}`}>{section.title}</h3>
+            )}
+            <ul
+              className="rcf-ac-list"
+              aria-label={section.id === 'results' ? section.title : undefined}
+              aria-labelledby={section.id === 'results' ? undefined : `${headings}-${section.id}`}
+            >
+              {section.programs.map((program) => {
+                const favourite = history.favourites.includes(program);
+                return (
+                  <li key={program}>
+                    <button
+                      type="button"
+                      className="rcf-ac-fav"
+                      aria-label={`Oblíbený program ${program}`}
+                      aria-pressed={favourite}
+                      onClick={() =>
+                        save({
+                          ...history,
+                          favourites: favourite
+                            ? history.favourites.filter((name) => name !== program)
+                            : [program, ...history.favourites],
+                        })
+                      }
+                    >
+                      <Icon name="heart" />
+                    </button>
+                    {canControl ? (
+                      <button
+                        type="button"
+                        className="rcf-ac-run"
+                        disabled={Boolean(blocker)}
+                        aria-label={`Spustit ${program}`}
+                        onClick={() => setPending(program)}
+                      >
+                        <span>{program}</span>
+                        <Icon name="chevron" />
+                      </button>
+                    ) : (
+                      <span className="rcf-ac-name">{program}</span>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        ))
       ) : (
         <p className="rcf-hint" role="status">
           Žádný program neodpovídá hledání.
@@ -148,7 +186,7 @@ export function FryerAutoCook({
           onConfirm={() => start(pending)}
         />
       ) : null}
-    </>
+    </div>
   );
 }
 
@@ -167,14 +205,14 @@ function AutoCookConfirm({
       title={`Spustit „${option}“?`}
       confirmLabel="Spustit program"
       cancelLabel="Zrušit"
-      danger
+      data-testid="fryer-autocook-confirm"
       onClose={onClose}
       onConfirm={onConfirm}
     >
-      <p>Potvrzením se program spustí na fritéze přes cloud Philips.</p>
       <p>
-        Koš musí být zasunutý a připravený podle programu. Vložte suroviny, nebo ho nechte prázdný,
-        pokud to program vyžaduje.
+        Fritéza začne hned hřát.{' '}
+        <strong className="rcf-ac-warn">Zkontrolujte, že je koš zasunutý.</strong> Vložte suroviny
+        nebo nechte koš prázdný, pokud program začíná předehřevem.
       </p>
     </ConfirmDialog>
   );
