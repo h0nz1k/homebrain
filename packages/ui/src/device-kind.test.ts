@@ -2,7 +2,8 @@
  * Tests for deviceKind() helper and nasBays() — table-driven, no jest-dom.
  */
 import { describe, it, expect } from 'vitest';
-import { deviceKind, nasBays } from './device-kind.js';
+import { applianceKind, deviceKind, nasBays } from './device-kind.js';
+import type { DeviceKind } from './device-kind.js';
 
 describe('deviceKind — role-only rules', () => {
   it('host → minipc', () => expect(deviceKind({ role: 'host' })).toBe('minipc'));
@@ -80,6 +81,49 @@ describe('deviceKind — AP kind', () => {
   it('label "U6 Outdoor Mesh" → ap-outdoor', () =>
     expect(deviceKind({ role: 'ap', model_label: 'U6 Outdoor Mesh' })).toBe('ap-outdoor'));
   it('no model → ap-ceiling fallback', () => expect(deviceKind({ role: 'ap' })).toBe('ap-ceiling'));
+});
+
+describe('applianceKind — alias table', () => {
+  const table: Array<[string | null | undefined, DeviceKind | null]> = [
+    ['dishwasher', 'dishwasher'],
+    ['washer', 'washer'],
+    ['washing_machine', 'washer'],
+    ['Washing Machine', 'washer'],
+    ['dryer', 'dryer'],
+    ['tumble-dryer', 'dryer'],
+    ['heat_pump', 'heat-pump'],
+    ['heat-pump', 'heat-pump'],
+    ['HeatPump', 'heat-pump'],
+    ['tv', 'tv'],
+    ['television', 'tv'],
+    ['dehumidifier', 'dehumidifier'],
+    ['  Dehumidifier ', 'dehumidifier'],
+    ['coffee_maker', null],
+    ['dish', null],
+    ['', null],
+    [null, null],
+    [undefined, null],
+  ];
+  for (const [key, kind] of table)
+    it(`${JSON.stringify(key)} → ${kind}`, () => expect(applianceKind(key)).toBe(kind));
+
+  it('never returns a network kind', () => {
+    for (const key of ['router', 'nas', 'switch', 'minipc', 'generic', 'internet'])
+      expect(applianceKind(key)).toBeNull();
+  });
+});
+
+describe('deviceKind — appliance role', () => {
+  it('resolves the appliance key', () => {
+    expect(deviceKind({ role: 'appliance', appliance: 'heat_pump' })).toBe('heat-pump');
+    expect(deviceKind({ role: 'appliance', appliance: 'washer' })).toBe('washer');
+  });
+  it('unknown or missing appliance → generic', () => {
+    expect(deviceKind({ role: 'appliance', appliance: 'coffee_maker' })).toBe('generic');
+    expect(deviceKind({ role: 'appliance' })).toBe('generic');
+  });
+  it('appliance key is ignored for other roles', () =>
+    expect(deviceKind({ role: 'host', appliance: 'washer' })).toBe('minipc'));
 });
 
 describe('nasBays', () => {

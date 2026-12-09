@@ -1,13 +1,16 @@
 /**
- * DeviceIcon — form-factor faithful illustrations of network devices.
- * Consumed by the Server page (Step B) and Network page (Step C).
+ * DeviceIcon — form-factor faithful illustrations of network devices and household
+ * appliances (washer, dryer, dishwasher, heat pump, TV, dehumidifier).
+ * Consumed by the Server page, the Network page and the Energie appliance card.
  *
  * All colours come from CSS custom properties defined in tokens.css so both light and
  * dark themes work without any JS. No status colours inside the icon — the caller
- * renders a status pill/dot separately.
+ * renders a status pill/dot separately. The one exception is the optional `state` prop:
+ * running/heating adds a gentle CSS animation, error a small red corner badge.
+ * Hand-drawn shapes only: no vendor artwork, logos or model names.
  *
  * viewBox is always 0 0 64 64. The `size` prop scales width/height so the icon reads
- * well from 24 px to 72 px. When size ≤ 32 a simplified "silhouette" variant is rendered
+ * well from 24 px to 96 px. When size ≤ 32 a simplified "silhouette" variant is rendered
  * and data-detail="simple" is set on the svg; otherwise data-detail="full".
  */
 
@@ -35,60 +38,119 @@ const C = {
   darkBay: 'var(--hb-dev-dark-bay)',
   virtBody: 'var(--hb-dev-virt-body)',
   virtEdge: 'var(--hb-dev-virt-edge)',
+  /** Heatsink fins on dark bodies — readable on darkBody in both themes. */
+  darkFin: 'var(--hb-dev-dark-fin)',
+  /** Heat waves of an actively heating appliance (warm orange, not a status colour). */
+  heat: 'var(--hb-dev-heat)',
+  /** Error badge fill + its separating ring (card surface). */
+  err: 'var(--hb-dev-err)',
+  badgeRing: 'var(--hb-dev-badge-ring)',
 };
 
 // ─── shared props for each device renderer ───────────────────────────────────
-type DeviceProps = { simple: boolean; gradId: string };
+/** `active` = state running/heating: appliance renderers mark their animated parts. */
+type DeviceProps = { simple: boolean; gradId: string; active?: boolean };
 
 // ─── individual device drawings ──────────────────────────────────────────────
 
 function MiniPC({ simple, gradId }: DeviceProps): ReactElement {
-  // LOW WIDE slab ≈ 1.7:1  →  56 px wide, 33 px tall, vertically centred
+  // Fanless mini PC seen from the front: LOW WIDE slab ≈ 1.9:1 whose top is a finned
+  // heatsink (comb of fins above the front plate, short side fins); front plate with
+  // power button, 2× HDMI, 2× USB 3 (blue), 2× RJ45 and a DC jack; two rubber feet.
   const bx = 4,
-    by = 16,
+    by = 17,
     bw = 56,
-    bh = 33;
+    bh = 29;
   const sw = simple ? 2.4 : 1.5;
+  if (simple) {
+    return (
+      <>
+        {/* feet */}
+        <rect x="11" y="45.5" width="8" height="4" rx="1.5" fill={C.darkDetail} />
+        <rect x="45" y="45.5" width="8" height="4" rx="1.5" fill={C.darkDetail} />
+        <rect
+          x={bx}
+          y={by}
+          width={bw}
+          height={bh}
+          rx="3"
+          fill={C.darkBody}
+          stroke={C.darkStroke}
+          strokeWidth={sw}
+        />
+        <rect x={bx} y={by} width={bw} height={bh} rx="3" fill={`url(#${gradId})`} />
+        {/* heatsink comb: 6 thick fins — the minipc signature at small sizes */}
+        {[0, 1, 2, 3, 4, 5].map((i) => (
+          <rect key={i} x={9 + i * 8.2} y={20} width="4.6" height="6" rx="1" fill={C.darkFin} />
+        ))}
+        {/* power LED, one blue USB block, one LAN block */}
+        <circle cx="14" cy="37" r="3.2" fill={C.led} />
+        <rect x="27" y="33" width="10" height="8" rx="1.5" fill={C.accent} />
+        <rect x="42" y="33" width="10" height="8" rx="1.5" fill={C.darkPort} />
+      </>
+    );
+  }
+  const jack = { fill: C.darkPort, stroke: C.darkFin, strokeWidth: 0.8 };
   return (
     <>
+      {/* rubber feet */}
+      <rect x="10" y="45.5" width="7" height="3.5" rx="1.2" fill={C.darkDetail} />
+      <rect x="47" y="45.5" width="7" height="3.5" rx="1.2" fill={C.darkDetail} />
       {/* body */}
       <rect
         x={bx}
         y={by}
         width={bw}
         height={bh}
-        rx="4"
+        rx="2.5"
         fill={C.darkBody}
         stroke={C.darkStroke}
         strokeWidth={sw}
       />
+      {/* heatsink fins along the top edge */}
+      {Array.from({ length: 13 }, (_, i) => (
+        <rect
+          key={i}
+          x={7.5 + i * 3.92}
+          y={18.6}
+          width="2"
+          height="5.4"
+          rx="0.6"
+          fill={C.darkFin}
+        />
+      ))}
+      {/* front plate */}
+      <rect x="7" y="25.5" width="50" height="18.5" rx="1.5" fill={C.darkFace} />
+      {/* short side fins */}
+      <path
+        d="M4.8 29h2.2M4.8 33h2.2M4.8 37h2.2M4.8 41h2.2M57 29h2.2M57 33h2.2M57 37h2.2M57 41h2.2"
+        stroke={C.darkFin}
+        strokeWidth="1"
+      />
       {/* top highlight gradient overlay */}
-      <rect x={bx} y={by} width={bw} height={bh} rx="4" fill={`url(#${gradId})`} />
-      {simple ? (
-        /* simple: silhouette + ONE light power LED at right */
-        <circle cx="52" cy="32.5" r="3.5" fill={C.led} />
-      ) : (
-        <>
-          {/* two USB slots on left */}
-          <rect x="8" y="25" width="4.5" height="3.5" rx="0.8" fill={C.darkPort} />
-          <rect x="8" y="30" width="4.5" height="3.5" rx="0.8" fill={C.darkPort} />
-          {/* vent lines (centre) */}
-          <line x1="18" y1="27" x2="40" y2="27" stroke={C.darkDetail} strokeWidth="1" />
-          <line x1="18" y1="30" x2="40" y2="30" stroke={C.darkDetail} strokeWidth="1" />
-          <line x1="18" y1="33" x2="40" y2="33" stroke={C.darkDetail} strokeWidth="1" />
-          <line x1="18" y1="36" x2="40" y2="36" stroke={C.darkDetail} strokeWidth="1" />
-          {/* power button on right — ONE light LED */}
-          <circle
-            cx="52"
-            cy="32.5"
-            r="4"
-            fill={C.darkDetail}
-            stroke={C.darkStroke}
-            strokeWidth="1"
-          />
-          <circle cx="52" cy="32.5" r="2" fill={C.led} />
-        </>
-      )}
+      <rect x={bx} y={by} width={bw} height={bh} rx="2.5" fill={`url(#${gradId})`} />
+      {/* power button — ONE light LED */}
+      <circle
+        cx="12.2"
+        cy="34.7"
+        r="2.9"
+        fill={C.darkDetail}
+        stroke={C.darkStroke}
+        strokeWidth="1"
+      />
+      <circle cx="12.2" cy="34.7" r="1.2" fill={C.led} />
+      {/* 2× HDMI (stacked) */}
+      <rect x="17.4" y="29" width="6.4" height="3.6" rx="1" {...jack} />
+      <rect x="17.4" y="36.8" width="6.4" height="3.6" rx="1" {...jack} />
+      {/* 2× USB 3 (blue, stacked) */}
+      <rect x="26" y="28.8" width="6" height="4" rx="0.8" fill={C.accent} />
+      <rect x="26" y="36.6" width="6" height="4" rx="0.8" fill={C.accent} />
+      {/* 2× RJ45 */}
+      <rect x="34.4" y="30.2" width="7" height="8.6" rx="1" {...jack} />
+      <rect x="42.6" y="30.2" width="7" height="8.6" rx="1" {...jack} />
+      {/* DC jack */}
+      <circle cx="53.2" cy="34.7" r="2.2" {...jack} />
+      <circle cx="53.2" cy="34.7" r="0.7" fill={C.led} />
     </>
   );
 }
@@ -247,14 +309,12 @@ function VM({ simple }: { simple: boolean }): ReactElement {
         strokeWidth={sw}
         strokeDasharray={dash}
       />
-      {/* window glyph: title bar — visible in both simple and full */}
-      <rect x="14" y="18" width="36" height="5" rx="1.5" fill={C.virtEdge} fillOpacity="0.6" />
-      {/* two content lines below title bar — full only */}
+      {/* filled monitor: large panel stays readable at 24 px; title bar sits on it.
+          Taskbar is full-only so simple stays a window, not a third container bar. */}
+      <rect x="13" y="16" width="38" height="24" rx="2" fill={C.virtEdge} fillOpacity="0.55" />
+      <rect x="13" y="16" width="38" height="6" rx="2" fill={C.virtEdge} fillOpacity="0.9" />
       {!simple && (
-        <>
-          <rect x="14" y="27" width="28" height="4" rx="1.5" fill={C.virtEdge} fillOpacity="0.35" />
-          <rect x="14" y="34" width="22" height="4" rx="1.5" fill={C.virtEdge} fillOpacity="0.35" />
-        </>
+        <rect x="13" y="41" width="38" height="5" rx="2" fill={C.virtEdge} fillOpacity="0.6" />
       )}
     </>
   );
@@ -280,30 +340,11 @@ function CT({ simple }: { simple: boolean }): ReactElement {
         strokeDasharray={dash}
       />
       {simple ? (
-        /* simple: two stacked boxes — distinct from VM window */
+        /* simple: 3 filled stacked layers — containers, not the VM window */
         <>
-          <rect
-            x="14"
-            y="22"
-            width="36"
-            height="8"
-            rx="1.5"
-            fill="none"
-            stroke={C.virtEdge}
-            strokeWidth="1.5"
-            strokeOpacity="0.85"
-          />
-          <rect
-            x="14"
-            y="33"
-            width="36"
-            height="8"
-            rx="1.5"
-            fill="none"
-            stroke={C.virtEdge}
-            strokeWidth="1.5"
-            strokeOpacity="0.65"
-          />
+          <rect x="13" y="17" width="38" height="9" rx="2" fill={C.virtEdge} fillOpacity="0.75" />
+          <rect x="13" y="29" width="38" height="9" rx="2" fill={C.virtEdge} fillOpacity="0.55" />
+          <rect x="13" y="41" width="38" height="9" rx="2" fill={C.virtEdge} fillOpacity="0.35" />
         </>
       ) : (
         /* full: three stacked boxes — container / layer concept */
@@ -554,11 +595,12 @@ function SwitchCompact({ simple, gradId }: DeviceProps): ReactElement {
 }
 
 function SwitchMini({ simple, gradId }: DeviceProps): ReactElement {
-  // LIGHT, ≈ 1.25:1 near-square — larger rounded corners than compact
-  // 36 px wide, 29 px tall; 5 ports in lower half
-  const bx = 14,
+  // LIGHT, ≈ 1.25:1 near-square — larger rounded corners than compact.
+  // Simple body is wider so 5 port dots (r=3.8) stay inside the chassis at 24 px.
+  // Port count stays 5 — data-ports="5" is set on the svg, not here.
+  const bx = simple ? 11 : 14,
     by = 18,
-    bw = 36,
+    bw = simple ? 42 : 36,
     bh = 28;
   const sw = simple ? 2.4 : 1.5;
   return (
@@ -580,7 +622,7 @@ function SwitchMini({ simple, gradId }: DeviceProps): ReactElement {
         /* simple: 5 LARGER port dots on near-square body — never a solid band */
         <>
           {[0, 1, 2, 3, 4].map((i) => (
-            <circle key={i} cx={19 + i * 7} cy={34} r="2.8" fill={C.port} />
+            <circle key={i} cx={19 + i * 7} cy={34} r={simple ? 3.8 : 2.8} fill={C.port} />
           ))}
         </>
       ) : (
@@ -773,16 +815,20 @@ function ApOutdoor({ simple, gradId }: DeviceProps): ReactElement {
       />
       {/* top highlight */}
       <rect x={bx} y={by} width={bw} height={bh} rx="8" fill={`url(#${gradId})`} />
-      {/* thin light-blue bar near top */}
+      {/* accent band: tall enough to read at 24 px; full keeps the thin bar */}
       <rect
         x={bx + 3}
         y={by + 7}
         width={bw - 6}
-        height="3"
+        height={simple ? 8 : 3}
         rx="1.5"
         fill={C.accent}
-        opacity="0.9"
+        opacity={simple ? 1 : 0.9}
       />
+      {simple && (
+        /* antenna dot above the body — simple only; pole stays behind the body */
+        <circle cx="32" cy={by - 5} r={simple ? 2.5 : 1.5} fill={C.accent} />
+      )}
       {!simple && (
         /* short bracket arm — indicates pole/wall mount (full variant only) */
         <rect x={bx + bw} y={by + 8} width="6" height="4" rx="1" fill={C.detail} />
@@ -800,18 +846,21 @@ function Internet({ simple }: { simple: boolean }): ReactElement {
     cy = 32;
   const left = cx - r,
     right = cx + r;
+  // At 24 px a 1.5 stroke is ~0.6 px and disappears; simple uses a heavier ring.
+  const ring = simple ? 3 : 1.5;
+  const arc = simple ? 3.5 : 2;
   return (
     <>
-      {/* globe circle — outline only (no fill) */}
-      <circle cx={cx} cy={cy} r={r} fill="none" stroke={C.edge} strokeWidth="1.5" />
+      {/* globe circle — outline only (no fill); fill="none" is asserted in tests */}
+      <circle cx={cx} cy={cy} r={r} fill="none" stroke={C.edge} strokeWidth={ring} />
       {/* equator — accent colour */}
-      <line x1={left} y1={cy} x2={right} y2={cy} stroke={C.accent} strokeWidth="2" />
+      <line x1={left} y1={cy} x2={right} y2={cy} stroke={C.accent} strokeWidth={arc} />
       {/* one meridian ellipse always (never a minus sign in simple) */}
       <path
         d={`M${cx} ${cy - r} Q${cx + 14} ${cy - 12} ${cx + 14} ${cy} Q${cx + 14} ${cy + 12} ${cx} ${cy + r}`}
         fill="none"
         stroke={C.accent}
-        strokeWidth="2"
+        strokeWidth={arc}
       />
       {!simple && (
         /* left meridian arc — full only, also accent */
@@ -819,7 +868,7 @@ function Internet({ simple }: { simple: boolean }): ReactElement {
           d={`M${cx} ${cy - r} Q${cx - 14} ${cy - 12} ${cx - 14} ${cy} Q${cx - 14} ${cy + 12} ${cx} ${cy + r}`}
           fill="none"
           stroke={C.accent}
-          strokeWidth="2"
+          strokeWidth={arc}
         />
       )}
     </>
@@ -870,9 +919,510 @@ function Generic({ simple, gradId }: DeviceProps): ReactElement {
   );
 }
 
+// ─── household appliances ────────────────────────────────────────────────────
+// Same language as the network gear: flat front view, body + rim stroke, top-highlight
+// gradient, neutral details. Parts that move in the running/heating state carry a
+// `hb-dev-*` class (keyframes in components.css, gated by prefers-reduced-motion) and
+// a data-anim attribute; they are only marked when `active`.
+
+/** Teardrop centred on (cx, cy); `s` scales it (height ≈ 4.6 × s). */
+function dropPath(cx: number, cy: number, s: number): string {
+  const r = 1.6 * s;
+  return `M${cx} ${cy - r}c${1.1 * s} ${1.5 * s} ${r} ${2.2 * s} ${r} ${3 * s}a${r} ${r} 0 0 1 ${-2 * r} 0c0 ${-0.8 * s} ${0.5 * s} ${-1.5 * s} ${r} ${-3 * s}Z`;
+}
+
+/** Shared 60 cm white-goods cabinet (washer, dryer, dishwasher): body, feet, highlight. */
+function WhiteGoodsBody({ simple, gradId }: DeviceProps): ReactElement {
+  const sw = simple ? 2.4 : 1.5;
+  return (
+    <>
+      <rect x="14" y="57" width="7" height="4" rx="1.2" fill={C.detail} />
+      <rect x="43" y="57" width="7" height="4" rx="1.2" fill={C.detail} />
+      <rect
+        x="10"
+        y="4"
+        width="44"
+        height="54"
+        rx="4"
+        fill={C.body}
+        stroke={C.edge}
+        strokeWidth={sw}
+      />
+      <rect x="10" y="4" width="44" height="54" rx="4" fill={`url(#${gradId})`} />
+    </>
+  );
+}
+
+/** Rotating drum content; `curved` = dryer vanes (pinwheel), straight = washer rim lifters. */
+function Drum({
+  cy,
+  reach,
+  sw,
+  curved,
+  active,
+}: {
+  cy: number;
+  reach: number;
+  sw: number;
+  curved: boolean;
+  active: boolean;
+}): ReactElement {
+  const d = curved
+    ? `M32 ${cy}q${reach * 0.55} ${-reach * 0.4} ${reach * 0.3} ${-reach}`
+    : `M32 ${cy - reach * 0.6}V${cy - reach}`;
+  return (
+    <g
+      data-drum
+      data-anim={active ? 'spin' : undefined}
+      className={active ? 'hb-dev-spin' : undefined}
+      style={{ transformOrigin: `32px ${cy}px` }}
+      fill="none"
+      stroke={C.led}
+      strokeWidth={sw}
+      strokeLinecap="round"
+    >
+      {[0, 120, 240].map((a) => (
+        <path key={a} d={d} transform={`rotate(${a} 32 ${cy})`} />
+      ))}
+      {/* hub only on the dryer pinwheel; washer lifters sit at the rim (hands + hub = clock) */}
+      {curved && <circle cx="32" cy={cy} r={sw * 0.75} fill={C.led} stroke="none" />}
+    </g>
+  );
+}
+
+function Washer({ simple, gradId, active = false }: DeviceProps): ReactElement {
+  // Front-loader: control strip (drawer, knob, display), light chrome door ring and a
+  // glass half full of WATER (accent blue) — the cue that tells it from the dryer.
+  const cy = 37;
+  if (simple) {
+    return (
+      <>
+        <WhiteGoodsBody simple gradId={gradId} />
+        <path d="M11.5 15h41" stroke={C.detail} strokeWidth="1.6" />
+        <circle cx="44.5" cy="9.6" r="2.6" fill={C.port} />
+        <circle cx="32" cy={cy} r="15" fill={C.face} stroke={C.detail} strokeWidth="2.4" />
+        <circle cx="32" cy={cy} r="10.2" fill={C.darkFace} />
+        <Drum cy={cy} reach={8.2} sw={2.8} curved={false} active={active} />
+        <path
+          d="M22.06 39.3Q27.03 36.2 32 39.3T41.94 39.3A10.2 10.2 0 0 1 22.06 39.3Z"
+          fill={C.accent}
+          fillOpacity="0.85"
+        />
+      </>
+    );
+  }
+  return (
+    <>
+      <WhiteGoodsBody simple={false} gradId={gradId} />
+      {/* control strip */}
+      <path d="M11 15.5h42" stroke={C.detail} strokeWidth="1" strokeOpacity="0.6" />
+      <rect
+        x="14"
+        y="7.4"
+        width="11"
+        height="5.2"
+        rx="1"
+        fill={C.face}
+        stroke={C.detail}
+        strokeWidth="0.8"
+      />
+      <circle cx="34" cy="10" r="3.2" fill={C.face} stroke={C.detail} strokeWidth="1" />
+      <path d="M34 10V7.6" stroke={C.detail} strokeWidth="1" strokeLinecap="round" />
+      <rect x="41" y="7.5" width="9.5" height="5" rx="1" fill={C.darkPort} />
+      {/* door: chrome ring, dark glass, drum paddles, water */}
+      <circle cx="32" cy={cy} r="15.5" fill={C.face} stroke={C.detail} strokeWidth="1.5" />
+      <circle cx="32" cy={cy} r="11.5" fill={C.darkFace} />
+      <Drum cy={cy} reach={9.4} sw={2.2} curved={false} active={active} />
+      <path
+        d="M20.78 39.5Q26.39 36.6 32 39.5T43.22 39.5A11.5 11.5 0 0 1 20.78 39.5Z"
+        fill={C.accent}
+        fillOpacity="0.7"
+      />
+      {/* door handle */}
+      <rect x="45.8" y="34.4" width="2.8" height="5.2" rx="1.3" fill={C.detail} />
+    </>
+  );
+}
+
+function Dryer({ simple, gradId, active = false }: DeviceProps): ReactElement {
+  // Same cabinet as the washer, but a DARK door frame with dry pinwheel vanes (no water),
+  // knob on the left, and a filter flap in the kick plate.
+  const cy = 35.5;
+  if (simple) {
+    return (
+      <>
+        <WhiteGoodsBody simple gradId={gradId} />
+        <path d="M11.5 15h41" stroke={C.detail} strokeWidth="1.6" />
+        <circle cx="19.5" cy="9.6" r="2.6" fill={C.port} />
+        <circle
+          cx="32"
+          cy={cy + 1}
+          r="15"
+          fill={C.darkBody}
+          stroke={C.darkStroke}
+          strokeWidth="2.4"
+        />
+        <circle cx="32" cy={cy + 1} r="10.5" fill={C.darkFace} />
+        <Drum cy={cy + 1} reach={8} sw={2.4} curved active={active} />
+      </>
+    );
+  }
+  return (
+    <>
+      <WhiteGoodsBody simple={false} gradId={gradId} />
+      {/* control strip: knob left, wide display, three buttons */}
+      <path d="M11 15.5h42" stroke={C.detail} strokeWidth="1" strokeOpacity="0.6" />
+      <circle cx="18.5" cy="10" r="3.2" fill={C.face} stroke={C.detail} strokeWidth="1" />
+      <path d="M18.5 10V7.6" stroke={C.detail} strokeWidth="1" strokeLinecap="round" />
+      <rect x="25.5" y="7.5" width="14" height="5" rx="1" fill={C.darkPort} />
+      {[44, 47.5, 51].map((x) => (
+        <circle key={x} cx={x} cy="10" r="1" fill={C.detail} />
+      ))}
+      {/* door: dark frame + dark glass, pinwheel vanes */}
+      <circle cx="32" cy={cy} r="15" fill={C.darkBody} stroke={C.darkStroke} strokeWidth="1.5" />
+      <circle cx="32" cy={cy} r="11" fill={C.darkFace} />
+      <Drum cy={cy} reach={8.4} sw={1.6} curved active={active} />
+      {/* kick plate with filter flap */}
+      <path d="M11 53h42" stroke={C.detail} strokeWidth="1" strokeOpacity="0.6" />
+      <rect x="14" y="54.3" width="11" height="2" rx="1" fill={C.detail} fillOpacity="0.8" />
+    </>
+  );
+}
+
+function Dishwasher({ simple, gradId, active = false }: DeviceProps): ReactElement {
+  // Freestanding dishwasher: control band on top, a BAR HANDLE under it and a plain door —
+  // no porthole. The door carries a small rack-with-plates motif so it cannot be read as
+  // a generic box; running = droplets falling onto the plates.
+  const plate = (cx: number, cyy: number, rx: number, ry: number, sw: number): ReactElement => (
+    <ellipse
+      key={cx}
+      cx={cx}
+      cy={cyy}
+      rx={rx}
+      ry={ry}
+      transform={`rotate(-14 ${cx} ${cyy})`}
+      fill={C.face}
+      stroke={simple ? C.port : C.detail}
+      strokeWidth={sw}
+    />
+  );
+  const drops = (pts: Array<[number, number]>, s: number): ReactElement | null =>
+    active ? (
+      <g fill={C.accent}>
+        {pts.map(([x, y], i) => (
+          <path
+            key={x}
+            data-anim="drip"
+            className="hb-dev-drip"
+            style={{ animationDelay: `${i * -0.6}s` }}
+            d={dropPath(x, y, s)}
+          />
+        ))}
+      </g>
+    ) : null;
+  if (simple) {
+    return (
+      <>
+        <WhiteGoodsBody simple gradId={gradId} />
+        <path d="M11.5 14h41" stroke={C.detail} strokeWidth="1.6" />
+        <rect x="26" y="7" width="12" height="4.4" rx="1" fill={C.port} />
+        <rect x="17" y="17.6" width="30" height="4.2" rx="2.1" fill={C.detail} />
+        {[23, 32, 41].map((x) => plate(x, 39.5, 3, 7.2, 2.2))}
+        <path d="M17.5 49.5h29" stroke={C.port} strokeWidth="2.4" strokeLinecap="round" />
+        {drops(
+          [
+            [27.5, 28.5],
+            [36.5, 28.5],
+          ],
+          1.5,
+        )}
+      </>
+    );
+  }
+  return (
+    <>
+      <WhiteGoodsBody simple={false} gradId={gradId} />
+      {/* control band */}
+      <path d="M11 14.5h42" stroke={C.detail} strokeWidth="1" strokeOpacity="0.6" />
+      <circle cx="15.8" cy="9.6" r="1.7" fill="none" stroke={C.detail} strokeWidth="1" />
+      <rect x="27" y="7.2" width="10" height="4.8" rx="1" fill={C.darkPort} />
+      {[42, 45.5, 49].map((x) => (
+        <circle key={x} cx={x} cy="9.6" r="1" fill={C.detail} />
+      ))}
+      {/* bar handle */}
+      <rect x="17" y="17.4" width="30" height="3.2" rx="1.6" fill={C.detail} />
+      {/* rack with three plates */}
+      {[25, 32, 39].map((x) => plate(x, 38, 2.4, 6.4, 1.3))}
+      <path
+        d="M19.5 46h25M21 46v-3M43 46v-3"
+        fill="none"
+        stroke={C.detail}
+        strokeWidth="1.5"
+        strokeLinecap="round"
+      />
+      {/* kick plate */}
+      <path d="M11 52.5h42" stroke={C.detail} strokeWidth="1" strokeOpacity="0.6" />
+      {drops(
+        [
+          [25, 27],
+          [32, 26],
+          [39, 27],
+        ],
+        1,
+      )}
+    </>
+  );
+}
+
+function HeatPump({ simple, gradId, active = false }: DeviceProps): ReactElement {
+  // Ground-source heat pump, INDOOR unit: tall cabinet on a plinth, pipe stubs on top,
+  // dark controller panel with a lit display. No outdoor fan. Three heat waves on the
+  // lower front: muted when idle, warm + gently rising while heating.
+  const sw = simple ? 2.4 : 1.5;
+  const waves = (xs: number[], y0: number, amp: number, step: number, w: number): ReactElement => (
+    <g fill="none" stroke={active ? C.heat : C.detail} strokeWidth={w} strokeLinecap="round">
+      {xs.map((x, i) => (
+        <path
+          key={x}
+          data-wave
+          data-anim={active ? 'wave' : undefined}
+          className={active ? 'hb-dev-wave' : undefined}
+          style={active ? { animationDelay: `${i * -0.5}s` } : undefined}
+          d={`M${x} ${y0}q${-amp} ${-step / 2} 0 ${-step}t0 ${-step}`}
+        />
+      ))}
+    </g>
+  );
+  return (
+    <>
+      {/* pipe stubs (two pairs: ground loop + heating) */}
+      {(simple ? [20.5, 37.5] : [19, 24.5, 36, 41.5]).map((x) => (
+        <rect key={x} x={x} y="2" width={simple ? 6 : 3.5} height="7" rx="1" fill={C.detail} />
+      ))}
+      {/* plinth */}
+      <rect x="16.5" y="56" width="31" height="5" rx="1.2" fill={C.detail} />
+      <rect
+        x="14"
+        y="7"
+        width="36"
+        height="51"
+        rx="3"
+        fill={C.body}
+        stroke={C.edge}
+        strokeWidth={sw}
+      />
+      <rect x="14" y="7" width="36" height="51" rx="3" fill={`url(#${gradId})`} />
+      {simple ? (
+        <>
+          <rect x="19" y="12" width="26" height="11.5" rx="2" fill={C.darkFace} />
+          <rect x="22" y="14.6" width="11" height="6.3" rx="1" fill={C.accent} />
+          {waves([23.5, 32, 40.5], 52.5, 3, 7.5, 2.4)}
+        </>
+      ) : (
+        <>
+          {/* controller panel: display + four keys */}
+          <rect x="18.5" y="11.5" width="27" height="13" rx="2" fill={C.darkFace} />
+          <rect x="21" y="14" width="13" height="8" rx="1" fill={C.accent} fillOpacity="0.85" />
+          {[16, 20].map((y) =>
+            [38.5, 42.5].map((x) => (
+              <circle key={`${x}-${y}`} cx={x} cy={y} r="1.1" fill={C.led} />
+            )),
+          )}
+          {/* seam between service doors */}
+          <path d="M15 28.5h34" stroke={C.detail} strokeWidth="1" strokeOpacity="0.5" />
+          {waves([25, 32, 39], 51.5, 2.6, 7, 1.6)}
+        </>
+      )}
+    </>
+  );
+}
+
+function TV({ simple, gradId, active = false }: DeviceProps): ReactElement {
+  // Large flat panel on a pedestal: thick dark bezel, neck and a wide foot.
+  // Running = screen lit (static accent tint); there is no animation for the TV.
+  const sw = simple ? 2.4 : 1.5;
+  return (
+    <>
+      {/* neck + foot */}
+      <rect x={simple ? 27.5 : 28.5} y="44" width={simple ? 9 : 7} height="8" fill={C.darkDetail} />
+      <rect
+        x={simple ? 15 : 17}
+        y={simple ? 50.5 : 51}
+        width={simple ? 34 : 30}
+        height={simple ? 5 : 3.6}
+        rx={simple ? 2.5 : 1.8}
+        fill={C.darkBody}
+        stroke={C.darkStroke}
+        strokeWidth="1"
+      />
+      {/* bezel */}
+      <rect
+        x="3"
+        y="9"
+        width="58"
+        height="36.5"
+        rx="2.5"
+        fill={C.darkBody}
+        stroke={C.darkStroke}
+        strokeWidth={sw}
+      />
+      {/* screen */}
+      <rect
+        data-screen
+        x={simple ? 7 : 6}
+        y={simple ? 13 : 12}
+        width={simple ? 50 : 52}
+        height={simple ? 28.5 : 29}
+        rx="1"
+        fill={C.darkPort}
+      />
+      {active && (
+        <rect
+          data-screen-on
+          x={simple ? 7 : 6}
+          y={simple ? 13 : 12}
+          width={simple ? 50 : 52}
+          height={simple ? 28.5 : 29}
+          rx="1"
+          fill={C.accent}
+          fillOpacity="0.6"
+        />
+      )}
+      {/* glare */}
+      <path
+        d={simple ? 'M7 13h22L15 41.5H7Z' : 'M6 12h24L14 41H6Z'}
+        fill="white"
+        fillOpacity={active ? 0.16 : 0.07}
+      />
+      <rect x="3" y="9" width="58" height="36.5" rx="2.5" fill={`url(#${gradId})`} />
+      {!simple && <circle cx="32" cy="43.3" r="0.9" fill={C.led} />}
+    </>
+  );
+}
+
+function Dehumidifier({ simple, gradId, active = false }: DeviceProps): ReactElement {
+  // Generic portable dehumidifier (model unknown): upright rounded body on casters,
+  // louvres on top, a water-drop emblem and a pull-out tank with a level window.
+  // Running = condensate dripping from the emblem into the tank.
+  const sw = simple ? 2.4 : 1.5;
+  const drips = (x: number, y: number, s: number): ReactElement | null =>
+    active ? (
+      <g fill={C.accent}>
+        {[0, 1].map((i) => (
+          <path
+            key={i}
+            data-anim="drip"
+            className="hb-dev-drip"
+            style={{ animationDelay: `${i * -0.9}s` }}
+            d={dropPath(x, y, s)}
+          />
+        ))}
+      </g>
+    ) : null;
+  return (
+    <>
+      {/* casters */}
+      <circle cx="22" cy="58.5" r="2.4" fill={C.port} />
+      <circle cx="42" cy="58.5" r="2.4" fill={C.port} />
+      <rect
+        x="15"
+        y="4"
+        width="34"
+        height="53"
+        rx="7"
+        fill={C.body}
+        stroke={C.edge}
+        strokeWidth={sw}
+      />
+      <rect x="15" y="4" width="34" height="53" rx="7" fill={`url(#${gradId})`} />
+      {simple ? (
+        <>
+          <path
+            d="M22 10.5h20M22 15.5h20"
+            stroke={C.detail}
+            strokeWidth="2.2"
+            strokeLinecap="round"
+          />
+          <path d={dropPath(32, 27.5, 2.5)} fill={C.accent} />
+          <rect
+            x="20"
+            y="42.5"
+            width="24"
+            height="10"
+            rx="3"
+            fill={C.face}
+            stroke={C.detail}
+            strokeWidth="2"
+          />
+          {drips(32, 39.5, 1.1)}
+        </>
+      ) : (
+        <>
+          {/* louvres */}
+          <path
+            d="M21.5 10h21M21.5 13.5h21M21.5 17h21"
+            stroke={C.detail}
+            strokeWidth="1.5"
+            strokeLinecap="round"
+          />
+          {/* humidity emblem */}
+          <circle cx="32" cy="27.5" r="6" fill={C.face} stroke={C.detail} strokeWidth="1" />
+          <path d={dropPath(32, 27.2, 1.3)} fill={C.accent} />
+          {/* tank: grip + level window */}
+          <rect
+            x="18.5"
+            y="38.5"
+            width="27"
+            height="15"
+            rx="3"
+            fill={C.face}
+            stroke={C.detail}
+            strokeWidth="1"
+          />
+          <rect x="24" y="41" width="10" height="2" rx="1" fill={C.detail} fillOpacity="0.7" />
+          <rect x="38.5" y="43.5" width="3.6" height="8" rx="1.2" fill={C.darkFace} />
+          <rect x="38.5" y="47.5" width="3.6" height="4" rx="1.2" fill={C.accent} />
+          {drips(32, 35.6, 0.8)}
+        </>
+      )}
+    </>
+  );
+}
+
+/** Small red "!" badge over the top-right corner — the ONLY visual of state="error". */
+function ErrorBadge({ simple }: { simple: boolean }): ReactElement {
+  const r = simple ? 9 : 7.5;
+  const cx = 64 - r - 1.5,
+    cy = r + 1.5;
+  return (
+    <g data-badge="error">
+      <circle
+        cx={cx}
+        cy={cy}
+        r={r}
+        fill={C.err}
+        stroke={C.badgeRing}
+        strokeWidth={simple ? 2.4 : 1.8}
+      />
+      <path
+        d={`M${cx} ${cy - r * 0.5}v${r * 0.55}`}
+        stroke="white"
+        strokeWidth={r * 0.26}
+        strokeLinecap="round"
+      />
+      <circle cx={cx} cy={cy + r * 0.48} r={r * 0.15} fill="white" />
+    </g>
+  );
+}
+
 // ─── renderer map ────────────────────────────────────────────────────────────
 
-type KindRenderer = (props: { bays?: 1 | 2 | 4; simple: boolean; gradId: string }) => ReactElement;
+type KindRenderer = (props: {
+  bays?: 1 | 2 | 4;
+  simple: boolean;
+  gradId: string;
+  active: boolean;
+}) => ReactElement;
 
 const RENDERERS: Record<import('./device-kind.js').DeviceKind, KindRenderer> = {
   minipc: (p) => <MiniPC simple={p.simple} gradId={p.gradId} />,
@@ -889,7 +1439,25 @@ const RENDERERS: Record<import('./device-kind.js').DeviceKind, KindRenderer> = {
   'ap-outdoor': (p) => <ApOutdoor simple={p.simple} gradId={p.gradId} />,
   internet: (p) => <Internet simple={p.simple} />,
   generic: (p) => <Generic simple={p.simple} gradId={p.gradId} />,
+  dishwasher: (p) => <Dishwasher {...p} />,
+  washer: (p) => <Washer {...p} />,
+  dryer: (p) => <Dryer {...p} />,
+  'heat-pump': (p) => <HeatPump {...p} />,
+  tv: (p) => <TV {...p} />,
+  dehumidifier: (p) => <Dehumidifier {...p} />,
 };
+
+/** What a device is doing; drives the gentle state animation and the error badge. */
+export type DeviceIconState = 'idle' | 'running' | 'heating' | 'error';
+
+/** Kinds whose running/heating state is animated (CSS, off under prefers-reduced-motion). */
+const ANIMATED_KINDS: ReadonlySet<string> = new Set([
+  'washer',
+  'dryer',
+  'dishwasher',
+  'heat-pump',
+  'dehumidifier',
+]);
 
 // data-ports counts for switch kinds in simple variant (item 12)
 const SWITCH_PORTS: Record<string, string> = {
@@ -901,12 +1469,20 @@ const SWITCH_PORTS: Record<string, string> = {
 // ─── public component ────────────────────────────────────────────────────────
 
 /**
- * DeviceIcon renders a flat, form-factor–faithful illustration of a network device.
- * Scales cleanly from 24 to 72 px. Colours via CSS custom properties (tokens.css).
+ * DeviceIcon renders a flat, form-factor–faithful illustration of a network device or a
+ * household appliance. Scales cleanly from 24 to 96 px. Colours via CSS custom properties
+ * (tokens.css); state animations via classes styled in components.css.
+ *
+ * It only draws: it reads no entities and decides no state — the caller maps its data to
+ * `kind` (deviceKind / applianceKind) and `state`.
  *
  * @param kind    - Which device shape to draw (see DeviceKind union).
  * @param size    - Rendered pixel size (default 40).
  * @param bays    - NAS hot-swap bay count: 1 | 2 | 4 (default 2, ignored for non-NAS).
+ * @param state   - 'running' | 'heating' animate the appliance kinds (drum, droplets, heat
+ *                  waves; the TV screen lights up); 'error' adds a small red badge and
+ *                  changes nothing else; 'idle' / omitted = static icon. Network kinds
+ *                  ignore running/heating.
  * @param title   - Accessible label; when set renders role="img" + <title>.
  * @param className - Extra CSS class names forwarded to the <svg>.
  */
@@ -914,12 +1490,14 @@ export function DeviceIcon({
   kind,
   size = 40,
   bays = 2,
+  state,
   title,
   className = '',
 }: {
   kind: import('./device-kind.js').DeviceKind;
   size?: number;
   bays?: 1 | 2 | 4;
+  state?: DeviceIconState;
   title?: string;
   className?: string;
 }): ReactElement {
@@ -930,6 +1508,7 @@ export function DeviceIcon({
   const dataPorts = simple ? SWITCH_PORTS[kind] : undefined;
   // data-wan="1" on router simple variant so CSS/tests can verify the WAN port is present.
   const dataWan = kind === 'router' && simple ? '1' : undefined;
+  const active = state === 'running' || state === 'heating';
   return (
     <svg
       className={`hb-device-icon${className ? ` ${className}` : ''}`}
@@ -943,6 +1522,8 @@ export function DeviceIcon({
       data-ports={dataPorts}
       data-kind={kind}
       data-wan={dataWan}
+      data-state={state}
+      data-animated={active && ANIMATED_KINDS.has(kind) ? 'true' : undefined}
     >
       <defs>
         <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
@@ -951,7 +1532,8 @@ export function DeviceIcon({
         </linearGradient>
       </defs>
       {title && <title>{title}</title>}
-      {render({ bays, simple, gradId })}
+      {render({ bays, simple, gradId, active })}
+      {state === 'error' && <ErrorBadge simple={simple} />}
     </svg>
   );
 }

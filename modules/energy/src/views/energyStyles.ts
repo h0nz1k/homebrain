@@ -86,6 +86,8 @@ export const energyStyles = `
 .en-appl-item:last-child{border-bottom:0}
 .en-appl-running{display:inline-flex;align-items:center;color:var(--hb-ok)}
 .en-appl-top{display:flex;justify-content:space-between;align-items:center;gap:8px;min-width:0}
+.en-appl-id{display:flex;align-items:center;gap:8px;min-width:0}
+.en-appl-id .hb-device-icon{flex:none}
 .en-appl-name{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .en-appl-v{font-size:22px;font-weight:600;letter-spacing:-.02em;line-height:1.2;white-space:nowrap}
 .en-appl-v small{font-size:13px;font-weight:400;color:var(--hb-t2);letter-spacing:0}

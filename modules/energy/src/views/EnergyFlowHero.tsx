@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import { useBackClosable } from '@homebrain/ha-client';
-import { Pill, type Tone } from '@homebrain/ui';
+import { DeviceIcon, Pill, type DeviceIconState, type DeviceKind, type Tone } from '@homebrain/ui';
+import { applianceIcon } from '../applianceIcon.js';
 import type { ApplianceReading, ApplianceSlot } from '../appliances.js';
 import type { EnergyModel, GridFlowMode, InverterChip, Reading } from '../contract.js';
 import {
@@ -1002,6 +1003,8 @@ function sheetContent(
   title: string;
   rows: SheetRow[];
   icon: PictogramName;
+  /** Drawn appliance icon replacing the pictogram (appliance sheets with a drawing). */
+  device?: DeviceKind | null;
   color: string;
   note?: string;
   phases?: boolean;
@@ -1291,6 +1294,7 @@ function sheetContent(
       return {
         title: a?.label ?? 'Spotřebič',
         icon: CONSUMER_ICON[target],
+        device: applianceIcon(target, a?.state ?? 'unknown').kind,
         color: COLOR.house,
         rows: [
           { label: 'Výkon teď', value: `${v} ${u}` },
@@ -1383,14 +1387,18 @@ function DetailSheet(props: {
             style={{ color: c.color }}
             aria-hidden="true"
           >
-            <Pictogram
-              name={c.icon}
-              x={24}
-              y={24}
-              scale={1.25}
-              weight={2.2}
-              soc={props.model.batterySoc.value}
-            />
+            {c.device ? (
+              <DrawnConsumer kind={c.device} state="idle" />
+            ) : (
+              <Pictogram
+                name={c.icon}
+                x={24}
+                y={24}
+                scale={1.25}
+                weight={2.2}
+                soc={props.model.batterySoc.value}
+              />
+            )}
           </svg>
           <h3>{c.title}</h3>
           <button type="button" className="ef-close" onClick={onClose} autoFocus>
@@ -1447,8 +1455,23 @@ function DetailSheet(props: {
   );
 }
 
+/**
+ * Drawn appliance (DeviceIcon) centred in a 48-unit chip / sheet disc. The nested svg is
+ * 30 units wide, so it renders the simplified variant; appliances without a drawing keep
+ * the line pictogram.
+ */
+function DrawnConsumer({ kind, state }: { kind: DeviceKind; state: DeviceIconState }) {
+  return (
+    <g transform="translate(9 9)">
+      <DeviceIcon kind={kind} state={state} size={30} />
+    </g>
+  );
+}
+
 function ConsumerChip(props: { item: ConsumerItem; style?: CSSProperties; onOpen: () => void }) {
   const { item } = props;
+  // A chip is only shown while the appliance runs, so the drawing animates until it leaves.
+  const icon = applianceIcon(item.slot, item.leaving ? 'off' : 'running');
   const [v, u] = powerParts(item.watts);
   return (
     <button
@@ -1462,7 +1485,11 @@ function ConsumerChip(props: { item: ConsumerItem; style?: CSSProperties; onOpen
     >
       <svg viewBox="0 0 48 48" className="ef-cons-ic" aria-hidden="true">
         <circle cx="24" cy="24" r="23" className="ef-cons-disc" />
-        <Pictogram name={CONSUMER_ICON[item.slot]} x={24} y={24} scale={1.04} weight={2.1} />
+        {icon.kind ? (
+          <DrawnConsumer kind={icon.kind} state={icon.state} />
+        ) : (
+          <Pictogram name={CONSUMER_ICON[item.slot]} x={24} y={24} scale={1.04} weight={2.1} />
+        )}
       </svg>
       <span className="ef-cons-t">
         <span className="ef-cons-n">{CONSUMER_SHORT[item.slot]}</span>

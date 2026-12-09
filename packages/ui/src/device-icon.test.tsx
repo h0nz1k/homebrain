@@ -1,8 +1,11 @@
 /**
  * Tests for DeviceIcon — renders every kind, checks size, aria props, NAS bays,
- * data-detail attribute, and absence of removed token --hb-dev-poe.
+ * data-detail attribute, absence of removed token --hb-dev-poe, the appliance kinds and
+ * the state prop (animation marks only while running/heating, error badge, reduced motion).
  * No jest-dom: uses plain getAttribute() / toBeTruthy().
  */
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { cleanup, render } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { DeviceIcon } from './device-icon.js';
@@ -25,7 +28,31 @@ const ALL_KINDS: DeviceKind[] = [
   'ap-outdoor',
   'internet',
   'generic',
+  'dishwasher',
+  'washer',
+  'dryer',
+  'heat-pump',
+  'tv',
+  'dehumidifier',
 ];
+const APPLIANCE_KINDS: DeviceKind[] = [
+  'dishwasher',
+  'washer',
+  'dryer',
+  'heat-pump',
+  'tv',
+  'dehumidifier',
+];
+/** Kinds with a moving part in the running/heating state (the TV only lights its screen). */
+const ANIMATED: Array<[DeviceKind, 'spin' | 'drip' | 'wave']> = [
+  ['washer', 'spin'],
+  ['dryer', 'spin'],
+  ['dishwasher', 'drip'],
+  ['heat-pump', 'wave'],
+  ['dehumidifier', 'drip'],
+];
+const componentsCss = readFileSync(join(import.meta.dirname, 'components.css'), 'utf8');
+const tokensCss = readFileSync(join(import.meta.dirname, 'tokens.css'), 'utf8');
 
 describe('DeviceIcon — renders each kind as an SVG', () => {
   for (const kind of ALL_KINDS) {
@@ -259,5 +286,192 @@ describe('DeviceIcon — generic has no fill (item 2)', () => {
     const bodyRect = rects.find((r) => r.getAttribute('width') === '56');
     expect(bodyRect).toBeTruthy();
     expect(bodyRect!.getAttribute('fill')).toBe('none');
+  });
+});
+
+describe('DeviceIcon — appliance kinds', () => {
+  for (const kind of APPLIANCE_KINDS) {
+    for (const size of [24, 48, 96]) {
+      it(`kind="${kind}" renders at ${size} px with data-kind and a body`, () => {
+        const { container } = render(<DeviceIcon kind={kind} size={size} />);
+        const svg = container.querySelector('svg')!;
+        expect(svg.getAttribute('data-kind')).toBe(kind);
+        expect(svg.getAttribute('data-detail')).toBe(size <= 32 ? 'simple' : 'full');
+        expect(svg.getAttribute('viewBox')).toBe('0 0 64 64');
+        // more than the gradient defs: the device itself is drawn
+        expect(svg.querySelectorAll('rect, circle, path, ellipse').length).toBeGreaterThan(3);
+        // drawn shapes only — no text (model names) and no embedded images
+        expect(svg.querySelector('text, image')).toBeNull();
+      });
+    }
+  }
+
+  it('every appliance kind draws something different from the others (simple and full)', () => {
+    for (const size of [24, 64]) {
+      const drawings = APPLIANCE_KINDS.map((kind) => {
+        const { container } = render(<DeviceIcon kind={kind} size={size} />);
+        const html = container
+          .querySelector('svg')!
+          .innerHTML.replace(/id="[^"]*"|url\([^)]*\)/g, '');
+        cleanup();
+        return html;
+      });
+      expect(new Set(drawings).size).toBe(APPLIANCE_KINDS.length);
+    }
+  });
+
+  it('washer shows water (accent) in the door, dryer does not', () => {
+    for (const size of [24, 64]) {
+      const washer = render(<DeviceIcon kind="washer" size={size} />).container.innerHTML;
+      cleanup();
+      const dryer = render(<DeviceIcon kind="dryer" size={size} />).container.innerHTML;
+      cleanup();
+      expect(washer).toContain('--hb-dev-accent');
+      expect(dryer).not.toContain('--hb-dev-accent');
+    }
+  });
+
+  it('dishwasher has no round door (no circle larger than a knob)', () => {
+    const { container } = render(<DeviceIcon kind="dishwasher" size={24} />);
+    const big = Array.from(container.querySelectorAll('circle')).filter(
+      (c) => Number(c.getAttribute('r')) > 5,
+    );
+    expect(big).toEqual([]);
+  });
+});
+
+describe('DeviceIcon — state prop', () => {
+  it('has no data-state, animation marks or badge by default', () => {
+    for (const kind of ALL_KINDS) {
+      const { container } = render(<DeviceIcon kind={kind} />);
+      const svg = container.querySelector('svg')!;
+      expect(svg.getAttribute('data-state')).toBeNull();
+      expect(svg.getAttribute('data-animated')).toBeNull();
+      expect(svg.querySelector('[data-anim]')).toBeNull();
+      expect(svg.innerHTML).not.toMatch(/hb-dev-(spin|drip|wave)/);
+      expect(svg.querySelector('[data-badge]')).toBeNull();
+      cleanup();
+    }
+  });
+
+  for (const [kind, anim] of ANIMATED) {
+    for (const size of [24, 64]) {
+      it(`${kind} @${size}: "${anim}" animation only while running/heating`, () => {
+        for (const state of ['running', 'heating'] as const) {
+          const { container } = render(<DeviceIcon kind={kind} size={size} state={state} />);
+          const svg = container.querySelector('svg')!;
+          expect(svg.getAttribute('data-state')).toBe(state);
+          expect(svg.getAttribute('data-animated')).toBe('true');
+          const marked = svg.querySelectorAll(`[data-anim="${anim}"]`);
+          expect(marked.length).toBeGreaterThan(0);
+          for (const el of marked) expect(el.getAttribute('class')).toBe(`hb-dev-${anim}`);
+          cleanup();
+        }
+        for (const state of ['idle', 'error'] as const) {
+          const { container } = render(<DeviceIcon kind={kind} size={size} state={state} />);
+          const svg = container.querySelector('svg')!;
+          expect(svg.getAttribute('data-animated')).toBeNull();
+          expect(svg.querySelector('[data-anim]')).toBeNull();
+          expect(svg.innerHTML).not.toMatch(/hb-dev-(spin|drip|wave)/);
+          cleanup();
+        }
+      });
+    }
+  }
+
+  it('drum stays drawn when idle (only the animation mark is removed)', () => {
+    for (const kind of ['washer', 'dryer'] as const) {
+      const { container } = render(<DeviceIcon kind={kind} state="idle" />);
+      const drum = container.querySelector('[data-drum]')!;
+      expect(drum).toBeTruthy();
+      expect(drum.getAttribute('class')).toBeNull();
+      cleanup();
+    }
+  });
+
+  it('heat pump waves are neutral when idle and warm while heating', () => {
+    const idle = render(<DeviceIcon kind="heat-pump" />).container;
+    expect(idle.querySelectorAll('[data-wave]').length).toBe(3);
+    expect(idle.innerHTML).not.toContain('--hb-dev-heat');
+    cleanup();
+    const heating = render(<DeviceIcon kind="heat-pump" state="heating" />).container;
+    expect(heating.querySelectorAll('[data-wave]').length).toBe(3);
+    expect(heating.innerHTML).toContain('--hb-dev-heat');
+  });
+
+  it('tv lights its screen while running but has no animation', () => {
+    const { container } = render(<DeviceIcon kind="tv" state="running" />);
+    const svg = container.querySelector('svg')!;
+    expect(svg.querySelector('[data-screen-on]')).toBeTruthy();
+    expect(svg.getAttribute('data-animated')).toBeNull();
+    expect(svg.querySelector('[data-anim]')).toBeNull();
+    cleanup();
+    expect(render(<DeviceIcon kind="tv" />).container.querySelector('[data-screen-on]')).toBeNull();
+  });
+
+  it('network kinds ignore running/heating', () => {
+    for (const kind of ['minipc', 'nas', 'router', 'switch-large', 'ap-ceiling'] as const) {
+      const idle = render(<DeviceIcon kind={kind} />).container.querySelector('svg')!.innerHTML;
+      cleanup();
+      const svg = render(<DeviceIcon kind={kind} state="running" />).container.querySelector(
+        'svg',
+      )!;
+      expect(svg.getAttribute('data-animated')).toBeNull();
+      const strip = (h: string) => h.replace(/id="[^"]*"|url\([^)]*\)/g, '');
+      expect(strip(svg.innerHTML)).toBe(strip(idle));
+      cleanup();
+    }
+  });
+
+  it('error adds one small badge and leaves the rest of the icon unchanged', () => {
+    for (const kind of ALL_KINDS) {
+      for (const size of [24, 64]) {
+        const strip = (h: string) => h.replace(/id="[^"]*"|url\([^)]*\)/g, '');
+        const idle = render(<DeviceIcon kind={kind} size={size} />).container.querySelector('svg')!;
+        const idleHtml = strip(idle.innerHTML);
+        cleanup();
+        const svg = render(
+          <DeviceIcon kind={kind} size={size} state="error" />,
+        ).container.querySelector('svg')!;
+        const badges = svg.querySelectorAll('[data-badge="error"]');
+        expect(badges.length).toBe(1);
+        const badge = badges[0]!;
+        expect(badge.innerHTML).toContain('--hb-dev-err');
+        // small: the badge circle covers at most a third of the 64-unit box
+        expect(Number(badge.querySelector('circle')!.getAttribute('r'))).toBeLessThanOrEqual(10);
+        badge.remove();
+        expect(strip(svg.innerHTML)).toBe(idleHtml);
+        cleanup();
+      }
+    }
+  });
+});
+
+describe('DeviceIcon — animation CSS respects prefers-reduced-motion', () => {
+  it('animations are declared only inside a no-preference media block', () => {
+    const start = componentsCss.indexOf('DeviceIcon state animations');
+    expect(start).toBeGreaterThan(-1);
+    const section = componentsCss.slice(start);
+    const media = section.match(
+      /@media \(prefers-reduced-motion: no-preference\) \{([\s\S]*?)\n\}/,
+    );
+    expect(media).toBeTruthy();
+    for (const anim of ['spin', 'drip', 'wave']) {
+      expect(media![1]).toMatch(new RegExp(`\\.hb-dev-${anim} \\{\\s*animation: hb-dev-${anim} `));
+      expect(section).toContain(`@keyframes hb-dev-${anim} {`);
+    }
+    // outside the gated block no rule starts an hb-dev animation
+    const outside = componentsCss.replace(media![0], '');
+    expect(outside).not.toMatch(/animation:\s*hb-dev-/);
+  });
+
+  it('state colour tokens exist in all three palettes', () => {
+    for (const token of [
+      '--hb-dev-heat',
+      '--hb-dev-err',
+      '--hb-dev-badge-ring',
+      '--hb-dev-dark-fin',
+    ])
+      expect(tokensCss.split(`${token}:`).length - 1).toBe(3);
   });
 });
