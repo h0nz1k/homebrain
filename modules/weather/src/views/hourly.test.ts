@@ -39,6 +39,7 @@ describe('hodinový pás', () => {
   it('formátuje Teď, dnešní hodinu, zítřejší hodinu a přechod dne', () => {
     expect(hourlyDetailTime(Date.parse(hours[0]!.t), now)).toBe('Teď');
     expect(hourlyDetailTime(Date.parse(hours[10]!.t), now)).toBe('20 h');
+    expect(hourlyDetailTime(Date.parse(hours[14]!.t), now)).toBe('zítra 0 h');
     expect(hourlyDetailTime(Date.parse(hours[29]!.t), now)).toBe('zítra 15 h');
     expect(hourlyColumnTime(Date.parse(hours[14]!.t), now, Date.parse(hours[13]!.t))).toBe('Ne');
   });

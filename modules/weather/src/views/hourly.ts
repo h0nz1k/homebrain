@@ -3,7 +3,11 @@ import { nf } from './parts.js';
 import { pragueDate, WX_TZ } from './sky.js';
 
 const HOUR = 3_600_000;
-const hourFormat = new Intl.DateTimeFormat('cs-CZ', { timeZone: WX_TZ, hour: 'numeric' });
+const hourFormat = new Intl.DateTimeFormat('cs-CZ', {
+  timeZone: WX_TZ,
+  hour: 'numeric',
+  hourCycle: 'h23',
+});
 const shortDay = new Intl.DateTimeFormat('cs-CZ', { timeZone: WX_TZ, weekday: 'short' });
 const longDay = new Intl.DateTimeFormat('cs-CZ', {
   timeZone: WX_TZ,
@@ -39,6 +43,12 @@ export function isCurrentHour(time: number, now: number) {
   return Math.floor(time / HOUR) === Math.floor(now / HOUR);
 }
 
+/** Extract the Prague hour without locale-specific punctuation or leading zeros. */
+function hourOfDay(time: number) {
+  const hour = hourFormat.formatToParts(time).find((part) => part.type === 'hour')!;
+  return String(Number(hour.value));
+}
+
 /** Short labels keep the next calendar day visible at the midnight column. */
 export function hourlyColumnTime(time: number, now: number, previous?: number) {
   if (isCurrentHour(time, now)) return 'Teď';
@@ -46,7 +56,7 @@ export function hourlyColumnTime(time: number, now: number, previous?: number) {
     const day = shortDay.format(time).replace(/\.$/, '');
     return day.charAt(0).toUpperCase() + day.slice(1);
   }
-  return hourFormat.format(time);
+  return hourOfDay(time);
 }
 
 /** Detail and accessible labels use Prague dates, including tomorrow across a DST transition. */
@@ -56,7 +66,7 @@ export function hourlyDetailTime(time: number, now: number) {
   const today = pragueDate(now);
   const tomorrow = new Date(`${today}T12:00:00Z`);
   tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
-  const hour = `${hourFormat.format(time)} h`;
+  const hour = `${hourOfDay(time)} h`;
   if (date === today) return hour;
   return `${date === pragueDate(+tomorrow) ? 'zítra' : longDay.format(time)} ${hour}`;
 }
