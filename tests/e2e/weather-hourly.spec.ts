@@ -632,6 +632,26 @@ for (const theme of ['light', 'dark']) {
         expect(Math.abs(dayBefore! - cardInk!)).toBeLessThan(0.5);
         expect(Math.abs(justBefore! - cardInk!)).toBeLessThan(0.5);
         expect(Math.abs(moonHour! - cardInk!)).toBeGreaterThanOrEqual(4);
+        // The drawn temperature curve itself dissolves over the last 48 px, like the tiles do.
+        const offsets = [48, 42, 36, 30, 24, 18, 12, 6, 2];
+        const rows = Math.ceil(dusk.plot.bottom - dusk.plot.top);
+        const [paper, ...plotPixels] = await pixels(page, [
+          dusk.cardEdge,
+          ...offsets.flatMap((offset) =>
+            Array.from({ length: rows }, (_, i) => ({
+              x: dusk.right - offset,
+              y: dusk.plot.top + i,
+            })),
+          ),
+        ]);
+        const ink = offsets.map((_, i) =>
+          Math.max(
+            ...plotPixels.slice(i * rows, (i + 1) * rows).map((rgb) => distance(rgb, paper!)),
+          ),
+        );
+        expect(ink[0]).toBeGreaterThan(60);
+        expect(ink.at(-1)!).toBeLessThan(ink[0]! * 0.15);
+        ink.slice(1).forEach((value, i) => expect(value).toBeLessThanOrEqual(ink[i]! + 12));
         await screenshot(page, `mraz-${theme}`);
       }
     }
