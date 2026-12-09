@@ -124,7 +124,7 @@ for (const theme of ['light', 'dark']) {
       expect(tiny).toEqual([]);
 
       await card.scrollIntoViewIfNeeded();
-      await expect(card.locator('.wx-hour-peak').first()).toBeInViewport();
+      await expect(card.locator('.wx-hour-peak').first()).toBeInViewport({ ratio: 1 });
       if (width <= 390) {
         expect(layout.snap).toBe('x mandatory');
         await expect(viewportMask).toHaveCSS('mask-image', /linear-gradient/);
@@ -197,6 +197,8 @@ for (const theme of ['light', 'dark']) {
           .evaluate((el) => getComputedStyle(el).fill);
         await page.goto(`/homebrain-pocasi?weather=frost&theme=${theme}`);
         await expect(card.locator('.wx-hour-peak')).toHaveText('0,5 mm');
+        await card.scrollIntoViewIfNeeded();
+        await expect(card.locator('.wx-hour-peak')).toBeInViewport({ ratio: 1 });
         await expect(card.locator('.wx-hour-zero-label')).toHaveText('0 °C');
         const tomorrow = page
           .getByTestId('weather-10d')
@@ -215,6 +217,7 @@ for (const theme of ['light', 'dark']) {
         await expect(detail).toContainText('Sníh 0,5 mm');
         await expect(detail).toContainText(/−\d,\d °C/);
         await expect(card.locator('.wx-hour-zero-label')).toBeInViewport();
+        await expect(card.locator('.wx-hour-peak')).toBeInViewport({ ratio: 1 });
         await screenshot(page, `mraz-${theme}`);
       }
     }

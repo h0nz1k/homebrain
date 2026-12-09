@@ -8,8 +8,6 @@ const BASE = 70;
 const PRECIP_HEIGHT = 24;
 const TEMP_TOP = 13;
 const TEMP_HEIGHT = 13;
-// Reserve the selected temperature dot's radius above the precipitation labels.
-const PEAK_LABEL_TOP = TEMP_TOP + TEMP_HEIGHT + 4;
 const center = (index: number) => (index + 0.5) * STEP;
 
 /** Keep discontinuities in the source visible when an hour has no value. */
@@ -87,6 +85,8 @@ export function HourlyChart({
   const ratio = (value: number) => (value / peak) * PRECIP_HEIGHT;
   const x = (index: number) => `${(index / hours.length) * 100}%`;
   const y = (value: number) => `${(value / HEIGHT) * 100}%`;
+  // The selected dot's radius is fixed in CSS pixels even when the plot is shorter.
+  const peakLabelTop = `calc(${y(TEMP_TOP + TEMP_HEIGHT)} + var(--wx-hour-peak-offset, 4px))`;
 
   return (
     <div className="wx-hour-chart" aria-hidden="true" data-testid="weather-hour-chart">
@@ -154,7 +154,7 @@ export function HourlyChart({
         <span
           key={index}
           className="wx-hour-peak"
-          style={{ left: x(index + 0.5), top: y(PEAK_LABEL_TOP) }}
+          style={{ left: x(index + 0.5), top: peakLabelTop }}
         >
           {hourlyMillimetres(mm)}
         </span>

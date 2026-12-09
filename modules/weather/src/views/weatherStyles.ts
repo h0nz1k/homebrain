@@ -443,7 +443,7 @@ export const weatherStyles = `
   .wx-hour-track{--wx-hour-step:clamp(44px,calc((100cqi - 2 * var(--wx-hour-inset)) / var(--wx-hour-count)),62px)}
 }
 @media (max-width:760px){
-  .wx-hour-card{--wx-hour-inset:12px}
+  .wx-hour-card{--wx-hour-inset:12px;--wx-hour-plot:60px;--wx-hour-peak-offset:5px}
   /* Six full hours, then 44% of the next one under the fade. */
   .wx-hour-track{--wx-hour-step:calc((100cqi - 2 * var(--wx-hour-inset)) / 6.44)}
   /* Keep the next icon partly visible before the final taper to the edge. */
