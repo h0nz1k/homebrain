@@ -1,4 +1,5 @@
 import { czCount } from '@homebrain/ui';
+import { formatFaultTime } from './faultHistory.js';
 import { SOLAR_WARN_COPY, solarConfigured, solarStateOf } from './solar.js';
 import type {
   HeatingAlert,
@@ -130,17 +131,12 @@ export function changeSettingLabel(entry: HeatingChangeEntry): string {
   return CHANGE_LABELS[entry.key] ?? entry.label;
 }
 
-export function formatChangeWhen(ts: string, now = Date.now()): string {
-  const d = new Date(ts);
-  const sameDay = d.toDateString() === new Date(now).toDateString();
-  return sameDay
-    ? `dnes ${d.toLocaleTimeString('cs-CZ', { hour: '2-digit', minute: '2-digit' })}`
-    : d.toLocaleString('cs-CZ', {
-        day: 'numeric',
-        month: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-      });
+/**
+ * When a change was noticed: the shared `formatFaultTime` (Prague, year, hour without a leading
+ * zero), so a new fault-log row reads the same here as on the Poruchy tab.
+ */
+export function formatChangeWhen(ts: string): string {
+  return formatFaultTime(ts);
 }
 
 /** Change-log key of a new row in the regulation's fault log (`new` = fault label, no `old`). */
@@ -152,9 +148,9 @@ export function formatChangeValues(entry: HeatingChangeEntry): string {
   return `${formatChangeValue(entry.old, entry.key)} → ${formatChangeValue(entry.new, entry.key)}`;
 }
 
-/** `dnes 08:51 · Solár: zapnuto → vypnuto` */
-export function formatChangeLine(entry: HeatingChangeEntry, now = Date.now()): string {
-  return `${formatChangeWhen(entry.ts, now)} · ${changeSettingLabel(entry)}: ${formatChangeValues(entry)}`;
+/** `9. 12. 2026 8:51 · Solár: zapnuto → vypnuto` */
+export function formatChangeLine(entry: HeatingChangeEntry): string {
+  return `${formatChangeWhen(entry.ts)} · ${changeSettingLabel(entry)}: ${formatChangeValues(entry)}`;
 }
 
 /** Teď hero section title – state vs heat store overview. */

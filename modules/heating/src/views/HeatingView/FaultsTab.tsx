@@ -3,10 +3,6 @@ import { formatFaultTime, hasFaultHistory, splitCounters } from '../../faultHist
 import { fmtNum } from '../../model.js';
 import type { HeatingFaultCounter, HeatingSnapshot } from '../../types.js';
 
-function alertSince(iso: string): string {
-  return new Date(iso).toLocaleString('cs-CZ', { hour: '2-digit', minute: '2-digit' });
-}
-
 function CounterRows({ rows }: { rows: HeatingFaultCounter[] }) {
   return (
     <ul className="ht-kv">
@@ -97,7 +93,9 @@ export function FaultsTab({ snap }: { snap: HeatingSnapshot }) {
               <li key={a.id} data-severity={a.severity}>
                 <strong>{a.title}</strong>
                 <p>{a.body}</p>
-                <span className="ht-muted">od {alertSince(a.since)}</span>
+                <span className="ht-muted" data-testid="heating-alert-since">
+                  od <time dateTime={a.since}>{formatFaultTime(a.since)}</time>
+                </span>
               </li>
             ))}
           </ul>

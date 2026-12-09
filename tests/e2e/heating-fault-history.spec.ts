@@ -61,6 +61,23 @@ test.describe('Topení – Historie poruch', () => {
     expect(errors).toEqual([]);
   });
 
+  test('jedna porucha, jeden čas: Upozornění i karta poruchy ukazují stejný začátek', async ({
+    page,
+  }) => {
+    const errors = watchConsole(page);
+    await page.goto('/homebrain-topeni/poruchy?topeni=fault-warning');
+    const faultSince = page.getByTestId('heating-fault-since');
+    await expect(faultSince).toHaveText(/^od \d{1,2}\. \d{1,2}\. \d{4} [1-9]?\d:\d{2}$/, {
+      timeout: 20_000,
+    });
+    const shown = await faultSince.textContent();
+    await expect(page.getByTestId('heating-alert-since')).toHaveText(shown ?? '');
+    await expect(page.getByTestId('heating-alerts-list')).toContainText(
+      `Nízký tlak sání ${shown}.`,
+    );
+    expect(errors).toEqual([]);
+  });
+
   // Screenshots for the PR (synthetic mock data only), desktop project only.
   for (const [theme, width, height] of [
     ['light', 390, 844],

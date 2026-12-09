@@ -1,4 +1,5 @@
 import { normalizeHistory, type HeatingApi } from './api.js';
+import { formatFaultTime } from './faultHistory.js';
 import { deriveSolarState, type SolarSample } from './solar.js';
 import type {
   HeatingAdvisor,
@@ -697,13 +698,16 @@ export function buildMockSnapshot(
   }
   if (scenario === 'heating') snap.rooms = snap.rooms.map((r) => ({ ...r }));
   if (scenario === 'fault-warning') {
+    // Same shape as the backend (alerts.py): one event, one start – the lamp's `since`.
+    const [lamp] = snap.faults.active;
+    const start = lamp?.since ?? iso(now - 38 * MIN);
     snap.alerts = [
       {
         id: 'fault',
         severity: 'warning',
         title: 'Čerpadlo zaznamenalo poruchu',
-        body: 'Nízký tlak sání v 08:15. Potvrďte ji na panelu čerpadla.',
-        since: iso(now - 38 * MIN),
+        body: `Nízký tlak sání od ${formatFaultTime(start)}. Potvrďte ji na panelu čerpadla.`,
+        since: start,
       },
     ];
   }

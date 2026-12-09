@@ -2,12 +2,14 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import type { ModuleViewProps } from '@homebrain/ha-client';
 import { mockHeatingAdvisor } from '../../../../apps/panel/dev/mocks/heating/advisor.js';
+import { FaultsTab } from './HeatingView/FaultsTab.js';
 import HeatingView from './HeatingView/index.js';
 
 const base = {} as ModuleViewProps;
 import { setHeatingApiFactory } from '../api.js';
 import { formatFaultTime } from '../faultHistory.js';
 import {
+  buildMockSnapshot,
   createMockHeatingApi,
   type HeatingFaultHistoryMode,
   type HeatingScenario,
@@ -130,6 +132,24 @@ describe('Historie poruch (Poruchy a upozornění)', () => {
     const iso = since.querySelector('time')?.getAttribute('datetime') ?? '';
     expect(since.textContent).toBe(`od ${formatFaultTime(iso)}`);
     expect(since.textContent).toMatch(/^od \d{1,2}\. \d{1,2}\. \d{4} [1-9]?\d:\d{2}$/);
+  });
+
+  it.each([
+    ['winter evening', '2026-12-08T16:51:00Z', '8. 12. 2026 17:13'],
+    ['DST change, first 2:30 (CEST)', '2026-10-25T01:08:00Z', '25. 10. 2026 2:30'],
+    ['DST change, second 2:30 (CET)', '2026-10-25T02:08:00Z', '25. 10. 2026 2:30'],
+  ])('one fault, one time: Upozornění and the fault card agree (%s)', (_c, now, shown) => {
+    const snap = buildMockSnapshot('fault-warning', 0, Date.parse(now));
+    render(<FaultsTab snap={snap} />);
+    const alertSince = screen.getByTestId('heating-alert-since');
+    const faultSince = screen.getByTestId('heating-fault-since');
+    expect(faultSince.textContent).toBe(`od ${shown}`);
+    expect(alertSince.textContent).toBe(`od ${shown}`);
+    expect(alertSince.querySelector('time')?.getAttribute('datetime')).toBe(
+      faultSince.querySelector('time')?.getAttribute('datetime'),
+    );
+    const body = screen.getByTestId('heating-alerts-list').querySelector('p')?.textContent;
+    expect(body).toBe(`Nízký tlak sání od ${shown}. Potvrďte ji na panelu čerpadla.`);
   });
 
   it('older map without the sections: no card, the rest of the tab is unchanged', async () => {
