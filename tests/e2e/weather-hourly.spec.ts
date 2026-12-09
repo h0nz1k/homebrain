@@ -378,6 +378,8 @@ for (const theme of ['light', 'dark']) {
         await expect(detail).toContainText(/−\d,\d °C/);
         await expect(card.locator('.wx-hour-zero-label')).toBeInViewport();
         await expect(card.locator('.wx-hour-peak')).toBeInViewport({ ratio: 1 });
+        // The frost day is scrolled mid-strip: same ramp on the right, no block or hard edge.
+        await expectSmoothFade(page, card);
         await screenshot(page, `mraz-${theme}`);
       }
     }
