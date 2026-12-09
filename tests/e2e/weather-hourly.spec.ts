@@ -55,6 +55,10 @@ for (const theme of ['light', 'dark']) {
 
       const layout = await scroll.evaluate((el) => {
         const bounds = el.getBoundingClientRect();
+        const card = el.closest('.wx-hour-card')!;
+        const cardBounds = card.getBoundingClientRect();
+        const titleBounds = card.querySelector('.wx-ch')!.getBoundingClientRect();
+        const nowTile = el.querySelector('.wx-hour-tile')!.getBoundingClientRect();
         const cols = Array.from(el.querySelectorAll('button')).map((e) =>
           e.getBoundingClientRect(),
         );
@@ -81,7 +85,11 @@ for (const theme of ['light', 'dark']) {
           scrollOverflow: el.scrollWidth - el.clientWidth,
           right: bounds.right,
           rightLast: cols.at(-1)!.right,
-          inset: cols[0]!.left - bounds.left,
+          nowInset: nowTile.left - cardBounds.left,
+          alignment: Math.max(
+            Math.abs(bounds.left - titleBounds.left),
+            Math.abs(bounds.right - titleBounds.right),
+          ),
           rightSix: cols[5]!.right,
           step: cols[0]!.width,
           snap: getComputedStyle(el).scrollSnapType,
@@ -97,7 +105,8 @@ for (const theme of ['light', 'dark']) {
         };
       });
       expect(layout.pageOverflow).toBeLessThanOrEqual(0);
-      expect(layout.inset).toBeGreaterThanOrEqual(12);
+      expect(layout.nowInset).toBeGreaterThanOrEqual(12);
+      expect(layout.alignment).toBeLessThan(1);
       expect(layout.maxDotOffset).toBeLessThan(1);
       expect(layout.barBaselineSpread).toBeLessThan(1);
       if (width === 390 || width === 1280) {
@@ -140,7 +149,7 @@ for (const theme of ['light', 'dark']) {
       } else if (width >= 1200) {
         expect(layout.scrollOverflow).toBe(0);
         await expect(viewportMask).toHaveCSS('mask-image', 'none');
-        expect(layout.rightLast).toBeLessThan(layout.right);
+        expect(layout.rightLast).toBeLessThanOrEqual(layout.right + 1);
         expect(layout.step).toBeGreaterThanOrEqual(44);
         await expect(card.locator('.wx-hour-peak').last()).toBeInViewport({ ratio: 1 });
         await expect(card.getByRole('button', { name: 'Pozdější hodiny' })).toHaveCount(0);
