@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
 const screenshotDir = process.env.HB_WEATHER_HOURLY_SCREENSHOT_DIR;
 
@@ -36,6 +36,57 @@ async function pixels(page: Page, points: Point[]) {
     },
     { shot, points },
   );
+}
+
+/**
+ * Measure the right-edge fade of the strip as rendered: an opaque sheet is put under the viewport
+ * mask for one screenshot and its remaining share of colour is the mask alpha. Returns alpha at
+ * the given distances from the right edge.
+ */
+async function rightFade(page: Page, card: Locator, offsets: number[]) {
+  const viewport = card.locator('.wx-hour-viewport');
+  const box = await viewport.evaluate((el: HTMLElement) => {
+    const sheet = document.createElement('div');
+    sheet.dataset.probe = 'fade';
+    sheet.style.cssText = 'position:absolute;inset:0;z-index:5;background:rgb(255 0 255)';
+    el.style.position = 'relative';
+    el.append(sheet);
+    const bounds = el.getBoundingClientRect();
+    return { right: bounds.right, y: bounds.top + bounds.height / 2 };
+  });
+  const [background, ...samples] = await pixels(page, [
+    { x: box.right + 6, y: box.y },
+    ...offsets.map((offset) => ({ x: box.right - offset, y: box.y })),
+  ]);
+  await viewport.evaluate((el: HTMLElement) => {
+    el.querySelector('[data-probe]')!.remove();
+    el.style.position = '';
+  });
+  // Use the channel where the magenta sheet differs most from the light or dark card.
+  const sheet = [255, 0, 255];
+  const channel = [0, 1, 2].reduce((best, c) =>
+    Math.abs(sheet[c]! - background![c]!) > Math.abs(sheet[best]! - background![best]!) ? c : best,
+  );
+  const range = sheet[channel]! - background![channel]!;
+  return samples.map((rgb) => (rgb[channel]! - background![channel]!) / range);
+}
+
+/** The fade must be one smooth ramp: solid before it, monotonic inside, no step above 35 %. */
+async function expectSmoothFade(page: Page, card: Locator) {
+  const mask = await card
+    .locator('.wx-hour-viewport')
+    .evaluate((el) => getComputedStyle(el).maskImage);
+  expect(mask.match(/gradient/g)).toEqual(['gradient']);
+  expect(mask).toMatch(/^linear-gradient/);
+  const [solid, ...ramp] = await rightFade(page, card, [60, 46, 38, 30, 22, 14, 6, 1]);
+  expect(solid).toBeGreaterThan(0.98);
+  expect(ramp[0]).toBeGreaterThan(0.85);
+  expect(ramp.at(-1)).toBeLessThan(0.1);
+  [solid!, ...ramp].reduce((previous, alpha) => {
+    expect(alpha).toBeLessThanOrEqual(previous);
+    expect(previous - alpha).toBeLessThanOrEqual(0.35);
+    return alpha;
+  });
 }
 
 const distance = (a: number[], b: number[]) => Math.max(...a.map((v, i) => Math.abs(v - b[i]!)));
@@ -233,11 +284,15 @@ for (const theme of ['light', 'dark']) {
       if (width <= 390) {
         expect(layout.snap).toBe('x mandatory');
         await expect(viewportMask).toHaveCSS('mask-image', /linear-gradient/);
+        // At rest the seventh hour fits whole under the fade, so its label is never cut.
         const nextHourVisible = (layout.right - layout.rightSix) / layout.step;
-        expect(nextHourVisible).toBeGreaterThanOrEqual(0.3);
-        expect(nextHourVisible).toBeLessThanOrEqual(0.45);
-        await expect(hours.nth(6).locator('.wx-hour-time')).toBeHidden();
+        expect(nextHourVisible).toBeGreaterThanOrEqual(0.98);
+        expect(nextHourVisible).toBeLessThanOrEqual(1.01);
+        expect(layout.right - layout.rightSix).toBeGreaterThanOrEqual(40);
+        expect(layout.right - layout.rightSix).toBeLessThanOrEqual(52);
+        await expect(hours.nth(6).locator('.wx-hour-time')).toBeVisible();
         await expect(hours.nth(5).locator('.wx-hour-time')).toBeVisible();
+        await expectSmoothFade(page, card);
         if (width === 390) await screenshot(page, `mobil-start-${theme}`);
         const referenceDot = card.locator('.wx-hour-dot').nth(6);
         const initialY = await referenceDot.evaluate((el) => el.getBoundingClientRect().y);

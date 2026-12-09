@@ -385,14 +385,18 @@ export const weatherStyles = `
 .wx-hour-actions button:disabled{opacity:.45;cursor:default}
 .wx-hour-actions .wx-hour-now-button{padding:0 12px;font-size:12px;font-weight:650}
 .wx-hour-nav button{width:32px;font-size:21px;line-height:1}
-/* Mask the fixed viewport so every scrolling layer shares the same alpha ramp. */
-.wx-hour-viewport{--wx-hour-fade-left:24px;--wx-hour-fade-right:52px;mask-image:linear-gradient(90deg,transparent,#000 var(--wx-hour-fade-left),#000 calc(100% - var(--wx-hour-fade-right)),transparent);mask-mode:alpha}
+/* One alpha ramp on the fixed viewport fades every scrolling layer alike; no overlay, no per-column fade. */
+.wx-hour-viewport{
+  --wx-hour-step:62px;--wx-hour-fade-left:24px;--wx-hour-fade-right:52px;
+  -webkit-mask-image:linear-gradient(90deg,transparent,#000 var(--wx-hour-fade-left),#000 calc(100% - var(--wx-hour-fade-right)),transparent);
+  mask-image:linear-gradient(90deg,transparent,#000 var(--wx-hour-fade-left),#000 calc(100% - var(--wx-hour-fade-right)),transparent)
+}
 .wx-hour-viewport[data-start='true']{--wx-hour-fade-left:0px}
 .wx-hour-viewport[data-end='true']{--wx-hour-fade-right:0px}
-.wx-hour-viewport[data-start='true'][data-end='true']{mask-image:none}
+.wx-hour-viewport[data-start='true'][data-end='true']{-webkit-mask-image:none;mask-image:none}
 .wx-hour-scroll{overflow-x:auto;overflow-y:hidden;scrollbar-width:none;overscroll-behavior-x:contain;scroll-snap-type:x mandatory}
 .wx-hour-scroll::-webkit-scrollbar{display:none}
-.wx-hour-track{--wx-hour-step:62px;position:relative;display:grid;grid-template-columns:repeat(var(--wx-hour-count),var(--wx-hour-step));width:max-content;padding-top:3px}
+.wx-hour-track{position:relative;display:grid;grid-template-columns:repeat(var(--wx-hour-count),var(--wx-hour-step));width:max-content;padding-top:3px}
 .wx-hour-column{position:relative;display:flex;justify-content:center;align-items:flex-start;height:calc(var(--wx-hour-tile) + var(--wx-hour-plot));min-width:0;padding:0 2px;border:0;background:none;color:var(--hb-t1);font:inherit;cursor:pointer;scroll-snap-align:start}
 .wx-hour-column:last-child{scroll-snap-align:end}
 .wx-hour-tile{width:100%;height:calc(var(--wx-hour-tile) - 4px);display:grid;grid-template-rows:16px 27px 14px 18px;place-items:center;border-radius:12px}
@@ -446,13 +450,8 @@ export const weatherStyles = `
 }
 @media (max-width:760px){
   .wx-hour-card{--wx-hour-inset:12px;--wx-hour-plot:60px;--wx-hour-peak-offset:5px}
-  /* Six full hours, then 44% of the next one under the fade. */
-  .wx-hour-track{--wx-hour-step:calc((100cqi - 2 * var(--wx-hour-inset)) / 6.44)}
-  /* Keep the next icon partly visible before the final taper to the edge. */
-  .wx-hour-viewport[data-end='false']{
-    --wx-hour-fade-right:70px;
-    mask-image:linear-gradient(90deg,transparent,#000 var(--wx-hour-fade-left),#000 calc(100% - var(--wx-hour-fade-right)),rgb(0 0 0 / 25%) calc(100% - 8px),transparent)
-  }
+  /* Six full hours; the seventh fits whole and dissolves under a fade exactly one column wide. */
+  .wx-hour-viewport{--wx-hour-step:calc((100cqi - 2 * var(--wx-hour-inset)) / 7);--wx-hour-fade-right:var(--wx-hour-step)}
   .wx-hour-card>.wx-ch{display:grid;gap:2px}
   .wx-hour-nav{display:none}
   .wx-hour-actions,.wx-hour-actions .wx-hour-now-button{min-height:36px}
