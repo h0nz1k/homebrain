@@ -412,10 +412,15 @@ export const weatherStyles = `
 .wx-hour-tile b{font-size:16px;font-weight:650;line-height:1}
 .wx-hour-column[data-clipped] :is(.wx-hour-time,.wx-hour-pop,b){visibility:hidden}
 .wx-hour-column[data-now] .wx-hour-time{color:var(--hb-t1);font-weight:750;text-decoration:underline 2px var(--hb-ac);text-underline-offset:3px}
-.wx-hour-column[aria-pressed='true'] .wx-hour-tile{background:color-mix(in srgb,var(--hb-ac) 13%,var(--hb-s1));box-shadow:inset 0 0 0 2px var(--hb-ac)}
+/* On a dark card the selected and the hovered tile stand over 10 L* apart from the card. Light cards
+   keep the paler tones, where the blue percentage still reads at 4.5:1; the accent ring marks the choice. */
+.wx-hour-card{--wx-hour-selected:color-mix(in srgb,var(--hb-ac) 20%,var(--hb-s1));--wx-hour-hover:color-mix(in srgb,var(--hb-t1) 13%,var(--hb-s1))}
+[data-theme='light'] .wx-hour-card{--wx-hour-selected:color-mix(in srgb,var(--hb-ac) 13%,var(--hb-s1));--wx-hour-hover:var(--hb-s2)}
+@media (prefers-color-scheme:light){[data-theme='system'] .wx-hour-card{--wx-hour-selected:color-mix(in srgb,var(--hb-ac) 13%,var(--hb-s1));--wx-hour-hover:var(--hb-s2)}}
+.wx-hour-column[aria-pressed='true'] .wx-hour-tile{background:var(--wx-hour-selected);box-shadow:inset 0 0 0 2px var(--hb-ac)}
 .wx-hour-column:focus-visible{outline:0}
 .wx-hour-column:focus-visible .wx-hour-tile{outline:2px solid var(--hb-t1);outline-offset:-4px}
-@media (hover:hover){.wx-hour-column:hover:not([aria-pressed='true']) .wx-hour-tile{background:var(--hb-s2)}}
+@media (hover:hover){.wx-hour-column:hover:not([aria-pressed='true']) .wx-hour-tile{background:var(--wx-hour-hover)}}
 .wx-hour-chart{position:absolute;inset:auto 0 0;height:var(--wx-hour-plot);pointer-events:none}
 .wx-hour-chart svg{position:relative;display:block;width:100%;height:100%}
 /* Night is one indigo band behind the whole column (icons and plot), down to the baseline. Dusk and
@@ -458,7 +463,8 @@ export const weatherStyles = `
 [data-theme='light'] .wx-hour-card{--wx-hour-curve:var(--wx-rain-ink);--wx-hour-dot-fill:var(--hb-s1)}
 @media (prefers-color-scheme:light){[data-theme='system'] .wx-hour-card{--wx-hour-curve:var(--wx-rain-ink);--wx-hour-dot-fill:var(--hb-s1)}}
 .wx-hour-dot.is-selected{box-shadow:0 0 0 2px var(--hb-s1)}
-.wx-hour-peak,.wx-hour-zero-label{z-index:1;font-size:11px;line-height:1.2;font-weight:650;white-space:nowrap;color:var(--hb-t1);background:var(--hb-s1);border-radius:4px;padding:1px 3px}
+/* Chart labels carry a card-coloured halo instead of a box, so they leave no patch on the night band. */
+.wx-hour-peak,.wx-hour-zero-label{z-index:1;font-size:11px;line-height:1.2;font-weight:650;white-space:nowrap;color:var(--hb-t1);text-shadow:0 0 2px var(--hb-s1),0 0 3px var(--hb-s1),0 0 4px var(--hb-s1);padding:1px 3px}
 .wx-hour-peak{position:absolute;transform:translateX(-50%)}
 .wx-hour-zero-level{position:absolute;inset-inline:0;transform:translateY(calc(-100% - 1px));display:flow-root}
 .wx-hour-zero-label{position:sticky;left:max(2px,var(--wx-hour-fade-left));display:table;margin-left:2px;color:var(--hb-t2)}

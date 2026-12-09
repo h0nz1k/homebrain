@@ -500,8 +500,31 @@ for (const theme of ['light', 'dark']) {
         await expect(viewportMask).toHaveAttribute('data-start', 'false');
         await card.getByRole('button', { name: 'Zpět na Teď' }).click();
       }
+      const tile = async (column: Locator) => {
+        const [fill, cardInk, pop] = await rgb(page, [
+          await column
+            .locator('.wx-hour-tile')
+            .evaluate((el) => getComputedStyle(el).backgroundColor),
+          secondary.card,
+          await column.locator('.wx-hour-pop').evaluate((el) => getComputedStyle(el).color),
+        ]);
+        return {
+          lift: Math.abs(lightness(fill!) - lightness(cardInk!)),
+          pop: contrast(pop!, fill!),
+        };
+      };
+      if (width === 1280 && theme === 'dark') {
+        // On the dark card a hovered tile is clearly apart from it, not a barely visible shade.
+        await hours.nth(2).hover();
+        expect((await tile(hours.nth(2))).lift).toBeGreaterThanOrEqual(10);
+      }
       await hours.nth(3).click();
       await expect(hours.nth(3)).toHaveAttribute('aria-pressed', 'true');
+      // The selected tile is ringed in both themes; its percentage stays readable on the new fill.
+      const picked3 = await tile(hours.nth(3));
+      if (theme === 'dark') expect(picked3.lift).toBeGreaterThanOrEqual(10);
+      expect(picked3.pop).toBeGreaterThanOrEqual(4.5);
+      await expect(hours.nth(3).locator('.wx-hour-tile')).toHaveCSS('box-shadow', /inset/);
       await expect(detail.locator('strong')).toHaveText('13 h');
       await expect(first.locator('.wx-hour-tile')).toHaveCSS('box-shadow', 'none');
       await expect(first.locator('.wx-hour-time')).toHaveCSS('text-decoration-line', 'underline');
