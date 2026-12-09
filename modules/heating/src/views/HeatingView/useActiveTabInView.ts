@@ -12,12 +12,28 @@ function markEnd(bar: HTMLElement) {
   else delete bar.dataset.atEnd;
 }
 
+function isLastRadio(bar: HTMLElement, active: HTMLElement) {
+  const radios = bar.querySelectorAll<HTMLElement>('[role="radio"]');
+  return radios.length > 0 && radios[radios.length - 1] === active;
+}
+
 /** Scroll the bar so the active tab is fully visible beside the right-edge fade. */
 function alignActiveTab(bar: HTMLElement, active: HTMLElement) {
-  const b = active.getBoundingClientRect();
-  const c = bar.getBoundingClientRect();
-  if (b.left < c.left) bar.scrollLeft -= c.left - b.left + EDGE_PAD;
-  else if (b.right > c.right - c.width * FADE) bar.scrollLeft += b.right - c.right + c.width * FADE;
+  for (let pass = 0; pass < 3; pass += 1) {
+    const b = active.getBoundingClientRect();
+    const c = bar.getBoundingClientRect();
+    const fade = c.width * FADE;
+    let moved = false;
+    if (b.left < c.left) {
+      bar.scrollLeft -= c.left - b.left + EDGE_PAD;
+      moved = true;
+    } else if (b.right > c.right - fade) {
+      if (isLastRadio(bar, active)) bar.scrollLeft = Math.max(0, bar.scrollWidth - bar.clientWidth);
+      else bar.scrollLeft += b.right - c.right + fade;
+      moved = true;
+    }
+    if (!moved) break;
+  }
   markEnd(bar);
 }
 
@@ -56,7 +72,11 @@ export function useActiveTabInView(root: RefObject<HTMLElement | null>, tab: str
     }
 
     const fonts = document.fonts?.ready;
-    void fonts?.then(run);
+    void fonts?.then(() => {
+      requestAnimationFrame(() => {
+        requestAnimationFrame(run);
+      });
+    });
 
     const onScroll = () => {
       if (bar) markEnd(bar);
