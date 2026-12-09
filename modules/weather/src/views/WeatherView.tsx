@@ -1573,6 +1573,7 @@ function MeteogramCard({
                       type="button"
                       className="wx-hour-column"
                       data-now={current || undefined}
+                      data-wx-night={nights[i] || undefined}
                       aria-pressed={i === selected}
                       aria-label={`${hourlyDetailTime(time, now)}, ${CONDITION_CS[hour.condition]}, ${hour.t2m == null ? 'teplota nedostupná' : `${nf(hour.t2m, 0)} °C`}${probability == null ? '' : `, pravděpodobnost srážek ${probability} %`}`}
                       tabIndex={i === selected ? 0 : -1}

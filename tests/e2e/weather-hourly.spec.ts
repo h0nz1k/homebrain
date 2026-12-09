@@ -12,6 +12,34 @@ async function screenshot(page: Page, name: string) {
   });
 }
 
+type Point = { x: number; y: number };
+
+/**
+ * Read rendered colours at viewport points. Computed styles cannot tell whether a layer really
+ * covers another one, so the probes decode a screenshot in the page; it reads nothing but RGB.
+ */
+async function pixels(page: Page, points: Point[]) {
+  const shot = (await page.screenshot({ animations: 'disabled' })).toString('base64');
+  return page.evaluate(
+    async ({ shot, points }) => {
+      const image = new Image();
+      image.src = `data:image/png;base64,${shot}`;
+      await image.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = image.width;
+      canvas.height = image.height;
+      const context = canvas.getContext('2d')!;
+      context.drawImage(image, 0, 0);
+      return points.map(({ x, y }) =>
+        Array.from(context.getImageData(Math.round(x), Math.round(y), 1, 1).data.slice(0, 3)),
+      );
+    },
+    { shot, points },
+  );
+}
+
+const distance = (a: number[], b: number[]) => Math.max(...a.map((v, i) => Math.abs(v - b[i]!)));
+
 for (const theme of ['light', 'dark']) {
   test(`Hodinová předpověď v motivu ${theme}`, async ({ page }, testInfo) => {
     test.setTimeout(90_000);
@@ -125,6 +153,79 @@ for (const theme of ['light', 'dark']) {
 
       await card.scrollIntoViewIfNeeded();
       await expect(card.locator('.wx-hour-peak').first()).toBeInViewport({ ratio: 1 });
+      const night = await scroll.evaluate((el) => {
+        const chart = el.querySelector('.wx-hour-chart')!;
+        const plot = chart.getBoundingClientRect();
+        const cols = Array.from(el.querySelectorAll('button'));
+        const bands = Array.from(el.querySelectorAll('.wx-hour-night'));
+        const boxes = bands.map((band) => band.getBoundingClientRect());
+        const edges = cols.flatMap((col) => {
+          const box = col.getBoundingClientRect();
+          return [box.left, box.right];
+        });
+        const center = (col: Element) => {
+          const box = col.getBoundingClientRect();
+          return box.left + box.width / 2;
+        };
+        const offGrid = (x: number) => Math.min(...edges.map((edge) => Math.abs(edge - x)));
+        const y = plot.top + plot.height * 0.8;
+        return {
+          // A column is shaded exactly when it is a night hour.
+          mismatched: cols.filter(
+            (col) =>
+              boxes.some((box) => box.left <= center(col) && center(col) <= box.right) !==
+              col.hasAttribute('data-wx-night'),
+          ).length,
+          overhang: Math.max(...boxes.flatMap((box) => [offGrid(box.left), offGrid(box.right)])),
+          belowPlot: Math.max(...boxes.map((box) => box.bottom - plot.bottom)),
+          abovePlot: Math.max(...boxes.map((box) => plot.top - box.top)),
+          // Painted before the SVG and the dots, so the curve, bars and labels stay on top.
+          behind: bands.every(
+            (band) =>
+              band.compareDocumentPosition(chart.querySelector('svg')!) &
+              Node.DOCUMENT_POSITION_FOLLOWING,
+          ),
+          nights: cols.map((col) => col.hasAttribute('data-wx-night')),
+          background: { x: el.closest('.wx-hour-card')!.getBoundingClientRect().left + 5, y },
+          centers: cols.map((col) => ({ x: center(col), y })),
+          curveTop: plot.top,
+          curveBottom: plot.top + plot.height * 0.5,
+        };
+      });
+      expect(night.mismatched).toBe(0);
+      expect(night.overhang).toBeLessThan(1);
+      expect(night.belowPlot).toBeLessThanOrEqual(0);
+      expect(night.abovePlot).toBeLessThanOrEqual(0);
+      expect(night.behind).toBe(true);
+      if (width === 1280) {
+        // 16 h is a dry day hour and 20 h a dry night hour in the default mock.
+        expect(night.nights.slice(5, 11)).toEqual([false, false, true, true, true, true]);
+        const strip = (x: number) =>
+          Array.from({ length: Math.ceil(night.curveBottom - night.curveTop) }, (_, i) => ({
+            x,
+            y: night.curveTop + i,
+          }));
+        const dayCurve = strip((night.centers[5]!.x + night.centers[6]!.x) / 2);
+        const nightCurve = strip((night.centers[9]!.x + night.centers[10]!.x) / 2);
+        const [background, day, shaded, ...curves] = await pixels(page, [
+          night.background,
+          night.centers[6]!,
+          night.centers[10]!,
+          ...dayCurve,
+          ...nightCurve,
+        ]);
+        expect(distance(day!, background!)).toBeLessThanOrEqual(1);
+        // Night is a tint, not a block: visible, yet within a few percent of the card colour.
+        expect(distance(shaded!, background!)).toBeGreaterThanOrEqual(4);
+        expect(distance(shaded!, background!)).toBeLessThanOrEqual(14);
+        const chroma = (rgb: number[]) => Math.max(...rgb) - Math.min(...rgb);
+        const strongest = (column: number[][]) =>
+          column.reduce((best, rgb) => (chroma(rgb) > chroma(best) ? rgb : best));
+        const dayStroke = strongest(curves.slice(0, dayCurve.length));
+        const nightStroke = strongest(curves.slice(dayCurve.length));
+        expect(chroma(dayStroke)).toBeGreaterThan(60);
+        expect(distance(nightStroke, dayStroke)).toBeLessThanOrEqual(8);
+      }
       if (width <= 390) {
         expect(layout.snap).toBe('x mandatory');
         await expect(viewportMask).toHaveCSS('mask-image', /linear-gradient/);
