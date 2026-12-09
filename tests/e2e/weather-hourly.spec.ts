@@ -83,7 +83,6 @@ for (const theme of ['light', 'dark']) {
           rightLast: cols.at(-1)!.right,
           inset: cols[0]!.left - bounds.left,
           rightSix: cols[5]!.right,
-          rightSeven: cols[6]!.right,
           step: cols[0]!.width,
           snap: getComputedStyle(el).scrollSnapType,
           maxDotOffset: Math.max(
@@ -120,8 +119,9 @@ for (const theme of ['light', 'dark']) {
       if (width <= 390) {
         expect(layout.snap).toBe('x mandatory');
         await expect(viewportMask).toHaveCSS('mask-image', /linear-gradient/);
-        expect(layout.rightSix).toBeLessThan(layout.right);
-        expect(layout.rightSeven).toBeGreaterThan(layout.right);
+        const nextHourVisible = (layout.right - layout.rightSix) / layout.step;
+        expect(nextHourVisible).toBeGreaterThanOrEqual(0.3);
+        expect(nextHourVisible).toBeLessThanOrEqual(0.45);
         await expect(hours.nth(6).locator('.wx-hour-time')).toBeHidden();
         await expect(hours.nth(5).locator('.wx-hour-time')).toBeVisible();
         if (width === 390) await screenshot(page, `mobil-start-${theme}`);

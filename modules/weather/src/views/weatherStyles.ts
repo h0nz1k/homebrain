@@ -444,7 +444,8 @@ export const weatherStyles = `
 }
 @media (max-width:760px){
   .wx-hour-card{--wx-hour-inset:12px}
-  .wx-hour-track{--wx-hour-step:max(43px,calc((100cqi - 24px) / 6.42));--wx-hour-step:max(43px,round(nearest,calc((100cqi - 24px) / 6.42),1px))}
+  /* Six full hours, then 40% of the next one under the fade. */
+  .wx-hour-track{--wx-hour-step:calc((100cqi - var(--wx-hour-inset)) / 6.4)}
   /* Keep the next icon partly visible before the final taper to the edge. */
   .wx-hour-viewport[data-end='false']{
     --wx-hour-fade-right:70px;
