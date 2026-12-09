@@ -23,8 +23,13 @@ export {
   RecipesApiError,
 } from './api.js';
 export type { RecipesApi, RecipesApiFactory, MockRecipesOptions } from './api.js';
-export { createSyntheticRecipes, fryerDemoStates, plateArt } from './mock.js';
-export type { FryerDemoScenario } from './mock.js';
+export {
+  createSyntheticRecipes,
+  fryerAutoCookDemoStates,
+  fryerDemoStates,
+  plateArt,
+} from './mock.js';
+export type { AutoCookDemoScenario, FryerDemoScenario } from './mock.js';
 export { FryerRoute as FryerControl } from './views/FryerControl.js';
 export { FryerLiveCard } from './views/FryerLive.js';
 export { KitchenTimers, QuickTimer } from './views/KitchenTimers.js';

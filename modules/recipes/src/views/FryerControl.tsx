@@ -28,7 +28,9 @@ import {
   type SettingKey,
 } from '../domain/fryerManual.js';
 import { detectFryerEntities, fryerPhase, fryerVisible } from '../domain/fryerLive.js';
+import { autoCookCapability } from '../domain/fryerAutoCook.js';
 import { readFryerStates } from '../fryerSignal.js';
+import { FryerAutoCook } from './FryerAutoCook.js';
 import { FryerLiveCard } from './FryerLive.js';
 import { FryerVisual } from './FryerPhoto.js';
 import { Icon } from './parts.js';
@@ -326,6 +328,7 @@ function Blocker({ code, onStop }: { code: string; onStop?: () => void }) {
   );
 }
 
+/** Fryer page for recipe-independent starts and live status, backed by the fryer API. */
 export function FryerRoute({ api, store }: { api: RecipesApi; store: EntityStore }) {
   const fryer = api.fryer;
   const [info, setInfo] = useState<FryerInfo | null>(null);
@@ -383,6 +386,9 @@ export function FryerRoute({ api, store }: { api: RecipesApi; store: EntityStore
   );
   const liveShown =
     liveEntities !== null && fryerVisible(fryerPhase(readFryerStates(store, liveEntities)));
+  const autoCook = liveEntities ? autoCookCapability(liveEntities, store.getSnapshot) : null;
+  const presetsShown = (tab === 'presets' && !busy) || (busy && autoCook);
+  const autoCookShown = Boolean(presetsShown && autoCook);
   const control = (action: 'add_time', minutes: number) =>
     fryer
       .control(action, { minutes })
@@ -391,7 +397,7 @@ export function FryerRoute({ api, store }: { api: RecipesApi; store: EntityStore
   const fav = info.favourites;
 
   return (
-    <section className="rcf" data-testid="fryer-view">
+    <section className={autoCookShown ? 'rcf rcf-wide' : 'rcf'} data-testid="fryer-view">
       <header className="rcf-top">
         {back}
         <div className="rcf-ttl">
@@ -558,18 +564,29 @@ export function FryerRoute({ api, store }: { api: RecipesApi; store: EntityStore
         </div>
       ) : null}
 
-      {tab === 'presets' && !busy ? (
+      {presetsShown ? (
         <div className="rcf-panel" data-testid="fryer-presets">
-          {info.presets.supported ? null : (
-            <EmptyState title="Vestavěné programy spustíte jen na fritéze">
-              Tahle fritéza je připojená přes cloud a její programy (hranolky, kuře, ryba…) na dálku
-              spustit nejde. Uložte si vlastní nastavení do oblíbených – spustíte ho jedním
-              klepnutím.
-            </EmptyState>
+          {autoCook && liveEntities ? (
+            <FryerAutoCook
+              key={autoCook.select}
+              fryer={fryer}
+              store={store}
+              entities={{ ...liveEntities, ...info.entities }}
+              capability={autoCook}
+              canControl={can}
+            />
+          ) : (
+            <>
+              <EmptyState title="Vestavěné programy spustíte jen na fritéze">
+                Tahle fritéza je připojená přes cloud a její programy (hranolky, kuře, ryba…) na
+                dálku spustit nejde. Uložte si vlastní nastavení do oblíbených – spustíte ho jedním
+                klepnutím.
+              </EmptyState>
+              <Button icon={<Icon name="heart" />} onClick={() => setTab('favourites')}>
+                Otevřít oblíbené
+              </Button>
+            </>
           )}
-          <Button icon={<Icon name="heart" />} onClick={() => setTab('favourites')}>
-            Otevřít oblíbené
-          </Button>
         </div>
       ) : null}
 
@@ -685,6 +702,38 @@ export const fryerControlStyles = `
 .rcf-fav-a { display:flex; align-items:center; gap:4px; margin-left:auto; }
 .rcf-name { display:flex; flex-direction:column; gap:6px; font-size:14px; font-weight:600; margin-bottom:8px; }
 .rcf-name input { height:48px; padding:0 14px; border-radius:12px; border:0; font:inherit; font-weight:500; font-size:16px; color:var(--hb-t1); background:color-mix(in srgb, var(--hb-t1) 7%, var(--hb-s1)); box-shadow:inset 0 0 0 1px color-mix(in srgb, var(--hb-t1) 12%, transparent); box-sizing:border-box; width:100%; }
+.rcf-ac { display:flex; flex-direction:column; gap:18px; }
+.rcf-ac-search { position:relative; }
+.rcf-ac-search > svg.rc-i { position:absolute; left:14px; top:50%; transform:translateY(-50%); width:20px; height:20px; color:var(--hb-t2); pointer-events:none; }
+.rcf-ac-search input { display:block; width:100%; height:52px; box-sizing:border-box; padding:0 52px 0 44px; border-radius:14px; border:1px solid color-mix(in srgb, var(--hb-t2) 80%, var(--hb-s1)); background:color-mix(in srgb, var(--hb-t1) 3%, var(--hb-s1)); color:var(--hb-t1); font:inherit; font-size:16px; font-weight:500; -webkit-appearance:none; appearance:none; }
+.rcf-ac-search input::placeholder { color:var(--hb-t2); opacity:1; }
+.rcf-ac-search input::-webkit-search-cancel-button { -webkit-appearance:none; appearance:none; }
+.rcf-ac-search input:focus { outline:2px solid var(--hb-ac); outline-offset:1px; border-color:var(--hb-ac); }
+.rcf-ac-clear { position:absolute; right:2px; top:50%; transform:translateY(-50%); width:48px; height:48px; display:grid; place-items:center; padding:0; border:0; border-radius:12px; background:none; color:var(--hb-t2); cursor:pointer; -webkit-tap-highlight-color:transparent; }
+.rcf-ac-sec { display:flex; flex-direction:column; gap:8px; }
+.rcf-ac-sec h3 { margin:0; padding:0 4px; font-size:14px; font-weight:650; color:var(--hb-t2); }
+.rcf-ac-list { list-style:none; margin:0; padding:0; display:grid; gap:8px; }
+.rcf-ac-list li { display:flex; align-items:center; gap:4px; min-height:56px; padding-left:4px; border-radius:14px; background:color-mix(in srgb, var(--hb-t1) 5%, var(--hb-s1)); box-shadow:inset 0 0 0 1px color-mix(in srgb, var(--hb-t1) 8%, transparent); }
+.rcf-ac-fav { flex:none; width:48px; height:48px; display:grid; place-items:center; padding:0; border:0; border-radius:12px; background:none; color:var(--hb-t2); cursor:pointer; -webkit-tap-highlight-color:transparent; }
+.rcf-ac-fav[aria-pressed='true'] svg.rc-i { fill:#e5484d; stroke:#e5484d; }
+.rcf-ac-run, .rcf-ac-name { flex:1; min-width:0; min-height:56px; display:flex; align-items:center; gap:12px; box-sizing:border-box; padding:8px 16px 8px 14px; border:0; border-left:1px solid color-mix(in srgb, var(--hb-t1) 10%, transparent); border-radius:0 14px 14px 0; background:none; color:var(--hb-t1); font:inherit; font-size:16px; font-weight:600; line-height:1.3; text-align:left; overflow-wrap:anywhere; -webkit-tap-highlight-color:transparent; }
+.rcf-ac-run { cursor:pointer; }
+.rcf-ac-run > span { flex:1; min-width:0; }
+.rcf-ac-run > svg.rc-i { width:20px; height:20px; color:var(--hb-t2); }
+.rcf-ac-run:disabled { cursor:not-allowed; color:var(--hb-t2); }
+.rcf-ac-run:disabled > svg.rc-i { opacity:.5; }
+.rcf-ac-run:active:not(:disabled) { background:color-mix(in srgb, var(--hb-t1) 7%, transparent); }
+.rcf-ac-fav:focus-visible, .rcf-ac-run:focus-visible, .rcf-ac-clear:focus-visible { outline:2px solid var(--hb-ac); outline-offset:-2px; }
+@media (hover: hover) {
+  .rcf-ac-run:hover:not(:disabled), .rcf-ac-fav:hover, .rcf-ac-clear:hover { background:color-mix(in srgb, var(--hb-t1) 6%, transparent); }
+}
+.rcf-ac-warn { color:var(--hb-t1); font-weight:650; padding:1px 4px; border-radius:6px; background:color-mix(in srgb, var(--hb-warn, #d97706) 22%, transparent); -webkit-box-decoration-break:clone; box-decoration-break:clone; }
+.hb-sheet[data-testid='fryer-autocook-confirm'] { padding-bottom:calc(24px + env(safe-area-inset-bottom, 0px)); }
+.hb-sheet[data-testid='fryer-autocook-confirm'] .hb-sheet-foot .hb-btn { min-height:48px; }
+@media (min-width: 1200px) {
+  .rcf.rcf-wide { max-width:none; }
+  .rcf-wide .rcf-ac-list { grid-template-columns:repeat(2, minmax(0, 1fr)); }
+}
 .rcf-err { margin:8px 0 0; color:var(--hb-crit, #dc2626); font-size:14px; }
 .rcf-hint { margin:0; color:var(--hb-t2); font-size:14px; }
 @media (max-width: 700px) {

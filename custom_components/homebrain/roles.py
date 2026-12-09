@@ -156,6 +156,7 @@ FRYER_VIEW_WS_COMMANDS: Final = frozenset({"homebrain/fryer/get"})
 FRYER_CONTROL_WS_COMMANDS: Final = frozenset(
     {
         "homebrain/fryer/start",
+        "homebrain/fryer/autocook/start",
         "homebrain/fryer/control",
         "homebrain/fryer/favourites/save",
         "homebrain/fryer/favourites/delete",
