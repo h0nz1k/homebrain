@@ -290,6 +290,20 @@ for (const theme of ['light', 'dark']) {
         expect(nextHourVisible).toBeLessThanOrEqual(1.01);
         expect(layout.right - layout.rightSix).toBeGreaterThanOrEqual(40);
         expect(layout.right - layout.rightSix).toBeLessThanOrEqual(52);
+        const labels = await scroll.evaluate((el) => {
+          const bounds = el.getBoundingClientRect();
+          return Array.from(el.querySelectorAll('.wx-hour-time'), (label) => {
+            const box = label.getBoundingClientRect();
+            return {
+              shown: getComputedStyle(label).visibility === 'visible',
+              whole: box.left >= bounds.left && box.right <= bounds.right,
+              outside: box.left >= bounds.right || box.right <= bounds.left,
+            };
+          });
+        });
+        expect(labels.filter(({ shown, whole, outside }) => shown && !whole && !outside)).toEqual(
+          [],
+        );
         await expect(hours.nth(6).locator('.wx-hour-time')).toBeVisible();
         await expect(hours.nth(5).locator('.wx-hour-time')).toBeVisible();
         await expectSmoothFade(page, card);
