@@ -457,11 +457,11 @@ export const weatherStyles = `
 .wx-hour-bar--snow{fill:var(--wx-snow-ink);opacity:1}
 .wx-hour-dot{position:absolute;transform:translate(-50%,-50%);width:6px;height:6px;border:1.5px solid var(--wx-hour-curve);border-radius:50%;background:var(--wx-hour-dot-fill)}
 .wx-hour-dot.is-selected{width:8px;height:8px;border-width:2px}
-/* Dark cards draw temperature in amber, apart from the blue precipitation, with solid dots;
-   light cards keep the blue line with hollow dots. */
+/* Temperature is warm in both themes, apart from the blue precipitation: amber with solid dots on
+   dark cards, a darker orange (over 3:1 on white and on the night band) with hollow dots on light. */
 .wx-hour-card{--wx-hour-curve:#f5b44a;--wx-hour-dot-fill:var(--wx-hour-curve)}
-[data-theme='light'] .wx-hour-card{--wx-hour-curve:var(--wx-rain-ink);--wx-hour-dot-fill:var(--hb-s1)}
-@media (prefers-color-scheme:light){[data-theme='system'] .wx-hour-card{--wx-hour-curve:var(--wx-rain-ink);--wx-hour-dot-fill:var(--hb-s1)}}
+[data-theme='light'] .wx-hour-card{--wx-hour-curve:#c2620a;--wx-hour-dot-fill:var(--hb-s1)}
+@media (prefers-color-scheme:light){[data-theme='system'] .wx-hour-card{--wx-hour-curve:#c2620a;--wx-hour-dot-fill:var(--hb-s1)}}
 .wx-hour-dot.is-selected{box-shadow:0 0 0 2px var(--hb-s1)}
 /* Chart labels carry a card-coloured halo instead of a box, so they leave no patch on the night band. */
 .wx-hour-peak,.wx-hour-zero-label{z-index:1;font-size:11px;line-height:1.2;font-weight:650;white-space:nowrap;color:var(--hb-t1);text-shadow:0 0 2px var(--hb-s1),0 0 3px var(--hb-s1),0 0 4px var(--hb-s1);padding:1px 3px}

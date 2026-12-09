@@ -446,6 +446,17 @@ for (const theme of ['light', 'dark']) {
           // Bars stand out from the probability area painted over the same card.
           expect(contrast(bar!, area!)).toBeGreaterThanOrEqual(3);
         }
+        if (theme === 'light') {
+          // Light cards draw temperature in a darker orange, legible on the card and on the night.
+          const stroke = await card
+            .locator('.wx-hour-curve')
+            .first()
+            .evaluate((el) => getComputedStyle(el).stroke);
+          const [curve, paper, band] = await rgb(page, [stroke, night.card, night.fill], '#ffffff');
+          expect(curve![0]! - curve![2]!).toBeGreaterThan(80);
+          expect(contrast(curve!, paper!)).toBeGreaterThanOrEqual(3);
+          expect(contrast(curve!, band!)).toBeGreaterThanOrEqual(3);
+        }
       }
       if (width <= 390) {
         expect(layout.snap).toBe('x mandatory');

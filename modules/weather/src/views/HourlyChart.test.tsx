@@ -45,6 +45,28 @@ describe('graf hodinového pásu', () => {
     expect(Math.max(...xs)).toBe(400);
   });
 
+  it('zvedá výplň od základny vedle suché hodiny a na okraji pásu ji drží v úrovni', () => {
+    const hours = [
+      hour(0, 0.6, 0.4),
+      hour(1, 0.8, 1),
+      hour(2, 0, 0),
+      hour(3, 0.5, 0.2),
+      hour(4, 0, 0),
+    ];
+    const { container } = render(
+      <HourlyChart hours={hours} nights={hours.map(() => false)} selected={0} />,
+    );
+    const [edge, island] = [...container.querySelectorAll('.wx-hour-probability')].map((area) =>
+      area.getAttribute('d')!,
+    );
+    // The first spell continues before the strip: level at its own height (70 − 0.6 × 24).
+    expect(edge).toMatch(/^M0,55\.6C/);
+    expect(edge).toMatch(/ 200,70L200,70H0Z$/);
+    // An isolated wet hour is a hill inside its own column, from baseline to baseline.
+    expect(island).toMatch(/^M300,70C/);
+    expect(island).toMatch(/ 400,70L400,70H300Z$/);
+  });
+
   it('klade noční pás přesně přes noční sloupce až k základně grafu', () => {
     const hours = [hour(0, 0, 0), hour(1, 0, 0), hour(2, 0, 0), hour(3, 0, 0)];
     const { container } = render(

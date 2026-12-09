@@ -106,16 +106,28 @@ export function HourlyChart({
       ))}
       <svg viewBox={`0 0 ${hours.length * STEP} ${HEIGHT}`} preserveAspectRatio="none">
         {probability.map((run) => {
-          // A single measured probability still has a visible area within its column.
+          // A single measured probability still has a visible area within its column. Next to a
+          // dry hour the area rises from the baseline within the outer quarter of its own column
+          // (a soft shoulder: no wall, no spill); at either end of the strip the spell continues
+          // off-screen, so it stays level there.
           const first = run[0]!;
           const last = run[run.length - 1]!;
-          const start: Pt = [first[0] - STEP / 2, first[1]];
-          const end: Pt = [last[0] + STEP / 2, last[1]];
+          const opens = first[0] > STEP;
+          const closes = last[0] < (hours.length - 1) * STEP;
+          const start: Pt = [first[0] - STEP / 2, opens ? BASE : first[1]];
+          const end: Pt = [last[0] + STEP / 2, closes ? BASE : last[1]];
+          const outline: Pt[] = [
+            start,
+            ...(opens ? [[first[0] - STEP / 4, first[1]] as Pt] : []),
+            ...run,
+            ...(closes ? [[last[0] + STEP / 4, last[1]] as Pt] : []),
+            end,
+          ];
           return (
             <path
               key={first[0]}
               className="wx-hour-probability"
-              d={`${smoothPath([start, ...run, end])}L${end[0]},${BASE}H${start[0]}Z`}
+              d={`${smoothPath(outline)}L${end[0]},${BASE}H${start[0]}Z`}
             />
           );
         })}
