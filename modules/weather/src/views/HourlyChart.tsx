@@ -33,6 +33,17 @@ function series(
   return runs;
 }
 
+/** Group adjacent night hours so a single band can taper at dusk and dawn. */
+function nightSpans(nights: boolean[]) {
+  const spans: { start: number; end: number }[] = [];
+  nights.forEach((night, index) => {
+    if (!night) return;
+    if (nights[index - 1]) spans.at(-1)!.end = index + 1;
+    else spans.push({ start: index, end: index + 1 });
+  });
+  return spans;
+}
+
 /** Label the strongest hour in each wet spell, including the overall maximum. */
 function precipitationPeaks(hours: BlendPoint[]) {
   const peaks: { index: number; mm: number }[] = [];
@@ -74,24 +85,21 @@ export function HourlyChart({
   const peaks = precipitationPeaks(hours);
   const peak = Math.max(0.1, ...peaks.map(({ mm }) => mm));
   const ratio = (value: number) => (value / peak) * PRECIP_HEIGHT;
-  const x = (index: number) => `${((index + 0.5) / hours.length) * 100}%`;
+  const x = (index: number) => `${(index / hours.length) * 100}%`;
   const y = (value: number) => `${(value / HEIGHT) * 100}%`;
 
   return (
     <div className="wx-hour-chart" aria-hidden="true" data-testid="weather-hour-chart">
+      {nightSpans(nights).map(({ start, end }) => (
+        <span
+          key={start}
+          className="wx-hour-night"
+          data-from-start={start === 0 || undefined}
+          data-to-end={end === hours.length || undefined}
+          style={{ left: x(start), width: x(end - start), height: y(BASE) }}
+        />
+      ))}
       <svg viewBox={`0 0 ${hours.length * STEP} ${HEIGHT}`} preserveAspectRatio="none">
-        {nights.map(
-          (night, i) =>
-            night && (
-              <rect
-                key={hours[i]!.t}
-                className="wx-hour-night"
-                x={i * STEP}
-                width={STEP}
-                height={BASE}
-              />
-            ),
-        )}
         {probability.map((run) => {
           // A single measured probability still has a visible area within its column.
           const first = run[0]!;
@@ -133,7 +141,7 @@ export function HourlyChart({
           <i
             key={t}
             className={`wx-hour-dot${i === selected ? ' is-selected' : ''}`}
-            style={{ left: x(i), top: y(tempY(t2m)) }}
+            style={{ left: x(i + 0.5), top: y(tempY(t2m)) }}
           />
         ),
       )}
@@ -146,7 +154,7 @@ export function HourlyChart({
         <span
           key={index}
           className="wx-hour-peak"
-          style={{ left: x(index), top: y(PEAK_LABEL_TOP) }}
+          style={{ left: x(index + 0.5), top: y(PEAK_LABEL_TOP) }}
         >
           {hourlyMillimetres(mm)}
         </span>

@@ -386,7 +386,7 @@ export const weatherStyles = `
 .wx-hour-actions .wx-hour-now-button{padding:0 12px;font-size:12px;font-weight:650}
 .wx-hour-nav button{width:32px;font-size:21px;line-height:1}
 /* Mask the fixed viewport so every scrolling layer shares the same alpha ramp. */
-.wx-hour-viewport{--wx-hour-fade-left:16px;--wx-hour-fade-right:52px;mask-image:linear-gradient(90deg,transparent,#000 var(--wx-hour-fade-left),#000 calc(100% - var(--wx-hour-fade-right)),transparent);mask-mode:alpha}
+.wx-hour-viewport{--wx-hour-fade-left:24px;--wx-hour-fade-right:52px;mask-image:linear-gradient(90deg,transparent,#000 var(--wx-hour-fade-left),#000 calc(100% - var(--wx-hour-fade-right)),transparent);mask-mode:alpha}
 .wx-hour-viewport[data-start='true']{--wx-hour-fade-left:0px}
 .wx-hour-viewport[data-end='true']{--wx-hour-fade-right:0px}
 .wx-hour-viewport[data-start='true'][data-end='true']{mask-image:none}
@@ -408,8 +408,18 @@ export const weatherStyles = `
 .wx-hour-column:focus-visible .wx-hour-tile{outline:2px solid var(--hb-t1);outline-offset:-4px}
 @media (hover:hover){.wx-hour-column:hover:not([aria-pressed='true']) .wx-hour-tile{background:var(--hb-s2)}}
 .wx-hour-chart{position:absolute;inset:auto var(--wx-hour-inset) 0;height:var(--wx-hour-plot);pointer-events:none}
-.wx-hour-chart svg{display:block;width:100%;height:100%}
-.wx-hour-night{fill:color-mix(in srgb,var(--hb-t1) 7%,transparent)}
+.wx-hour-chart svg{position:relative;display:block;width:100%;height:100%}
+.wx-hour-night{
+  --wx-hour-night-ink:color-mix(in srgb,var(--hb-t1) 7%,transparent);
+  --wx-hour-night-taper:min(50%,var(--wx-hour-step) / 2);
+  --wx-hour-night-start:var(--wx-hour-night-taper);
+  --wx-hour-night-end:var(--wx-hour-night-taper);
+  position:absolute;top:0;
+  background:linear-gradient(180deg,transparent,var(--wx-hour-night-ink) 24%,var(--wx-hour-night-ink) 68%,transparent);
+  mask-image:linear-gradient(90deg,transparent,#000 var(--wx-hour-night-start),#000 calc(100% - var(--wx-hour-night-end)),transparent)
+}
+.wx-hour-night[data-from-start]{--wx-hour-night-start:0px}
+.wx-hour-night[data-to-end]{--wx-hour-night-end:0px}
 .wx-hour-probability{fill:color-mix(in srgb,var(--wx-rain-ink) 18%,transparent)}
 .wx-hour-base,.wx-hour-zero,.wx-hour-guide,.wx-hour-curve{fill:none;vector-effect:non-scaling-stroke}
 .wx-hour-base{stroke:var(--hb-b2)}
@@ -423,7 +433,7 @@ export const weatherStyles = `
 .wx-hour-peak,.wx-hour-zero-label{z-index:1;font-size:11px;line-height:1.2;font-weight:650;white-space:nowrap;color:var(--hb-t1);background:var(--hb-s1);border-radius:4px;padding:1px 3px}
 .wx-hour-peak{position:absolute;transform:translateX(-50%)}
 .wx-hour-zero-level{position:absolute;inset-inline:0;transform:translateY(calc(-100% - 1px));display:flow-root}
-.wx-hour-zero-label{position:sticky;left:calc(var(--wx-hour-inset) + 2px);display:table;margin-left:2px;color:var(--hb-t2)}
+.wx-hour-zero-label{position:sticky;left:max(calc(var(--wx-hour-inset) + 2px),var(--wx-hour-fade-left));display:table;margin-left:2px;color:var(--hb-t2)}
 .wx-hour-detail{display:flex;align-items:baseline;flex-wrap:wrap;gap:3px 16px;min-height:23px;margin-top:3px;padding-inline:2px;font-size:13px;line-height:1.45}
 .wx-hour-detail>span{min-width:0}
 .wx-day-button{justify-self:start;padding:4px 5px;margin-left:-5px;min-height:28px;color:var(--hb-t1);font:inherit;font-weight:650;background:none;border:0;border-radius:5px;text-align:left;white-space:nowrap;cursor:pointer;text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--hb-ac)}
