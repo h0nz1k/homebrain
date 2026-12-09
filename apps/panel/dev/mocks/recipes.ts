@@ -1,9 +1,11 @@
 import { registerTodaySignalSource } from '@homebrain/module-today';
 import {
   createMockRecipesApi,
+  fryerAutoCookDemoStates,
   fryerDemoStates,
   recipesFryerTodaySignalSource,
   setRecipesApiFactory,
+  type AutoCookDemoScenario,
   type FryerDemoScenario,
 } from '@homebrain/module-recipes';
 import { installDevKitchenTimers } from '../../src/devTimers';
@@ -14,6 +16,13 @@ const fryerPage = () => devQuery.get('friteza') || location.pathname.includes('h
 const fryerLive = () =>
   (devQuery.get('fryerlive') ??
     (devQuery.get('cooking') === 'active' ? 'cooking' : null)) as FryerDemoScenario | null;
+
+// `?autocook=present|asleep|offline|running` on the fryer page. Omission leaves the entities absent.
+const fryerAutoCook = (): AutoCookDemoScenario | undefined => {
+  const scenario = devQuery.get('autocook');
+  if (['present', 'asleep', 'offline', 'running'].includes(scenario ?? ''))
+    return scenario as AutoCookDemoScenario;
+};
 
 /**
  * Recepty: synthetic recipes; `?music=1` / `?fryer=1` pretend the kitchen tablet + airfryer are
@@ -27,6 +36,7 @@ export function registerRecipesMocks(): void {
     // `?friteza=1`: Fritéza page (manual start, favourites); `&role=child|kiosk` = status only.
     fryer: fryerPage()
       ? {
+          autoCook: fryerAutoCook(),
           canControl: !['child', 'kiosk'].includes(
             devQuery.get('session') ?? devQuery.get('role') ?? '',
           ),
@@ -90,7 +100,10 @@ export function addRecipesStates({ hass }: DevHass): void {
     attributes: { device_class: 'door' },
   };
   const live = fryerLive();
-  if (live) Object.assign(hass.states, fryerDemoStates(live, new Date()));
+  const autoCook = fryerAutoCook();
+  if (autoCook && fryerPage())
+    Object.assign(hass.states, fryerAutoCookDemoStates(autoCook, new Date()));
+  else if (live) Object.assign(hass.states, fryerDemoStates(live, new Date()));
   else if (fryerPage()) {
     Object.assign(hass.states, fryerDemoStates('off', new Date()));
     hass.states['binary_sensor.demo_fryer_drawer']!.state = devQuery.get('drawer') ?? 'off';

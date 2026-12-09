@@ -630,8 +630,12 @@ async def ws_airfryer(hass, connection, msg):
         )
     calls.append(("button", "press", {"entity_id": bindings["recipes_airfryer_start"]}))
     try:
-        for domain, service, data in calls:
-            await hass.services.async_call(domain, service, data, blocking=True)
+        async with fryer.start_sequence(hass):
+            for domain, service, data in calls:
+                await hass.services.async_call(domain, service, data, blocking=True)
+    except fryer.FryerError as err:
+        connection.send_error(msg["id"], err.code, "airfryer")
+        return
     except HomeAssistantError as err:
         _LOGGER.warning("Airfryer start failed: %s", err)
         connection.send_error(msg["id"], "DEVICE_FAILED", "airfryer")

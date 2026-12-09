@@ -221,6 +221,37 @@ export type FryerDemoScenario =
   | 'error'
   | 'off';
 
+/** `asleep` = display off (standby): programs are listed but the start waits for the panel. */
+export type AutoCookDemoScenario = 'present' | 'asleep' | 'offline' | 'running';
+
+export const DEMO_AUTOCOOK_SELECT = 'select.demo_fryer_autocook_program';
+export const DEMO_AUTOCOOK_SEND = 'button.demo_fryer_send_autocook_program';
+export const DEMO_AUTOCOOK_OPTIONS = [
+  'Křupavá zelenina',
+  'Pečené brambory',
+  'Kuřecí kousky',
+  'Žitné toasty',
+  ...Array.from({ length: 106 }, (_, i) => `Ukázkový program ${i + 1}`),
+];
+
+/** Optional Philips AutoCook entities for the dev-only fryer. */
+export function fryerAutoCookDemoStates(scenario: AutoCookDemoScenario, now: Date) {
+  const states = fryerDemoStates(scenario === 'running' ? 'cooking' : 'off', now);
+  const stamp = now.toISOString();
+  const state = scenario === 'offline' ? 'unavailable' : 'unknown';
+  const status = states['sensor.demo_fryer_cooking_status']!;
+  if (scenario === 'offline') status.state = state;
+  else if (scenario === 'present') status.state = 'mainmenu';
+  for (const [entity_id, attributes] of [
+    [DEMO_AUTOCOOK_SELECT, { options: DEMO_AUTOCOOK_OPTIONS }],
+    [DEMO_AUTOCOOK_SEND, {}],
+  ] as const) {
+    states[entity_id] = { entity_id, state, attributes, last_changed: stamp, last_updated: stamp };
+  }
+  return states;
+}
+
+/** Synthetic live measurements for a fryer in one of the dev scenarios. */
 export function fryerDemoStates(
   scenario: FryerDemoScenario,
   now: Date,
