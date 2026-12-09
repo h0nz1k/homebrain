@@ -309,10 +309,9 @@ function VM({ simple }: { simple: boolean }): ReactElement {
         strokeWidth={sw}
         strokeDasharray={dash}
       />
-      {/* VM simple: near-white screen + solid title bar reads as a monitor window at 24 px.
-          A periwinkle tint (#c8daff) on the dark virtBody reads as a chip, not a screen;
-          the opaque near-white is ~10:1 on the dark tile and the title stays on the token.
-          Full keeps the original panel + title + taskbar. */}
+      {/* Both variants use a near-white screen (#f0f4ff) + solid title bar so the VM
+          reads as a monitor window on the dark virtBody tile (~10:1 contrast) rather than
+          a blue chip. Full adds the taskbar below the screen; simple uses content bars. */}
       {simple ? (
         <>
           <rect x="13" y="16" width="38" height="26" rx="2" fill="#f0f4ff" fillOpacity="1" />
@@ -322,7 +321,7 @@ function VM({ simple }: { simple: boolean }): ReactElement {
         </>
       ) : (
         <>
-          <rect x="13" y="16" width="38" height="24" rx="2" fill={C.virtEdge} fillOpacity="0.55" />
+          <rect x="13" y="16" width="38" height="24" rx="2" fill="#f0f4ff" fillOpacity="0.95" />
           <rect x="13" y="16" width="38" height="6" rx="2" fill={C.virtEdge} fillOpacity="0.9" />
           <rect x="13" y="41" width="38" height="5" rx="2" fill={C.virtEdge} fillOpacity="0.6" />
         </>
@@ -359,7 +358,8 @@ function CT({ simple }: { simple: boolean }): ReactElement {
           <rect x="13" y="32" width="38" height="10" rx="2" fill="#14b8a6" fillOpacity="0.65" />
         </>
       ) : (
-        /* full: three stacked boxes — container / layer concept */
+        /* full: three stacked container layers — teal fill matches simple and separates
+           CT from the blue VM monitor window at 48 px+ */
         <>
           <rect
             x="14"
@@ -367,10 +367,11 @@ function CT({ simple }: { simple: boolean }): ReactElement {
             width="36"
             height="8"
             rx="1.5"
-            fill="none"
+            fill="#14b8a6"
+            fillOpacity="0.85"
             stroke={C.virtEdge}
             strokeWidth="1.5"
-            strokeOpacity="0.9"
+            strokeOpacity="0.5"
           />
           <rect
             x="14"
@@ -378,10 +379,11 @@ function CT({ simple }: { simple: boolean }): ReactElement {
             width="36"
             height="8"
             rx="1.5"
-            fill="none"
+            fill="#14b8a6"
+            fillOpacity="0.65"
             stroke={C.virtEdge}
             strokeWidth="1.5"
-            strokeOpacity="0.7"
+            strokeOpacity="0.4"
           />
           <rect
             x="14"
@@ -389,10 +391,11 @@ function CT({ simple }: { simple: boolean }): ReactElement {
             width="36"
             height="8"
             rx="1.5"
-            fill="none"
+            fill="#14b8a6"
+            fillOpacity="0.45"
             stroke={C.virtEdge}
             strokeWidth="1.5"
-            strokeOpacity="0.5"
+            strokeOpacity="0.3"
           />
         </>
       )}
@@ -859,8 +862,9 @@ function Internet({ simple }: { simple: boolean }): ReactElement {
   const r = 24;
   const cx = 32,
     cy = 32;
-  // At 24 px a 1.5 stroke is ~0.6 px and disappears; simple uses a heavier ring.
-  const ring = simple ? 3 : 1.5;
+  // At 24 px a 1.5 stroke is ~0.6 px and disappears; full also keeps ring ≥ arc so
+  // the outer globe stays crisp and cleanly encloses meridian joins at 48 px+.
+  const ring = simple ? 3 : 2.2;
   const arc = simple ? 3.5 : 2;
   const inset = simple ? arc / 2 + ring / 2 : 0;
   const left = cx - r + inset;
@@ -917,10 +921,11 @@ function Generic({ simple, gradId }: DeviceProps): ReactElement {
     by = 15,
     bw = 56,
     bh = 34;
-  const sw = simple ? 2.4 : 1.5;
+  const sw = simple ? 2.4 : 2.2;
   return (
     <>
-      {/* outline-only body — fill="none" distinguishes from switches */}
+      {/* outline-only body — fill="none" distinguishes from switches; C.detail is an
+          opaque neutral hex token (C.edge is 18 % alpha in dark theme and disappears). */}
       <rect
         x={bx}
         y={by}
@@ -928,7 +933,7 @@ function Generic({ simple, gradId }: DeviceProps): ReactElement {
         height={bh}
         rx="5"
         fill="none"
-        stroke={C.edge}
+        stroke={C.detail}
         strokeWidth={sw}
       />
       {!simple && (
