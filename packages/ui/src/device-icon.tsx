@@ -309,12 +309,23 @@ function VM({ simple }: { simple: boolean }): ReactElement {
         strokeWidth={sw}
         strokeDasharray={dash}
       />
-      {/* filled monitor: large panel stays readable at 24 px; title bar sits on it.
-          Taskbar is full-only so simple stays a window, not a third container bar. */}
-      <rect x="13" y="16" width="38" height="24" rx="2" fill={C.virtEdge} fillOpacity="0.55" />
-      <rect x="13" y="16" width="38" height="6" rx="2" fill={C.virtEdge} fillOpacity="0.9" />
-      {!simple && (
-        <rect x="13" y="41" width="38" height="5" rx="2" fill={C.virtEdge} fillOpacity="0.6" />
+      {/* VM simple: pale screen + solid title bar reads as a monitor window at 24 px.
+          A 0.18 wash of #c8daff on virtBody is only ~1.5:1 and disappears at 24 px;
+          the opaque tint is ~7:1 on the dark tile and the title stays on the token.
+          Full keeps the original panel + title + taskbar. */}
+      {simple ? (
+        <>
+          <rect x="13" y="16" width="38" height="26" rx="2" fill="#c8daff" fillOpacity="1" />
+          <rect x="13" y="16" width="38" height="7" rx="2" fill={C.virtEdge} fillOpacity="1" />
+          <rect x="17" y="27" width="20" height="3" rx="1" fill={C.virtEdge} fillOpacity="0.7" />
+          <rect x="17" y="33" width="14" height="3" rx="1" fill={C.virtEdge} fillOpacity="0.5" />
+        </>
+      ) : (
+        <>
+          <rect x="13" y="16" width="38" height="24" rx="2" fill={C.virtEdge} fillOpacity="0.55" />
+          <rect x="13" y="16" width="38" height="6" rx="2" fill={C.virtEdge} fillOpacity="0.9" />
+          <rect x="13" y="41" width="38" height="5" rx="2" fill={C.virtEdge} fillOpacity="0.6" />
+        </>
       )}
     </>
   );
@@ -340,11 +351,11 @@ function CT({ simple }: { simple: boolean }): ReactElement {
         strokeDasharray={dash}
       />
       {simple ? (
-        /* simple: 3 filled stacked layers — containers, not the VM window */
+        /* simple: two thick bars, pitch 14 (gap 4). Different rhythm from the VM
+           title-bar + content lines, and opacities high enough to survive 24 px. */
         <>
-          <rect x="13" y="17" width="38" height="9" rx="2" fill={C.virtEdge} fillOpacity="0.75" />
-          <rect x="13" y="29" width="38" height="9" rx="2" fill={C.virtEdge} fillOpacity="0.55" />
-          <rect x="13" y="41" width="38" height="9" rx="2" fill={C.virtEdge} fillOpacity="0.35" />
+          <rect x="13" y="18" width="38" height="10" rx="2" fill={C.virtEdge} fillOpacity="0.9" />
+          <rect x="13" y="32" width="38" height="10" rx="2" fill={C.virtEdge} fillOpacity="0.6" />
         </>
       ) : (
         /* full: three stacked boxes — container / layer concept */
@@ -838,38 +849,59 @@ function ApOutdoor({ simple, gradId }: DeviceProps): ReactElement {
 }
 
 function Internet({ simple }: { simple: boolean }): ReactElement {
-  // Outline-only globe: no white fill. Accent-coloured strokes on equator + meridians in both
-  // variants so it can never be confused with the AP ceiling disc.
-  // Simple variant: equator + ONE meridian ellipse (never a minus sign).
+  // Outline-only globe: no white fill. Accent strokes on the equator and meridians
+  // so it cannot be confused with the AP ceiling disc. fill="none" on the globe
+  // circle is asserted in device-icon.test.tsx.
+  // Simple: equator inset so the stroke stays inside the ring (a full-diameter
+  // stroke reads as ⊖) plus one centered meridian ellipse. A one-sided arc
+  // next to that bar reads as an arrow at 24 px. Full keeps both meridians.
   const r = 24;
   const cx = 32,
     cy = 32;
-  const left = cx - r,
-    right = cx + r;
   // At 24 px a 1.5 stroke is ~0.6 px and disappears; simple uses a heavier ring.
   const ring = simple ? 3 : 1.5;
   const arc = simple ? 3.5 : 2;
+  const inset = simple ? arc / 2 + ring / 2 : 0;
+  const left = cx - r + inset;
+  const right = cx + r - inset;
   return (
     <>
       {/* globe circle — outline only (no fill); fill="none" is asserted in tests */}
       <circle cx={cx} cy={cy} r={r} fill="none" stroke={C.edge} strokeWidth={ring} />
-      {/* equator — accent colour */}
-      <line x1={left} y1={cy} x2={right} y2={cy} stroke={C.accent} strokeWidth={arc} />
-      {/* one meridian ellipse always (never a minus sign in simple) */}
-      <path
-        d={`M${cx} ${cy - r} Q${cx + 14} ${cy - 12} ${cx + 14} ${cy} Q${cx + 14} ${cy + 12} ${cx} ${cy + r}`}
-        fill="none"
+      <line
+        x1={left}
+        y1={cy}
+        x2={right}
+        y2={cy}
         stroke={C.accent}
         strokeWidth={arc}
+        strokeLinecap="butt"
       />
-      {!simple && (
-        /* left meridian arc — full only, also accent */
-        <path
-          d={`M${cx} ${cy - r} Q${cx - 14} ${cy - 12} ${cx - 14} ${cy} Q${cx - 14} ${cy + 12} ${cx} ${cy + r}`}
+      {simple ? (
+        <ellipse
+          cx={cx}
+          cy={cy}
+          rx="8"
+          ry={r - inset}
           fill="none"
           stroke={C.accent}
           strokeWidth={arc}
         />
+      ) : (
+        <>
+          <path
+            d={`M${cx} ${cy - r} Q${cx + 14} ${cy - 12} ${cx + 14} ${cy} Q${cx + 14} ${cy + 12} ${cx} ${cy + r}`}
+            fill="none"
+            stroke={C.accent}
+            strokeWidth={arc}
+          />
+          <path
+            d={`M${cx} ${cy - r} Q${cx - 14} ${cy - 12} ${cx - 14} ${cy} Q${cx - 14} ${cy + 12} ${cx} ${cy + r}`}
+            fill="none"
+            stroke={C.accent}
+            strokeWidth={arc}
+          />
+        </>
       )}
     </>
   );
