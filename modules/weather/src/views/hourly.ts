@@ -43,31 +43,34 @@ export function isCurrentHour(time: number, now: number) {
   return Math.floor(time / HOUR) === Math.floor(now / HOUR);
 }
 
-/** Extract the Prague hour without locale-specific punctuation or leading zeros. */
-function hourOfDay(time: number) {
+/**
+ * Single source of the hour wording for the strip, the detail and accessible names:
+ * "Teď" for the current hour, otherwise the Prague hour with its unit ("20 h").
+ * It knows nothing about days; callers add the day context their space allows.
+ */
+function hourLabel(time: number, now: number) {
+  if (isCurrentHour(time, now)) return 'Teď';
   const hour = hourFormat.formatToParts(time).find((part) => part.type === 'hour')!;
-  return String(Number(hour.value));
+  return `${Number(hour.value)} h`;
 }
 
-/** Short labels keep the next calendar day visible at the midnight column. */
+/** Strip labels share the detail wording; only the midnight column names the new day instead. */
 export function hourlyColumnTime(time: number, now: number, previous?: number) {
-  if (isCurrentHour(time, now)) return 'Teď';
-  if (previous != null && pragueDate(previous) !== pragueDate(time)) {
+  if (!isCurrentHour(time, now) && previous != null && pragueDate(previous) !== pragueDate(time)) {
     const day = shortDay.format(time).replace(/\.$/, '');
     return day.charAt(0).toUpperCase() + day.slice(1);
   }
-  return hourOfDay(time);
+  return hourLabel(time, now);
 }
 
 /** Detail and accessible labels use Prague dates, including tomorrow across a DST transition. */
 export function hourlyDetailTime(time: number, now: number) {
-  if (isCurrentHour(time, now)) return 'Teď';
+  const hour = hourLabel(time, now);
   const date = pragueDate(time);
   const today = pragueDate(now);
+  if (hour === 'Teď' || date === today) return hour;
   const tomorrow = new Date(`${today}T12:00:00Z`);
   tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
-  const hour = `${hourOfDay(time)} h`;
-  if (date === today) return hour;
   return `${date === pragueDate(+tomorrow) ? 'zítra' : longDay.format(time)} ${hour}`;
 }
 

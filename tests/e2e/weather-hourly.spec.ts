@@ -76,6 +76,10 @@ for (const theme of ['light', 'dark']) {
       await expect(hours).toHaveCount(24);
       await expect(first).toHaveAttribute('aria-pressed', 'true');
       await expect(detail.locator('strong')).toHaveText('Teď');
+      // The strip and the detail share one wording: "Teď", then hours with their unit.
+      await expect(first.locator('.wx-hour-time')).toHaveText('Teď');
+      await expect(hours.nth(3).locator('.wx-hour-time')).toHaveText('13 h');
+      await expect(hours.nth(10).locator('.wx-hour-time')).toHaveText('20 h');
       await expect(card.locator('.wx-hour-peak')).toHaveText(['1,6 mm', '2,4 mm']);
       await expect(card.locator('.wx-hour-curve')).toHaveAttribute('d', /C/);
       expect(await card.locator('.wx-hour-night').count()).toBeGreaterThan(0);

@@ -44,6 +44,19 @@ describe('hodinový pás', () => {
     expect(hourlyColumnTime(Date.parse(hours[14]!.t), now, Date.parse(hours[13]!.t))).toBe('Ne');
   });
 
+  it('píše hodiny v pásu stejně jako v detailu, vždy s jednotkou', () => {
+    const at = (index: number) => Date.parse(hours[index]!.t);
+    expect(hourlyColumnTime(at(0), now)).toBe('Teď');
+    expect(hourlyColumnTime(at(10), now, at(9))).toBe('20 h');
+    expect(hourlyColumnTime(at(29), now, at(28))).toBe('15 h');
+    for (let index = 1; index < 24; index += 1) {
+      if (index === 14) continue;
+      const label = hourlyColumnTime(at(index), now, at(index - 1));
+      expect(label).toMatch(/^\d{1,2} h$/);
+      expect(hourlyDetailTime(at(index), now).endsWith(label)).toBe(true);
+    }
+  });
+
   it('formátuje úhrny s desetinnou čárkou a zachová setiny u stopových srážek', () => {
     expect(hourlyMillimetres(0.5)).toBe('0,5 mm');
     expect(hourlyMillimetres(0.03)).toBe('0,03 mm');
