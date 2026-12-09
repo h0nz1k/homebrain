@@ -12,25 +12,62 @@ function markEnd(bar: HTMLElement) {
   else delete bar.dataset.atEnd;
 }
 
+/** Scroll the bar so the active tab is fully visible beside the right-edge fade. */
+function alignActiveTab(bar: HTMLElement, active: HTMLElement) {
+  const b = active.getBoundingClientRect();
+  const c = bar.getBoundingClientRect();
+  if (b.left < c.left) bar.scrollLeft -= c.left - b.left + EDGE_PAD;
+  else if (b.right > c.right - c.width * FADE) bar.scrollLeft += b.right - c.right + c.width * FADE;
+  markEnd(bar);
+}
+
 /**
  * Phones: the Topení tab bar scrolls sideways, so the active tab (picked by tap or opened
  * straight from the URL, e.g. „Poruchy a upozornění“) may sit off-screen. Scrolls only the bar
  * horizontally – never the page (no `scrollIntoView`, which may also move ancestors).
- * Does nothing when the bar fits (desktop) or the tab is already fully visible.
+ * Re-runs after paint, bar resize, and font load so CI/headless late layout does not leave the
+ * tab clipped. Does nothing when the bar fits (desktop) or the tab is already fully visible.
  */
 export function useActiveTabInView(root: RefObject<HTMLElement | null>, tab: string, on: boolean) {
   useLayoutEffect(() => {
-    const active = root.current?.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]');
-    const bar = active?.parentElement;
-    if (!on || !active || !bar) return;
-    const b = active.getBoundingClientRect();
-    const c = bar.getBoundingClientRect();
-    if (b.left < c.left) bar.scrollLeft -= c.left - b.left + EDGE_PAD;
-    else if (b.right > c.right - c.width * FADE)
-      bar.scrollLeft += b.right - c.right + c.width * FADE;
-    markEnd(bar);
-    const onScroll = () => markEnd(bar);
-    bar.addEventListener('scroll', onScroll, { passive: true });
-    return () => bar.removeEventListener('scroll', onScroll);
+    const host = root.current;
+    if (!on || !host) return;
+
+    const run = () => {
+      const active = host.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]');
+      const bar = active?.parentElement;
+      if (!active || !bar || bar.getAttribute('role') !== 'radiogroup') return;
+      alignActiveTab(bar, active);
+    };
+
+    run();
+
+    let raf2 = 0;
+    const raf1 = requestAnimationFrame(() => {
+      raf2 = requestAnimationFrame(run);
+    });
+
+    const bar = host.querySelector<HTMLElement>('[role="radiogroup"]');
+    let ro: ResizeObserver | undefined;
+    if (bar && typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(() => run());
+      ro.observe(bar);
+      for (const btn of bar.querySelectorAll('button')) ro.observe(btn);
+    }
+
+    const fonts = document.fonts?.ready;
+    void fonts?.then(run);
+
+    const onScroll = () => {
+      if (bar) markEnd(bar);
+    };
+    bar?.addEventListener('scroll', onScroll, { passive: true });
+
+    return () => {
+      cancelAnimationFrame(raf1);
+      cancelAnimationFrame(raf2);
+      ro?.disconnect();
+      bar?.removeEventListener('scroll', onScroll);
+    };
   }, [root, tab, on]);
 }
