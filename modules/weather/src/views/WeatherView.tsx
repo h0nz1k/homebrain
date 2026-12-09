@@ -1545,52 +1545,54 @@ function MeteogramCard({
     >
       {active ? (
         <>
-          <div
-            className="wx-hour-scroll"
-            data-start={edges.start}
-            data-end={edges.end}
-            data-testid="weather-hour-scroll"
-            ref={scroller}
-            onScroll={(event) => updateEdges(event.currentTarget)}
-          >
+          <div className="wx-hour-viewport" data-start={edges.start} data-end={edges.end}>
             <div
-              className="wx-hour-track"
-              style={{ '--wx-hour-count': hours.length } as CSSProperties}
+              className="wx-hour-scroll"
+              data-testid="weather-hour-scroll"
+              ref={scroller}
+              onScroll={(event) => updateEdges(event.currentTarget)}
             >
-              <HourlyChart hours={hours} nights={nights} selected={selected} />
-              {hours.map((hour, i) => {
-                const time = Date.parse(hour.t);
-                const previous = i === 0 ? undefined : Date.parse(hours[i - 1]!.t);
-                const current = isCurrentHour(time, now);
-                const probability = hour.pop == null ? null : nf(hour.pop * 100, 0);
-                const showProbability = (hour.precip ?? 0) >= 0.1 || (hour.pop ?? 0) >= 0.2;
-                return (
-                  <button
-                    key={hour.t}
-                    ref={(node) => {
-                      if (node) buttons.current.set(hour.t, node);
-                      else buttons.current.delete(hour.t);
-                    }}
-                    type="button"
-                    className="wx-hour-column"
-                    data-now={current || undefined}
-                    aria-pressed={i === selected}
-                    aria-label={`${hourlyDetailTime(time, now)}, ${CONDITION_CS[hour.condition]}, ${hour.t2m == null ? 'teplota nedostupná' : `${nf(hour.t2m, 0)} °C`}${probability == null ? '' : `, pravděpodobnost srážek ${probability} %`}`}
-                    tabIndex={i === selected ? 0 : -1}
-                    onClick={() => setPicked(hour.t)}
-                    onKeyDown={(event) => keyboard(event, i)}
-                  >
-                    <span className="wx-hour-tile">
-                      <span className="wx-hour-time">{hourlyColumnTime(time, now, previous)}</span>
-                      <CondIcon c={hour.condition} night={nights[i]} />
-                      <span className="wx-hour-pop">
-                        {showProbability && probability != null ? `${probability} %` : ''}
+              <div
+                className="wx-hour-track"
+                style={{ '--wx-hour-count': hours.length } as CSSProperties}
+              >
+                <HourlyChart hours={hours} nights={nights} selected={selected} />
+                {hours.map((hour, i) => {
+                  const time = Date.parse(hour.t);
+                  const previous = i === 0 ? undefined : Date.parse(hours[i - 1]!.t);
+                  const current = isCurrentHour(time, now);
+                  const probability = hour.pop == null ? null : nf(hour.pop * 100, 0);
+                  const showProbability = (hour.precip ?? 0) >= 0.1 || (hour.pop ?? 0) >= 0.2;
+                  return (
+                    <button
+                      key={hour.t}
+                      ref={(node) => {
+                        if (node) buttons.current.set(hour.t, node);
+                        else buttons.current.delete(hour.t);
+                      }}
+                      type="button"
+                      className="wx-hour-column"
+                      data-now={current || undefined}
+                      aria-pressed={i === selected}
+                      aria-label={`${hourlyDetailTime(time, now)}, ${CONDITION_CS[hour.condition]}, ${hour.t2m == null ? 'teplota nedostupná' : `${nf(hour.t2m, 0)} °C`}${probability == null ? '' : `, pravděpodobnost srážek ${probability} %`}`}
+                      tabIndex={i === selected ? 0 : -1}
+                      onClick={() => setPicked(hour.t)}
+                      onKeyDown={(event) => keyboard(event, i)}
+                    >
+                      <span className="wx-hour-tile">
+                        <span className="wx-hour-time">
+                          {hourlyColumnTime(time, now, previous)}
+                        </span>
+                        <CondIcon c={hour.condition} night={nights[i]} />
+                        <span className="wx-hour-pop">
+                          {showProbability && probability != null ? `${probability} %` : ''}
+                        </span>
+                        <b>{hour.t2m != null ? `${nf(hour.t2m, 0)}°` : '—'}</b>
                       </span>
-                      <b>{hour.t2m != null ? `${nf(hour.t2m, 0)}°` : '—'}</b>
-                    </span>
-                  </button>
-                );
-              })}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </div>
           <HourlyDetail hour={active} now={now} />

@@ -39,6 +39,7 @@ for (const theme of ['light', 'dark']) {
       await page.setViewportSize(viewport);
       await page.goto(`/homebrain-pocasi?weather=default&theme=${theme}`);
       const card = page.getByTestId('weather-hourly');
+      const viewportMask = card.locator('.wx-hour-viewport');
       const scroll = card.getByTestId('weather-hour-scroll');
       const detail = card.getByTestId('weather-hour-detail');
       const hours = scroll.getByRole('button');
@@ -118,6 +119,7 @@ for (const theme of ['light', 'dark']) {
       await expect(card.locator('.wx-hour-peak').first()).toBeInViewport();
       if (width <= 390) {
         expect(layout.snap).toBe('x mandatory');
+        await expect(viewportMask).toHaveCSS('mask-image', /linear-gradient/);
         expect(layout.rightSix).toBeLessThan(layout.right);
         expect(layout.rightSeven).toBeGreaterThan(layout.right);
         await expect(hours.nth(6).locator('.wx-hour-time')).toBeHidden();
@@ -137,6 +139,7 @@ for (const theme of ['light', 'dark']) {
         await expect.poll(() => scroll.evaluate((el) => el.scrollLeft)).toBe(0);
       } else if (width >= 1200) {
         expect(layout.scrollOverflow).toBe(0);
+        await expect(viewportMask).toHaveCSS('mask-image', 'none');
         expect(layout.rightLast).toBeLessThan(layout.right);
         expect(layout.step).toBeGreaterThanOrEqual(44);
         await expect(card.locator('.wx-hour-peak').last()).toBeInViewport({ ratio: 1 });
@@ -145,7 +148,7 @@ for (const theme of ['light', 'dark']) {
         const next = card.getByRole('button', { name: 'Pozdější hodiny' });
         await expect(next).toBeEnabled();
         await next.click();
-        await expect(scroll).toHaveAttribute('data-start', 'false');
+        await expect(viewportMask).toHaveAttribute('data-start', 'false');
         await card.getByRole('button', { name: 'Zpět na Teď' }).click();
       }
       await hours.nth(3).click();
@@ -165,7 +168,7 @@ for (const theme of ['light', 'dark']) {
       await expect(detail.locator('strong')).toHaveText('14 h');
       await hours.nth(4).press('End');
       await expect(hours.last()).toBeFocused();
-      await expect(scroll).toHaveAttribute('data-end', 'true');
+      await expect(viewportMask).toHaveAttribute('data-end', 'true');
 
       const day = page
         .getByTestId('weather-10d')
