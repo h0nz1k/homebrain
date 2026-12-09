@@ -45,6 +45,20 @@ describe('graf hodinového pásu', () => {
     expect(Math.max(...xs)).toBe(400);
   });
 
+  it('klade noční pás přesně přes noční sloupce až k základně grafu', () => {
+    const hours = [hour(0, 0, 0), hour(1, 0, 0), hour(2, 0, 0), hour(3, 0, 0)];
+    const { container } = render(
+      <HourlyChart hours={hours} nights={[false, true, true, false]} selected={0} />,
+    );
+    const bands = container.querySelectorAll<HTMLElement>('.wx-hour-night');
+    expect(bands).toHaveLength(1);
+    expect(bands[0]!.style.left).toBe('25%');
+    expect(bands[0]!.style.width).toBe('50%');
+    expect(parseFloat(bands[0]!.style.bottom)).toBeCloseTo((6 / 76) * 100, 3);
+    expect(bands[0]!.hasAttribute('data-from-start')).toBe(false);
+    expect(bands[0]!.hasAttribute('data-to-end')).toBe(false);
+  });
+
   it('dává pravděpodobné hodině viditelný sloupec i při nepatrném úhrnu', () => {
     const hours = [hour(0, 0.35, 0), hour(1, 0.25, 0), hour(2, 0.9, 2)];
     const { container } = render(

@@ -101,7 +101,7 @@ export function HourlyChart({
           className="wx-hour-night"
           data-from-start={start === 0 || undefined}
           data-to-end={end === hours.length || undefined}
-          style={{ left: x(start), width: x(end - start), height: y(BASE) }}
+          style={{ left: x(start), width: x(end - start), bottom: y(HEIGHT - BASE) }}
         />
       ))}
       <svg viewBox={`0 0 ${hours.length * STEP} ${HEIGHT}`} preserveAspectRatio="none">

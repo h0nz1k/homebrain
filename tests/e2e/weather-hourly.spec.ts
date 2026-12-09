@@ -267,6 +267,19 @@ for (const theme of ['light', 'dark']) {
       expect(Math.min(...texts.map((text) => contrast(text, cardInk!)))).toBeGreaterThanOrEqual(
         4.5,
       );
+      // Night columns keep the same texts readable over the band tone.
+      const onNight = await card.evaluate((el) => ({
+        band: getComputedStyle(el.querySelector('.wx-hour-night')!).backgroundColor,
+        texts: Array.from(
+          el.querySelectorAll('[data-wx-night] :is(.wx-hour-time, .wx-hour-pop, b)'),
+          (node) => getComputedStyle(node).color,
+        ),
+      }));
+      expect(onNight.texts.length).toBeGreaterThan(3);
+      const [bandInk, ...nightTexts] = await rgb(page, [onNight.band, ...onNight.texts]);
+      expect(
+        Math.min(...nightTexts.map((text) => contrast(text, bandInk!))),
+      ).toBeGreaterThanOrEqual(4.5);
 
       await card.scrollIntoViewIfNeeded();
       await expect(card.locator('.wx-hour-peak').first()).toBeInViewport({ ratio: 1 });
@@ -276,6 +289,14 @@ for (const theme of ['light', 'dark']) {
         const cols = Array.from(el.querySelectorAll('button'));
         const bands = Array.from(el.querySelectorAll('.wx-hour-night'));
         const boxes = bands.map((band) => band.getBoundingClientRect());
+        // Dusk and dawn ramps are centred on a column edge; the band is half strength there.
+        const ramp = parseFloat(
+          getComputedStyle(bands[0]!).getPropertyValue('--wx-hour-night-ramp'),
+        );
+        const half = (band: Element, side: 'start' | 'end') =>
+          band.hasAttribute(side === 'start' ? 'data-from-start' : 'data-to-end') ? 0 : ramp / 2;
+        const dusk = bands.map((band, i) => boxes[i]!.left + half(band, 'start'));
+        const dawn = bands.map((band, i) => boxes[i]!.right - half(band, 'end'));
         const edges = cols.flatMap((col) => {
           const box = col.getBoundingClientRect();
           return [box.left, box.right];
@@ -293,9 +314,13 @@ for (const theme of ['light', 'dark']) {
               boxes.some((box) => box.left <= center(col) && center(col) <= box.right) !==
               col.hasAttribute('data-wx-night'),
           ).length,
-          overhang: Math.max(...boxes.flatMap((box) => [offGrid(box.left), offGrid(box.right)])),
+          overhang: Math.max(...[...dusk, ...dawn].map(offGrid)),
+          ramp,
           belowPlot: Math.max(...boxes.map((box) => box.bottom - plot.bottom)),
-          abovePlot: Math.max(...boxes.map((box) => plot.top - box.top)),
+          // The band rises behind the hour tiles, so the moon icons sit inside it.
+          aboveColumns: Math.max(
+            ...boxes.map((box) => Math.abs(cols[0]!.getBoundingClientRect().top - box.top)),
+          ),
           // Painted before the SVG and the dots, so the curve, bars and labels stay on top.
           behind: bands.every(
             (band) =>
@@ -305,10 +330,15 @@ for (const theme of ['light', 'dark']) {
           nights: cols.map((col) => col.hasAttribute('data-wx-night')),
           // The band and the moon icons read the same sun data, so they begin in the same column.
           firstBand: cols.findIndex(
-            (col) => Math.abs(col.getBoundingClientRect().left - boxes[0]!.left) < 1,
+            (col) => Math.abs(col.getBoundingClientRect().left - dusk[0]!) < 1,
           ),
           firstMoon: cols.findIndex((col) => col.querySelector('.wx-ic-moon')),
-          bandLeft: boxes[0]!.left,
+          dusk: dusk[0]!,
+          dawn: dawn[0]!,
+          fill: getComputedStyle(bands[0]!).backgroundColor,
+          card: getComputedStyle(el.closest('.wx-hour-card')!).backgroundColor,
+          plotTop: plot.top,
+          plotHeight: plot.height,
           background: { x: el.closest('.wx-hour-card')!.getBoundingClientRect().left + 5, y },
           centers: cols.map((col) => ({ x: center(col), y })),
           curveTop: plot.top,
@@ -318,7 +348,14 @@ for (const theme of ['light', 'dark']) {
       expect(night.mismatched).toBe(0);
       expect(night.overhang).toBeLessThan(1);
       expect(night.belowPlot).toBeLessThanOrEqual(0);
-      expect(night.abovePlot).toBeLessThanOrEqual(0);
+      expect(night.aboveColumns).toBeLessThan(1);
+      expect(night.ramp).toBeGreaterThanOrEqual(24);
+      // The tone itself is at least 5 L* away from the card, yet still a tint.
+      const [nightFill, nightCard] = await rgb(page, [night.fill, night.card]);
+      const tone = Math.abs(lightness(nightFill!) - lightness(nightCard!));
+      expect(tone).toBeGreaterThanOrEqual(5);
+      expect(tone).toBeLessThanOrEqual(9);
+      if (theme === 'dark') expect(nightFill![2]! - nightFill![0]!).toBeGreaterThan(12);
       expect(night.behind).toBe(true);
       if (width === 1280) {
         // 16 h is a dry day hour and 20 h a dry night hour in the default mock.
@@ -338,29 +375,43 @@ for (const theme of ['light', 'dark']) {
           ...nightCurve,
         ]);
         expect(distance(day!, background!)).toBeLessThanOrEqual(1);
-        // Night is a tint, not a block: visible, yet within a few percent of the card colour.
-        const nightLift = lightness(shaded!) - lightness(background!);
-        if (theme === 'dark') {
-          expect(nightLift).toBeGreaterThanOrEqual(4);
-          expect(nightLift).toBeLessThanOrEqual(6.5);
-        } else {
-          expect(distance(shaded!, background!)).toBeGreaterThanOrEqual(4);
-          expect(distance(shaded!, background!)).toBeLessThanOrEqual(14);
-        }
+        // Night is a tint, not a block: the rendered band matches its declared tone.
+        const nightLift = Math.abs(lightness(shaded!) - lightness(background!));
+        expect(Math.abs(nightLift - tone)).toBeLessThan(1);
         expect(night.firstBand).toBe(night.firstMoon);
-        // Dusk is a ramp starting at the column edge: no pixel-to-pixel luminance jump above 10 %.
-        const edge = await pixels(
-          page,
-          Array.from({ length: 24 }, (_, i) => ({
-            x: night.bandLeft - 4 + i,
-            y: night.centers[0]!.y,
-          })),
-        );
-        edge.slice(1).forEach((rgb, i) => {
-          const [a, b] = [luminance(edge[i]!), luminance(rgb)];
-          expect(Math.abs(b - a) / Math.min(a, b)).toBeLessThanOrEqual(0.1);
-        });
-        expect(lightness(edge.at(-1)!) - lightness(edge[0]!)).toBeGreaterThan(nightLift - 1);
+        // Dusk and dawn are ramps at three heights of the plot: no hard step between neighbouring
+        // pixels, a visible gradient at least 20 px wide, half strength on the column edge.
+        const span = night.ramp + 4;
+        // Dusk falls in dry hours; dawn is probed inside the level precipitation area.
+        for (const [edgeX, direction, shares] of [
+          [night.dusk, 1, [0.45, 0.62, 0.8]],
+          [night.dawn, -1, [0.72, 0.8, 0.88]],
+        ] as const) {
+          for (const y of shares.map((share) => night.plotTop + night.plotHeight * share)) {
+            const edge = (
+              await pixels(
+                page,
+                Array.from({ length: span }, (_, i) => ({
+                  x: edgeX + direction * (i - span / 2),
+                  y,
+                })),
+              )
+            ).map(lightness);
+            const [day, full] = [edge[0]!, edge.at(-1)!];
+            edge.slice(1).forEach((value, i) => {
+              expect(Math.abs(value - edge[i]!)).toBeLessThanOrEqual(1.5);
+            });
+            // Under the translucent precipitation area the band keeps most of its lift.
+            expect(Math.abs(full - day)).toBeGreaterThan(nightLift * 0.6);
+            const between = edge.filter(
+              (value) => Math.abs(value - day) > 0.1 && Math.abs(value - full) > 0.1,
+            );
+            expect(between.length).toBeGreaterThanOrEqual(20);
+            const middle = Math.abs(edge[span / 2]! - day) / Math.abs(full - day);
+            expect(middle).toBeGreaterThan(0.35);
+            expect(middle).toBeLessThan(0.65);
+          }
+        }
         const chroma = (rgb: number[]) => Math.max(...rgb) - Math.min(...rgb);
         const strongest = (column: number[][]) =>
           column.reduce((best, rgb) => (chroma(rgb) > chroma(best) ? rgb : best));
@@ -522,6 +573,42 @@ for (const theme of ['light', 'dark']) {
         });
         expect(leftLabel.scrolled).toBe(true);
         expect(leftLabel.clearance).toBeGreaterThanOrEqual(0);
+        // Night starts with the first moon icon, not an hour or two later.
+        const dusk = await scroll.evaluate((el) => {
+          const cols = Array.from(el.querySelectorAll('button'));
+          // Evening dusk of the selected day: the first moon after a daytime column.
+          const moon = cols
+            .find(
+              (col, i) =>
+                i > 0 &&
+                col.hasAttribute('data-wx-night') &&
+                !cols[i - 1]!.hasAttribute('data-wx-night'),
+            )!
+            .getBoundingClientRect();
+          const band = el.querySelector('.wx-hour-night:not([data-from-start])')!;
+          const box = band.getBoundingClientRect();
+          const plot = el.querySelector('.wx-hour-chart')!.getBoundingClientRect();
+          const ramp = parseFloat(getComputedStyle(band).getPropertyValue('--wx-hour-night-ramp'));
+          const y = plot.top + plot.height * 0.8;
+          return {
+            offset: box.left + ramp / 2 - moon.left,
+            points: [
+              { x: moon.left - moon.width / 2, y },
+              { x: moon.left - ramp / 2 - 2, y },
+              { x: moon.left + moon.width / 2, y },
+            ],
+            plot: { top: plot.top, bottom: plot.top + plot.height * 0.5 },
+            right: el.getBoundingClientRect().right,
+            cardEdge: { x: el.closest('.wx-hour-card')!.getBoundingClientRect().left + 5, y },
+          };
+        });
+        expect(Math.abs(dusk.offset)).toBeLessThan(1);
+        const [dayBefore, justBefore, moonHour, cardInk] = (
+          await pixels(page, [...dusk.points, dusk.cardEdge])
+        ).map(lightness);
+        expect(Math.abs(dayBefore! - cardInk!)).toBeLessThan(0.5);
+        expect(Math.abs(justBefore! - cardInk!)).toBeLessThan(0.5);
+        expect(Math.abs(moonHour! - cardInk!)).toBeGreaterThanOrEqual(4);
         await screenshot(page, `mraz-${theme}`);
       }
     }
