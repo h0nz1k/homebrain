@@ -131,14 +131,8 @@ export function FaultsTab({ snap }: { snap: HeatingSnapshot }) {
               </Pill>
               <h2>{x.label}</h2>
               {x.since && (
-                <p className="ht-muted">
-                  od{' '}
-                  {new Date(x.since).toLocaleString('cs-CZ', {
-                    hour: '2-digit',
-                    minute: '2-digit',
-                    day: 'numeric',
-                    month: 'numeric',
-                  })}
+                <p className="ht-muted" data-testid="heating-fault-since">
+                  od <time dateTime={x.since}>{formatFaultTime(x.since)}</time>
                 </p>
               )}
               {critical ? (

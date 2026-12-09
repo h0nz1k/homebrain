@@ -6,6 +6,7 @@ import HeatingView from './HeatingView/index.js';
 
 const base = {} as ModuleViewProps;
 import { setHeatingApiFactory } from '../api.js';
+import { formatFaultTime } from '../faultHistory.js';
 import {
   createMockHeatingApi,
   type HeatingFaultHistoryMode,
@@ -120,6 +121,15 @@ describe('Historie poruch (Poruchy a upozornění)', () => {
     expect(
       screen.getByTestId('heating-fault-counters-quiet').querySelector('summary')?.textContent,
     ).toBe('Žádný havarijní stav nenastal (4 čítače)');
+  });
+
+  it('active fault card shows the start with year, same formatter as the log', async () => {
+    setHeatingApiFactory(() => createMockHeatingApi({ scenario: 'fault-warning' }));
+    render(<HeatingView {...base} route={{ path: '/poruchy' }} />);
+    const since = await screen.findByTestId('heating-fault-since');
+    const iso = since.querySelector('time')?.getAttribute('datetime') ?? '';
+    expect(since.textContent).toBe(`od ${formatFaultTime(iso)}`);
+    expect(since.textContent).toMatch(/^od \d{1,2}\. \d{1,2}\. \d{4} [1-9]?\d:\d{2}$/);
   });
 
   it('older map without the sections: no card, the rest of the tab is unchanged', async () => {
