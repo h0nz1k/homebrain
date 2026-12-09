@@ -78,9 +78,50 @@ test.describe('Topení – Historie poruch', () => {
     expect(errors).toEqual([]);
   });
 
+  test('telefon 390: aktivní záložka je v pruhu vidět (z URL i po klepnutí), stránka neskočí', async ({
+    page,
+  }, info) => {
+    test.skip(info.project.name !== 'desktop', 'own 390×844 viewport, run once');
+    const errors = watchConsole(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+    const tabs = page.getByRole('radiogroup', { name: 'Sekce' });
+    const faults = tabs.getByRole('radio', { name: 'Poruchy a upozornění' });
+    // Fully inside the bar and left of its right-edge fade (unless the bar is scrolled to the end).
+    const inView = () =>
+      faults.evaluate((btn) => {
+        const bar = btn.parentElement!;
+        const b = btn.getBoundingClientRect();
+        const c = bar.getBoundingClientRect();
+        const fade = 'atEnd' in bar.dataset ? 0 : c.width * 0.15;
+        return {
+          overflows: bar.scrollWidth > bar.clientWidth,
+          visible: b.left >= c.left - 0.5 && b.right <= c.right - fade + 0.5,
+          pageY: window.scrollY,
+        };
+      });
+
+    await page.goto('/homebrain-topeni/poruchy?topeni=fault-warning');
+    await expect(faults).toHaveAttribute('aria-checked', 'true', { timeout: 20_000 });
+    await expect.poll(inView).toEqual({ overflows: true, visible: true, pageY: 0 });
+
+    await page.goto('/homebrain-topeni?topeni=fault-warning');
+    await expect(tabs.getByRole('radio', { name: 'Teď' })).toHaveAttribute('aria-checked', 'true', {
+      timeout: 20_000,
+    });
+    expect((await inView()).visible).toBe(false); // off-screen before activation
+    // DOM click: Playwright's own click would scroll the button into view first.
+    await faults.evaluate((btn) => (btn as HTMLButtonElement).click());
+    await expect(faults).toHaveAttribute('aria-checked', 'true');
+    await expect.poll(inView).toEqual({ overflows: true, visible: true, pageY: 0 });
+    await page.screenshot({ path: 'test-results/heating-fault-history/tabs-390.png' });
+    expect(errors).toEqual([]);
+  });
+
   // Screenshots for the PR (synthetic mock data only), desktop project only.
   for (const [theme, width, height] of [
     ['light', 390, 844],
+    ['dark', 390, 844],
+    ['light', 1280, 800],
     ['dark', 1280, 800],
   ] as const) {
     test(`snímky historie poruch ${theme} ${width}`, async ({ page }, info) => {

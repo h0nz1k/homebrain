@@ -380,6 +380,7 @@ export const heatingStyles = `
 }
 @media (max-width: 600px) {
   .ht-tabs .hb-seg, .ht-tabs .hb-seg:has(> button:nth-of-type(4)) { display: grid; grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: max-content; overflow-x: auto; scrollbar-width: none; mask-image: linear-gradient(90deg, #000 85%, transparent); }
+  .ht-tabs .hb-seg[data-at-end] { mask-image: none; }
   .ht-tabs .hb-seg button, .ht-tabs .hb-seg:has(> button:nth-of-type(4)) button { font-size: 14px; padding-inline: 14px; }
   .ht-hero, .ht-ref { padding: 20px 16px; }
   .ht-card { padding: 16px; }
