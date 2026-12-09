@@ -309,13 +309,13 @@ function VM({ simple }: { simple: boolean }): ReactElement {
         strokeWidth={sw}
         strokeDasharray={dash}
       />
-      {/* VM simple: pale screen + solid title bar reads as a monitor window at 24 px.
-          A 0.18 wash of #c8daff on virtBody is only ~1.5:1 and disappears at 24 px;
-          the opaque tint is ~7:1 on the dark tile and the title stays on the token.
+      {/* VM simple: near-white screen + solid title bar reads as a monitor window at 24 px.
+          A periwinkle tint (#c8daff) on the dark virtBody reads as a chip, not a screen;
+          the opaque near-white is ~10:1 on the dark tile and the title stays on the token.
           Full keeps the original panel + title + taskbar. */}
       {simple ? (
         <>
-          <rect x="13" y="16" width="38" height="26" rx="2" fill="#c8daff" fillOpacity="1" />
+          <rect x="13" y="16" width="38" height="26" rx="2" fill="#f0f4ff" fillOpacity="1" />
           <rect x="13" y="16" width="38" height="7" rx="2" fill={C.virtEdge} fillOpacity="1" />
           <rect x="17" y="27" width="20" height="3" rx="1" fill={C.virtEdge} fillOpacity="0.7" />
           <rect x="17" y="33" width="14" height="3" rx="1" fill={C.virtEdge} fillOpacity="0.5" />
@@ -352,10 +352,11 @@ function CT({ simple }: { simple: boolean }): ReactElement {
       />
       {simple ? (
         /* simple: two thick bars, pitch 14 (gap 4). Different rhythm from the VM
-           title-bar + content lines, and opacities high enough to survive 24 px. */
+           title-bar + content lines, and teal instead of the VM blue — the outer
+           dashed tile is identical, so the hue is what tells CT from VM at 24 px. */
         <>
-          <rect x="13" y="18" width="38" height="10" rx="2" fill={C.virtEdge} fillOpacity="0.9" />
-          <rect x="13" y="32" width="38" height="10" rx="2" fill={C.virtEdge} fillOpacity="0.6" />
+          <rect x="13" y="18" width="38" height="10" rx="2" fill="#14b8a6" fillOpacity="0.9" />
+          <rect x="13" y="32" width="38" height="10" rx="2" fill="#14b8a6" fillOpacity="0.65" />
         </>
       ) : (
         /* full: three stacked boxes — container / layer concept */
@@ -866,8 +867,9 @@ function Internet({ simple }: { simple: boolean }): ReactElement {
   const right = cx + r - inset;
   return (
     <>
-      {/* globe circle — outline only (no fill); fill="none" is asserted in tests */}
-      <circle cx={cx} cy={cy} r={r} fill="none" stroke={C.edge} strokeWidth={ring} />
+      {/* globe circle — outline only (no fill); fill="none" is asserted in tests.
+          Accent stroke: C.edge is 18 % alpha in the dark theme and the ring vanishes. */}
+      <circle cx={cx} cy={cy} r={r} fill="none" stroke={C.accent} strokeWidth={ring} />
       <line
         x1={left}
         y1={cy}
