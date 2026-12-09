@@ -413,17 +413,21 @@ export const weatherStyles = `
 @media (hover:hover){.wx-hour-column:hover:not([aria-pressed='true']) .wx-hour-tile{background:var(--hb-s2)}}
 .wx-hour-chart{position:absolute;inset:auto 0 0;height:var(--wx-hour-plot);pointer-events:none}
 .wx-hour-chart svg{position:relative;display:block;width:100%;height:100%}
-/* Night is a faint tint behind the plot, anchored to the baseline; it lives only inside its own columns. */
+/* Night is a tint behind the plot, exactly over its own columns; a 12px ramp softens dusk and dawn
+   inside the first and last night hour. Dark cards get a flat indigo tone (about 5 L* above the card),
+   light cards keep the faint grey wash anchored to the baseline. */
 .wx-hour-night{
-  --wx-hour-night-ink:color-mix(in srgb,var(--hb-t1) 5%,transparent);
-  --wx-hour-night-taper:min(50%,var(--wx-hour-step) / 2);
+  --wx-hour-night-taper:min(50%,12px);
   --wx-hour-night-start:var(--wx-hour-night-taper);
   --wx-hour-night-end:var(--wx-hour-night-taper);
   position:absolute;top:0;z-index:0;
-  background:linear-gradient(180deg,transparent 8%,var(--wx-hour-night-ink));
+  background:var(--wx-hour-night-fill);
   -webkit-mask-image:linear-gradient(90deg,transparent,#000 var(--wx-hour-night-start),#000 calc(100% - var(--wx-hour-night-end)),transparent);
   mask-image:linear-gradient(90deg,transparent,#000 var(--wx-hour-night-start),#000 calc(100% - var(--wx-hour-night-end)),transparent)
 }
+.wx-hour-card{--wx-hour-night-fill:color-mix(in srgb,#8fa3ff 8%,transparent)}
+[data-theme='light'] .wx-hour-card{--wx-hour-night-fill:linear-gradient(180deg,transparent 8%,color-mix(in srgb,var(--hb-t1) 5%,transparent))}
+@media (prefers-color-scheme:light){[data-theme='system'] .wx-hour-card{--wx-hour-night-fill:linear-gradient(180deg,transparent 8%,color-mix(in srgb,var(--hb-t1) 5%,transparent))}}
 .wx-hour-night[data-from-start]{--wx-hour-night-start:0px}
 .wx-hour-night[data-to-end]{--wx-hour-night-end:0px}
 .wx-hour-probability{fill:color-mix(in srgb,var(--wx-rain-ink) 18%,transparent)}

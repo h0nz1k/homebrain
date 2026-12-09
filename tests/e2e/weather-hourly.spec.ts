@@ -89,6 +89,19 @@ async function expectSmoothFade(page: Page, card: Locator) {
   });
 }
 
+/** WCAG relative luminance of an sRGB triple. */
+const luminance = (rgb: number[]) => {
+  const [r, g, b] = rgb.map((v) => {
+    const c = v / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+};
+/** CIE L* (0–100), the scale for "a few percent lighter". */
+const lightness = (rgb: number[]) => {
+  const y = luminance(rgb);
+  return y > 0.008856 ? 116 * Math.cbrt(y) - 16 : 903.3 * y;
+};
 const distance = (a: number[], b: number[]) => Math.max(...a.map((v, i) => Math.abs(v - b[i]!)));
 
 for (const theme of ['light', 'dark']) {
@@ -241,6 +254,12 @@ for (const theme of ['light', 'dark']) {
               Node.DOCUMENT_POSITION_FOLLOWING,
           ),
           nights: cols.map((col) => col.hasAttribute('data-wx-night')),
+          // The band and the moon icons read the same sun data, so they begin in the same column.
+          firstBand: cols.findIndex(
+            (col) => Math.abs(col.getBoundingClientRect().left - boxes[0]!.left) < 1,
+          ),
+          firstMoon: cols.findIndex((col) => col.querySelector('.wx-ic-moon')),
+          bandLeft: boxes[0]!.left,
           background: { x: el.closest('.wx-hour-card')!.getBoundingClientRect().left + 5, y },
           centers: cols.map((col) => ({ x: center(col), y })),
           curveTop: plot.top,
@@ -271,8 +290,28 @@ for (const theme of ['light', 'dark']) {
         ]);
         expect(distance(day!, background!)).toBeLessThanOrEqual(1);
         // Night is a tint, not a block: visible, yet within a few percent of the card colour.
-        expect(distance(shaded!, background!)).toBeGreaterThanOrEqual(4);
-        expect(distance(shaded!, background!)).toBeLessThanOrEqual(14);
+        const nightLift = lightness(shaded!) - lightness(background!);
+        if (theme === 'dark') {
+          expect(nightLift).toBeGreaterThanOrEqual(4);
+          expect(nightLift).toBeLessThanOrEqual(6.5);
+        } else {
+          expect(distance(shaded!, background!)).toBeGreaterThanOrEqual(4);
+          expect(distance(shaded!, background!)).toBeLessThanOrEqual(14);
+        }
+        expect(night.firstBand).toBe(night.firstMoon);
+        // Dusk is a ramp starting at the column edge: no pixel-to-pixel luminance jump above 10 %.
+        const edge = await pixels(
+          page,
+          Array.from({ length: 24 }, (_, i) => ({
+            x: night.bandLeft - 4 + i,
+            y: night.centers[0]!.y,
+          })),
+        );
+        edge.slice(1).forEach((rgb, i) => {
+          const [a, b] = [luminance(edge[i]!), luminance(rgb)];
+          expect(Math.abs(b - a) / Math.min(a, b)).toBeLessThanOrEqual(0.1);
+        });
+        expect(lightness(edge.at(-1)!) - lightness(edge[0]!)).toBeGreaterThan(nightLift - 1);
         const chroma = (rgb: number[]) => Math.max(...rgb) - Math.min(...rgb);
         const strongest = (column: number[][]) =>
           column.reduce((best, rgb) => (chroma(rgb) > chroma(best) ? rgb : best));
