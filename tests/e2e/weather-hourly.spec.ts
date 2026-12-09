@@ -394,6 +394,19 @@ for (const theme of ['light', 'dark']) {
         await expect(card.locator('.wx-hour-peak')).toBeInViewport({ ratio: 1 });
         // The frost day is scrolled mid-strip: same ramp on the right, no block or hard edge.
         await expectSmoothFade(page, card);
+        // Scrolled columns snap to the left edge; the left ramp must not dim the first label.
+        const leftLabel = await scroll.evaluate((el) => {
+          const left = el.getBoundingClientRect().left;
+          const fade = parseFloat(
+            getComputedStyle(el.parentElement!).getPropertyValue('--wx-hour-fade-left'),
+          );
+          const labels = Array.from(el.querySelectorAll('.wx-hour-time'), (label) =>
+            label.getBoundingClientRect(),
+          ).filter((box) => box.right > left);
+          return { scrolled: el.scrollLeft > 0, clearance: labels[0]!.left - left - fade };
+        });
+        expect(leftLabel.scrolled).toBe(true);
+        expect(leftLabel.clearance).toBeGreaterThanOrEqual(0);
         await screenshot(page, `mraz-${theme}`);
       }
     }

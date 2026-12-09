@@ -452,6 +452,8 @@ export const weatherStyles = `
   .wx-hour-card{--wx-hour-inset:12px;--wx-hour-plot:60px;--wx-hour-peak-offset:5px}
   /* Six full hours; the seventh fits whole and dissolves under a fade exactly one column wide. */
   .wx-hour-viewport{--wx-hour-step:calc((100cqi - 2 * var(--wx-hour-inset)) / 7);--wx-hour-fade-right:var(--wx-hour-step)}
+  /* Columns snap to the left edge; a short ramp there keeps the first hour label fully legible. */
+  .wx-hour-viewport[data-start='false']{--wx-hour-fade-left:10px}
   .wx-hour-card>.wx-ch{display:grid;gap:2px}
   .wx-hour-nav{display:none}
   .wx-hour-actions,.wx-hour-actions .wx-hour-now-button{min-height:36px}
