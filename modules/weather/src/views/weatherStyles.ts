@@ -419,7 +419,7 @@ export const weatherStyles = `
 .wx-hour-chart{position:absolute;inset:auto 0 0;height:var(--wx-hour-plot);pointer-events:none}
 .wx-hour-chart svg{position:relative;display:block;width:100%;height:100%}
 /* Night is a tint behind the plot, exactly over its own columns; a 12px ramp softens dusk and dawn
-   inside the first and last night hour. Dark cards get a flat indigo tone (about 5 L* above the card),
+   inside the first and last night hour. Dark cards get an indigo tone (about 5 L* above the card, soft at the top),
    light cards keep the faint grey wash anchored to the baseline. */
 .wx-hour-night{
   --wx-hour-night-taper:min(50%,12px);
@@ -430,7 +430,7 @@ export const weatherStyles = `
   -webkit-mask-image:linear-gradient(90deg,transparent,#000 var(--wx-hour-night-start),#000 calc(100% - var(--wx-hour-night-end)),transparent);
   mask-image:linear-gradient(90deg,transparent,#000 var(--wx-hour-night-start),#000 calc(100% - var(--wx-hour-night-end)),transparent)
 }
-.wx-hour-card{--wx-hour-night-fill:color-mix(in srgb,#8fa3ff 8%,transparent)}
+.wx-hour-card{--wx-hour-night-fill:linear-gradient(180deg,transparent,color-mix(in srgb,#8fa3ff 8%,transparent) 35%)}
 [data-theme='light'] .wx-hour-card{--wx-hour-night-fill:linear-gradient(180deg,transparent 8%,color-mix(in srgb,var(--hb-t1) 5%,transparent))}
 @media (prefers-color-scheme:light){[data-theme='system'] .wx-hour-card{--wx-hour-night-fill:linear-gradient(180deg,transparent 8%,color-mix(in srgb,var(--hb-t1) 5%,transparent))}}
 .wx-hour-night[data-from-start]{--wx-hour-night-start:0px}
