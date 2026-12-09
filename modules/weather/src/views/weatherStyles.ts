@@ -377,6 +377,11 @@ export const weatherStyles = `
 .wx-hour-card{--wx-hour-inset:16px;--wx-hour-tile:83px;--wx-hour-plot:76px;container-type:inline-size;padding-inline:0}
 .wx-hour-card>.wx-ch,.wx-hour-card>.wx-empty,.wx-hour-viewport,.wx-hour-detail{margin-inline:var(--wx-hour-inset)}
 .wx-hour-card>.wx-ch{align-items:center}
+/* Secondary text on the dark card is a step lighter than the global grey (about 9.8:1 instead of 8:1). */
+.wx-hour-card{--wx-hour-ink2:#b8c0cc}
+[data-theme='light'] .wx-hour-card{--wx-hour-ink2:var(--hb-t2)}
+@media (prefers-color-scheme:light){[data-theme='system'] .wx-hour-card{--wx-hour-ink2:var(--hb-t2)}}
+.wx-hour-card :is(.wx-cs,.wx-t2,.wx-hour-time,.wx-hour-zero-label){color:var(--wx-hour-ink2)}
 .wx-hour-card .wx-ct{font-size:14px}
 .wx-hour-actions,.wx-hour-nav{display:flex;align-items:center;gap:6px}
 .wx-hour-actions{flex-wrap:wrap;gap:8px 12px}

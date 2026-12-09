@@ -43,17 +43,25 @@ async function pixels(page: Page, points: Point[]) {
  * mask for one screenshot and its remaining share of colour is the mask alpha. Returns alpha at
  * the given distances from the right edge.
  */
-async function rightFade(page: Page, card: Locator, offsets: number[]) {
+async function rightFade(
+  page: Page,
+  card: Locator,
+  offsets: number[],
+  layer: '.wx-hour-viewport' | '.wx-hour-chart' = '.wx-hour-viewport',
+) {
   const viewport = card.locator('.wx-hour-viewport');
-  const box = await viewport.evaluate((el: HTMLElement) => {
+  // In the chart layer the sheet sits above the SVG, so it fades only if the plot is masked too.
+  const box = await viewport.evaluate((el: HTMLElement, layer) => {
+    const host = el.matches(layer) ? el : el.querySelector<HTMLElement>(layer)!;
     const sheet = document.createElement('div');
     sheet.dataset.probe = 'fade';
     sheet.style.cssText = 'position:absolute;inset:0;z-index:5;background:rgb(255 0 255)';
-    el.style.position = 'relative';
-    el.append(sheet);
+    if (host === el) el.style.position = 'relative';
+    host.append(sheet);
     const bounds = el.getBoundingClientRect();
-    return { right: bounds.right, y: bounds.top + bounds.height / 2 };
-  });
+    const plot = host.getBoundingClientRect();
+    return { right: bounds.right, y: plot.top + plot.height / 2 };
+  }, layer);
   const [background, ...samples] = await pixels(page, [
     { x: box.right + 6, y: box.y },
     ...offsets.map((offset) => ({ x: box.right - offset, y: box.y })),
@@ -78,15 +86,18 @@ async function expectSmoothFade(page: Page, card: Locator) {
     .evaluate((el) => getComputedStyle(el).maskImage);
   expect(mask.match(/gradient/g)).toEqual(['gradient']);
   expect(mask).toMatch(/^linear-gradient/);
-  const [solid, ...ramp] = await rightFade(page, card, [60, 46, 38, 30, 22, 14, 6, 1]);
-  expect(solid).toBeGreaterThan(0.98);
-  expect(ramp[0]).toBeGreaterThan(0.85);
-  expect(ramp.at(-1)).toBeLessThan(0.1);
-  [solid!, ...ramp].reduce((previous, alpha) => {
-    expect(alpha).toBeLessThanOrEqual(previous);
-    expect(previous - alpha).toBeLessThanOrEqual(0.35);
-    return alpha;
-  });
+  // The same ramp must hold over the columns and over the SVG plot (curve, area, bars).
+  for (const layer of ['.wx-hour-viewport', '.wx-hour-chart'] as const) {
+    const [solid, ...ramp] = await rightFade(page, card, [60, 46, 38, 30, 22, 14, 6, 1], layer);
+    expect(solid).toBeGreaterThan(0.98);
+    expect(ramp[0]).toBeGreaterThan(0.85);
+    expect(ramp.at(-1)).toBeLessThan(0.1);
+    [solid!, ...ramp].reduce((previous, alpha) => {
+      expect(alpha).toBeLessThanOrEqual(previous);
+      expect(previous - alpha).toBeLessThanOrEqual(0.35);
+      return alpha;
+    });
+  }
 }
 
 /** WCAG relative luminance of an sRGB triple. */
@@ -243,6 +254,19 @@ for (const theme of ['light', 'dark']) {
           .map((node) => node.textContent),
       );
       expect(tiny).toEqual([]);
+      // Secondary text (summary, hour labels, detail extras) meets WCAG AA on the card.
+      const secondary = await card.evaluate((el) => ({
+        card: getComputedStyle(el).backgroundColor,
+        texts: Array.from(
+          el.querySelectorAll('.wx-ch .wx-cs, .wx-hour-time, .wx-hour-detail .wx-t2'),
+          (node) => getComputedStyle(node).color,
+        ),
+      }));
+      expect(secondary.texts.length).toBeGreaterThan(3);
+      const [cardInk, ...texts] = await rgb(page, [secondary.card, ...secondary.texts]);
+      expect(Math.min(...texts.map((text) => contrast(text, cardInk!)))).toBeGreaterThanOrEqual(
+        4.5,
+      );
 
       await card.scrollIntoViewIfNeeded();
       await expect(card.locator('.wx-hour-peak').first()).toBeInViewport({ ratio: 1 });
