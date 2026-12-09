@@ -26,6 +26,7 @@ import {
   hourlyDetailTime,
   hourlyMillimetres,
   hourlyWindow,
+  wet,
   isCurrentHour,
 } from './hourly.js';
 import { chartTimeMarks } from './chartTime.js';
@@ -1562,7 +1563,7 @@ function MeteogramCard({
                   const previous = i === 0 ? undefined : Date.parse(hours[i - 1]!.t);
                   const current = isCurrentHour(time, now);
                   const probability = hour.pop == null ? null : nf(hour.pop * 100, 0);
-                  const showProbability = (hour.precip ?? 0) >= 0.1 || (hour.pop ?? 0) >= 0.2;
+                  const showProbability = wet(hour);
                   return (
                     <button
                       key={hour.t}

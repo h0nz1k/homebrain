@@ -25,6 +25,13 @@ export function hourlyWindow(hourly: BlendPoint[], now: number, date: string | n
   });
 }
 
+/**
+ * Hours that show a precipitation percentage in the strip. The probability area follows the same
+ * rule, so it never spreads into dry hours; it says nothing about how much falls.
+ */
+export const wet = (hour: Pick<BlendPoint, 'precip' | 'pop'>) =>
+  (hour.precip ?? 0) >= 0.1 || (hour.pop ?? 0) >= 0.2;
+
 /** Keep the temperature scale fixed for the entire strip, including its off-screen samples. */
 export function temperatureAxis(values: (number | null)[]) {
   const temps = values.filter((value): value is number => value != null && Number.isFinite(value));

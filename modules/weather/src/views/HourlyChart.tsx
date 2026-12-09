@@ -1,6 +1,6 @@
 import type { BlendPoint } from '../contract.js';
 import { smoothPath, type Pt } from './curve.js';
-import { hourlyMillimetres, temperatureAxis } from './hourly.js';
+import { hourlyMillimetres, temperatureAxis, wet } from './hourly.js';
 
 const STEP = 100;
 const HEIGHT = 76;
@@ -8,6 +8,9 @@ const BASE = 70;
 const PRECIP_HEIGHT = 24;
 const TEMP_TOP = 13;
 const TEMP_HEIGHT = 13;
+/** About 3 CSS px even on the 60px mobile plot, so a likely shower is never invisible. */
+const MIN_BAR = 4;
+const LIKELY = 0.3;
 const center = (index: number) => (index + 0.5) * STEP;
 
 /** Keep discontinuities in the source visible when an hour has no value. */
@@ -75,9 +78,11 @@ export function HourlyChart({
   const tempY = (value: number) => TEMP_TOP + (axis?.position(value) ?? 0) * TEMP_HEIGHT;
   const zero = axis && axis.low <= 0 && axis.high >= 0 ? tempY(0) : null;
   const temperature = series(hours, (hour) => hour.t2m, tempY);
+  // The probability area covers only wet hours (the same ones that show a percentage), so the
+  // smoothing never grows a slope into the dry hour before or after a shower.
   const probability = series(
     hours,
-    (hour) => hour.pop,
+    (hour) => (wet(hour) ? hour.pop : null),
     (pop) => BASE - pop * PRECIP_HEIGHT,
   );
   const peaks = precipitationPeaks(hours);
@@ -120,9 +125,10 @@ export function HourlyChart({
         {temperature.map((run) => (
           <path key={run[0]![0]} className="wx-hour-curve" d={smoothPath(run)} />
         ))}
-        {hours.map(({ t, precip, condition }, i) => {
-          if (precip == null || precip <= 0) return null;
-          const bar = ratio(precip);
+        {hours.map(({ t, precip, pop, condition }, i) => {
+          const likely = (pop ?? 0) >= LIKELY;
+          if (!likely && (precip == null || precip <= 0)) return null;
+          const bar = Math.max(ratio(precip ?? 0), likely ? MIN_BAR : 0);
           return (
             <rect
               key={t}

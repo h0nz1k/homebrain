@@ -436,7 +436,11 @@ export const weatherStyles = `
 .wx-hour-zero{stroke:var(--hb-t2);stroke-opacity:.55;stroke-dasharray:4 4}
 .wx-hour-guide{stroke:var(--hb-ac);stroke-opacity:.55;stroke-width:1.5}
 .wx-hour-curve{stroke:var(--wx-hour-curve);stroke-width:2.5;stroke-linecap:round}
-.wx-hour-bar{fill:var(--wx-rain-ink);opacity:.78}
+.wx-hour-bar{fill:var(--wx-hour-bar);opacity:var(--wx-hour-bar-opacity)}
+/* On a dark card the bars sit clearly above the probability area: lighter and fully opaque. */
+.wx-hour-card{--wx-hour-bar:#8fd3ff;--wx-hour-bar-opacity:1}
+[data-theme='light'] .wx-hour-card{--wx-hour-bar:var(--wx-rain-ink);--wx-hour-bar-opacity:.78}
+@media (prefers-color-scheme:light){[data-theme='system'] .wx-hour-card{--wx-hour-bar:var(--wx-rain-ink);--wx-hour-bar-opacity:.78}}
 .wx-hour-bar--snow{fill:var(--wx-snow-ink);opacity:1}
 .wx-hour-dot{position:absolute;transform:translate(-50%,-50%);width:6px;height:6px;border:1.5px solid var(--wx-hour-curve);border-radius:50%;background:var(--hb-s1)}
 .wx-hour-dot.is-selected{width:8px;height:8px;border-width:2px}
