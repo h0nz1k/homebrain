@@ -374,7 +374,7 @@ export const weatherStyles = `
 [data-theme='light'] :is(.wx-ic-snow,.wx-hour-card){--wx-snow-ink:#6746a0}
 @media (prefers-color-scheme:light){[data-theme='system'] :is(.wx-ic-snow,.wx-hour-card){--wx-snow-ink:#6746a0}}
 .wx-ic-snow{stroke:var(--wx-snow-ink)}
-.wx-hour-card{--wx-hour-inset:16px;--wx-hour-tile:83px;--wx-hour-plot:76px;--wx-hour-curve:var(--wx-rain-ink);container-type:inline-size;padding-inline:0}
+.wx-hour-card{--wx-hour-inset:16px;--wx-hour-tile:83px;--wx-hour-plot:76px;container-type:inline-size;padding-inline:0}
 .wx-hour-card>.wx-ch,.wx-hour-card>.wx-empty,.wx-hour-viewport,.wx-hour-detail{margin-inline:var(--wx-hour-inset)}
 .wx-hour-card>.wx-ch{align-items:center}
 .wx-hour-card .wx-ct{font-size:14px}
@@ -442,8 +442,14 @@ export const weatherStyles = `
 [data-theme='light'] .wx-hour-card{--wx-hour-bar:var(--wx-rain-ink);--wx-hour-bar-opacity:.78}
 @media (prefers-color-scheme:light){[data-theme='system'] .wx-hour-card{--wx-hour-bar:var(--wx-rain-ink);--wx-hour-bar-opacity:.78}}
 .wx-hour-bar--snow{fill:var(--wx-snow-ink);opacity:1}
-.wx-hour-dot{position:absolute;transform:translate(-50%,-50%);width:6px;height:6px;border:1.5px solid var(--wx-hour-curve);border-radius:50%;background:var(--hb-s1)}
+.wx-hour-dot{position:absolute;transform:translate(-50%,-50%);width:6px;height:6px;border:1.5px solid var(--wx-hour-curve);border-radius:50%;background:var(--wx-hour-dot-fill)}
 .wx-hour-dot.is-selected{width:8px;height:8px;border-width:2px}
+/* Dark cards draw temperature in amber, apart from the blue precipitation, with solid dots;
+   light cards keep the blue line with hollow dots. */
+.wx-hour-card{--wx-hour-curve:#f5b44a;--wx-hour-dot-fill:var(--wx-hour-curve)}
+[data-theme='light'] .wx-hour-card{--wx-hour-curve:var(--wx-rain-ink);--wx-hour-dot-fill:var(--hb-s1)}
+@media (prefers-color-scheme:light){[data-theme='system'] .wx-hour-card{--wx-hour-curve:var(--wx-rain-ink);--wx-hour-dot-fill:var(--hb-s1)}}
+.wx-hour-dot.is-selected{box-shadow:0 0 0 2px var(--hb-s1)}
 .wx-hour-peak,.wx-hour-zero-label{z-index:1;font-size:11px;line-height:1.2;font-weight:650;white-space:nowrap;color:var(--hb-t1);background:var(--hb-s1);border-radius:4px;padding:1px 3px}
 .wx-hour-peak{position:absolute;transform:translateX(-50%)}
 .wx-hour-zero-level{position:absolute;inset-inline:0;transform:translateY(calc(-100% - 1px));display:flow-root}

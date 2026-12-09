@@ -97,6 +97,31 @@ const luminance = (rgb: number[]) => {
   });
   return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
 };
+/** WCAG contrast ratio of two sRGB triples. */
+const contrast = (a: number[], b: number[]) => {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (hi! + 0.05) / (lo! + 0.05);
+};
+
+/**
+ * Resolve CSS colours (including color-mix and alpha) to the sRGB they paint over the page canvas
+ * colour behind them; a translucent colour is composited over `under` (default: opaque card).
+ */
+async function rgb(page: Page, colors: string[], under = '#111418') {
+  return page.evaluate(
+    ({ colors, under }) => {
+      const context = document.createElement('canvas').getContext('2d')!;
+      return colors.map((color) => {
+        context.fillStyle = under;
+        context.fillRect(0, 0, 1, 1);
+        context.fillStyle = color;
+        context.fillRect(0, 0, 1, 1);
+        return Array.from(context.getImageData(0, 0, 1, 1).data.slice(0, 3));
+      });
+    },
+    { colors, under },
+  );
+}
 /** CIE L* (0–100), the scale for "a few percent lighter". */
 const lightness = (rgb: number[]) => {
   const y = luminance(rgb);
@@ -319,6 +344,33 @@ for (const theme of ['light', 'dark']) {
         const nightStroke = strongest(curves.slice(dayCurve.length));
         expect(chroma(dayStroke)).toBeGreaterThan(60);
         expect(distance(nightStroke, dayStroke)).toBeLessThanOrEqual(8);
+        if (theme === 'dark') {
+          // Temperature is amber, apart from the blue precipitation, and its dots are solid.
+          const ink = await card.evaluate((el) => {
+            const style = (selector: string) => getComputedStyle(el.querySelector(selector)!);
+            return {
+              curve: style('.wx-hour-curve').stroke,
+              bar: style('.wx-hour-bar').fill,
+              area: style('.wx-hour-probability').fill,
+              dot: style('.wx-hour-dot').backgroundColor,
+              dotSize: parseFloat(style('.wx-hour-dot').width),
+              card: getComputedStyle(el).backgroundColor,
+            };
+          });
+          const [curve, bar, area, dot, cardInk] = await rgb(page, [
+            ink.curve,
+            ink.bar,
+            ink.area,
+            ink.dot,
+            ink.card,
+          ]);
+          expect(contrast(curve!, cardInk!)).toBeGreaterThanOrEqual(3);
+          expect(curve![0]! - curve![2]!).toBeGreaterThan(80);
+          expect(dot).toEqual(curve);
+          expect(ink.dotSize).toBeGreaterThanOrEqual(4);
+          // Bars stand out from the probability area painted over the same card.
+          expect(contrast(bar!, area!)).toBeGreaterThanOrEqual(3);
+        }
       }
       if (width <= 390) {
         expect(layout.snap).toBe('x mandatory');
