@@ -415,12 +415,12 @@ export const weatherStyles = `
 .wx-hour-chart svg{position:relative;display:block;width:100%;height:100%}
 /* Night is a faint tint behind the plot, anchored to the baseline; it lives only inside its own columns. */
 .wx-hour-night{
-  --wx-hour-night-ink:color-mix(in srgb,var(--hb-t1) 4.5%,transparent);
+  --wx-hour-night-ink:color-mix(in srgb,var(--hb-t1) 5%,transparent);
   --wx-hour-night-taper:min(50%,var(--wx-hour-step) / 2);
   --wx-hour-night-start:var(--wx-hour-night-taper);
   --wx-hour-night-end:var(--wx-hour-night-taper);
   position:absolute;top:0;z-index:0;
-  background:linear-gradient(180deg,transparent,var(--wx-hour-night-ink) 60%);
+  background:linear-gradient(180deg,transparent 8%,var(--wx-hour-night-ink));
   -webkit-mask-image:linear-gradient(90deg,transparent,#000 var(--wx-hour-night-start),#000 calc(100% - var(--wx-hour-night-end)),transparent);
   mask-image:linear-gradient(90deg,transparent,#000 var(--wx-hour-night-start),#000 calc(100% - var(--wx-hour-night-end)),transparent)
 }
