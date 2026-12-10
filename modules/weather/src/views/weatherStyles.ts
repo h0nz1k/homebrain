@@ -426,7 +426,8 @@ export const weatherStyles = `
 /* Night is one indigo band behind the whole column (icons and plot), down to the baseline. Dusk and
    dawn are 24px ramps centred on the edge of the first and last night hour, so the band is half
    strength exactly where the moon icons begin and end; the top dissolves too. The tone is an opaque
-   mix with the card (about 6 L* apart in both themes), so it reads as a tint, never as a grey block. */
+   mix with the card (about 12 L* apart on dark cards, 8 on light ones), so it is plainly visible yet
+   still a tint, never a grey block. */
 .wx-hour-night{
   --wx-hour-night-ramp:24px;
   --wx-hour-night-start:var(--wx-hour-night-ramp);
@@ -438,7 +439,7 @@ export const weatherStyles = `
   -webkit-mask-image:var(--wx-hour-night-mask);mask-image:var(--wx-hour-night-mask);
   -webkit-mask-composite:source-in;mask-composite:intersect
 }
-.wx-hour-card{--wx-hour-night-fill:color-mix(in srgb,#7480ff 12%,var(--hb-s1))}
+.wx-hour-card{--wx-hour-night-fill:color-mix(in srgb,#7480ff 20%,var(--hb-s1))}
 [data-theme='light'] .wx-hour-card{--wx-hour-night-fill:color-mix(in srgb,#4f5bd5 12%,var(--hb-s1))}
 @media (prefers-color-scheme:light){[data-theme='system'] .wx-hour-card{--wx-hour-night-fill:color-mix(in srgb,#4f5bd5 12%,var(--hb-s1))}}
 .wx-hour-night[data-from-start]{--wx-hour-night-start:0px}
