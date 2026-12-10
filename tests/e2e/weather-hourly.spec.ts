@@ -350,10 +350,10 @@ for (const theme of ['light', 'dark']) {
       expect(night.belowPlot).toBeLessThanOrEqual(0);
       expect(night.aboveColumns).toBeLessThan(1);
       expect(night.ramp).toBeGreaterThanOrEqual(24);
-      // The tone is plainly apart from the card (10–14 L* on dark, 5–9 on light), yet still a tint.
+      // The tone is plainly apart from the card (10–14 L* on dark, 8–11 on light), yet still a tint.
       const [nightFill, nightCard] = await rgb(page, [night.fill, night.card]);
       const tone = Math.abs(lightness(nightFill!) - lightness(nightCard!));
-      const [toneMin, toneMax] = theme === 'dark' ? [10, 14] : [5, 9];
+      const [toneMin, toneMax] = theme === 'dark' ? [10, 14] : [8, 11];
       expect(tone).toBeGreaterThanOrEqual(toneMin);
       expect(tone).toBeLessThanOrEqual(toneMax);
       if (theme === 'dark') expect(nightFill![2]! - nightFill![0]!).toBeGreaterThan(12);

@@ -407,7 +407,11 @@ export const weatherStyles = `
 .wx-hour-tile{width:100%;height:calc(var(--wx-hour-tile) - 4px);display:grid;grid-template-rows:16px 27px 14px 18px;place-items:center;border-radius:12px}
 .wx-hour-time,.wx-hour-pop{font-size:12px;font-weight:600;white-space:nowrap;line-height:1}
 .wx-hour-time{color:var(--hb-t2);padding-top:4px}
-.wx-hour-pop{color:var(--wx-rain-ink)}
+/* On light cards the percentage is a darker blue, so it keeps 4.5:1 over the lavender night band. */
+.wx-hour-card{--wx-hour-pop:var(--wx-rain-ink)}
+[data-theme='light'] .wx-hour-card{--wx-hour-pop:#0b5fa5}
+@media (prefers-color-scheme:light){[data-theme='system'] .wx-hour-card{--wx-hour-pop:#0b5fa5}}
+.wx-hour-pop{color:var(--wx-hour-pop)}
 .wx-hour-tile .wx-ic{width:26px;height:26px}
 .wx-hour-tile b{font-size:16px;font-weight:650;line-height:1}
 .wx-hour-column[data-clipped] :is(.wx-hour-time,.wx-hour-pop,b){visibility:hidden}
@@ -440,8 +444,8 @@ export const weatherStyles = `
   -webkit-mask-composite:source-in;mask-composite:intersect
 }
 .wx-hour-card{--wx-hour-night-fill:color-mix(in srgb,#7480ff 20%,var(--hb-s1))}
-[data-theme='light'] .wx-hour-card{--wx-hour-night-fill:color-mix(in srgb,#4f5bd5 12%,var(--hb-s1))}
-@media (prefers-color-scheme:light){[data-theme='system'] .wx-hour-card{--wx-hour-night-fill:color-mix(in srgb,#4f5bd5 12%,var(--hb-s1))}}
+[data-theme='light'] .wx-hour-card{--wx-hour-night-fill:color-mix(in srgb,#4f5bd5 15%,var(--hb-s1))}
+@media (prefers-color-scheme:light){[data-theme='system'] .wx-hour-card{--wx-hour-night-fill:color-mix(in srgb,#4f5bd5 15%,var(--hb-s1))}}
 .wx-hour-night[data-from-start]{--wx-hour-night-start:0px}
 .wx-hour-night[data-to-end]{--wx-hour-night-end:0px}
 .wx-hour-probability{fill:color-mix(in srgb,var(--wx-rain-ink) 18%,transparent)}
