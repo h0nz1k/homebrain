@@ -2,11 +2,18 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import type { ModuleViewProps } from '@homebrain/ha-client';
 import { mockHeatingAdvisor } from '../../../../apps/panel/dev/mocks/heating/advisor.js';
+import { FaultsTab } from './HeatingView/FaultsTab.js';
 import HeatingView from './HeatingView/index.js';
 
 const base = {} as ModuleViewProps;
 import { setHeatingApiFactory } from '../api.js';
-import { createMockHeatingApi, type HeatingScenario } from '../mock.js';
+import { formatFaultTime } from '../faultHistory.js';
+import {
+  buildMockSnapshot,
+  createMockHeatingApi,
+  type HeatingFaultHistoryMode,
+  type HeatingScenario,
+} from '../mock.js';
 
 function mount(scenario: HeatingScenario, rooms = 4, path = '') {
   const api = createMockHeatingApi({ scenario, rooms });
@@ -77,6 +84,80 @@ it('season run median is explicitly approximate hourly data', async () => {
   mount('heating', 0, '/sezony');
   await waitFor(() => expect(screen.getAllByTestId('heating-season')).toHaveLength(10));
   expect(screen.getAllByText('Medián délky běhu (hodinová data, orientační)')).toHaveLength(10);
+});
+
+describe('Historie poruch (Poruchy a upozornění)', () => {
+  function mountFaults(faultHistory: HeatingFaultHistoryMode) {
+    setHeatingApiFactory(() => createMockHeatingApi({ scenario: 'idle', faultHistory }));
+    return render(<HeatingView {...base} route={{ path: '/poruchy' }} />);
+  }
+
+  it('lists the regulation log newest first and fired counters prominently', async () => {
+    mountFaults('records');
+    const card = await screen.findByTestId('heating-fault-history');
+    expect(card.querySelector('h3')?.textContent).toBe('Historie poruch');
+    const rows = screen.getAllByTestId('heating-fault-record');
+    expect(rows).toHaveLength(4);
+    expect(rows[0]?.textContent).toMatch(/^\d{1,2}\. \d{1,2}\. \d{4} 3:46 – Porucha napájení$/);
+    expect(rows[3]?.textContent).toContain('Porucha č. 17');
+    expect(rows[3]?.textContent).toMatch(/\d{4} 14:05/); // year always present
+    const counters = screen.getByTestId('heating-fault-counters');
+    const quiet = screen.getByTestId('heating-fault-counters-quiet');
+    const fired = [...counters.querySelectorAll('[data-testid="heating-fault-counter"]')].filter(
+      (li) => !quiet.contains(li),
+    );
+    expect(fired.map((li) => li.textContent)).toEqual([
+      'MAX tlak výtlačných par2×',
+      'MIN tlak sacích par1×',
+    ]);
+    expect(quiet.hasAttribute('open')).toBe(false);
+    expect(quiet.querySelector('summary')?.textContent).toBe('Bez výskytu: 2');
+    expect(screen.queryByTestId('heating-fault-history-empty')).toBeNull();
+  });
+
+  it('empty log says so and collapses the all-zero counters', async () => {
+    mountFaults('empty');
+    const empty = await screen.findByTestId('heating-fault-history-empty');
+    expect(empty.textContent).toBe('Žádné zaznamenané poruchy');
+    expect(screen.queryAllByTestId('heating-fault-record')).toHaveLength(0);
+    expect(
+      screen.getByTestId('heating-fault-counters-quiet').querySelector('summary')?.textContent,
+    ).toBe('Žádný havarijní stav nenastal (4 čítače)');
+  });
+
+  it('active fault card shows the start with year, same formatter as the log', async () => {
+    setHeatingApiFactory(() => createMockHeatingApi({ scenario: 'fault-warning' }));
+    render(<HeatingView {...base} route={{ path: '/poruchy' }} />);
+    const since = await screen.findByTestId('heating-fault-since');
+    const iso = since.querySelector('time')?.getAttribute('datetime') ?? '';
+    expect(since.textContent).toBe(`od ${formatFaultTime(iso)}`);
+    expect(since.textContent).toMatch(/^od \d{1,2}\. \d{1,2}\. \d{4} [1-9]?\d:\d{2}$/);
+  });
+
+  it.each([
+    ['winter evening', '2026-12-08T16:51:00Z', '8. 12. 2026 17:13'],
+    ['DST change, first 2:30 (CEST)', '2026-10-25T01:08:00Z', '25. 10. 2026 2:30'],
+    ['DST change, second 2:30 (CET)', '2026-10-25T02:08:00Z', '25. 10. 2026 2:30'],
+  ])('one fault, one time: Upozornění and the fault card agree (%s)', (_c, now, shown) => {
+    const snap = buildMockSnapshot('fault-warning', 0, Date.parse(now));
+    render(<FaultsTab snap={snap} />);
+    const alertSince = screen.getByTestId('heating-alert-since');
+    const faultSince = screen.getByTestId('heating-fault-since');
+    expect(faultSince.textContent).toBe(`od ${shown}`);
+    expect(alertSince.textContent).toBe(`od ${shown}`);
+    expect(alertSince.querySelector('time')?.getAttribute('datetime')).toBe(
+      faultSince.querySelector('time')?.getAttribute('datetime'),
+    );
+    const body = screen.getByTestId('heating-alerts-list').querySelector('p')?.textContent;
+    expect(body).toBe(`Nízký tlak sání od ${shown}. Potvrďte ji na panelu čerpadla.`);
+  });
+
+  it('older map without the sections: no card, the rest of the tab is unchanged', async () => {
+    mountFaults('unmapped');
+    await screen.findByTestId('heating-faults-ok');
+    expect(screen.getByText('Co hlídáme')).not.toBeNull();
+    expect(screen.queryByTestId('heating-fault-history')).toBeNull();
+  });
 });
 
 describe('Doporučení', () => {

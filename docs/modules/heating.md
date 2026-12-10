@@ -91,6 +91,31 @@ Top-level map option `plc_utc_offset_minutes` (default `60`): the fixed UTC offs
 clock (Foxtrot clocks usually stay on winter time all year). Program times are PLC wall-clock
 times; the payload converts every day of the week with that day's own local offset (DST).
 
+### Fault history and emergency counters (optional map sections)
+
+`fault_history: {page, entries: [{time, code}, …]}` reads the regulation's own fault log:
+`time` = LREAL seconds since 1970 on the PLC clock (no zone; converted to UTC with
+`plc_utc_offset_minutes`), `code` = USINT fault number (0 = empty slot). Number N takes the
+label of the `faults:` key `f_NN` (`f_3` or `f_03`), otherwise `Porucha č. N`.
+`fault_counters: [{key, label, page, var}]` reads emergency-state counters (INT, number of
+occurrences); `key` is `[a-z0-9_]` and ends up in the entity id. Both pages join the normal
+polling (`pages:` intervals apply); nothing is ever written. A map without the sections works
+unchanged and the panel hides the card.
+
+- Payload: `fault_history = [{ts, code, label}]` newest first (`ts` ISO UTC or `null` when the
+  regulation stored no usable time), `fault_counters = [{key, label, value}]`; both `null`
+  when the section is missing or its page is not readable (so "no rows" never means "unknown").
+  Not in the kiosk subset.
+- Entities: `sensor.heating_last_fault` (state = label of the newest row or
+  `Žádná zaznamenaná porucha`, attributes `time`, `code`) and
+  `sensor.heating_fault_counter_<key>` (`state_class: total_increasing`).
+- Change log (`homebrain/heating/changes`): a new log row → key `fault_history`
+  (`new` = label), a grown counter → key `fault_counter:<key>` (`old` → `new`). The first read,
+  a counter reset or an unreadable page only re-seeds the baseline. No notifications.
+- Panel: card „Historie poruch“ on the „Poruchy a upozornění“ tab (Prague time
+  `22. 11. 3:46 – …`, with the year for older rows); fired counters prominent, zero ones
+  collapsed. Dev mock: `?topeni=…&historie=prazdna|stara`.
+
 Schedules may set `format: start_duration` (default `start_end`): each pair is then
 `[start_var, run_time_var]` (run time `hh:mm`, `00:00` = slot off), e.g. pool filtration.
 A schedule whose `key` starts with `pool` is shown in the pool card, the others in the weekly

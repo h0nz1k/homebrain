@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { navigateTab, type ModuleViewProps } from '@homebrain/ha-client';
 import { Card, EmptyState, SegmentedControl, Skeleton } from '@homebrain/ui';
 import { getHeatingApi } from '../../api.js';
@@ -12,12 +12,14 @@ import { SeasonsTab } from './SeasonsTab.js';
 import { TrendsTab } from './TrendsTab.js';
 import { TABS, tabFromRoute, type TabId } from './tabs.js';
 import { ago, nowMs } from './time.js';
+import { useActiveTabInView } from './useActiveTabInView.js';
 import { useHeating } from './useHeating.js';
 
 export default function HeatingView({ connection, route, kiosk }: ModuleViewProps) {
   const api = useMemo(() => getHeatingApi(connection), [connection]);
   const [tab, setTab] = useState<TabId>(() => tabFromRoute(route?.path));
   const { snap, error } = useHeating(kiosk ? null : api);
+  const headRef = useRef<HTMLElement>(null);
   const selectTab = (next: TabId) => {
     setTab(next);
     try {
@@ -69,11 +71,12 @@ export default function HeatingView({ connection, route, kiosk }: ModuleViewProp
       ) : (
         <FaultsTab snap={snap} />
       );
-  const showTabs = !kiosk && snap && snap.source !== 'unconfigured';
+  const showTabs = !kiosk && !!snap && snap.source !== 'unconfigured';
+  useActiveTabInView(headRef, tab, showTabs);
   return (
     <div className="ht" data-testid="heating-view">
       <style>{heatingStyles}</style>
-      <header className="ht-head">
+      <header className="ht-head" ref={headRef}>
         <h1 className="hb-sr-only">Topení</h1>
         {showTabs && (
           <SegmentedControl

@@ -197,6 +197,54 @@ class HeatingAlertsSensor(_HeatingEntity, SensorEntity):
         return {"alerts": items}
 
 
+class HeatingLastFaultSensor(_HeatingEntity, SensorEntity):
+    """Newest row of the regulation's own fault log (only with ``fault_history`` in the map).
+
+    Read-only mirror: it never acknowledges or clears anything on the PLC.
+    """
+
+    def __init__(self, poller: HeatingPoller) -> None:
+        super().__init__(
+            poller, "last_fault", "sensor", KeySpec("text", None, None, "Poslední porucha")
+        )
+        self._attr_icon = "mdi:alert-circle-outline"
+
+    @property
+    def available(self) -> bool:
+        return self._poller.fault_history() is not None
+
+    @property
+    def native_value(self) -> str | None:
+        rows = self._poller.fault_history() or []
+        return rows[0]["label"] if rows else "Žádná zaznamenaná porucha"
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        rows = self._poller.fault_history() or []
+        return {"time": rows[0]["ts"], "code": rows[0]["code"]} if rows else {}
+
+
+class HeatingFaultCounterSensor(_HeatingEntity, SensorEntity):
+    """How often the regulation entered one emergency state (its own counter, read-only)."""
+
+    _attr_state_class = SensorStateClass.TOTAL_INCREASING
+
+    def __init__(self, poller: HeatingPoller, key: str, label: str) -> None:
+        super().__init__(
+            poller, f"fault_counter_{key}", "sensor", KeySpec("num", None, None, label)
+        )
+        self._counter_key = key
+        self._attr_icon = "mdi:counter"
+
+    @property
+    def available(self) -> bool:
+        return self._poller.fault_counter(self._counter_key) is not None
+
+    @property
+    def native_value(self) -> int | None:
+        return self._poller.fault_counter(self._counter_key)
+
+
 class HeatingProblemBinarySensor(_HeatingEntity, BinarySensorEntity):
     def __init__(self, poller: HeatingPoller) -> None:
         super().__init__(
@@ -232,6 +280,11 @@ def build_entities(poller: HeatingPoller, platform: str) -> list[Entity]:
     if platform == "sensor":
         out.append(HeatingActivitySensor(poller))
         out.append(HeatingAlertsSensor(poller))
+        hmap = poller.map
+        if hmap is not None and hmap.fault_history is not None:
+            out.append(HeatingLastFaultSensor(poller))
+        for counter in hmap.fault_counters if hmap is not None else []:
+            out.append(HeatingFaultCounterSensor(poller, counter.key, counter.label))
     if platform == "binary_sensor":
         out.append(HeatingProblemBinarySensor(poller))
     return out
