@@ -3,12 +3,13 @@ import { smoothPath, type Pt } from './curve.js';
 import { hourlyMillimetres, temperatureAxis, wet } from './hourly.js';
 
 const STEP = 100;
-const HEIGHT = 76;
-const BASE = 70;
+const HEIGHT = 98;
+const BASE = 92;
 const PRECIP_HEIGHT = 24;
-const TEMP_TOP = 13;
-const TEMP_HEIGHT = 13;
-/** About 3 CSS px even on the 60px mobile plot, so a likely shower is never invisible. */
+/** The temperature band is tall enough (28 px even on the 80px mobile plot) to show a slope. */
+const TEMP_TOP = 12;
+const TEMP_HEIGHT = 34;
+/** About 3 CSS px even on the 80px mobile plot, so a likely shower is never invisible. */
 const MIN_BAR = 4;
 const LIKELY = 0.3;
 const center = (index: number) => (index + 0.5) * STEP;
@@ -64,7 +65,11 @@ function precipitationPeaks(hours: BlendPoint[]) {
   return peaks;
 }
 
-/** Keep the temperature scale and precipitation baseline fixed across the scroll track. */
+/**
+ * Plot under the hour tiles: night bands, probability area, precipitation bars and the temperature
+ * curve. The temperature scale is fitted to the shown hours (see `temperatureAxis`) and, like the
+ * precipitation baseline, stays fixed across the scroll track. It draws no tiles and no detail.
+ */
 export function HourlyChart({
   hours,
   nights,

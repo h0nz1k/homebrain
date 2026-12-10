@@ -59,12 +59,12 @@ describe('graf hodinového pásu', () => {
     const [edge, island] = [...container.querySelectorAll('.wx-hour-probability')].map((area) =>
       area.getAttribute('d')!,
     );
-    // The first spell continues before the strip: level at its own height (70 − 0.6 × 24).
-    expect(edge).toMatch(/^M0,55\.6C/);
-    expect(edge).toMatch(/ 200,70L200,70H0Z$/);
+    // The first spell continues before the strip: level at its own height (92 − 0.6 × 24).
+    expect(edge).toMatch(/^M0,77\.6C/);
+    expect(edge).toMatch(/ 200,92L200,92H0Z$/);
     // An isolated wet hour is a hill inside its own column, from baseline to baseline.
-    expect(island).toMatch(/^M300,70C/);
-    expect(island).toMatch(/ 400,70L400,70H300Z$/);
+    expect(island).toMatch(/^M300,92C/);
+    expect(island).toMatch(/ 400,92L400,92H300Z$/);
   });
 
   it('klade noční pás přesně přes noční sloupce až k základně grafu', () => {
@@ -76,9 +76,23 @@ describe('graf hodinového pásu', () => {
     expect(bands).toHaveLength(1);
     expect(bands[0]!.style.left).toBe('25%');
     expect(bands[0]!.style.width).toBe('50%');
-    expect(parseFloat(bands[0]!.style.bottom)).toBeCloseTo((6 / 76) * 100, 3);
+    expect(parseFloat(bands[0]!.style.bottom)).toBeCloseTo((6 / 98) * 100, 3);
     expect(bands[0]!.hasAttribute('data-from-start')).toBe(false);
     expect(bands[0]!.hasAttribute('data-to-end')).toBe(false);
+  });
+
+  it('kreslí dvoustupňové ochlazení přes nulu jako zřetelně šikmou křivku', () => {
+    const hours = [1, 0.4, -0.3, -1].map((t2m, i) => ({ ...hour(i, 0, 0), t2m }));
+    const { container } = render(
+      <HourlyChart hours={hours} nights={hours.map(() => false)} selected={0} />,
+    );
+    const tops = [...container.querySelectorAll<HTMLElement>('.wx-hour-dot')].map((dot) =>
+      parseFloat(dot.style.top),
+    );
+    // 15 of 98 viewBox units: 15 px on the desktop plot, 12 px on the 80px mobile one.
+    expect(tops.at(-1)! - tops[0]!).toBeGreaterThanOrEqual((15 / 98) * 100);
+    tops.slice(1).forEach((top, i) => expect(top).toBeGreaterThan(tops[i]!));
+    expect(container.querySelector('.wx-hour-zero')).not.toBeNull();
   });
 
   it('dává pravděpodobné hodině viditelný sloupec i při nepatrném úhrnu', () => {

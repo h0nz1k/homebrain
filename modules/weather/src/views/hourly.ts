@@ -32,13 +32,21 @@ export function hourlyWindow(hourly: BlendPoint[], now: number, date: string | n
 export const wet = (hour: Pick<BlendPoint, 'precip' | 'pop'>) =>
   (hour.precip ?? 0) >= 0.1 || (hour.pop ?? 0) >= 0.2;
 
-/** Keep the temperature scale fixed for the entire strip, including its off-screen samples. */
+/** Narrowest scale in °C: a 2° day still fills half the band, yet sub-degree noise stays flat. */
+const MIN_TEMPERATURE_SPAN = 4;
+
+/**
+ * Fit one temperature scale to the strip's own samples, off-screen ones included, so the curve
+ * shows the slope of the day instead of a flat line: the data range plus 10 % of headroom on each
+ * side, never narrower than 4 °C. `position` maps a value to 0 (top) … 1 (bottom) of the band.
+ * It does not round to "nice" ticks; the strip draws no axis labels apart from 0 °C.
+ */
 export function temperatureAxis(values: (number | null)[]) {
   const temps = values.filter((value): value is number => value != null && Number.isFinite(value));
   if (temps.length === 0) return null;
   const min = Math.min(...temps);
   const max = Math.max(...temps);
-  const span = Math.max(8, max - min);
+  const span = Math.max(MIN_TEMPERATURE_SPAN, (max - min) * 1.2);
   const center = (max + min) / 2;
   const low = center - span / 2;
   const high = center + span / 2;

@@ -374,7 +374,7 @@ export const weatherStyles = `
 [data-theme='light'] :is(.wx-ic-snow,.wx-hour-card){--wx-snow-ink:#6746a0}
 @media (prefers-color-scheme:light){[data-theme='system'] :is(.wx-ic-snow,.wx-hour-card){--wx-snow-ink:#6746a0}}
 .wx-ic-snow{stroke:var(--wx-snow-ink)}
-.wx-hour-card{--wx-hour-inset:16px;--wx-hour-tile:83px;--wx-hour-plot:76px;container-type:inline-size;padding-inline:0}
+.wx-hour-card{--wx-hour-inset:16px;--wx-hour-tile:83px;--wx-hour-plot:98px;container-type:inline-size;padding-inline:0}
 .wx-hour-card>.wx-ch,.wx-hour-card>.wx-empty,.wx-hour-viewport,.wx-hour-detail{margin-inline:var(--wx-hour-inset)}
 .wx-hour-card>.wx-ch{align-items:center}
 /* Secondary text on the dark card is a step lighter than the global grey (about 9.8:1 instead of 8:1). */
@@ -482,7 +482,7 @@ export const weatherStyles = `
   .wx-hour-track{--wx-hour-step:clamp(44px,calc((100cqi - 2 * var(--wx-hour-inset)) / var(--wx-hour-count)),62px)}
 }
 @media (max-width:760px){
-  .wx-hour-card{--wx-hour-inset:12px;--wx-hour-plot:60px;--wx-hour-peak-offset:5px}
+  .wx-hour-card{--wx-hour-inset:12px;--wx-hour-plot:80px;--wx-hour-peak-offset:5px}
   /* Six full hours; the seventh fits whole and dissolves under a fade exactly one column wide. */
   .wx-hour-viewport{--wx-hour-step:calc((100cqi - 2 * var(--wx-hour-inset)) / 7);--wx-hour-fade-right:var(--wx-hour-step)}
   /* Columns snap to the left edge; a short ramp there keeps the first hour label fully legible. */

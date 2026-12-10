@@ -210,8 +210,9 @@ for (const theme of ['light', 'dark']) {
         const visibleDots = dots.filter(visible);
         const curve = el.querySelector('.wx-hour-curve')!;
         const halfStroke = parseFloat(getComputedStyle(curve).strokeWidth) / 2;
-        const curveBottom =
-          Math.max(...visibleDots.map((dot) => dot.y + dot.height / 2)) + halfStroke;
+        // The scale is fitted to the whole strip, so its coldest hour marks the foot of the curve.
+        const curveBottom = Math.max(...dots.map((dot) => dot.y + dot.height / 2)) + halfStroke;
+        const dotCenters = dots.map((dot) => dot.y + dot.height / 2);
         return {
           pageOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
           scrollOverflow: el.scrollWidth - el.clientWidth,
@@ -233,6 +234,7 @@ for (const theme of ['light', 'dark']) {
           barBaselineSpread:
             Math.max(...bars.map((bar) => bar.bottom)) - Math.min(...bars.map((bar) => bar.bottom)),
           precipGap: precipTop - curveBottom,
+          curveRise: Math.max(...dotCenters) - Math.min(...dotCenters),
           dotClearance: precipTop - Math.max(...visibleDots.map((dot) => dot.bottom)),
         };
       });
@@ -241,6 +243,8 @@ for (const theme of ['light', 'dark']) {
       expect(layout.alignment).toBeLessThan(1);
       expect(layout.maxDotOffset).toBeLessThan(1);
       expect(layout.barBaselineSpread).toBeLessThan(1);
+      // The fitted scale spreads the day's coldest and warmest hour at least 15 px apart.
+      expect(layout.curveRise).toBeGreaterThanOrEqual(15);
       if (width === 390 || width === 1280) {
         expect(layout.dotClearance).toBeGreaterThan(0);
         expect(layout.precipGap).toBeLessThanOrEqual(12);
@@ -386,7 +390,7 @@ for (const theme of ['light', 'dark']) {
         // Dusk falls in dry hours; dawn is probed inside the level precipitation area.
         for (const [edgeX, direction, shares] of [
           [night.dusk, 1, [0.45, 0.62, 0.8]],
-          [night.dawn, -1, [0.72, 0.8, 0.88]],
+          [night.dawn, -1, [0.76, 0.82, 0.88]],
         ] as const) {
           for (const y of shares.map((share) => night.plotTop + night.plotHeight * share)) {
             const edge = (
@@ -592,6 +596,26 @@ for (const theme of ['light', 'dark']) {
         await expect(detail).toContainText('Sníh 0,5 mm');
         await expect(detail).toContainText(/−\d,\d °C/);
         await expect(card.locator('.wx-hour-zero-label')).toBeInViewport();
+        // Frost is no flat line: the day's range spans 15 px and the shown hours visibly descend
+        // through the 0 °C line.
+        const slope = await scroll.evaluate((el) => {
+          const bounds = el.getBoundingClientRect();
+          const centers = Array.from(el.querySelectorAll('.wx-hour-dot'), (dot) => {
+            const box = dot.getBoundingClientRect();
+            return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+          });
+          const shown = centers.filter(({ x }) => x > bounds.left && x < bounds.right);
+          const ys = centers.map(({ y }) => y);
+          const zero = el.querySelector('.wx-hour-zero')!.getBoundingClientRect();
+          return {
+            rise: Math.max(...ys) - Math.min(...ys),
+            shownDrop: shown.at(-1)!.y - shown[0]!.y,
+            crossesZero: shown[0]!.y < zero.y && shown.at(-1)!.y > zero.y,
+          };
+        });
+        expect(slope.rise).toBeGreaterThanOrEqual(15);
+        expect(slope.shownDrop).toBeGreaterThanOrEqual(7);
+        expect(slope.crossesZero).toBe(true);
         await expect(card.locator('.wx-hour-peak')).toBeInViewport({ ratio: 1 });
         // The frost day is scrolled mid-strip: same ramp on the right, no block or hard edge.
         await expectSmoothFade(page, card);

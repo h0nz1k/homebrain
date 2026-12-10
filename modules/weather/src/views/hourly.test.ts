@@ -13,15 +13,25 @@ const now = Date.parse(MOCK_NOW);
 const hours = buildMockSnapshot().hourly;
 
 describe('hodinový pás', () => {
-  it('drží jedinou osu pro všechny sloupce a rozpětí nejméně 8 °C', () => {
+  it('přizpůsobí osu rozsahu dat s 10% rezervou a drží ji jedinou pro všechny sloupce', () => {
     const axis = temperatureAxis([null, -2, 0, 3, 0])!;
-    expect(axis.high - axis.low).toBe(8);
-    expect(axis.position(0)).toBeCloseTo(0.5625);
-    expect(axis.position(0)).toBeGreaterThan(axis.position(3));
+    expect(axis.high - axis.low).toBeCloseTo(6);
+    expect(axis.position(3)).toBeCloseTo(0.5 / 6);
+    expect(axis.position(0)).toBeCloseTo(3.5 / 6);
+    expect(axis.position(-2)).toBeCloseTo(5.5 / 6);
     const wide = temperatureAxis([-12, 4, 9])!;
-    expect(wide.position(-12)).toBe(1);
-    expect(wide.position(9)).toBe(0);
+    expect(wide.position(9)).toBeCloseTo(0.1 / 1.2);
+    expect(wide.position(-12)).toBeCloseTo(1.1 / 1.2);
     expect(temperatureAxis([null])).toBeNull();
+  });
+
+  it('roztáhne dvoustupňový mrazivý den aspoň na 40 % výšky a šum pod stupeň nechá plochý', () => {
+    const frost = temperatureAxis([1, 0.2, -0.4, -1])!;
+    expect(frost.position(-1) - frost.position(1)).toBeGreaterThanOrEqual(0.4);
+    expect(frost.low).toBeLessThan(0);
+    expect(frost.high).toBeGreaterThan(0);
+    const still = temperatureAxis([5.1, 5.3, 5.2])!;
+    expect(still.position(5.1) - still.position(5.3)).toBeLessThan(0.1);
   });
 
   it('bere jednotlivé hodiny od Teď a při výběru dne respektuje pražskou půlnoc', () => {
