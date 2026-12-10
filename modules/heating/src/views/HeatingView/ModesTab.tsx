@@ -6,7 +6,7 @@ import {
   curveAt,
   fmtNum,
   fmtT,
-  formatChangeValue,
+  formatChangeValues,
   formatChangeWhen,
 } from '../../model.js';
 import type { HeatingChangeEntry, HeatingSnapshot } from '../../types.js';
@@ -36,9 +36,7 @@ function ChangesCard({ api }: { api: HeatingApi }) {
                 {' · '}
               </span>
               <span className="ht-change-label">{changeSettingLabel(e)}:</span>{' '}
-              <span className="ht-change-values">
-                {formatChangeValue(e.old, e.key)} → {formatChangeValue(e.new, e.key)}
-              </span>
+              <span className="ht-change-values">{formatChangeValues(e)}</span>
             </span>
             {e.late && (
               <span className="ht-change-late">

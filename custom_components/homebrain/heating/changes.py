@@ -1,4 +1,8 @@
-"""Settings change log – detect mapped writable keys, persist last 200 entries."""
+"""Settings change log – detect mapped writable keys, persist last 200 entries.
+
+Also records new rows of the regulation's fault log and grown emergency counters (key
+``fault_history`` / ``fault_counter:<key>``); those never trigger a notification.
+"""
 
 from __future__ import annotations
 
@@ -10,6 +14,9 @@ from typing import Any
 from .keys import KEYS, spec_of
 
 MAX_CHANGES = 200
+FAULT_HISTORY_KEY = "fault_history"
+FAULT_HISTORY_LABEL = "Nová porucha v historii regulace"
+FAULT_COUNTER_PREFIX = "fault_counter:"
 IMMEDIATE_NOTIFY_KEYS = frozenset(
     {"mode.main_switch", "mode.heating_enabled", "extras.solar_enabled"}
 )
@@ -129,9 +136,17 @@ class ChangeLog:
         schedules: list[dict[str, Any]],
         *,
         late: bool,
+        fault_history: list[dict[str, Any]] | None = None,
+        fault_counters: list[dict[str, Any]] | None = None,
     ) -> list[ChangeEntry]:
-        """Compare current values to persisted baseline; first run only seeds baseline."""
+        """Compare current values to persisted baseline; first run only seeds baseline.
+
+        Fault log rows and emergency counters (read-only regulation data, not settings) are
+        logged only when a row appears or a counter grows; a key seen for the first time,
+        an unreadable value or a counter reset just (re)seeds its baseline.
+        """
         ts = now.isoformat()
+        fault_entries, fault_values = self._detect_faults(ts, fault_history, fault_counters, late)
         current: dict[str, Any] = {}
         for key in CHANGE_LOG_KEYS:
             if key not in mapped:
@@ -143,11 +158,11 @@ class ChangeLog:
                 current[sk] = sched.get("slots")
 
         if not self.baselined:
-            self.last_values = current
+            self.last_values = {**current, **fault_values}
             self.baselined = True
             return []
 
-        new_entries: list[ChangeEntry] = []
+        new_entries: list[ChangeEntry] = list(fault_entries)
         for key, new_val in current.items():
             old_val = self.last_values.get(key)
             if _same(old_val, new_val):
@@ -170,10 +185,55 @@ class ChangeLog:
                     late=late,
                 )
             )
-        self.last_values = current
+        self.last_values = {**current, **fault_values}
         if new_entries:
             self.entries = (new_entries + self.entries)[:MAX_CHANGES]
         return new_entries
+
+    def _detect_faults(
+        self,
+        ts: str,
+        history: list[dict[str, Any]] | None,
+        counters: list[dict[str, Any]] | None,
+        late: bool,
+    ) -> tuple[list[ChangeEntry], dict[str, Any]]:
+        """New fault log rows / grown counters → entries; returns the next baseline values."""
+        entries: list[ChangeEntry] = []
+        values = {
+            k: v
+            for k, v in self.last_values.items()
+            if k == FAULT_HISTORY_KEY or k.startswith(FAULT_COUNTER_PREFIX)
+        }
+        if history is not None:
+            rows = [[row.get("ts"), row.get("code")] for row in history]
+            old = values.get(FAULT_HISTORY_KEY)
+            if isinstance(old, list):
+                seen = {json.dumps(r) for r in old}
+                for row, raw in zip(rows, history, strict=True):
+                    if json.dumps(row) not in seen:
+                        entries.append(
+                            ChangeEntry(
+                                ts,
+                                FAULT_HISTORY_KEY,
+                                FAULT_HISTORY_LABEL,
+                                None,
+                                raw.get("label"),
+                                late,
+                            )
+                        )
+            values[FAULT_HISTORY_KEY] = rows
+        for counter in counters or []:
+            key = f"{FAULT_COUNTER_PREFIX}{counter.get('key')}"
+            new = counter.get("value")
+            if not isinstance(new, int):
+                continue  # unreadable: keep the last known count
+            old = values.get(key)
+            if isinstance(old, int) and new > old:
+                entries.append(
+                    ChangeEntry(ts, key, str(counter.get("label") or key), old, new, late)
+                )
+            values[key] = new
+        return entries, values
 
 
 def _same(a: Any, b: Any) -> bool:
@@ -183,6 +243,8 @@ def _same(a: Any, b: Any) -> bool:
 
 
 def format_change_line(entry: ChangeEntry) -> str:
+    if entry.key == FAULT_HISTORY_KEY:
+        return f"{entry.label}: {entry.new}"
     old = _fmt(entry.old, entry.key)
     new = _fmt(entry.new, entry.key)
     return f"{entry.label}: {old} → {new}"

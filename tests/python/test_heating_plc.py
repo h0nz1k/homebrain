@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+from datetime import datetime
 from unittest.mock import patch
 
 import aiohttp
@@ -295,7 +296,10 @@ async def test_fault_warning_escalation_and_restart(hass, plc, tmp_path):
     assert alert["severity"] == "warning"
     assert alert["title"] == "Čerpadlo zaznamenalo poruchu"
     since = poller.payload()["faults"]["active"][0]["since"]
-    assert alert["body"] == (f"Vysoký tlak v {since[11:16]}. Potvrďte ji na panelu čerpadla.")
+    start = datetime.fromisoformat(since)  # HA local time, same instant as the Poruchy card
+    when = f"{start.day}. {start.month}. {start.year} {start.hour}:{start.minute:02d}"
+    assert alert["body"] == f"Vysoký tlak od {when}. Potvrďte ji na panelu čerpadla."
+    assert alert["since"] == since  # fault start, not the debounced activation
     await poller.async_poll_once()
     assert "Kompresor od té doby" not in fault(poller)["body"]
 

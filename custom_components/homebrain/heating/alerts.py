@@ -138,6 +138,15 @@ def _iso(dt: datetime | None) -> str | None:
     return dt.isoformat() if dt else None
 
 
+def _fmt_local(dt: datetime, tz: Any) -> str:
+    """``8. 12. 2026 8:15`` in the HA time zone – same shape as the panel's ``formatFaultTime``.
+
+    Only for alert body text (UI + push notification); structured times stay ISO in ``since``.
+    """
+    d = dt.astimezone(tz)
+    return f"{d.day}. {d.month}. {d.year} {d.hour}:{d.minute:02d}"
+
+
 def _parse_dt(value: Any) -> datetime | None:
     if not isinstance(value, str):
         return None
@@ -192,11 +201,20 @@ def evaluate_alerts(ctx: EvalContext, state: AlertState) -> list[ActiveAlert]:
     v = ctx.values.get
     active: list[ActiveAlert] = []
 
-    def emit(rule_id: str, severity: Severity, title: str, body: str, value: str | None = None):
+    def emit(
+        rule_id: str,
+        severity: Severity,
+        title: str,
+        body: str,
+        value: str | None = None,
+        *,
+        since: str | None = None,
+    ):
+        """``since`` overrides the debounced activation time with the event's own start."""
         st = state.rule(rule_id)
         _activate(st, ctx.now, severity, {"title": title, "body": body, "value": value})
-        since = _iso(st.active_since) or ctx.now.isoformat()
-        active.append(ActiveAlert(rule_id, severity, title, body, since, value))
+        shown = since or _iso(st.active_since) or ctx.now.isoformat()
+        active.append(ActiveAlert(rule_id, severity, title, body, shown, value))
 
     def clear_rule(rule_id: str) -> None:
         _deactivate(state.rule(rule_id))
@@ -305,17 +323,27 @@ def evaluate_alerts(ctx: EvalContext, state: AlertState) -> list[ActiveAlert]:
         fst.fault_streak = 0
     if fst.fault_streak >= 2 and fault_cond:
         labels = [label for _k, label in ctx.faults_active]
+        # The alert starts when the (earliest) fault lamp lit, not 2 polls later when the
+        # debounce let it through – the Poruchy card shows the same ``fault_since``.
+        starts = [dt for k, _l in ctx.faults_active if (dt := _parse_dt(ctx.fault_since.get(k)))]
+        fault_start = min(starts).isoformat() if starts else None
         if v("faults.compressor_block"):
             labels.append("Blokace kompresoru")
         if v("faults.fatal"):
             labels.append("Fatální chyba")
         if v("faults.compressor_block") or v("faults.fatal"):
-            emit("fault", "critical", "Porucha tepelného čerpadla", ", ".join(labels))
+            emit(
+                "fault",
+                "critical",
+                "Porucha tepelného čerpadla",
+                ", ".join(labels),
+                since=fault_start,
+            )
         else:
             entries = []
             for key, label in ctx.faults_active:
                 since = _parse_dt(ctx.fault_since.get(key)) or ctx.now
-                entry = f"{label} v {since.astimezone(ctx.now.tzinfo):%H:%M}."
+                entry = f"{label} od {_fmt_local(since, ctx.now.tzinfo)}."
                 if key in ctx.fault_compressor_ran:
                     entry += " Kompresor od té doby běžel."
                 elif key in ctx.fault_onset_observed:
@@ -327,6 +355,7 @@ def evaluate_alerts(ctx: EvalContext, state: AlertState) -> list[ActiveAlert]:
                 "warning",
                 "Čerpadlo zaznamenalo poruchu",
                 " ".join(entries) + f" {acknowledge} na panelu čerpadla.",
+                since=fault_start,
             )
     elif fst.fault_clear_streak >= 2:
         clear_rule("fault")

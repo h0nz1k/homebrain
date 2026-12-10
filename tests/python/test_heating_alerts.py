@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, MagicMock
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -187,3 +189,33 @@ def test_restore_does_not_renotify():
         startup_skip=False,
     )
     assert plan.calls == []
+
+
+PRAGUE = ZoneInfo("Europe/Prague")
+
+
+def _fault_ctx(now: datetime, fault_since: dict[str, str]) -> EvalContext:
+    ctx = _ctx(now, values={"faults.compressor_block": False, "faults.fatal": False})
+    return replace(ctx, faults_active=[("f_7", "Nízký tlak sání")], fault_since=fault_since)
+
+
+@pytest.mark.parametrize(
+    ("start_utc", "shown"),
+    [
+        # 25. 10. 2026: CEST → CET at 3:00 local (1:00 UTC); 2:30 happens twice.
+        (datetime(2026, 10, 25, 0, 30, tzinfo=UTC), "25. 10. 2026 2:30"),  # CEST (+2)
+        (datetime(2026, 10, 25, 1, 30, tzinfo=UTC), "25. 10. 2026 2:30"),  # CET (+1)
+        (datetime(2026, 10, 25, 7, 5, tzinfo=UTC), "25. 10. 2026 8:05"),
+        (datetime(2026, 12, 8, 16, 13, tzinfo=UTC), "8. 12. 2026 17:13"),
+    ],
+)
+def test_fault_alert_time_is_the_fault_start_in_local_time(start_utc, shown):
+    """Upozornění and the Poruchy card describe one event: same instant, same text shape."""
+    start = start_utc.astimezone(PRAGUE).isoformat()  # what DayCounters stores (HA local now)
+    now = (start_utc + timedelta(minutes=2)).astimezone(PRAGUE)
+    state = AlertState()
+    evaluate_alerts(_fault_ctx(now - timedelta(minutes=1), {"f_7": start}), state)
+    [alert] = evaluate_alerts(_fault_ctx(now, {"f_7": start}), state)
+    assert alert.id == "fault"
+    assert alert.since == start  # not the debounced activation one poll later
+    assert alert.body == f"Nízký tlak sání od {shown}. Potvrďte ji na panelu čerpadla."

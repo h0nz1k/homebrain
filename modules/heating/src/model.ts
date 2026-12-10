@@ -1,4 +1,5 @@
 import { czCount } from '@homebrain/ui';
+import { formatFaultTime } from './faultHistory.js';
 import { SOLAR_WARN_COPY, solarConfigured, solarStateOf } from './solar.js';
 import type {
   HeatingAlert,
@@ -130,24 +131,26 @@ export function changeSettingLabel(entry: HeatingChangeEntry): string {
   return CHANGE_LABELS[entry.key] ?? entry.label;
 }
 
-export function formatChangeWhen(ts: string, now = Date.now()): string {
-  const d = new Date(ts);
-  const sameDay = d.toDateString() === new Date(now).toDateString();
-  return sameDay
-    ? `dnes ${d.toLocaleTimeString('cs-CZ', { hour: '2-digit', minute: '2-digit' })}`
-    : d.toLocaleString('cs-CZ', {
-        day: 'numeric',
-        month: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-      });
+/**
+ * When a change was noticed: the shared `formatFaultTime` (Prague, year, hour without a leading
+ * zero), so a new fault-log row reads the same here as on the Poruchy tab.
+ */
+export function formatChangeWhen(ts: string): string {
+  return formatFaultTime(ts);
 }
 
-/** `dnes 08:51 · Solár: zapnuto → vypnuto` */
-export function formatChangeLine(entry: HeatingChangeEntry, now = Date.now()): string {
-  const label = changeSettingLabel(entry);
-  const values = `${formatChangeValue(entry.old, entry.key)} → ${formatChangeValue(entry.new, entry.key)}`;
-  return `${formatChangeWhen(entry.ts, now)} · ${label}: ${values}`;
+/** Change-log key of a new row in the regulation's fault log (`new` = fault label, no `old`). */
+export const FAULT_HISTORY_CHANGE_KEY = 'fault_history';
+
+/** `Solár: zapnuto → vypnuto` part; a new fault-log row is just its label. */
+export function formatChangeValues(entry: HeatingChangeEntry): string {
+  if (entry.key === FAULT_HISTORY_CHANGE_KEY) return formatChangeValue(entry.new, entry.key);
+  return `${formatChangeValue(entry.old, entry.key)} → ${formatChangeValue(entry.new, entry.key)}`;
+}
+
+/** `9. 12. 2026 8:51 · Solár: zapnuto → vypnuto` */
+export function formatChangeLine(entry: HeatingChangeEntry): string {
+  return `${formatChangeWhen(entry.ts)} · ${changeSettingLabel(entry)}: ${formatChangeValues(entry)}`;
 }
 
 /** Teď hero section title – state vs heat store overview. */

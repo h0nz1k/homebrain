@@ -64,17 +64,14 @@ describe('heatingSignals', () => {
 
 describe('formatChangeLine', () => {
   it('formats bools as zapnuto/vypnuto', () => {
-    const line = formatChangeLine(
-      {
-        ts: '2026-11-14T08:51:00.000Z',
-        key: 'extras.solar_enabled',
-        label: 'Solár zapnut',
-        old: true,
-        new: false,
-        late: false,
-      },
-      NOW,
-    );
-    expect(line).toMatch(/Solár: zapnuto → vypnuto/);
+    const line = formatChangeLine({
+      ts: '2026-11-14T08:51:00.000Z',
+      key: 'extras.solar_enabled',
+      label: 'Solár zapnut',
+      old: true,
+      new: false,
+      late: false,
+    });
+    expect(line).toBe('14. 11. 2026 9:51 · Solár: zapnuto → vypnuto'); // Prague, CET
   });
 });

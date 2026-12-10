@@ -1,4 +1,5 @@
 import { normalizeHistory, type HeatingApi } from './api.js';
+import { formatFaultTime } from './faultHistory.js';
 import { deriveSolarState, type SolarSample } from './solar.js';
 import type {
   HeatingAdvisor,
@@ -108,6 +109,63 @@ const DEMO_ROOMS: HeatingRoom[] = [
 ];
 
 export type HeatingExtrasMode = 'default' | 'none';
+
+/**
+ * Regulation fault log in the mock: `records` = a few rows + counters, `empty` = both sections
+ * mapped but nothing recorded, `unmapped` = an older map without the sections (card hidden).
+ */
+export type HeatingFaultHistoryMode = 'records' | 'empty' | 'unmapped';
+
+/** Synthetic fault log (labels shaped like the regulation's, codes made up). */
+export function mockFaultHistory(
+  mode: HeatingFaultHistoryMode,
+  now: number,
+): Pick<HeatingSnapshot, 'fault_history' | 'fault_counters'> {
+  if (mode === 'unmapped') return { fault_history: null, fault_counters: null };
+  const labels = [
+    ['max_discharge', 'MAX tlak výtlačných par'],
+    ['min_suction_temp', 'MIN T sacích par < −8 °C'],
+    ['min_suction', 'MIN tlak sacích par'],
+    ['compressor_overheat', 'Přehřátí kompresoru'],
+  ] as const;
+  if (mode === 'empty') {
+    return {
+      fault_history: [],
+      fault_counters: labels.map(([key, label]) => ({ key, label, value: 0 })),
+    };
+  }
+  // Fixed Prague wall-clock moments relative to today, independent of the host time zone.
+  const at = (daysAgo: number, h: number, m: number) => {
+    const parts = Object.fromEntries(
+      new Intl.DateTimeFormat('en-GB', {
+        timeZone: 'Europe/Prague',
+        year: 'numeric',
+        month: 'numeric',
+        day: 'numeric',
+        hour: 'numeric',
+        hourCycle: 'h23',
+      })
+        .formatToParts(now - daysAgo * DAY)
+        .map((p) => [p.type, Number(p.value)]),
+    );
+    const guess = Date.UTC(parts.year ?? 0, (parts.month ?? 1) - 1, parts.day ?? 1, h, m);
+    const offsetH = (parts.hour ?? 0) - new Date(now - daysAgo * DAY).getUTCHours();
+    return new Date(guess - (((offsetH % 24) + 24) % 24) * HOUR).toISOString();
+  };
+  return {
+    fault_history: [
+      { ts: at(16, 3, 46), code: 3, label: 'Porucha napájení' },
+      { ts: at(16, 3, 41), code: 3, label: 'Porucha napájení' },
+      { ts: at(41, 22, 8), code: 2, label: 'Nízký tlak sání' },
+      { ts: at(390, 14, 5), code: 17, label: 'Porucha č. 17' },
+    ],
+    fault_counters: labels.map(([key, label], i) => ({
+      key,
+      label,
+      value: i === 0 ? 2 : i === 2 ? 1 : 0,
+    })),
+  };
+}
 
 /* ---------- Weekly programs (synthetic; local time, PLC on fixed UTC+1) ---------- */
 
@@ -360,6 +418,7 @@ export function buildMockSnapshot(
   rooms: number,
   now = Date.now(),
   extrasMode: HeatingExtrasMode = 'default',
+  faultHistory: HeatingFaultHistoryMode = 'records',
 ): HeatingSnapshot {
   const iso = (ms: number) => new Date(ms).toISOString();
   const running = scenario === 'heating' || scenario === 'dhw';
@@ -466,6 +525,7 @@ export function buildMockSnapshot(
       compressor_block: scenario === 'fault',
       monitored: 19,
     },
+    ...mockFaultHistory(scenario === 'unconfigured' ? 'unmapped' : faultHistory, now),
     curve: {
       points: [
         [-15, 50],
@@ -638,13 +698,16 @@ export function buildMockSnapshot(
   }
   if (scenario === 'heating') snap.rooms = snap.rooms.map((r) => ({ ...r }));
   if (scenario === 'fault-warning') {
+    // Same shape as the backend (alerts.py): one event, one start – the lamp's `since`.
+    const [lamp] = snap.faults.active;
+    const start = lamp?.since ?? iso(now - 38 * MIN);
     snap.alerts = [
       {
         id: 'fault',
         severity: 'warning',
         title: 'Čerpadlo zaznamenalo poruchu',
-        body: 'Nízký tlak sání v 08:15. Potvrďte ji na panelu čerpadla.',
-        since: iso(now - 38 * MIN),
+        body: `Nízký tlak sání od ${formatFaultTime(start)}. Potvrďte ji na panelu čerpadla.`,
+        since: start,
       },
     ];
   }
@@ -953,6 +1016,7 @@ export function createMockHeatingApi(
     extrasMode?: HeatingExtrasMode;
     mixerFault?: boolean;
     advisor?: HeatingAdvisor;
+    faultHistory?: HeatingFaultHistoryMode;
   } = {},
 ): HeatingApi {
   const scenario =
@@ -960,6 +1024,7 @@ export function createMockHeatingApi(
   const now = opts.now ?? (() => Date.now());
   const rooms = opts.rooms ?? 4;
   const extrasMode = opts.extrasMode ?? 'default';
+  const faultHistory = opts.faultHistory ?? 'records';
   const delay = <R>(v: R) => new Promise<R>((resolve) => setTimeout(() => resolve(v), 60));
   const mockChanges = [
     {
@@ -978,10 +1043,30 @@ export function createMockHeatingApi(
       new: true,
       late: true,
     },
+    ...(faultHistory === 'records'
+      ? [
+          {
+            ts: new Date(now() - 40 * HOUR).toISOString(),
+            key: 'fault_history',
+            label: 'Nová porucha v historii regulace',
+            old: null,
+            new: 'Porucha napájení',
+            late: false,
+          },
+          {
+            ts: new Date(now() - 40 * HOUR).toISOString(),
+            key: 'fault_counter:max_discharge',
+            label: 'MAX tlak výtlačných par',
+            old: 1,
+            new: 2,
+            late: false,
+          },
+        ]
+      : []),
   ];
   return {
     get: () => {
-      const snap = buildMockSnapshot(scenario, rooms, now(), extrasMode);
+      const snap = buildMockSnapshot(scenario, rooms, now(), extrasMode, faultHistory);
       snap.advisor = opts.advisor;
       return delay(opts.mixerFault ? withMixerFault(snap, now()) : snap);
     },

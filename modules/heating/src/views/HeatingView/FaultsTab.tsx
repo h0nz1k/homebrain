@@ -1,9 +1,80 @@
 import { Card, Pill, czCount } from '@homebrain/ui';
+import { formatFaultTime, hasFaultHistory, splitCounters } from '../../faultHistory.js';
 import { fmtNum } from '../../model.js';
-import type { HeatingSnapshot } from '../../types.js';
+import type { HeatingFaultCounter, HeatingSnapshot } from '../../types.js';
 
-function alertSince(iso: string): string {
-  return new Date(iso).toLocaleString('cs-CZ', { hour: '2-digit', minute: '2-digit' });
+function CounterRows({ rows }: { rows: HeatingFaultCounter[] }) {
+  return (
+    <ul className="ht-kv">
+      {rows.map((c) => (
+        <li key={c.key} data-testid="heating-fault-counter" data-key={c.key}>
+          <span>{c.label}</span>
+          <b>{c.value === null ? '–' : `${c.value}×`}</b>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Historie poruch: the regulation's own log + emergency counters (hidden on older maps). */
+function FaultHistoryCard({ snap }: { snap: HeatingSnapshot }) {
+  const history = snap.fault_history;
+  const counters = snap.fault_counters;
+  const { fired, quiet } = splitCounters(counters);
+  const allZero = quiet.every((c) => c.value === 0);
+  return (
+    <Card className="ht-card ht-fault-history" data-testid="heating-fault-history">
+      <header className="ht-ch">
+        <h3>Historie poruch</h3>
+        {history && history.length > 0 && (
+          <span className="ht-muted">
+            {czCount(history.length, 'záznam', 'záznamy', 'záznamů')} regulace
+          </span>
+        )}
+      </header>
+      {history != null &&
+        (history.length ? (
+          <ol className="ht-fault-log" data-testid="heating-fault-log">
+            {history.map((r, i) => (
+              <li key={`${r.ts ?? 'x'}-${r.code}-${i}`} data-testid="heating-fault-record">
+                <time className="ht-fault-when" dateTime={r.ts ?? undefined}>
+                  {formatFaultTime(r.ts)}
+                </time>
+                <span className="ht-fault-what">
+                  <span className="ht-muted" aria-hidden="true">
+                    {' – '}
+                  </span>
+                  {r.label}
+                </span>
+              </li>
+            ))}
+          </ol>
+        ) : (
+          <p className="ht-fault-empty" data-testid="heating-fault-history-empty">
+            Žádné zaznamenané poruchy
+          </p>
+        ))}
+      {counters != null && counters.length > 0 && (
+        <section className="ht-fault-counters" data-testid="heating-fault-counters">
+          <h4>Havarijní stavy – kolikrát nastaly</h4>
+          {fired.length > 0 && <CounterRows rows={fired} />}
+          {quiet.length > 0 && (
+            <details className="ht-fault-quiet" data-testid="heating-fault-counters-quiet">
+              <summary>
+                {fired.length === 0 && allZero
+                  ? `Žádný havarijní stav nenastal (${czCount(quiet.length, 'čítač', 'čítače', 'čítačů')})`
+                  : allZero
+                    ? `Bez výskytu: ${quiet.length}`
+                    : `Ostatní: ${quiet.length}`}
+              </summary>
+              <CounterRows rows={quiet} />
+            </details>
+          )}
+        </section>
+      )}
+      <p className="ht-muted">Záznamy vede regulace sama, HomeBrain je jen zobrazuje.</p>
+    </Card>
+  );
 }
 
 export function FaultsTab({ snap }: { snap: HeatingSnapshot }) {
@@ -22,7 +93,9 @@ export function FaultsTab({ snap }: { snap: HeatingSnapshot }) {
               <li key={a.id} data-severity={a.severity}>
                 <strong>{a.title}</strong>
                 <p>{a.body}</p>
-                <span className="ht-muted">od {alertSince(a.since)}</span>
+                <span className="ht-muted" data-testid="heating-alert-since">
+                  od <time dateTime={a.since}>{formatFaultTime(a.since)}</time>
+                </span>
               </li>
             ))}
           </ul>
@@ -56,14 +129,8 @@ export function FaultsTab({ snap }: { snap: HeatingSnapshot }) {
               </Pill>
               <h2>{x.label}</h2>
               {x.since && (
-                <p className="ht-muted">
-                  od{' '}
-                  {new Date(x.since).toLocaleString('cs-CZ', {
-                    hour: '2-digit',
-                    minute: '2-digit',
-                    day: 'numeric',
-                    month: 'numeric',
-                  })}
+                <p className="ht-muted" data-testid="heating-fault-since">
+                  od <time dateTime={x.since}>{formatFaultTime(x.since)}</time>
                 </p>
               )}
               {critical ? (
@@ -90,6 +157,7 @@ export function FaultsTab({ snap }: { snap: HeatingSnapshot }) {
           ))}
         </div>
       ) : null}
+      {hasFaultHistory(snap) && <FaultHistoryCard snap={snap} />}
       <Card className="ht-card">
         <header className="ht-ch">
           <h3>Co hlídáme</h3>

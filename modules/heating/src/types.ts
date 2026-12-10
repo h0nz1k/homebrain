@@ -42,6 +42,21 @@ export interface HeatingFault {
   since: string | null;
 }
 
+/** One row of the regulation's fault log; `code` = fault number (label from the map). */
+export interface HeatingFaultRecord {
+  /** ISO UTC; null = the regulation stored no usable time. */
+  ts: string | null;
+  code: number;
+  label: string;
+}
+
+/** How often the regulation entered one emergency state (null = not readable). */
+export interface HeatingFaultCounter {
+  key: string;
+  label: string;
+  value: number | null;
+}
+
 export interface HeatingRoom {
   id: string;
   name: string;
@@ -205,6 +220,11 @@ export interface HeatingSnapshot {
     compressor_block: boolean;
     monitored: number;
   };
+  /** The regulation's own fault log, newest first. null/missing = not in the map (older maps,
+   * older backends) or its page is not readable → the card is hidden. */
+  fault_history?: HeatingFaultRecord[] | null;
+  /** Emergency-state counters of the regulation; null/missing = not in the map. */
+  fault_counters?: HeatingFaultCounter[] | null;
   curve: {
     points: Array<[number, number]>;
     outdoor_now: T;
