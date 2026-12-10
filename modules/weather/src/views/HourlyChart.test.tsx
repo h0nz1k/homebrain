@@ -95,6 +95,15 @@ describe('graf hodinového pásu', () => {
     expect(container.querySelector('.wx-hour-zero')).not.toBeNull();
   });
 
+  it('označí popisek úhrnu v nočním sloupci, aby jeho halo ladilo s nočním pásem', () => {
+    const hours = [hour(0, 0.6, 0.4), hour(1, 0, 0), hour(2, 0.8, 1)];
+    const { container } = render(
+      <HourlyChart hours={hours} nights={[false, true, true]} selected={0} />,
+    );
+    const peaks = [...container.querySelectorAll('.wx-hour-peak')];
+    expect(peaks.map((peak) => peak.hasAttribute('data-wx-night'))).toEqual([false, true]);
+  });
+
   it('dává pravděpodobné hodině viditelný sloupec i při nepatrném úhrnu', () => {
     const hours = [hour(0, 0.35, 0), hour(1, 0.25, 0), hour(2, 0.9, 2)];
     const { container } = render(

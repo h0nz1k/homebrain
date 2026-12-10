@@ -468,8 +468,12 @@ export const weatherStyles = `
 [data-theme='light'] .wx-hour-card{--wx-hour-curve:#c2620a;--wx-hour-dot-fill:var(--hb-s1)}
 @media (prefers-color-scheme:light){[data-theme='system'] .wx-hour-card{--wx-hour-curve:#c2620a;--wx-hour-dot-fill:var(--hb-s1)}}
 .wx-hour-dot.is-selected{box-shadow:0 0 0 2px var(--hb-s1)}
-/* Chart labels carry a card-coloured halo instead of a box, so they leave no patch on the night band. */
-.wx-hour-peak,.wx-hour-zero-label{z-index:1;font-size:11px;line-height:1.2;font-weight:650;white-space:nowrap;color:var(--hb-t1);text-shadow:0 0 2px var(--hb-s1),0 0 3px var(--hb-s1),0 0 4px var(--hb-s1);padding:1px 3px}
+/* Chart labels carry a soft halo instead of a box. It takes the colour of the ground under the label
+   (card by day, night tone in night columns) and stays translucent, so a label next to dusk or dawn
+   does not cut a card-coloured notch into the ramp and make that edge look harder than the other. */
+.wx-hour-card{--wx-hour-halo:color-mix(in srgb,var(--hb-s1) 70%,transparent)}
+.wx-hour-peak[data-wx-night]{--wx-hour-halo:color-mix(in srgb,var(--wx-hour-night-fill) 70%,transparent)}
+.wx-hour-peak,.wx-hour-zero-label{z-index:1;font-size:11px;line-height:1.2;font-weight:650;white-space:nowrap;color:var(--hb-t1);text-shadow:0 0 2px var(--wx-hour-halo),0 0 3px var(--wx-hour-halo),0 0 4px var(--wx-hour-halo);padding:1px 3px}
 .wx-hour-peak{position:absolute;transform:translateX(-50%)}
 .wx-hour-zero-level{position:absolute;inset-inline:0;transform:translateY(calc(-100% - 1px));display:flow-root}
 .wx-hour-zero-label{position:sticky;left:max(2px,var(--wx-hour-fade-left));display:table;margin-left:2px;color:var(--hb-t2)}

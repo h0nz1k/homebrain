@@ -417,6 +417,36 @@ for (const theme of ['light', 'dark']) {
             expect(middle).toBeLessThan(0.65);
           }
         }
+        // Dusk and dawn mirror each other: in the clear gap between the tiles and the plot both
+        // ramps carry the same lightness pixel for pixel, so neither edge reads harder.
+        const mirrored = (
+          await pixels(
+            page,
+            (
+              [
+                [night.dusk, 1],
+                [night.dawn, -1],
+              ] as const
+            ).flatMap(([edgeX, direction]) =>
+              Array.from({ length: span }, (_, i) => ({
+                x: edgeX + direction * (i - span / 2),
+                y: night.plotTop - 2,
+              })),
+            ),
+          )
+        ).map(lightness);
+        const duskRamp = mirrored.slice(0, span);
+        const dawnRamp = mirrored.slice(span);
+        expect(Math.abs(duskRamp.at(-1)! - duskRamp[0]!)).toBeGreaterThan(nightLift * 0.9);
+        duskRamp.forEach((value, i) => {
+          expect(Math.abs(value - dawnRamp[i]!)).toBeLessThanOrEqual(1.2);
+        });
+        // A precipitation label beside the edge wears a translucent halo, not a card-coloured patch.
+        const halo = await card
+          .locator('.wx-hour-peak')
+          .last()
+          .evaluate((el) => getComputedStyle(el).textShadow);
+        expect(halo).toMatch(/rgba\(|\/ 0?\.\d/);
         const chroma = (rgb: number[]) => Math.max(...rgb) - Math.min(...rgb);
         const strongest = (column: number[][]) =>
           column.reduce((best, rgb) => (chroma(rgb) > chroma(best) ? rgb : best));

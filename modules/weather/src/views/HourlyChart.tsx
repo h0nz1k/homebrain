@@ -177,6 +177,7 @@ export function HourlyChart({
         <span
           key={index}
           className="wx-hour-peak"
+          data-wx-night={nights[index] || undefined}
           style={{ left: x(index + 0.5), top: peakLabelTop }}
         >
           {hourlyMillimetres(mm)}
