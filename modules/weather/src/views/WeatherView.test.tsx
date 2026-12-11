@@ -47,7 +47,9 @@ describe('WeatherView', () => {
     expect(todayRow.textContent).toContain('Dnes');
     expect(todayRow.querySelector('.wx-day-min')!.textContent).toBe(`${heroRange![1]}°`);
     expect(todayRow.querySelector('.wx-day-max')!.textContent).toBe(`${heroRange![2]}°`);
-    expect(screen.getByTestId('weather-48h').textContent).toContain('pravděpodobnost');
+    expect(screen.getByTestId('weather-hourly').querySelectorAll('[aria-pressed]')).toHaveLength(
+      24,
+    );
     expect(screen.getByTestId('weather-sources').textContent).toContain(
       'Open-Meteo.com (CC BY 4.0)',
     );
@@ -85,6 +87,7 @@ describe('WeatherView', () => {
     setWeatherAdapterFactory(() => createMockWeatherAdapter('unavailable'));
     render(<WeatherView />);
     expect((await screen.findByTestId('weather-now-temp')).textContent).toContain('—');
+    expect(screen.getByTestId('weather-hourly').textContent).toContain('není k dispozici');
     expect(screen.getByTestId('weather-10d').textContent).toContain('není k dispozici');
   });
 

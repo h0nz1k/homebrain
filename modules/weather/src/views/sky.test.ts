@@ -10,7 +10,9 @@ import {
   skyGroup,
   skyPhase,
   skyScene,
+  isSunDown,
   sunElevationDeg,
+  sunEvents,
 } from './sky.js';
 
 describe('sunElevationDeg', () => {
@@ -21,6 +23,22 @@ describe('sunElevationDeg', () => {
     expect(sunElevationDeg(new Date('2026-12-21T11:00:00Z'))).toBeCloseTo(16.8, 0);
     // Midnight is always below the horizon
     expect(sunElevationDeg(new Date('2026-06-21T23:00:00Z'))).toBeLessThan(-10);
+  });
+});
+
+describe('sunEvents', () => {
+  it('najde západ a východ slunce v pořadí a na minutu shodně s predikátem noci', () => {
+    const from = Date.parse('2026-07-15T13:00:00Z');
+    const events = sunEvents(from, from + 24 * 3_600_000);
+    expect(events.map(({ type }) => type)).toEqual(['set', 'rise']);
+    // Centre of Czechia in mid-July: sunset about 21:01 and sunrise about 5:07 Prague time.
+    expect(new Date(events[0]!.time).toISOString()).toMatch(/^2026-07-15T19:0[01]/);
+    expect(new Date(events[1]!.time).toISOString()).toMatch(/^2026-07-16T03:0[67]/);
+    for (const { time, type } of events) {
+      expect(isSunDown(time - 60_000)).toBe(type === 'rise');
+      expect(isSunDown(time + 60_000)).toBe(type === 'set');
+    }
+    expect(sunEvents(from, from + 3_600_000)).toEqual([]);
   });
 });
 

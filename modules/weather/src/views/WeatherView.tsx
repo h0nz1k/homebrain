@@ -1,5 +1,9 @@
-import { useEffect, useId, useMemo, useState } from 'react';
-import type { CSSProperties, PointerEvent as RPointerEvent } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import type {
+  CSSProperties,
+  KeyboardEvent as RKeyboardEvent,
+  PointerEvent as RPointerEvent,
+} from 'react';
 import type { ModuleViewProps } from '@homebrain/ha-client';
 import { ErrorState, Pill, Skeleton } from '@homebrain/ui';
 import type { Tone } from '@homebrain/ui';
@@ -15,6 +19,21 @@ import type {
 } from '../contract.js';
 import { weatherStyles } from './weatherStyles.js';
 import { Card, Cell, cap, nf, signed } from './parts.js';
+import { HourIcon } from './HourIcon.js';
+import { HourlyChart } from './HourlyChart.js';
+import {
+  hourlyColumnTime,
+  hourlyDayTitle,
+  hourlyDegrees,
+  hourlyDetailTime,
+  hourlyFeelsLike,
+  hourlyMillimetres,
+  hourlySummary,
+  hourlyWindow,
+  wet,
+  isCurrentHour,
+  startsDay,
+} from './hourly.js';
 import { chartTimeMarks } from './chartTime.js';
 import { RadarCard } from './RadarCard.js';
 import { HistoryCard, YesterdayTodayCard, type HistoryState } from './HistoryCards.js';
@@ -38,7 +57,8 @@ import {
   dayRange,
   pragueDate,
   skyScene,
-  sunElevationDeg,
+  isSunDown,
+  sunEvents,
 } from './sky.js';
 
 // ---------- formatting ----------
@@ -96,9 +116,10 @@ const MODEL_COLOR: Record<string, string> = {
   ecmwf_aifs025_single: 'var(--wx-m-aifs)',
 };
 /** Night = sun below the horizon (central Czechia), not a fixed 7–18 h window. */
-const isNight = (iso: string) => sunElevationDeg(new Date(iso)) < -0.8;
+const isNight = (iso: string) => isSunDown(Date.parse(iso));
 
 // ---------- small pieces ----------
+/** A common weather glyph for the hero, forecast tiles and detailed views. */
 function CondIcon({
   c,
   night = false,
@@ -111,7 +132,7 @@ function CondIcon({
   hero?: boolean;
 }) {
   const sun = c === 'clear' || c === 'partly';
-  const cloud = c !== 'clear';
+  const cloud = c !== 'clear' && c !== 'fog' && c !== 'snow';
   return (
     <svg
       className={`wx-ic wx-ic--${c}${hero ? ' wx-ic--hero' : ''}`}
@@ -135,7 +156,7 @@ function CondIcon({
         </g>
       )}
       {sun && night && <path className="wx-ic-moon" d="M21 19a8 8 0 0 1-9-11 9 9 0 1 0 9 11Z" />}
-      {cloud && c !== 'fog' && (
+      {cloud && (
         <path className="wx-ic-cloud" d="M10 23a5 5 0 1 1 1-10 7 7 0 0 1 13 2 4 4 0 0 1 0 8Z" />
       )}
       {c === 'fog' && <path className="wx-ic-cloud" d="M6 13h20M4 18h24M8 23h16" />}
@@ -145,7 +166,12 @@ function CondIcon({
           d={c === 'rain' ? 'M13 26l-1 3m7-3-1 3' : 'M11 26l-1 3m5-3-1 3m5-3-1 3m5-3-1 3'}
         />
       )}
-      {c === 'snow' && <path className="wx-ic-rain" d="M12 27h.01M16 29h.01M20 27h.01" />}
+      {c === 'snow' && (
+        <path
+          className="wx-ic-snow"
+          d="M16 5v22M6.5 10.5l19 11M6.5 21.5l19-11M12 7l4 4 4-4M12 25l4-4 4 4M6 15l5.5-1.6L10 8M22 24l-1.5-5.4L26 17M6 17l5.5 1.6L10 24M22 8l-1.5 5.4L26 15"
+        />
+      )}
       {c === 'thunder' && <path className="wx-ic-bolt" d="m17 22-3 5h4l-2 4" />}
     </svg>
   );
@@ -1390,158 +1416,312 @@ function ScoreCard({ d }: { d: WeatherSnapshot }) {
   );
 }
 
-/** 48 h as a horizontal hourly strip (#64 r2): icons, a smooth temperature curve, rain bars. */
-function MeteogramCard({ d, now }: { d: WeatherSnapshot; now: number }) {
-  const fillId = useId();
-  const cols: (BlendPoint & { psum: number; gmax: number; popmax: number })[] = [];
-  // same first hour as the hero's 12 h strip, so “Teď” agrees across the page
-  const hourly = d.hourly.filter((p) => Date.parse(p.t) > now - 30 * 60000);
-  for (let i = 0; i + 1 < hourly.length && cols.length < 24; i += 2) {
-    const a = hourly[i]!;
-    const b = hourly[i + 1]!;
-    cols.push({
-      ...a,
-      psum: (a.precip ?? 0) + (b.precip ?? 0),
-      gmax: Math.max(a.gust ?? 0, b.gust ?? 0),
-      // “Teď” keeps the hero's own hour so both strips agree; later columns = max over 2 h
-      popmax: cols.length === 0 ? (a.pop ?? 0) : Math.max(a.pop ?? 0, b.pop ?? 0),
-    });
-  }
-  const n = cols.length;
-  const temps = cols.flatMap((c) => [c.t2m, c.p10, c.p90]).filter((v): v is number => v != null);
-  const lo = Math.min(...temps);
-  const hi = Math.max(...temps);
-  // curve fills 12–90 % of its band; values sit in their own row above (never on the line)
-  const yp = (v: number) => 90 - ((v - lo) / (hi - lo || 1)) * 78;
-  const xc = (i: number) => ((i + 0.5) / Math.max(n, 1)) * 1000;
-  const pmax = Math.max(2, ...cols.map((c) => c.psum));
-  const line: Pt[] = cols.flatMap((c, i) => (c.t2m == null ? [] : [[xc(i), yp(c.t2m)] as Pt]));
-  const withBand = cols.map((c, i) => ({ c, i })).filter(({ c }) => c.p10 != null && c.p90 != null);
-  const band = bandPath(
-    withBand.map(({ c, i }) => [xc(i), yp(c.p90!)] as Pt),
-    withBand.map(({ c, i }) => [xc(i), yp(c.p10!)] as Pt),
+/** Interactive hourly forecast. The selected day changes the samples, not their resolution. */
+function MeteogramCard({
+  hours,
+  now,
+  date,
+  onNow,
+}: {
+  hours: BlendPoint[];
+  now: number;
+  date: string | null;
+  onNow: () => void;
+}) {
+  const scroller = useRef<HTMLDivElement>(null);
+  const buttons = useRef(new Map<string, HTMLButtonElement>());
+  const [picked, setPicked] = useState<string>();
+  const [edges, setEdges] = useState({ start: true, end: true });
+  const selected = Math.max(
+    0,
+    hours.findIndex((hour) => hour.t === picked),
   );
-  const nowT = d.current.t2m;
-  const dayLong = new Intl.DateTimeFormat('cs-CZ', { weekday: 'long' });
-  const isNow = (c: BlendPoint) => Math.abs(Date.parse(c.t) - now) <= 30 * 60000;
-  const style = { '--wx-cols': n } as CSSProperties;
-  const col = (i: number) => ({ gridColumn: i + 1 });
+  const active = hours[selected];
+  const nights = hours.map((hour) => isNight(hour.t));
+  // Half an hour beyond either end: the track reaches that far around the first and last centre.
+  const sun = useMemo(
+    () =>
+      hours.length === 0
+        ? []
+        : sunEvents(Date.parse(hours[0]!.t) - 1_800_000, Date.parse(hours.at(-1)!.t) + 1_800_000),
+    [hours],
+  );
+  const updateEdges = (el: HTMLDivElement) => {
+    const start = el.scrollLeft < 2;
+    const end = el.scrollWidth - el.clientWidth - el.scrollLeft < 2;
+    setEdges((old) => (start === old.start && end === old.end ? old : { start, end }));
+  };
+  useEffect(() => {
+    const el = scroller.current;
+    const track = el?.firstElementChild;
+    if (!el || !track) return;
+    updateEdges(el);
+    const resize =
+      typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => updateEdges(el));
+    resize?.observe(el);
+    resize?.observe(track);
+    const visibility =
+      typeof IntersectionObserver === 'undefined'
+        ? null
+        : new IntersectionObserver(
+            (entries) => {
+              for (const { target, intersectionRatio } of entries) {
+                target.toggleAttribute('data-clipped', intersectionRatio < 0.98);
+              }
+            },
+            { root: el, threshold: 0.98 },
+          );
+    track.querySelectorAll('button').forEach((button) => visibility?.observe(button));
+    return () => {
+      resize?.disconnect();
+      visibility?.disconnect();
+    };
+  }, [hours]);
+  const move = (direction: number) => {
+    const el = scroller.current;
+    if (el) el.scrollBy({ left: direction * el.clientWidth * 0.8 });
+  };
+  const reset = () => {
+    const focusTarget = scroller.current?.querySelector<HTMLButtonElement>('button');
+    if (date) {
+      onNow();
+    } else {
+      focusTarget?.focus({ preventScroll: true });
+      scroller.current?.scrollTo({ left: 0 });
+      setPicked(undefined);
+    }
+  };
+  const keyboard = (event: RKeyboardEvent<HTMLButtonElement>, i: number) => {
+    const indexes: Record<string, number> = {
+      ArrowLeft: Math.max(0, i - 1),
+      ArrowRight: Math.min(hours.length - 1, i + 1),
+      Home: 0,
+      End: hours.length - 1,
+    };
+    const next = indexes[event.key];
+    if (next == null) return;
+    event.preventDefault();
+    const hour = hours[next]!;
+    setPicked(hour.t);
+    buttons.current.get(hour.t)?.focus({ preventScroll: true });
+    buttons.current.get(hour.t)?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+  };
+  const dateTitle = date && hourlyDayTitle(date);
+  const precipSummary = hourlySummary(hours);
   return (
     <Card
-      title="48 hodin"
-      sub="mix modelů · po 2 h"
+      title={dateTitle ? `Po hodinách · ${dateTitle}` : 'Po hodinách · příštích 24 h'}
+      className="wx-hour-card"
+      testId="weather-hourly"
       right={
-        <span className="wx-hs-key">
-          <span>
-            <i className="wx-sw wx-sw--temp" /> teplota
-          </span>
-          <span>
-            <i className="wx-sw wx-sw--rain" /> srážky mm · pravděpodobnost
-          </span>
-          <span>vítr m/s (nárazy)</span>
-        </span>
+        active && (
+          <div className="wx-hour-actions">
+            {precipSummary && (
+              <span className="wx-cs" data-testid="weather-hour-summary">
+                {precipSummary}
+              </span>
+            )}
+            {(date || !edges.start || selected > 0) && (
+              <button
+                type="button"
+                className="wx-hour-now-button"
+                onClick={reset}
+                aria-label="Zpět na Teď"
+              >
+                Teď
+              </button>
+            )}
+            {(!edges.start || !edges.end) && (
+              <div className="wx-hour-nav">
+                <button
+                  type="button"
+                  onClick={() => move(-1)}
+                  disabled={edges.start}
+                  aria-label="Dřívější hodiny"
+                >
+                  ‹
+                </button>
+                <button
+                  type="button"
+                  onClick={() => move(1)}
+                  disabled={edges.end}
+                  aria-label="Pozdější hodiny"
+                >
+                  ›
+                </button>
+              </div>
+            )}
+          </div>
+        )
       }
-      className="wx-mg-card"
-      testId="weather-48h"
     >
-      {n === 0 ? (
-        <p className="wx-empty">Předpověď není k dispozici.</p>
-      ) : (
-        <div className="wx-hscroll">
-          <div className="wx-hs" style={style} role="list" aria-label="Předpověď na 48 hodin">
-            {cols.map((c, i) =>
-              new Date(c.t).getHours() < 2 && i > 0 ? (
-                <i key={`d${c.t}`} className="wx-hs-day" style={col(i)} aria-hidden="true" />
-              ) : null,
-            )}
-            {cols.map((c, i) =>
-              isNow(c) ? (
-                <i key="now" className="wx-hs-now" style={col(i)} aria-hidden="true" />
-              ) : null,
-            )}
-            {cols.map((c, i) => {
-              const day = new Date(c.t).getHours() < 2;
-              const wet = c.psum >= 0.1;
-              return (
-                <div key={c.t} className="wx-hs-col" style={col(i)} role="listitem">
-                  <span className="wx-hs-dn">
-                    {i === 0 ? 'Dnes' : day ? cap(dayLong.format(new Date(c.t))) : ''}
-                  </span>
-                  <span className={`wx-hs-h ${i === 0 && isNow(c) ? 'is-now' : ''}`}>
-                    {i === 0 && isNow(c) ? 'Teď' : hourOnly.format(new Date(c.t))}
-                  </span>
-                  <span className="wx-hs-i">
-                    <CondIcon
-                      c={c.condition}
-                      night={isNight(c.t)}
-                      label={CONDITION_CS[c.condition]}
-                    />
-                  </span>
-                  <b className="wx-hs-tv">
-                    {i === 0 && isNow(c) && nowT != null
-                      ? `${nf(nowT, 0)}°`
-                      : c.t2m == null
-                        ? '–'
-                        : `${nf(c.t2m, 0)}°`}
-                  </b>
-                  <span className="wx-hs-tgap" />
-                  <span className="wx-hs-rain" title={`${nf(c.psum)} mm`}>
-                    {wet && <em>{nf(c.psum)}</em>}
-                    <i
-                      hidden={!wet}
-                      style={
-                        wet
-                          ? { height: `calc((100% - 16px) * ${Math.max(0.24, c.psum / pmax)})` }
-                          : undefined
-                      }
-                    />
-                  </span>
-                  <span className={`wx-hs-p ${c.popmax >= 0.3 ? 'on' : ''}`}>
-                    {c.popmax >= 0.2 ? `${Math.round(c.popmax * 100)} %` : ''}
-                  </span>
-                  <span className={`wx-hs-w ${c.gmax >= 15 ? 'wx-warnc' : ''}`}>
-                    {nf(c.wind, 0)} <small>({nf(c.gmax, 0)})</small>
-                  </span>
-                </div>
-              );
-            })}
-            <div className="wx-hs-temp" aria-hidden="true">
-              <svg viewBox="0 0 1000 100" preserveAspectRatio="none">
-                <defs>
-                  <linearGradient id={fillId} x1="0" x2="0" y1="0" y2="1">
-                    <stop offset="0" stopColor="var(--hb-weather-temp)" stopOpacity=".22" />
-                    <stop offset="1" stopColor="var(--hb-weather-temp)" stopOpacity="0" />
-                  </linearGradient>
-                </defs>
-                {band && <path d={band} className="wx-hs-band" />}
-                {line.length > 1 && (
-                  <>
-                    <path
-                      d={`${smoothPath(line)}L${line[line.length - 1]![0]},100L${line[0]![0]},100Z`}
-                      fill={`url(#${fillId})`}
-                    />
-                    <path d={smoothPath(line)} className="wx-line wx-line--temp" />
-                  </>
-                )}
-              </svg>
-              {cols.map((c, i) =>
-                c.t2m == null || i > 0 || !isNow(c) ? null : (
-                  <i
-                    key={`o${c.t}`}
-                    className="wx-hs-pt"
-                    style={{ left: `${xc(i) / 10}%`, top: `${yp(c.t2m)}%` }}
-                  />
-                ),
-              )}
+      {active ? (
+        <>
+          <div className="wx-hour-viewport" data-start={edges.start} data-end={edges.end}>
+            <div
+              className="wx-hour-scroll"
+              data-testid="weather-hour-scroll"
+              ref={scroller}
+              onScroll={(event) => updateEdges(event.currentTarget)}
+            >
+              <div
+                className="wx-hour-track"
+                style={{ '--wx-hour-count': hours.length } as CSSProperties}
+              >
+                <HourlyChart
+                  hours={hours}
+                  nights={nights}
+                  selected={selected}
+                  pinned={picked != null}
+                  sun={sun}
+                />
+                {hours.map((hour, i) => {
+                  const time = Date.parse(hour.t);
+                  const previous = i === 0 ? undefined : Date.parse(hours[i - 1]!.t);
+                  const current = isCurrentHour(time, now);
+                  const probability = hour.pop == null ? null : nf(hour.pop * 100, 0);
+                  const showProbability = wet(hour);
+                  return (
+                    <button
+                      key={hour.t}
+                      ref={(node) => {
+                        if (node) buttons.current.set(hour.t, node);
+                        else buttons.current.delete(hour.t);
+                      }}
+                      type="button"
+                      className="wx-hour-column"
+                      data-now={current || undefined}
+                      data-wx-night={nights[i] || undefined}
+                      aria-pressed={i === selected}
+                      aria-label={`${hourlyDetailTime(time, now)}, ${CONDITION_CS[hour.condition]}, ${hour.t2m == null ? 'teplota nedostupná' : `${nf(hour.t2m, 0)} °C`}${probability == null ? '' : `, pravděpodobnost srážek ${probability} %`}`}
+                      tabIndex={i === selected ? 0 : -1}
+                      onClick={() => setPicked(hour.t)}
+                      onKeyDown={(event) => keyboard(event, i)}
+                    >
+                      <span className="wx-hour-tile">
+                        <span
+                          className="wx-hour-time"
+                          data-day={startsDay(time, now, previous) || undefined}
+                        >
+                          {hourlyColumnTime(time, now, previous)}
+                        </span>
+                        <HourIcon c={hour.condition} night={nights[i]} />
+                        <span className="wx-hour-pop">
+                          {showProbability && probability != null ? `${probability} %` : ''}
+                        </span>
+                        <b>{hour.t2m != null ? `${nf(hour.t2m, 0)}°` : '—'}</b>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </div>
-        </div>
+          <HourlyDetail hour={active} now={now} />
+        </>
+      ) : (
+        <p className="wx-empty">Předpověď není k dispozici.</p>
       )}
     </Card>
   );
 }
 
-function DailyCard({ d }: { d: WeatherSnapshot }) {
+/** Single-tone 16 px glyph of a detail slot; `d` is a stroke path on a 16 × 16 grid. */
+function DetailGlyph({ d, turn }: { d: string; turn?: number }) {
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      aria-hidden="true"
+      className={turn == null ? undefined : 'wx-hour-arrow'}
+      style={turn == null ? undefined : { transform: `rotate(${turn}deg)` }}
+    >
+      <path d={d} />
+    </svg>
+  );
+}
+const GLYPH_THERMOMETER = 'M6.5 9.2V3a1.5 1.5 0 0 1 3 0v6.2a3.2 3.2 0 1 1-3 0zM8 5.4v5.4';
+const GLYPH_WIND = 'M2 6.5h7.2a2 2 0 1 0-2-2M2 9.8h9.4a1.9 1.9 0 1 1-1.9 1.9M2 13h3.6';
+const GLYPH_DROP = 'M8 2.2c-1.7 2.2-4.3 5.4-4.3 8a4.3 4.3 0 0 0 8.6 0c0-2.6-2.6-5.8-4.3-8z';
+/** Points north; rotated to where the wind blows to. */
+const GLYPH_ARROW = 'M8 13V3.5M4.4 7 8 3.4 11.6 7';
+
+/**
+ * Detail row of the selected hour in three fixed slots (temperature with the apparent one, wind,
+ * precipitation), so nothing jumps while the selection moves. Values are whole numbers; unknown
+ * ones say so instead of showing a zero. The condition wording stays in the tile's accessible
+ * name; only snow is named here, because its amount reads differently from rain.
+ */
+function HourlyDetail({ hour, now }: { hour: BlendPoint; now: number }) {
+  const feels = hourlyFeelsLike(hour);
+  const showFeels =
+    hour.t2m != null && feels != null && hourlyDegrees(feels) !== hourlyDegrees(hour.t2m);
+  const gusty = hour.wind != null && hour.gust != null && hour.gust > hour.wind + 1.4;
+  const dry = hour.precip != null && !wet(hour);
+  return (
+    <div className="wx-hour-detail" aria-live="polite" data-testid="weather-hour-detail">
+      <strong>{hourlyDetailTime(Date.parse(hour.t), now)}</strong>
+      <span className="wx-hour-slot" data-slot="temp">
+        <DetailGlyph d={GLYPH_THERMOMETER} />
+        {hour.t2m == null ? (
+          <span className="wx-t2">teplota nedostupná</span>
+        ) : (
+          <span>{hourlyDegrees(hour.t2m)}</span>
+        )}
+        {showFeels && <span className="wx-t2">(pocitově&nbsp;{hourlyDegrees(feels)})</span>}
+      </span>
+      <span className="wx-hour-slot" data-slot="wind">
+        <DetailGlyph d={GLYPH_WIND} />
+        {hour.wind == null ? (
+          <span className="wx-t2">vítr nedostupný</span>
+        ) : (
+          <>
+            <span>{nf(hour.wind, 0)}&nbsp;m/s</span>
+            {hour.wind_dir != null && (
+              <>
+                <DetailGlyph d={GLYPH_ARROW} turn={(hour.wind_dir + 180) % 360} />
+                <span className="wx-t2">{compass(hour.wind_dir)}</span>
+              </>
+            )}
+            {gusty && <span className="wx-t2">nárazy&nbsp;{nf(hour.gust!, 0)}&nbsp;m/s</span>}
+          </>
+        )}
+      </span>
+      <span className="wx-hour-slot" data-slot="precip" data-dry={dry || undefined}>
+        <DetailGlyph d={GLYPH_DROP} />
+        {hour.precip == null ? (
+          <span className="wx-t2">úhrn nedostupný</span>
+        ) : dry ? (
+          <span className="wx-t2">bez srážek</span>
+        ) : (
+          <>
+            <span>
+              {hour.condition === 'snow' ? 'Sníh ' : ''}
+              {hourlyMillimetres(hour.precip)}
+            </span>
+            {hour.pop != null && (
+              <span className="wx-t2" title="Pravděpodobnost srážek">
+                {nf(hour.pop * 100, 0)}&nbsp;%
+              </span>
+            )}
+          </>
+        )}
+      </span>
+    </div>
+  );
+}
+
+/** Daily forecast links only the dates covered by the hourly model blend. */
+function DailyCard({
+  d,
+  hourlyDates,
+  selectedDate,
+  onDay,
+}: {
+  d: WeatherSnapshot;
+  hourlyDates: Set<string>;
+  selectedDate: string | null;
+  onDay: (date: string) => void;
+}) {
   const days = dailyWithToday(d);
   const vals = days
     .flatMap((x) => [x.tmin_lo, x.tmax_hi, x.tmin, x.tmax])
@@ -1551,7 +1731,7 @@ function DailyCard({ d }: { d: WeatherSnapshot }) {
   const pos = (n: number) => ((n - lo) / (hi - lo || 1)) * 100;
   const today = pragueDate(Date.parse(d.generated_at));
   const name = (x: DailyPoint) =>
-    x.date === today ? 'Dnes' : cap(weekday.format(new Date(`${x.date}T12:00:00Z`)));
+    x.date === today ? 'Dnes' : cap(weekday.format(new Date(`${x.date}T12:00:00`)));
   return (
     <Card
       title="10 dní"
@@ -1566,7 +1746,19 @@ function DailyCard({ d }: { d: WeatherSnapshot }) {
         <ul className="wx-days">
           {days.map((x) => (
             <li key={x.date} className="wx-day">
-              <b className="wx-day-n">{name(x)}</b>
+              {hourlyDates.has(x.date) ? (
+                <button
+                  type="button"
+                  className="wx-day-n wx-day-button"
+                  aria-pressed={x.date === selectedDate}
+                  aria-label={`${name(x)} ${dayMonth.format(new Date(`${x.date}T12:00:00`))} po hodinách`}
+                  onClick={() => onDay(x.date)}
+                >
+                  {name(x)}
+                </button>
+              ) : (
+                <b className="wx-day-n">{name(x)}</b>
+              )}
               <span className="wx-day-d wx-t3">
                 {dayMonth.format(new Date(`${x.date}T12:00:00`))}
               </span>
@@ -1650,10 +1842,13 @@ function SourcesCard({ d }: { d: WeatherSnapshot }) {
 }
 
 // ---------- view ----------
+/** Render weather snapshots from the configured adapter and coordinate the daily and hourly views. */
 export default function WeatherView({ connection }: Partial<ModuleViewProps>) {
   const adapter = useMemo(() => getWeatherAdapter(connection), [connection]);
   const [state, setState] = useState<WeatherState>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
+  const [selectedDate, setSelectedDate] = useState<string | null>(null);
+  const hourlyAnchor = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!adapter) return;
     let alive = true;
@@ -1723,6 +1918,18 @@ export default function WeatherView({ connection }: Partial<ModuleViewProps>) {
     );
   const d = view.data;
   const now = Date.parse(d.generated_at);
+  const hourlyDates = new Set(
+    d.hourly
+      .map((hour) => Date.parse(hour.t))
+      .filter((time) => time >= now || isCurrentHour(time, now))
+      .map(pragueDate),
+  );
+  const date = selectedDate && hourlyDates.has(selectedDate) ? selectedDate : null;
+  const changeDay = (next: string | null) => {
+    setSelectedDate(next);
+    hourlyAnchor.current?.focus({ preventScroll: true });
+    hourlyAnchor.current?.scrollIntoView?.({ block: 'start' });
+  };
   return (
     <div className="wx" data-testid="weather">
       <style>{weatherStyles}</style>
@@ -1737,9 +1944,17 @@ export default function WeatherView({ connection }: Partial<ModuleViewProps>) {
             <HistoryCard hist={hist} now={now} />
           </>
         )}
-        <MeteogramCard d={d} now={now} />
+        <div className="wx-mg-card" tabIndex={-1} ref={hourlyAnchor}>
+          <MeteogramCard
+            key={date ?? 'now'}
+            hours={hourlyWindow(d.hourly, now, date)}
+            now={now}
+            date={date}
+            onNow={() => changeDay(null)}
+          />
+        </div>
         <ModelsCard d={d} now={now} />
-        <DailyCard d={d} />
+        <DailyCard d={d} hourlyDates={hourlyDates} selectedDate={date} onDay={changeDay} />
         <SourcesCard d={d} />
       </div>
     </div>

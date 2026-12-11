@@ -8,6 +8,7 @@ import {
 import {
   buildMockHistory,
   buildMockSnapshot,
+  isStripScenario,
   mockRadarImage,
   type WeatherScenario,
 } from './fixtures.js';
@@ -61,9 +62,15 @@ export function createMockWeatherAdapter(scenario: WeatherScenario = 'default'):
   };
 }
 
+/** Resolve a named synthetic fixture for the mock weather adapter. */
 export function scenarioFromUrl(search: string): WeatherScenario {
   const raw = new URLSearchParams(search).get('weather');
-  return raw === 'stale' || raw === 'calm' || raw === 'unavailable' || raw === 'storm'
+  return raw === 'stale' ||
+    raw === 'calm' ||
+    raw === 'unavailable' ||
+    raw === 'storm' ||
+    raw === 'frost' ||
+    (raw != null && isStripScenario(raw))
     ? raw
     : 'default';
 }

@@ -157,17 +157,15 @@ export const weatherStyles = `
 .wx-foot{font-size:12px;color:var(--hb-t2);margin:10px 0 0}
 .wx-info{margin:10px 0 0;padding:9px 11px;border-radius:var(--hb-radius-nested,10px);background:var(--hb-ac-s);font-size:13px;color:var(--hb-t2);line-height:1.4}
 .wx-info b{color:var(--hb-t1)}
-.wx-hscroll{overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch}
 .wx-ic{width:20px;height:20px;flex:none;color:var(--hb-t2)}
 .wx-ic-sun{color:var(--hb-weather-sun);stroke:var(--hb-weather-sun)}
 .wx-ic-moon{stroke:var(--hb-t3)}
 .wx-ic-rain{stroke:var(--hb-weather-rain)}
 .wx-ic-bolt{stroke:var(--hb-warn)}
 .wx-days{list-style:none;margin:0;padding:0}
-.wx-day{display:grid;grid-template-columns:44px 44px 24px 44px 30px minmax(80px,1fr) 30px 56px 72px;gap:10px;align-items:center;padding:7px 0;border-top:1px solid var(--hb-b1);font-size:13px}
+.wx-day{position:relative;display:grid;grid-template-columns:44px 44px 24px 44px 30px minmax(80px,1fr) 30px 56px 72px;gap:10px;align-items:center;padding:7px 0;border-top:1px solid var(--hb-b1);font-size:13px}
 .wx-day:first-child{border-top:0}
 .wx-day-d{white-space:nowrap}
-@media (max-width:760px){.wx-hscroll{mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent);-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent)}}
 .wx-day-p,.wx-day-min,.wx-day-max,.wx-day-w{text-align:right;white-space:nowrap}
 .wx-day-c{justify-self:end}
 .wx-range{position:relative;height:6px;border-radius:3px;background:var(--hb-s3)}
@@ -192,8 +190,7 @@ export const weatherStyles = `
   .wx-radar{order:0}.wx-score{order:5}.wx-sources{order:6}
   .wx-ct{font-size:15px}.wx-cs,.wx-sub,.wx-nc-s,.wx-src-d,.wx-src-s,.wx-seg button,.wx-legend,.wx-info,.wx-val small,.wx-warn-t,.wx-warn-foot{font-size:13px !important}
   .wx-day,.wx-src{font-size:14px}
-  .wx-hs{grid-template-columns:repeat(var(--wx-cols),minmax(52px,1fr));min-width:calc(var(--wx-cols) * 52px)}
-  .wx-hs-dn,.wx-hs-h,.wx-hs-p,.wx-hs-w,.wx-rank-sub,.wx-rank-k,.wx-hs-key{font-size:13px}.wx-hs-key{gap:4px 12px}
+  .wx-rank-sub,.wx-rank-k{font-size:13px}
   .wx-val{font-size:17px}
   .wx-cells{grid-template-columns:repeat(2,minmax(0,1fr))}
   .wx-chart{height:200px}
@@ -371,30 +368,165 @@ export const weatherStyles = `
 .wx-prank-more p{margin:6px 0 0}
 .wx-info--warn{background:color-mix(in srgb,var(--hb-warn) 13%,transparent)}.wx-score .wx-info.wx-info--warn{margin:0 0 10px}
 .wx-score .wx-info{margin-top:auto}.wx-score .wx-rank-k{margin-bottom:12px}
-/* ---- r2: 48 h hourly strip ---- */
-.wx-hs-key{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:12px;color:var(--hb-t2)}
-.wx-hs-key>span{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
-.wx-sw--temp{background:var(--hb-weather-temp)}.wx-sw--rain{background:var(--hb-weather-rain);width:6px;height:10px;border-radius:2px}
-.wx-hs{position:relative;display:grid;grid-template-columns:repeat(var(--wx-cols),minmax(46px,1fr));min-width:calc(var(--wx-cols) * 46px)}
-.wx-hs>*{grid-row:1}
-.wx-hs-day{align-self:stretch;box-shadow:inset 1px 0 0 color-mix(in srgb,var(--hb-t1) 12%,transparent)}
-.wx-hs-now{align-self:stretch;margin:0 2px;border-radius:14px;background:color-mix(in srgb,var(--hb-ac) 9%,transparent)}
-.wx-hs-col{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;padding:8px 0 6px;min-width:0}
-.wx-hs-h{height:20px;font-size:13px;font-weight:500;color:var(--hb-t2);white-space:nowrap;line-height:20px}
-.wx-hs-h.is-day,.wx-hs-h.is-now{color:var(--hb-t1);font-weight:650}
-.wx-hs-i{height:34px;display:grid;place-items:center}.wx-hs-i .wx-ic{width:24px;height:24px}
-.wx-hs-tgap{height:88px;flex:none}
-.wx-hs-rain{height:44px;width:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:3px;box-shadow:inset 0 -1px 0 color-mix(in srgb,var(--hb-t1) 10%,transparent)}
-.wx-hs-rain em{font-style:normal;font-size:12px;font-weight:650;color:var(--wx-rain-ink);line-height:1}
-.wx-hs-rain i{display:block;width:18px;border-radius:6px 6px 2px 2px;background:linear-gradient(180deg,var(--hb-weather-rain),color-mix(in srgb,var(--hb-weather-rain) 45%,transparent))}
-.wx-hs-p{height:20px;margin-top:4px;font-size:12px;font-weight:500;color:var(--hb-t3);white-space:nowrap;line-height:20px}.wx-hs-p.on{color:var(--wx-rain-ink);font-weight:650}
-.wx-hs-w{height:20px;font-size:12px;color:var(--hb-t2);white-space:nowrap;line-height:20px}.wx-hs-w small{font-size:inherit;color:var(--hb-t3)}.wx-hs-w.wx-warnc,.wx-hs-w.wx-warnc small{color:var(--hb-warn);font-weight:650}
-.wx-hs-temp{position:absolute;left:0;right:0;top:104px;height:88px;z-index:2;pointer-events:none}
-.wx-hs-temp svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
-.wx-hs-band{fill:var(--hb-weather-temp);opacity:.1}
-.wx-hs-tv{height:24px;line-height:24px;font-size:15px;font-weight:600;white-space:nowrap}
-.wx-hs-dn{align-self:flex-start;height:18px;padding-left:8px;font-size:12px;font-weight:650;line-height:18px;color:var(--hb-t1);white-space:nowrap;overflow:visible;width:0}
-.wx-hs-pt{position:absolute;width:8px;height:8px;margin:-4px 0 0 -4px;border-radius:50%;background:var(--hb-s1);box-shadow:0 0 0 2.5px var(--hb-weather-temp)}
+/* Hourly forecast: a single scroll track owns the buttons and every chart layer. */
+.wx-mg-card{min-width:0;scroll-margin-block-start:80px}
+.wx-ic-snow,.wx-hour-card{--wx-snow-ink:#b8a7ff}
+[data-theme='light'] :is(.wx-ic-snow,.wx-hour-card){--wx-snow-ink:#6746a0}
+@media (prefers-color-scheme:light){[data-theme='system'] :is(.wx-ic-snow,.wx-hour-card){--wx-snow-ink:#6746a0}}
+.wx-ic-snow{stroke:var(--wx-snow-ink)}
+.wx-hour-card{--wx-hour-inset:16px;--wx-hour-tile:83px;--wx-hour-plot:112px;container-type:inline-size;padding-inline:0}
+.wx-hour-card>.wx-ch,.wx-hour-card>.wx-empty,.wx-hour-viewport,.wx-hour-detail{margin-inline:var(--wx-hour-inset)}
+.wx-hour-card>.wx-ch{align-items:center}
+/* Secondary text on the dark card is a step lighter than the global grey (about 9.8:1 instead of 8:1). */
+.wx-hour-card{--wx-hour-ink2:#b8c0cc}
+[data-theme='light'] .wx-hour-card{--wx-hour-ink2:var(--hb-t2)}
+@media (prefers-color-scheme:light){[data-theme='system'] .wx-hour-card{--wx-hour-ink2:var(--hb-t2)}}
+.wx-hour-card :is(.wx-cs,.wx-t2,.wx-hour-time,.wx-hour-zero-label){color:var(--wx-hour-ink2)}
+/* A small spaced caption in capitals, as in the mockup; the summary beside it says when it rains. */
+.wx-hour-card .wx-ct{font-size:11px;font-weight:500;letter-spacing:.12em;text-transform:uppercase;color:var(--wx-hour-ink2)}
+.wx-hour-actions,.wx-hour-nav{display:flex;align-items:center;gap:6px}
+.wx-hour-actions{flex-wrap:wrap;gap:8px 12px}
+.wx-hour-actions button{border:1px solid var(--hb-b2);background:color-mix(in srgb,var(--hb-t1) 8%,transparent);color:var(--hb-t1);border-radius:999px;cursor:pointer;font:inherit;min-height:30px}
+@media (hover:hover){.wx-hour-actions button:hover:not(:disabled){background:color-mix(in srgb,var(--hb-t1) 16%,transparent)}}
+.wx-hour-actions button:focus-visible,.wx-day-button:focus-visible{outline:2px solid var(--hb-ac);outline-offset:2px}
+.wx-hour-actions button:disabled{opacity:.35;cursor:default}
+.wx-hour-actions .wx-hour-now-button{padding:0 12px;font-size:12px;font-weight:650}
+.wx-hour-nav button{width:30px;height:30px;font-size:19px;line-height:1;display:grid;place-items:center;padding:0 0 2px}
+/* One alpha ramp on the fixed viewport fades every scrolling layer alike; no overlay, no per-column fade. */
+.wx-hour-viewport{
+  --wx-hour-step:62px;--wx-hour-fade-left:24px;--wx-hour-fade-right:52px;
+  -webkit-mask-image:linear-gradient(90deg,transparent,#000 var(--wx-hour-fade-left),#000 calc(100% - var(--wx-hour-fade-right)),transparent);
+  mask-image:linear-gradient(90deg,transparent,#000 var(--wx-hour-fade-left),#000 calc(100% - var(--wx-hour-fade-right)),transparent)
+}
+.wx-hour-viewport[data-start='true']{--wx-hour-fade-left:0px}
+.wx-hour-viewport[data-end='true']{--wx-hour-fade-right:0px}
+.wx-hour-viewport[data-start='true'][data-end='true']{-webkit-mask-image:none;mask-image:none}
+.wx-hour-scroll{overflow-x:auto;overflow-y:hidden;scrollbar-width:none;overscroll-behavior-x:contain;scroll-snap-type:x mandatory}
+.wx-hour-scroll::-webkit-scrollbar{display:none}
+.wx-hour-track{position:relative;display:grid;grid-template-columns:repeat(var(--wx-hour-count),var(--wx-hour-step));width:max-content;padding-top:3px;padding-inline-end:var(--wx-hour-tail,0px)}
+.wx-hour-column{position:relative;display:flex;justify-content:center;align-items:flex-start;height:calc(var(--wx-hour-tile) + var(--wx-hour-plot));min-width:0;padding:0 2px;border:0;background:none;color:var(--hb-t1);font:inherit;cursor:pointer;scroll-snap-align:start}
+.wx-hour-column:last-child{scroll-snap-align:end}
+.wx-hour-tile{width:100%;height:calc(var(--wx-hour-tile) - 4px);display:grid;grid-template-rows:16px 27px 14px 18px;place-items:center;border-radius:14px}
+.wx-hour-time,.wx-hour-pop{font-size:12px;font-weight:600;white-space:nowrap;line-height:1;font-variant-numeric:tabular-nums}
+.wx-hour-time{color:var(--hb-t2);padding-top:4px;font-weight:500}
+/* The midnight column names the new day instead of "0". */
+.wx-hour-card .wx-hour-time[data-day]{color:var(--hb-t1);font-weight:700}
+/* On light cards the percentage is a darker blue, so it keeps 4.5:1 over the lavender night band. */
+.wx-hour-card{--wx-hour-pop:var(--wx-rain-ink)}
+[data-theme='light'] .wx-hour-card{--wx-hour-pop:#0b5fa5}
+@media (prefers-color-scheme:light){[data-theme='system'] .wx-hour-card{--wx-hour-pop:#0b5fa5}}
+.wx-hour-pop{color:var(--wx-hour-pop)}
+/* Filled, coloured hour glyphs (HourIcon): warm sun, light cloud, pale moon with a cooler cloud at
+   night, blue drops, violet snow. Light cards get deeper tones so the shapes hold on white. */
+.wx-hi{width:24px;height:24px;flex:none;filter:drop-shadow(0 1px 2px rgb(5 15 50 / .25))}
+.wx-hour-card{--wx-hi-sun:#ffd257;--wx-hi-cloud:#e3e8f0;--wx-hi-cloud-night:#b3bfdb;--wx-hi-moon:#e8eeff}
+[data-theme='light'] .wx-hour-card{--wx-hi-sun:#f5b301;--wx-hi-cloud:#b5c0cf;--wx-hi-cloud-night:#8f9cbb;--wx-hi-moon:#6f7fb4}
+@media (prefers-color-scheme:light){[data-theme='system'] .wx-hour-card{--wx-hi-sun:#f5b301;--wx-hi-cloud:#b5c0cf;--wx-hi-cloud-night:#8f9cbb;--wx-hi-moon:#6f7fb4}}
+.wx-hi-sun circle{fill:var(--wx-hi-sun)}.wx-hi-sun path{fill:none;stroke:var(--wx-hi-sun);stroke-width:1.4;stroke-linecap:round}
+.wx-hi-moon{fill:var(--wx-hi-moon)}
+.wx-hi-cloud{fill:var(--wx-hi-cloud)}.wx-hi--night .wx-hi-cloud{fill:var(--wx-hi-cloud-night)}
+.wx-hi-fog{fill:none;stroke:var(--wx-hi-cloud);stroke-width:1.8;stroke-linecap:round}
+.wx-hi-drop{fill:var(--wx-hour-pop)}
+.wx-hi-snow{fill:var(--wx-snow-ink)}
+.wx-hi-bolt{fill:var(--wx-hi-sun)}
+.wx-hour-tile b{font-size:16px;font-weight:400;line-height:1;font-variant-numeric:tabular-nums}
+.wx-hour-column[data-clipped] :is(.wx-hour-time,.wx-hour-pop,b){visibility:hidden}
+.wx-hour-column[data-now] .wx-hour-time{color:var(--hb-t1);font-weight:750;text-decoration:underline 2px var(--hb-ac);text-underline-offset:3px}
+/* The picked hour is a soft translucent tile with a pale ring, as in the mockup: no solid accent
+   fill. On a dark card the tile and the hovered one still stand over 10 L* apart from the card.
+   "Teď" keeps a hairline outline and its underlined caption while another hour is picked. */
+.wx-hour-card{--wx-hour-selected:color-mix(in srgb,var(--hb-t1) 15%,transparent);--wx-hour-ring:color-mix(in srgb,#cfe9ff 92%,transparent);--wx-hour-hairline:color-mix(in srgb,var(--hb-t1) 28%,transparent);--wx-hour-hover:color-mix(in srgb,var(--hb-t1) 13%,var(--hb-s1))}
+[data-theme='light'] .wx-hour-card{--wx-hour-selected:color-mix(in srgb,var(--hb-ac) 7%,transparent);--wx-hour-ring:color-mix(in srgb,var(--hb-ac) 55%,transparent);--wx-hour-hover:var(--hb-s2)}
+@media (prefers-color-scheme:light){[data-theme='system'] .wx-hour-card{--wx-hour-selected:color-mix(in srgb,var(--hb-ac) 7%,transparent);--wx-hour-ring:color-mix(in srgb,var(--hb-ac) 55%,transparent);--wx-hour-hover:var(--hb-s2)}}
+.wx-hour-column[data-now] .wx-hour-tile{box-shadow:inset 0 0 0 1px var(--wx-hour-hairline)}
+.wx-hour-column[aria-pressed='true'] .wx-hour-tile{background:var(--wx-hour-selected);box-shadow:inset 0 0 0 2px var(--wx-hour-ring),0 2px 10px rgb(5 15 50 / .18)}
+.wx-hour-column[aria-pressed='true'] .wx-hour-time{color:var(--hb-t1);font-weight:600}
+.wx-hour-column:focus-visible{outline:0}
+.wx-hour-column:focus-visible .wx-hour-tile{outline:2px solid var(--hb-t1);outline-offset:-4px}
+@media (hover:hover){.wx-hour-column:hover:not([aria-pressed='true']) .wx-hour-tile{background:var(--wx-hour-hover)}}
+/* Labels near either end of the track must never widen the scroll area. */
+.wx-hour-chart{position:absolute;inset:auto var(--wx-hour-tail,0px) 0 0;height:var(--wx-hour-plot);pointer-events:none;overflow-x:clip}
+.wx-hour-chart svg{position:relative;display:block;width:100%;height:100%}
+/* Night is one band through the whole plot, from the real sunset to the real sunrise (not a whole
+   hour). The tone is an opaque mix with the card (about 12 L* apart on dark cards, 8 on light
+   ones): a tint, never a grey block. Its edges carry the clock times on a dashed amber line.
+   Dusk and dawn are soft as in the mockup: the tint grows from nothing to the full tone over
+   28 px, always inside the band, so no hour before sunset or after sunrise is shaded. An edge
+   that is only the end of the strip stays hard. */
+.wx-hour-night{
+  position:absolute;top:0;bottom:0;z-index:0;background-color:var(--wx-hour-night-fill);
+  --wx-hour-night-ramp:min(28px,45%);--wx-hour-night-in:0px;--wx-hour-night-out:0px;
+  -webkit-mask-image:linear-gradient(90deg,transparent,#000 var(--wx-hour-night-in),#000 calc(100% - var(--wx-hour-night-out)),transparent);
+  mask-image:linear-gradient(90deg,transparent,#000 var(--wx-hour-night-in),#000 calc(100% - var(--wx-hour-night-out)),transparent)
+}
+.wx-hour-night[data-soft-start]{--wx-hour-night-in:var(--wx-hour-night-ramp)}
+.wx-hour-night[data-soft-end]{--wx-hour-night-out:var(--wx-hour-night-ramp)}
+.wx-hour-card{--wx-hour-night-fill:color-mix(in srgb,#7480ff 20%,var(--hb-s1))}
+[data-theme='light'] .wx-hour-card{--wx-hour-night-fill:color-mix(in srgb,#4f5bd5 15%,var(--hb-s1))}
+@media (prefers-color-scheme:light){[data-theme='system'] .wx-hour-card{--wx-hour-night-fill:color-mix(in srgb,#4f5bd5 15%,var(--hb-s1))}}
+.wx-hour-card{--wx-hour-sun:#ffe078}
+[data-theme='light'] .wx-hour-card{--wx-hour-sun:#7a4e00}
+@media (prefers-color-scheme:light){[data-theme='system'] .wx-hour-card{--wx-hour-sun:#7a4e00}}
+.wx-hour-sun{fill:none;vector-effect:non-scaling-stroke;stroke:var(--wx-hour-sun);stroke-opacity:.6;stroke-dasharray:2 3}
+.wx-hour-sun-label{position:absolute;z-index:1;transform:translateX(-50%);font-size:11px;line-height:13px;font-weight:650;font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--wx-hour-sun);text-shadow:0 0 2px var(--wx-hour-halo),0 0 3px var(--wx-hour-halo),0 0 4px var(--wx-hour-halo)}
+.wx-hour-zero,.wx-hour-guide,.wx-hour-curve{fill:none;vector-effect:non-scaling-stroke}
+.wx-hour-zero{stroke:var(--hb-t2);stroke-opacity:.5;stroke-dasharray:4 3}
+.wx-hour-guide{stroke:var(--hb-t1);stroke-opacity:.45;stroke-width:1.5}
+.wx-hour-curve{stroke:var(--wx-hour-curve);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.wx-hour-bar{fill:var(--wx-hour-bar);opacity:var(--wx-hour-bar-opacity)}
+/* Precipitation is a row of calm, light pills in the curve's blue family; no area behind them. */
+.wx-hour-card{--wx-hour-bar:color-mix(in srgb,var(--hb-ac) 25%,#9fd6ff);--wx-hour-bar-opacity:.92}
+[data-theme='light'] .wx-hour-card{--wx-hour-bar:color-mix(in srgb,var(--hb-ac) 62%,var(--hb-s1))}
+@media (prefers-color-scheme:light){[data-theme='system'] .wx-hour-card{--wx-hour-bar:color-mix(in srgb,var(--hb-ac) 62%,var(--hb-s1))}}
+.wx-hour-bar--snow{fill:var(--wx-snow-ink)}
+.wx-hour-dot{position:absolute;box-sizing:border-box;transform:translate(-50%,-50%);width:7px;height:7px;border:1.5px solid var(--wx-hour-curve);border-radius:50%;background:var(--wx-hour-dot-fill)}
+.wx-hour-dot.is-selected{width:11px;height:11px;border-width:2px}
+/* Temperature is a thin, calm line in the blue family of the theme accent (lightened on dark cards,
+   the accent itself on light ones, over 3:1 on both grounds); every hour is a white dot ringed in
+   the same blue, the selected hour a larger one. */
+.wx-hour-card{--wx-hour-curve:color-mix(in srgb,var(--hb-ac) 30%,#9fd6ff);--wx-hour-dot-fill:#fff}
+[data-theme='light'] .wx-hour-card{--wx-hour-curve:var(--hb-ac)}
+@media (prefers-color-scheme:light){[data-theme='system'] .wx-hour-card{--wx-hour-curve:var(--hb-ac)}}
+/* Chart labels carry a soft halo instead of a box. It takes the colour of the ground under the label
+   (card by day, night tone in night columns) and stays translucent, so a label next to dusk or dawn
+   does not cut a card-coloured notch into the ramp and make that edge look harder than the other. */
+.wx-hour-card{--wx-hour-halo:color-mix(in srgb,var(--hb-s1) 70%,transparent)}
+.wx-hour-peak[data-wx-night]{--wx-hour-halo:color-mix(in srgb,var(--wx-hour-night-fill) 70%,transparent)}
+.wx-hour-peak,.wx-hour-zero-label{z-index:1;font-size:11px;line-height:13px;font-weight:600;white-space:nowrap;color:var(--hb-t1);text-shadow:0 0 2px var(--wx-hour-halo),0 0 3px var(--wx-hour-halo),0 0 4px var(--wx-hour-halo);padding:0 3px}
+.wx-hour-peak{position:absolute;transform:translateX(-50%);padding:0}
+.wx-hour-zero-level{position:absolute;inset-inline:0;transform:translateY(calc(-100% - 1px));display:flow-root}
+.wx-hour-zero-label{position:sticky;left:max(2px,var(--wx-hour-fade-left));display:table;margin-left:2px;color:var(--hb-t2)}
+/* Detail row: time, then three fixed slots with a glyph each (temperature, wind, precipitation). */
+.wx-hour-detail{display:flex;align-items:center;flex-wrap:wrap;gap:3px 18px;min-height:26px;margin-top:4px;font-size:13px;line-height:1.4;font-variant-numeric:tabular-nums}
+.wx-hour-detail>strong{font-weight:650}
+.wx-hour-slot{display:inline-flex;align-items:center;gap:5px;min-width:0;white-space:nowrap}
+.wx-hour-slot svg{width:16px;height:16px;flex:none;fill:none;stroke:var(--wx-hour-ink2);stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.wx-hour-slot svg.wx-hour-arrow{width:13px;height:13px}
+.wx-hour-slot .wx-t2{font-size:12px}
+.wx-day-button{justify-self:start;padding:4px 5px;margin-left:-5px;min-height:28px;color:var(--hb-t1);font:inherit;font-weight:650;background:none;border:0;border-radius:5px;text-align:left;white-space:nowrap;cursor:pointer;text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--hb-ac)}
+.wx-day-button::after{content:"";position:absolute;inset:0}
+.wx-day-button:hover,.wx-day-button[aria-pressed='true']{background:var(--hb-ac-s)}
+@media (min-width:1200px){
+  .wx-hour-track{--wx-hour-step:clamp(44px,calc((100cqi - 2 * var(--wx-hour-inset)) / var(--wx-hour-count)),62px)}
+}
+@media (max-width:760px){
+  .wx-hour-card{--wx-hour-inset:12px}
+  /* As in the mockup, the strip runs to the card's right edge and shows six full hours (53 px each
+     on a 390 px phone); the seventh is cut by that edge, which tells the user the strip scrolls.
+     The track ends with a tail as wide as the card inset, so the last hour never sticks to the edge. */
+  .wx-hour-viewport{--wx-hour-tail:var(--wx-hour-inset);--wx-hour-step:min(62px,calc((100cqi - var(--wx-hour-inset)) / 6.53));--wx-hour-fade-right:16px;margin-inline-end:0}
+  .wx-hour-scroll{scroll-padding-inline-end:var(--wx-hour-tail)}
+  /* The cut hour keeps its texts: a clipped label is part of the affordance here. */
+  .wx-hour-column[data-clipped] :is(.wx-hour-time,.wx-hour-pop,b){visibility:visible}
+  /* Columns snap to the left edge; a short ramp there keeps the first hour label fully legible. */
+  .wx-hour-viewport[data-start='false']{--wx-hour-fade-left:10px}
+  .wx-hour-card>.wx-ch{display:grid;gap:2px}
+  .wx-hour-nav{display:none}
+  .wx-hour-actions,.wx-hour-actions .wx-hour-now-button{min-height:36px}
+  .wx-hour-detail{display:grid;grid-template-columns:max-content minmax(0,1fr);grid-auto-rows:20px;gap:1px 14px;font-size:12px}
+  .wx-hour-slot svg{width:14px;height:14px}
+  .wx-hour-detail>span{grid-column:2}
+}
 @media (prefers-reduced-motion:reduce){.wx-rank-bar i,.wx-prank-bar i{animation:none}}
 @media (max-width:760px){.wx-rank-i{grid-template-columns:24px minmax(0,1fr) auto;grid-template-areas:'n name val' 'n sub sub' 'n bar bar';row-gap:5px}}
 @media (prefers-reduced-motion:reduce){.wx-hero,.wx-tip{animation:none}}
@@ -406,7 +538,7 @@ export const weatherStyles = `
   .wx-hero-s{font-size:18px}.wx-hero-meta{font-size:14px;gap:4px 14px}
   .wx-chart{margin-right:76px}.wx-xlabs{margin-right:76px}
   .wx-models .wx-xl-noon{display:none}
-  .wx-hours-p,.wx-hero-src,.wx-hw-foot,.wx-hw-tlx,.wx-spark-x,.wx-hs-w,.wx-hs-key,.wx-foot,.wx-rank-k,.wx-attr,.wx-xlabs span,.wx-ylab,.wx-lg-w{font-size:13px}
+  .wx-hours-p,.wx-hero-src,.wx-hw-foot,.wx-hw-tlx,.wx-spark-x,.wx-foot,.wx-rank-k,.wx-attr,.wx-xlabs span,.wx-ylab,.wx-lg-w{font-size:13px}
 }
 /* Včera a dnes + Historie (issue #131 A): own station statistics, gaps shown, never filled. */
 .wx-yt{grid-column:span 5;align-self:start}.wx-hist{grid-column:span 7}
