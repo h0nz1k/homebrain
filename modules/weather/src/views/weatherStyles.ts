@@ -486,8 +486,13 @@ export const weatherStyles = `
 .wx-hour-peak{position:absolute;transform:translateX(-50%);padding:0}
 .wx-hour-zero-level{position:absolute;inset-inline:0;transform:translateY(calc(-100% - 1px));display:flow-root}
 .wx-hour-zero-label{position:sticky;left:max(2px,var(--wx-hour-fade-left));display:table;margin-left:2px;color:var(--hb-t2)}
-.wx-hour-detail{display:flex;align-items:baseline;flex-wrap:wrap;gap:3px 16px;min-height:23px;margin-top:3px;font-size:13px;line-height:1.45}
-.wx-hour-detail>span{min-width:0}
+/* Detail row: time, then three fixed slots with a glyph each (temperature, wind, precipitation). */
+.wx-hour-detail{display:flex;align-items:center;flex-wrap:wrap;gap:3px 18px;min-height:26px;margin-top:4px;font-size:13px;line-height:1.4;font-variant-numeric:tabular-nums}
+.wx-hour-detail>strong{font-weight:650}
+.wx-hour-slot{display:inline-flex;align-items:center;gap:5px;min-width:0;white-space:nowrap}
+.wx-hour-slot svg{width:16px;height:16px;flex:none;fill:none;stroke:var(--wx-hour-ink2);stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.wx-hour-slot svg.wx-hour-arrow{width:13px;height:13px}
+.wx-hour-slot .wx-t2{font-size:12px}
 .wx-day-button{justify-self:start;padding:4px 5px;margin-left:-5px;min-height:28px;color:var(--hb-t1);font:inherit;font-weight:650;background:none;border:0;border-radius:5px;text-align:left;white-space:nowrap;cursor:pointer;text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--hb-ac)}
 .wx-day-button::after{content:"";position:absolute;inset:0}
 .wx-day-button:hover,.wx-day-button[aria-pressed='true']{background:var(--hb-ac-s)}
@@ -503,7 +508,8 @@ export const weatherStyles = `
   .wx-hour-card>.wx-ch{display:grid;gap:2px}
   .wx-hour-nav{display:none}
   .wx-hour-actions,.wx-hour-actions .wx-hour-now-button{min-height:36px}
-  .wx-hour-detail{display:grid;grid-template-columns:max-content minmax(0,1fr);column-gap:12px;font-size:12px}
+  .wx-hour-detail{display:grid;grid-template-columns:max-content minmax(0,1fr);grid-auto-rows:20px;gap:1px 14px;font-size:12px}
+  .wx-hour-slot svg{width:14px;height:14px}
   .wx-hour-detail>span{grid-column:2}
 }
 @media (prefers-reduced-motion:reduce){.wx-rank-bar i,.wx-prank-bar i{animation:none}}

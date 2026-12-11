@@ -170,3 +170,20 @@ export function hourlySummary(hours: BlendPoint[]) {
   const when = wetHours.length === 1 ? `kolem\u00a0${from}\u00a0h` : `${from}–${to}\u00a0h`;
   return `${what} ${when}\u00a0· celkem\u00a0${nf(total)}\u00a0mm`;
 }
+
+/**
+ * Apparent temperature of an hour: the feed's `feels_like` when present, otherwise derived from
+ * temperature, dew point and wind (m/s) with the same Steadman/BoM formula the integration uses
+ * for current conditions. Null when the inputs are missing; it never guesses a humidity.
+ */
+export function hourlyFeelsLike(
+  hour: Pick<BlendPoint, 't2m' | 'td2m' | 'wind' | 'feels_like'>,
+): number | null {
+  if (hour.feels_like != null) return hour.feels_like;
+  if (hour.t2m == null || hour.td2m == null) return null;
+  const vapour = 6.105 * Math.exp((17.27 * hour.td2m) / (237.7 + hour.td2m));
+  return hour.t2m + 0.33 * vapour - 0.7 * (hour.wind ?? 0) - 4;
+}
+
+/** Whole degrees with a real minus sign and the unit: "−5 °C", "0 °C", "25 °C". */
+export const hourlyDegrees = (value: number) => `${nf(plottedTemperature(value), 0)}\u00a0°C`;

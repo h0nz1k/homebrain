@@ -187,6 +187,18 @@ for (const theme of ['light', 'dark']) {
       await expect(card.getByTestId('weather-hour-summary')).toHaveText(
         /^(Déšť|Silný déšť|Přeháňky)\s\d{1,2}–\d{1,2}\sh\s· celkem\s17,6\smm$/,
       );
+      // The detail row has three slots with a glyph each: whole degrees with the apparent
+      // temperature, whole metres per second, and the amount or "bez srážek".
+      await expect(detail.locator('[data-slot]')).toHaveCount(3);
+      await expect(detail.locator('[data-slot] > svg:first-child')).toHaveCount(3);
+      await expect(detail.locator('[data-slot="temp"]')).toHaveText(
+        /^8\s°C\s?\(pocitově\s\d+\s°C\)$/,
+      );
+      await expect(detail.locator('[data-slot="wind"]')).toHaveText(
+        /^4\sm\/s\s?JZ\s?nárazy\s8\sm\/s$/,
+      );
+      await expect(detail.locator('[data-slot="wind"] .wx-hour-arrow')).toHaveCount(1);
+      await expect(detail.locator('[data-slot="precip"]')).toHaveText(/^0,1 mm\s?58\s%$/);
       // Tiles carry bare hour numbers; the unit lives in the title and the detail row.
       await expect(first.locator('.wx-hour-time')).toHaveText('Teď');
       await expect(hours.nth(3).locator('.wx-hour-time')).toHaveText('13');
@@ -593,7 +605,10 @@ for (const theme of ['light', 'dark']) {
       await hours.nth(3).press('ArrowRight');
       await expect(hours.nth(4)).toBeFocused();
       await expect(detail.locator('strong')).toHaveText('14 h');
-      await hours.nth(4).press('End');
+      // 16 h is dry: its slot says so instead of "0,0 mm".
+      await hours.nth(6).click();
+      await expect(detail.locator('[data-slot="precip"]')).toHaveText('bez srážek');
+      await hours.nth(6).press('End');
       await expect(hours.last()).toBeFocused();
       await expect(viewportMask).toHaveAttribute('data-end', 'true');
 
@@ -633,7 +648,7 @@ for (const theme of ['light', 'dark']) {
         expect(snowFill).not.toBe(rainFill);
         await expect(detail.locator('strong')).toHaveText('zítra 15 h');
         await expect(detail).toContainText('Sníh 0,5 mm');
-        await expect(detail).toContainText(/−\d,\d °C/);
+        await expect(detail.locator('[data-slot="temp"]')).toHaveText(/^−\d+\s°C/);
         await expect(card.locator('.wx-hour-zero-label')).toBeInViewport();
         // Frost is no flat line: the day's range spans 15 px and the shown hours visibly descend
         // through the 0 °C line.

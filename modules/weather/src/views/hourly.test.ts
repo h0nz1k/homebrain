@@ -3,7 +3,9 @@ import { buildMockSnapshot, MOCK_NOW, mockNow } from '../fixtures.js';
 import { pragueDate } from './sky.js';
 import {
   hourlyColumnTime,
+  hourlyDegrees,
   hourlyDetailTime,
+  hourlyFeelsLike,
   hourlyMillimetres,
   hourlySummary,
   hourlyWindow,
@@ -153,5 +155,15 @@ describe('hodinový pás', () => {
       expect(hourlySummary([])).toBeNull();
       expect(hourlySummary([{ ...dry[0]!, precip: null }, dry[1]!])).toBeNull();
     });
+  });
+  it('bere pocitovou teplotu z feels_like a bez ní ji odvodí z rosného bodu a větru', () => {
+    expect(hourlyFeelsLike({ t2m: -5, td2m: -7.5, wind: 3.3, feels_like: -10.2 })).toBe(-10.2);
+    // Steadman/BoM: 25 + 0,33 × 16,6 hPa − 0,7 × 3,3 − 4.
+    expect(hourlyFeelsLike({ t2m: 25, td2m: 14.6, wind: 3.3 })).toBeCloseTo(24.2, 0);
+    expect(hourlyFeelsLike({ t2m: 25, td2m: null, wind: 3 })).toBeNull();
+    expect(hourlyFeelsLike({ t2m: null, td2m: 3, wind: 3 })).toBeNull();
+    expect(hourlyDegrees(-4.6)).toBe('−5\u00a0°C');
+    expect(hourlyDegrees(-0.4)).toBe('0\u00a0°C');
+    expect(hourlyDegrees(24.7)).toBe('25\u00a0°C');
   });
 });

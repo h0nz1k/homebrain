@@ -24,7 +24,9 @@ import { HourlyChart } from './HourlyChart.js';
 import {
   hourlyColumnTime,
   hourlyDayTitle,
+  hourlyDegrees,
   hourlyDetailTime,
+  hourlyFeelsLike,
   hourlyMillimetres,
   hourlySummary,
   hourlyWindow,
@@ -1624,34 +1626,84 @@ function MeteogramCard({
   );
 }
 
-/** Display the selected sample, preserving unavailable values and the precipitation type. */
+/** Single-tone 16 px glyph of a detail slot; `d` is a stroke path on a 16 × 16 grid. */
+function DetailGlyph({ d, turn }: { d: string; turn?: number }) {
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      aria-hidden="true"
+      className={turn == null ? undefined : 'wx-hour-arrow'}
+      style={turn == null ? undefined : { transform: `rotate(${turn}deg)` }}
+    >
+      <path d={d} />
+    </svg>
+  );
+}
+const GLYPH_THERMOMETER = 'M6.5 9.2V3a1.5 1.5 0 0 1 3 0v6.2a3.2 3.2 0 1 1-3 0zM8 5.4v5.4';
+const GLYPH_WIND = 'M2 6.5h7.2a2 2 0 1 0-2-2M2 9.8h9.4a1.9 1.9 0 1 1-1.9 1.9M2 13h3.6';
+const GLYPH_DROP = 'M8 2.2c-1.7 2.2-4.3 5.4-4.3 8a4.3 4.3 0 0 0 8.6 0c0-2.6-2.6-5.8-4.3-8z';
+/** Points north; rotated to where the wind blows to. */
+const GLYPH_ARROW = 'M8 13V3.5M4.4 7 8 3.4 11.6 7';
+
+/**
+ * Detail row of the selected hour in three fixed slots (temperature with the apparent one, wind,
+ * precipitation), so nothing jumps while the selection moves. Values are whole numbers; unknown
+ * ones say so instead of showing a zero. The condition wording stays in the tile's accessible
+ * name; only snow is named here, because its amount reads differently from rain.
+ */
 function HourlyDetail({ hour, now }: { hour: BlendPoint; now: number }) {
-  const precip =
-    hour.precip == null
-      ? 'Úhrn nedostupný'
-      : hour.precip === 0
-        ? 'Bez srážek'
-        : `${hour.condition === 'snow' ? 'Sníh' : 'Srážky'} ${hourlyMillimetres(hour.precip)}`;
+  const feels = hourlyFeelsLike(hour);
+  const showFeels =
+    hour.t2m != null && feels != null && hourlyDegrees(feels) !== hourlyDegrees(hour.t2m);
+  const gusty = hour.wind != null && hour.gust != null && hour.gust > hour.wind + 1.4;
+  const dry = hour.precip != null && !wet(hour);
   return (
     <div className="wx-hour-detail" aria-live="polite" data-testid="weather-hour-detail">
       <strong>{hourlyDetailTime(Date.parse(hour.t), now)}</strong>
-      <span>
-        {hour.t2m == null ? 'Teplota nedostupná' : `${nf(hour.t2m)} °C`}
-        <span className="wx-t2"> · {CONDITION_CS[hour.condition]}</span>
+      <span className="wx-hour-slot" data-slot="temp">
+        <DetailGlyph d={GLYPH_THERMOMETER} />
+        {hour.t2m == null ? (
+          <span className="wx-t2">teplota nedostupná</span>
+        ) : (
+          <span>{hourlyDegrees(hour.t2m)}</span>
+        )}
+        {showFeels && <span className="wx-t2">(pocitově&nbsp;{hourlyDegrees(feels)})</span>}
       </span>
-      <span>
-        {hour.wind == null
-          ? 'Vítr nedostupný'
-          : `Vítr ${nf(hour.wind)} m/s ${compass(hour.wind_dir)}`}
-        {hour.gust != null && <span className="wx-t2"> · nárazy {nf(hour.gust)} m/s</span>}
+      <span className="wx-hour-slot" data-slot="wind">
+        <DetailGlyph d={GLYPH_WIND} />
+        {hour.wind == null ? (
+          <span className="wx-t2">vítr nedostupný</span>
+        ) : (
+          <>
+            <span>{nf(hour.wind, 0)}&nbsp;m/s</span>
+            {hour.wind_dir != null && (
+              <>
+                <DetailGlyph d={GLYPH_ARROW} turn={(hour.wind_dir + 180) % 360} />
+                <span className="wx-t2">{compass(hour.wind_dir)}</span>
+              </>
+            )}
+            {gusty && <span className="wx-t2">nárazy&nbsp;{nf(hour.gust!, 0)}&nbsp;m/s</span>}
+          </>
+        )}
       </span>
-      <span>
-        {precip}
-        {hour.pop != null && (
-          <span className="wx-t2" title="Pravděpodobnost srážek">
-            {' '}
-            · {nf(hour.pop * 100, 0)} %
-          </span>
+      <span className="wx-hour-slot" data-slot="precip" data-dry={dry || undefined}>
+        <DetailGlyph d={GLYPH_DROP} />
+        {hour.precip == null ? (
+          <span className="wx-t2">úhrn nedostupný</span>
+        ) : dry ? (
+          <span className="wx-t2">bez srážek</span>
+        ) : (
+          <>
+            <span>
+              {hour.condition === 'snow' ? 'Sníh ' : ''}
+              {hourlyMillimetres(hour.precip)}
+            </span>
+            {hour.pop != null && (
+              <span className="wx-t2" title="Pravděpodobnost srážek">
+                {nf(hour.pop * 100, 0)}&nbsp;%
+              </span>
+            )}
+          </>
         )}
       </span>
     </div>
