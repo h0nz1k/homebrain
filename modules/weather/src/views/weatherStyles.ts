@@ -447,10 +447,20 @@ export const weatherStyles = `
 /* Labels near either end of the track must never widen the scroll area. */
 .wx-hour-chart{position:absolute;inset:auto var(--wx-hour-tail,0px) 0 0;height:var(--wx-hour-plot);pointer-events:none;overflow-x:clip}
 .wx-hour-chart svg{position:relative;display:block;width:100%;height:100%}
-/* Night is one sharp band through the whole plot, from the real sunset to the real sunrise (not a
-   whole hour). The tone is an opaque mix with the card (about 12 L* apart on dark cards, 8 on light
-   ones): a tint, never a grey block. Its edges carry the clock times on a dashed amber line. */
-.wx-hour-night{position:absolute;top:0;bottom:0;z-index:0;background-color:var(--wx-hour-night-fill)}
+/* Night is one band through the whole plot, from the real sunset to the real sunrise (not a whole
+   hour). The tone is an opaque mix with the card (about 12 L* apart on dark cards, 8 on light
+   ones): a tint, never a grey block. Its edges carry the clock times on a dashed amber line.
+   Dusk and dawn are soft as in the mockup: the tint grows from nothing to the full tone over
+   28 px, always inside the band, so no hour before sunset or after sunrise is shaded. An edge
+   that is only the end of the strip stays hard. */
+.wx-hour-night{
+  position:absolute;top:0;bottom:0;z-index:0;background-color:var(--wx-hour-night-fill);
+  --wx-hour-night-ramp:min(28px,45%);--wx-hour-night-in:0px;--wx-hour-night-out:0px;
+  -webkit-mask-image:linear-gradient(90deg,transparent,#000 var(--wx-hour-night-in),#000 calc(100% - var(--wx-hour-night-out)),transparent);
+  mask-image:linear-gradient(90deg,transparent,#000 var(--wx-hour-night-in),#000 calc(100% - var(--wx-hour-night-out)),transparent)
+}
+.wx-hour-night[data-soft-start]{--wx-hour-night-in:var(--wx-hour-night-ramp)}
+.wx-hour-night[data-soft-end]{--wx-hour-night-out:var(--wx-hour-night-ramp)}
 .wx-hour-card{--wx-hour-night-fill:color-mix(in srgb,#7480ff 20%,var(--hb-s1))}
 [data-theme='light'] .wx-hour-card{--wx-hour-night-fill:color-mix(in srgb,#4f5bd5 15%,var(--hb-s1))}
 @media (prefers-color-scheme:light){[data-theme='system'] .wx-hour-card{--wx-hour-night-fill:color-mix(in srgb,#4f5bd5 15%,var(--hb-s1))}}

@@ -47,6 +47,8 @@ const LABEL_HALF_WIDTH = 30;
 /**
  * Night bands in viewBox x units. A column centre stands for the hour's own timestamp, so a
  * 21:07 sunset starts the band 7/60 of a column right of the 21 h centre, not on a column edge.
+ * `softStart` / `softEnd` mark the edges that are a real sunset or sunrise inside the strip; an
+ * edge that is merely the end of the strip stays hard, the night goes on beyond it.
  * Hours are expected to be consecutive, as `hourlyWindow` returns them.
  */
 function nightBands(hours: BlendPoint[], nights: boolean[], sun: SunEvent[]) {
@@ -55,17 +57,17 @@ function nightBands(hours: BlendPoint[], nights: boolean[], sun: SunEvent[]) {
   const timeX = (time: number) =>
     Math.min(width, Math.max(0, center(0) + ((time - first) / HOUR) * STEP));
   const marks = sun.map((event) => ({ ...event, x: timeX(event.time) }));
-  const bands: { from: number; to: number }[] = [];
+  const bands: { from: number; to: number; softStart: boolean; softEnd: boolean }[] = [];
   // Without any event the whole strip is one day or one night.
   let open: number | null = (marks[0] ? marks[0].type === 'rise' : nights[0]) ? 0 : null;
   for (const { type, x } of marks) {
     if (type === 'set') open ??= x;
     else if (open != null) {
-      bands.push({ from: open, to: x });
+      bands.push({ from: open, to: x, softStart: open > 0, softEnd: x < width });
       open = null;
     }
   }
-  if (open != null) bands.push({ from: open, to: width });
+  if (open != null) bands.push({ from: open, to: width, softStart: open > 0, softEnd: false });
   return { marks, bands: bands.filter(({ from, to }) => to - from > 1) };
 }
 
@@ -80,8 +82,8 @@ export function precipitationBar(mm: number | null) {
 }
 
 /**
- * Plot under the hour tiles: sharp night bands through the whole plot with the sunset and sunrise
- * times on their edges, calm precipitation pills along the bottom and the temperature curve with
+ * Plot under the hour tiles: night bands through the whole plot that fade in after the sunset and
+ * out before the sunrise, with the clock times on those edges, calm precipitation pills along the bottom and the temperature curve with
  * a dot per hour. The selected hour gets a larger dot and a guide line through the whole plot,
  * down to the detail row. One millimetre label names the wettest hour, or the picked hour's own
  * pill once the user picks a wet one. The temperature scale is fitted to the shown hours (see
@@ -151,10 +153,12 @@ export function HourlyChart({
 
   return (
     <div className="wx-hour-chart" aria-hidden="true" data-testid="weather-hour-chart">
-      {bands.map(({ from, to }) => (
+      {bands.map(({ from, to, softStart, softEnd }) => (
         <span
           key={from}
           className="wx-hour-night"
+          data-soft-start={softStart || undefined}
+          data-soft-end={softEnd || undefined}
           style={{ left: x(from / STEP), width: x((to - from) / STEP) }}
         />
       ))}

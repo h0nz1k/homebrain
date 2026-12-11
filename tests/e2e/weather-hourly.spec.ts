@@ -372,7 +372,8 @@ for (const theme of ['light', 'dark']) {
           edges,
           labels,
           lines: el.querySelectorAll('.wx-hour-sun').length,
-          sharp: getComputedStyle(bands[0]!).maskImage,
+          ramp: getComputedStyle(bands[0]!).maskImage,
+          softStart: bands[0]!.hasAttribute('data-soft-start'),
           // Painted before the SVG and the dots, so the curve, bars and labels stay on top.
           behind: bands.every(
             (band) =>
@@ -394,7 +395,9 @@ for (const theme of ['light', 'dark']) {
       });
       expect(night.mismatched).toBe(0);
       expect(night.offPlot).toBeLessThan(1);
-      expect(night.sharp).toBe('none');
+      // Dusk is a ramp on the band itself, not a hard step.
+      expect(night.softStart).toBe(true);
+      expect(night.ramp).toMatch(/^linear-gradient/);
       // Sunset and sunrise of the mock day (31. 10., centre of Czechia) with their clock times,
       // each on its band edge and on the real minute, not on a whole hour.
       expect(night.labels.map(({ text }) => text)).toEqual(['16:37', '6:46']);
@@ -432,12 +435,10 @@ for (const theme of ['light', 'dark']) {
           }));
         const dayCurve = strip((night.centers[5]!.x + night.centers[6]!.x) / 2);
         const nightCurve = strip((night.centers[9]!.x + night.centers[10]!.x) / 2);
-        const [background, day, shaded, before, after, ...curves] = await pixels(page, [
+        const [background, day, shaded, ...curves] = await pixels(page, [
           night.background,
           night.centers[6]!,
           night.centers[10]!,
-          { x: night.dusk - 3, y: night.y },
-          { x: night.dusk + 3, y: night.y },
           ...dayCurve,
           ...nightCurve,
         ]);
@@ -445,9 +446,28 @@ for (const theme of ['light', 'dark']) {
         // Night is a tint, not a block: the rendered band matches its declared tone.
         const nightLift = Math.abs(lightness(shaded!) - lightness(background!));
         expect(Math.abs(nightLift - tone)).toBeLessThan(1);
-        // The edge is sharp: full card tone 3 px before sunset, full night tone 3 px after it.
-        expect(Math.abs(lightness(before!) - lightness(background!))).toBeLessThan(0.5);
-        expect(Math.abs(lightness(after!) - lightness(shaded!))).toBeLessThan(0.5);
+        // The dusk edge is soft: the bare band (curve, pills and labels hidden for the probe) is
+        // still the card 1 px before sunset, then the tint grows steadily and is full 30 px in.
+        const bare = await page.addStyleTag({
+          content: '.wx-hour-chart>:not(.wx-hour-night){visibility:hidden}',
+        });
+        const ramp = await pixels(
+          page,
+          [-1, 4, 12, 20, 30, 40].map((offset) => ({ x: night.dusk + offset, y: night.y })),
+        );
+        await bare.evaluate((el) => (el as Element).remove());
+        const tints = ramp.map((rgb) => Math.abs(lightness(rgb) - lightness(background!)));
+        expect(tints[0]).toBeLessThan(0.5);
+        expect(tints[0]!).toBeLessThan(tints[3]! - 4);
+        tints.slice(1).reduce((previous, tint) => {
+          expect(tint).toBeGreaterThanOrEqual(previous - 0.3);
+          return tint;
+        }, tints[0]!);
+        expect(tints[1]).toBeLessThan(tone * 0.4);
+        expect(tints[2]).toBeGreaterThan(tone * 0.2);
+        expect(tints[2]).toBeLessThan(tone * 0.7);
+        expect(Math.abs(tints[4]! - tone)).toBeLessThan(1);
+        expect(Math.abs(tints[5]! - tone)).toBeLessThan(1);
         // A precipitation label beside the edge wears a translucent halo, not a card-coloured patch.
         const halo = await card
           .locator('.wx-hour-peak')
