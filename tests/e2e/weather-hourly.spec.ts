@@ -205,7 +205,7 @@ for (const theme of ['light', 'dark']) {
       );
       await expect(detail.locator('[data-slot="wind"] .wx-hour-arrow')).toHaveCount(1);
       await expect(detail.locator('[data-slot="precip"]')).toHaveText(/^0,1 mm\s?58\s%$/);
-      // Tiles carry bare hour numbers; the unit lives in the title and the detail row.
+      // Tiles carry bare hour numbers; the detail row gives the full clock time ("13:00").
       await expect(first.locator('.wx-hour-time')).toHaveText('Teď');
       await expect(hours.nth(3).locator('.wx-hour-time')).toHaveText('13');
       await expect(hours.nth(10).locator('.wx-hour-time')).toHaveText('20');
@@ -596,7 +596,7 @@ for (const theme of ['light', 'dark']) {
       if (theme === 'dark') expect(picked3.lift).toBeGreaterThanOrEqual(10);
       expect(picked3.pop).toBeGreaterThanOrEqual(4.5);
       await expect(hours.nth(3).locator('.wx-hour-tile')).toHaveCSS('box-shadow', /inset/);
-      await expect(detail.locator('strong')).toHaveText('13 h');
+      await expect(detail.locator('strong')).toHaveText('13:00');
       // The picked wet hour takes over the single amount label; the detail names the same amount.
       await expect(card.locator('.wx-hour-peak')).toHaveCount(1);
       await expect(detail).toContainText((await card.locator('.wx-hour-peak').textContent())!);
@@ -635,7 +635,7 @@ for (const theme of ['light', 'dark']) {
       if (width === 1280) await screenshot(page, `desktop-${theme}`);
       await hours.nth(3).press('ArrowRight');
       await expect(hours.nth(4)).toBeFocused();
-      await expect(detail.locator('strong')).toHaveText('14 h');
+      await expect(detail.locator('strong')).toHaveText('14:00');
       // 16 h is dry: its slot says so instead of "0,0 mm".
       await hours.nth(6).click();
       await expect(detail.locator('[data-slot="precip"]')).toHaveText('bez srážek');
@@ -670,14 +670,14 @@ for (const theme of ['light', 'dark']) {
         await tomorrow.click();
         await expect(tomorrow).toHaveAttribute('aria-pressed', 'true');
         await expect(hours).toHaveCount(24);
-        const snow = card.getByRole('button', { name: /^zítra 15 h, Sněžení,/ });
+        const snow = card.getByRole('button', { name: /^zítra 15:00, Sněžení,/ });
         await snow.click();
         await expect(snow.locator('.wx-hi-snow')).toBeVisible();
         const snowFill = await card
           .locator('.wx-hour-bar--snow')
           .evaluate((el) => getComputedStyle(el).fill);
         expect(snowFill).not.toBe(rainFill);
-        await expect(detail.locator('strong')).toHaveText('zítra 15 h');
+        await expect(detail.locator('strong')).toHaveText('zítra 15:00');
         await expect(detail).toContainText('Sníh 0,5 mm');
         await expect(detail.locator('[data-slot="temp"]')).toHaveText(/^−\d+\s°C/);
         await expect(card.locator('.wx-hour-zero-label')).toBeInViewport();

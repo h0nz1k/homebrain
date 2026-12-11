@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { buildMockSnapshot, MOCK_NOW, mockNow } from '../fixtures.js';
 import { pragueDate } from './sky.js';
 import {
+  formatSelectedHour,
   hourlyColumnTime,
   hourlyDegrees,
   hourlyDetailTime,
@@ -66,13 +67,19 @@ describe('hodinový pás', () => {
 
   it('formátuje Teď, dnešní hodinu, zítřejší hodinu a přechod dne', () => {
     expect(hourlyDetailTime(Date.parse(hours[0]!.t), now)).toBe('Teď');
-    expect(hourlyDetailTime(Date.parse(hours[10]!.t), now)).toBe('20 h');
-    expect(hourlyDetailTime(Date.parse(hours[14]!.t), now)).toBe('zítra 0 h');
-    expect(hourlyDetailTime(Date.parse(hours[29]!.t), now)).toBe('zítra 15 h');
+    expect(hourlyDetailTime(Date.parse(hours[10]!.t), now)).toBe('20:00');
+    expect(hourlyDetailTime(Date.parse(hours[14]!.t), now)).toBe('zítra 0:00');
+    expect(hourlyDetailTime(Date.parse(hours[29]!.t), now)).toBe('zítra 15:00');
     expect(hourlyColumnTime(Date.parse(hours[14]!.t), now, Date.parse(hours[13]!.t))).toBe('Ne');
   });
 
-  it('píše v pásu holá čísla hodin, o půlnoci značku dne a v detailu hodinu s jednotkou', () => {
+  it('píše vybranou hodinu jako čas s minutami', () => {
+    expect(formatSelectedHour(19)).toBe('19:00');
+    expect(formatSelectedHour(0)).toBe('0:00');
+    expect(formatSelectedHour(23)).toBe('23:00');
+  });
+
+  it('píše v pásu holá čísla hodin, o půlnoci značku dne a v detailu hodinu jako čas', () => {
     const at = (index: number) => Date.parse(hours[index]!.t);
     expect(hourlyColumnTime(at(0), now)).toBe('Teď');
     expect(hourlyColumnTime(at(10), now, at(9))).toBe('20');
@@ -84,7 +91,7 @@ describe('hodinový pás', () => {
       if (index === 14) continue;
       const label = hourlyColumnTime(at(index), now, at(index - 1));
       expect(label).toMatch(/^\d{1,2}$/);
-      expect(hourlyDetailTime(at(index), now).endsWith(`${label} h`)).toBe(true);
+      expect(hourlyDetailTime(at(index), now).endsWith(`${label}:00`)).toBe(true);
     }
   });
 
@@ -95,7 +102,7 @@ describe('hodinový pás', () => {
 
   it('určuje zítřek kalendářně i v noci s návratem zimního času', () => {
     const sunday = Date.parse('2026-10-24T22:00:00Z');
-    expect(hourlyDetailTime(Date.parse('2026-10-26T14:00:00Z'), sunday)).toBe('zítra 15 h');
+    expect(hourlyDetailTime(Date.parse('2026-10-26T14:00:00Z'), sunday)).toBe('zítra 15:00');
   });
   describe('souhrn srážek v hlavičce', () => {
     const plain = (text: string | null) => text?.replace(/\u00a0/g, ' ') ?? null;

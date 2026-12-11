@@ -70,11 +70,17 @@ function hourNumber(time: number) {
 }
 
 /**
+ * Clock wording of a picked whole hour as in the mockup: "19:00", "0:00" (no leading zero, always
+ * ":00"). It takes the hour of the day (0–23), not a timestamp, and never says "Teď".
+ */
+export const formatSelectedHour = (hour: number) => `${hour}:00`;
+
+/**
  * Hour wording of the detail row and accessible names: "Teď" for the current hour, otherwise
- * the Prague hour with its unit ("20 h"). It knows nothing about days; callers add the day.
+ * the Prague hour as a clock time ("20:00"). It knows nothing about days; callers add the day.
  */
 function hourLabel(time: number, now: number) {
-  return isCurrentHour(time, now) ? 'Teď' : `${hourNumber(time)} h`;
+  return isCurrentHour(time, now) ? 'Teď' : formatSelectedHour(Number(hourNumber(time)));
 }
 
 /** True for the first column of a new Prague day (the midnight column), never for "Teď". */
@@ -84,7 +90,7 @@ export function startsDay(time: number, now: number, previous?: number) {
 
 /**
  * Tile caption: "Teď", a bare hour number ("20") or, in the midnight column, the short name of
- * the new day ("Čt"). The unit lives in the card title and the detail row, not in every tile.
+ * the new day ("Čt"). The unit lives in the card title; the detail row gives the full clock time.
  */
 export function hourlyColumnTime(time: number, now: number, previous?: number) {
   if (isCurrentHour(time, now)) return 'Teď';
