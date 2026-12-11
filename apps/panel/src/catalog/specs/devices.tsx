@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react';
 import { DeviceIcon } from '@homebrain/ui';
-import type { DeviceKind } from '@homebrain/ui';
+import type { DeviceIconState, DeviceKind } from '@homebrain/ui';
 import type { Spec } from '../types';
 
 /** All DeviceKind values in display order for the catalog. */
@@ -19,6 +19,28 @@ const KINDS: DeviceKind[] = [
   'ap-outdoor',
   'internet',
   'generic',
+  'dishwasher',
+  'washer',
+  'dryer',
+  'heat-pump',
+  'tv',
+  'dehumidifier',
+];
+
+/** Appliance kinds shown in the state matrix (the TV has no animation, only a lit screen). */
+const APPLIANCES: DeviceKind[] = [
+  'washer',
+  'dryer',
+  'dishwasher',
+  'heat-pump',
+  'dehumidifier',
+  'tv',
+];
+const STATES: Array<{ state: DeviceIconState; label: string }> = [
+  { state: 'idle', label: 'idle' },
+  { state: 'running', label: 'running' },
+  { state: 'heating', label: 'heating' },
+  { state: 'error', label: 'error' },
 ];
 
 const SIZES = [24, 32, 40, 64] as const;
@@ -45,11 +67,12 @@ export const deviceSpecs: Spec[] = [
     id: 'device-icon',
     name: 'DeviceIcon',
     summary:
-      'Plochá ilustrace síťového zařízení odpovídající tvaru produktu. Škáluje 24–64 px. Barvy přes CSS tokeny se automaticky přizpůsobují tématu.',
+      'Plochá ilustrace síťového zařízení nebo domácího spotřebiče odpovídající tvaru produktu. Škáluje 24–96 px. Barvy přes CSS tokeny se automaticky přizpůsobují tématu.',
     importName: 'DeviceIcon',
     statesLabel: 'Druhy',
     states: KINDS.flatMap((k) => (k === 'nas' ? ['nas (1b)', 'nas (2b)', 'nas (4b)'] : [k])),
-    doText: 'Použijte deviceKind() k automatickému mapování dat serveru / sítě na prop kind.',
+    doText:
+      'Použijte deviceKind() k automatickému mapování dat serveru / sítě na prop kind, u spotřebičů applianceKind().',
     dontText: 'Nevkládejte stavové barvy do ikony — umístěte Pill nebo tečku stavu vedle ní.',
     notes:
       'NAS: použijte nasBays(driveCount) → prop bays. VM/CT mají přerušovaný okraj jako signál „virtuální". Ikony ≤ 32 px zobrazují zjednodušenou variantu (data-detail="simple").',
@@ -109,6 +132,41 @@ export const deviceSpecs: Spec[] = [
             </div>
           </div>
         ))}
+      </div>
+    ),
+  },
+  {
+    id: 'device-icon-state',
+    name: 'DeviceIcon – stavy',
+    summary:
+      'Stav spotřebiče přímo v ikoně: běh / topení jako jemná animace, chyba jako malý červený odznak.',
+    importName: 'DeviceIcon',
+    statesLabel: 'Stavy',
+    states: STATES.map((s) => s.label),
+    doText: 'Stav předávejte propem state; animace se při „omezit pohyb“ sama vypne.',
+    dontText: 'Nepřebarvujte celou ikonu podle stavu — chyba je jen odznak v rohu.',
+    notes:
+      'running a heating jsou pro ikonu totéž (heating je přirozený název u tepelného čerpadla). Síťové druhy běh ignorují, odznak chyby umí všechny.',
+    render: () => (
+      <div
+        style={{ display: 'flex', flexDirection: 'column', gap: 24, padding: 8 }}
+        data-testid="device-icon-states"
+      >
+        {([24, 48] as const).map((size) =>
+          STATES.map(({ state, label }) => (
+            <div key={`${size}-${state}`} style={{ display: 'flex', flexWrap: 'wrap', gap: 20 }}>
+              <span style={{ ...LABEL_STYLE, minWidth: 96, textAlign: 'left' }}>
+                {label} · {size} px
+              </span>
+              {APPLIANCES.map((kind) => (
+                <div key={kind} style={CELL_STYLE}>
+                  <DeviceIcon kind={kind} size={size} state={state} title={`${kind} ${label}`} />
+                  <span style={LABEL_STYLE}>{kind}</span>
+                </div>
+              ))}
+            </div>
+          )),
+        )}
       </div>
     ),
   },

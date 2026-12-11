@@ -125,6 +125,15 @@ describe('EnergyView', () => {
     expect(within(card).getAllByRole('listitem')).toHaveLength(4);
     expect(screen.getByTestId('energy-appliance-dishwasher').dataset.state).toBe('finished');
     expect(screen.getByTestId('energy-appliance-heat_pump').textContent).toContain('% dne');
+    // Drawn appliance icons: kind per slot, neutral box where no drawing exists; a finished
+    // dishwasher is not animated.
+    const iconOf = (slot: string) =>
+      screen.getByTestId(`energy-appliance-${slot}`).querySelector('.hb-device-icon')!;
+    expect(iconOf('heat_pump').getAttribute('data-kind')).toBe('heat-pump');
+    expect(iconOf('dehumidifier').getAttribute('data-kind')).toBe('dehumidifier');
+    expect(iconOf('coffee_maker').getAttribute('data-kind')).toBe('generic');
+    expect(iconOf('dishwasher').getAttribute('data-kind')).toBe('dishwasher');
+    expect(iconOf('dishwasher').getAttribute('data-animated')).toBeNull();
     expect(screen.getByTestId('energy-signals').textContent).toContain('Myčka dokončila');
     expect(sendMessagePromise.mock.calls.every(([m]) => !m.type.includes('call_service'))).toBe(
       true,
@@ -162,6 +171,13 @@ describe('EnergyView', () => {
         consumers.querySelectorAll('[data-testid^="energy-flow-consumer-"]'),
       ).map((el) => el.getAttribute('data-testid'));
       expect(ids).toEqual(['energy-flow-consumer-dishwasher', 'energy-flow-consumer-heat_pump']);
+      // Running consumers are drawn appliances in their animated state.
+      const chipIcon = (slot: string) =>
+        screen.getByTestId(`energy-flow-consumer-${slot}`).querySelector('.hb-device-icon')!;
+      expect(chipIcon('dishwasher').getAttribute('data-kind')).toBe('dishwasher');
+      expect(chipIcon('dishwasher').getAttribute('data-state')).toBe('running');
+      expect(chipIcon('heat_pump').getAttribute('data-kind')).toBe('heat-pump');
+      expect(chipIcon('heat_pump').getAttribute('data-state')).toBe('heating');
       expect(screen.getByTestId('energy-flow-headline').textContent).toBe(
         'Slunce pokrývá dům, nabíjí baterii a přebytek posílá do sítě',
       );
