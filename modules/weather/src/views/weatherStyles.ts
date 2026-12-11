@@ -427,27 +427,18 @@ export const weatherStyles = `
 @media (hover:hover){.wx-hour-column:hover:not([aria-pressed='true']) .wx-hour-tile{background:var(--wx-hour-hover)}}
 .wx-hour-chart{position:absolute;inset:auto 0 0;height:var(--wx-hour-plot);pointer-events:none}
 .wx-hour-chart svg{position:relative;display:block;width:100%;height:100%}
-/* Night is one indigo band behind the whole column (icons and plot), down to the baseline. Dusk and
-   dawn are 24px ramps centred on the edge of the first and last night hour, so the band is half
-   strength exactly where the moon icons begin and end; the top dissolves too. The tone is an opaque
-   mix with the card (about 12 L* apart on dark cards, 8 on light ones), so it is plainly visible yet
-   still a tint, never a grey block. */
-.wx-hour-night{
-  --wx-hour-night-ramp:24px;
-  --wx-hour-night-start:var(--wx-hour-night-ramp);
-  --wx-hour-night-end:var(--wx-hour-night-ramp);
-  position:absolute;top:calc(-1 * var(--wx-hour-tile));z-index:0;box-sizing:content-box;
-  margin-left:calc(var(--wx-hour-night-start) / -2);padding-inline:calc(var(--wx-hour-night-start) / 2) calc(var(--wx-hour-night-end) / 2);
-  background-color:var(--wx-hour-night-fill);
-  --wx-hour-night-mask:linear-gradient(90deg,transparent,#000 var(--wx-hour-night-start),#000 calc(100% - var(--wx-hour-night-end)),transparent),linear-gradient(180deg,transparent,#000 18px);
-  -webkit-mask-image:var(--wx-hour-night-mask);mask-image:var(--wx-hour-night-mask);
-  -webkit-mask-composite:source-in;mask-composite:intersect
-}
+/* Night is one sharp band through the whole plot, from the real sunset to the real sunrise (not a
+   whole hour). The tone is an opaque mix with the card (about 12 L* apart on dark cards, 8 on light
+   ones): a tint, never a grey block. Its edges carry the clock times on a dashed amber line. */
+.wx-hour-night{position:absolute;top:0;bottom:0;z-index:0;background-color:var(--wx-hour-night-fill)}
 .wx-hour-card{--wx-hour-night-fill:color-mix(in srgb,#7480ff 20%,var(--hb-s1))}
 [data-theme='light'] .wx-hour-card{--wx-hour-night-fill:color-mix(in srgb,#4f5bd5 15%,var(--hb-s1))}
 @media (prefers-color-scheme:light){[data-theme='system'] .wx-hour-card{--wx-hour-night-fill:color-mix(in srgb,#4f5bd5 15%,var(--hb-s1))}}
-.wx-hour-night[data-from-start]{--wx-hour-night-start:0px}
-.wx-hour-night[data-to-end]{--wx-hour-night-end:0px}
+.wx-hour-card{--wx-hour-sun:#ffe078}
+[data-theme='light'] .wx-hour-card{--wx-hour-sun:#7a4e00}
+@media (prefers-color-scheme:light){[data-theme='system'] .wx-hour-card{--wx-hour-sun:#7a4e00}}
+.wx-hour-sun{fill:none;vector-effect:non-scaling-stroke;stroke:var(--wx-hour-sun);stroke-opacity:.6;stroke-dasharray:2 3}
+.wx-hour-sun-label{position:absolute;z-index:1;transform:translateX(-50%);font-size:11px;line-height:13px;font-weight:650;font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--wx-hour-sun);text-shadow:0 0 2px var(--wx-hour-halo),0 0 3px var(--wx-hour-halo),0 0 4px var(--wx-hour-halo)}
 .wx-hour-probability{fill:color-mix(in srgb,var(--wx-rain-ink) 18%,transparent)}
 .wx-hour-base,.wx-hour-zero,.wx-hour-guide,.wx-hour-curve{fill:none;vector-effect:non-scaling-stroke}
 .wx-hour-base{stroke:var(--hb-b2)}

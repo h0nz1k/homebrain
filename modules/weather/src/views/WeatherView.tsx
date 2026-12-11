@@ -52,7 +52,8 @@ import {
   dayRange,
   pragueDate,
   skyScene,
-  sunElevationDeg,
+  isSunDown,
+  sunEvents,
 } from './sky.js';
 
 // ---------- formatting ----------
@@ -110,7 +111,7 @@ const MODEL_COLOR: Record<string, string> = {
   ecmwf_aifs025_single: 'var(--wx-m-aifs)',
 };
 /** Night = sun below the horizon (central Czechia), not a fixed 7–18 h window. */
-const isNight = (iso: string) => sunElevationDeg(new Date(iso)) < -0.8;
+const isNight = (iso: string) => isSunDown(Date.parse(iso));
 
 // ---------- small pieces ----------
 /** A common weather glyph for the hero, forecast tiles and detailed views. */
@@ -1432,6 +1433,14 @@ function MeteogramCard({
   );
   const active = hours[selected];
   const nights = hours.map((hour) => isNight(hour.t));
+  // Half an hour beyond either end: the track reaches that far around the first and last centre.
+  const sun = useMemo(
+    () =>
+      hours.length === 0
+        ? []
+        : sunEvents(Date.parse(hours[0]!.t) - 1_800_000, Date.parse(hours.at(-1)!.t) + 1_800_000),
+    [hours],
+  );
   const updateEdges = (el: HTMLDivElement) => {
     const start = el.scrollLeft < 2;
     const end = el.scrollWidth - el.clientWidth - el.scrollLeft < 2;
@@ -1557,7 +1566,7 @@ function MeteogramCard({
                 className="wx-hour-track"
                 style={{ '--wx-hour-count': hours.length } as CSSProperties}
               >
-                <HourlyChart hours={hours} nights={nights} selected={selected} />
+                <HourlyChart hours={hours} nights={nights} selected={selected} sun={sun} />
                 {hours.map((hour, i) => {
                   const time = Date.parse(hour.t);
                   const previous = i === 0 ? undefined : Date.parse(hours[i - 1]!.t);

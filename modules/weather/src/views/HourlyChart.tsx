@@ -1,6 +1,13 @@
 import type { BlendPoint } from '../contract.js';
 import { smoothPath, type Pt } from './curve.js';
-import { hourlyMillimetres, plottedTemperature, temperatureAxis, wet } from './hourly.js';
+import {
+  hourlyClock,
+  hourlyMillimetres,
+  plottedTemperature,
+  temperatureAxis,
+  wet,
+} from './hourly.js';
+import type { SunEvent } from './sky.js';
 
 const STEP = 100;
 /** The plot is 112 CSS px tall on every screen, so one viewBox unit is one pixel vertically. */
@@ -36,15 +43,34 @@ function series(
   return runs;
 }
 
-/** Group adjacent night hours so a single band can taper at dusk and dawn. */
-function nightSpans(nights: boolean[]) {
-  const spans: { start: number; end: number }[] = [];
-  nights.forEach((night, index) => {
-    if (!night) return;
-    if (nights[index - 1]) spans.at(-1)!.end = index + 1;
-    else spans.push({ start: index, end: index + 1 });
-  });
-  return spans;
+const HOUR = 3_600_000;
+/** Height of a chart label line and the room a sun label needs around the curve. */
+const LABEL_HEIGHT = 13;
+const LABEL_HALF_WIDTH = 30;
+
+/**
+ * Night bands in viewBox x units. A column centre stands for the hour's own timestamp, so a
+ * 21:07 sunset starts the band 7/60 of a column right of the 21 h centre, not on a column edge.
+ * Hours are expected to be consecutive, as `hourlyWindow` returns them.
+ */
+function nightBands(hours: BlendPoint[], nights: boolean[], sun: SunEvent[]) {
+  const first = Date.parse(hours[0]!.t);
+  const width = hours.length * STEP;
+  const timeX = (time: number) =>
+    Math.min(width, Math.max(0, center(0) + ((time - first) / HOUR) * STEP));
+  const marks = sun.map((event) => ({ ...event, x: timeX(event.time) }));
+  const bands: { from: number; to: number }[] = [];
+  // Without any event the whole strip is one day or one night.
+  let open: number | null = (marks[0] ? marks[0].type === 'rise' : nights[0]) ? 0 : null;
+  for (const { type, x } of marks) {
+    if (type === 'set') open ??= x;
+    else if (open != null) {
+      bands.push({ from: open, to: x });
+      open = null;
+    }
+  }
+  if (open != null) bands.push({ from: open, to: width });
+  return { marks, bands: bands.filter(({ from, to }) => to - from > 1) };
 }
 
 /** Label the strongest hour in each wet spell, including the overall maximum. */
@@ -67,7 +93,8 @@ function precipitationPeaks(hours: BlendPoint[]) {
 }
 
 /**
- * Plot under the hour tiles: night bands, probability area, precipitation bars and the temperature
+ * Plot under the hour tiles: sharp night bands through the whole plot with the sunset and sunrise
+ * times on their edges, probability area, precipitation bars and the temperature
  * curve with a dot per hour. The selected hour gets a larger dot and a guide line through the whole
  * plot, down to the detail row. The temperature scale is fitted to the shown hours (see
  * `temperatureAxis`) and, like the precipitation baseline, stays fixed across the scroll track.
@@ -77,10 +104,13 @@ export function HourlyChart({
   hours,
   nights,
   selected,
+  sun = [],
 }: {
   hours: BlendPoint[];
   nights: boolean[];
   selected: number;
+  /** Sunrises and sunsets within the strip; they put the night band on the real clock time. */
+  sun?: SunEvent[];
 }) {
   const axis = temperatureAxis(hours.map((hour) => hour.t2m));
   const tempY = (value: number) =>
@@ -99,19 +129,26 @@ export function HourlyChart({
   const peak = Math.max(0.1, ...peaks.map(({ mm }) => mm));
   const ratio = (value: number) => (value / peak) * PRECIP_HEIGHT;
   const x = (index: number) => `${(index / hours.length) * 100}%`;
+  const { marks, bands } = nightBands(hours, nights, sun);
+  const dots = hours.flatMap(({ t2m }, i) => (t2m == null ? [] : [[center(i), tempY(t2m)] as Pt]));
+  // A sun label sits in the top lane; where the curve passes there, it moves just under the curve.
+  const sunMarks = marks.map((mark) => {
+    const near = dots.filter(([dotX]) => Math.abs(dotX - mark.x) <= LABEL_HALF_WIDTH + STEP / 2);
+    const ys = near.map(([, dotY]) => dotY);
+    const clear = ys.length === 0 || Math.min(...ys) - 6 >= 1 + LABEL_HEIGHT;
+    return { ...mark, top: clear ? 1 : Math.max(...ys) + 7 };
+  });
   const y = (value: number) => `${(value / HEIGHT) * 100}%`;
   // The selected dot's radius is fixed in CSS pixels even when the plot is shorter.
   const peakLabelTop = `calc(${y(TEMP_TOP + TEMP_HEIGHT)} + var(--wx-hour-peak-offset, 4px))`;
 
   return (
     <div className="wx-hour-chart" aria-hidden="true" data-testid="weather-hour-chart">
-      {nightSpans(nights).map(({ start, end }) => (
+      {bands.map(({ from, to }) => (
         <span
-          key={start}
+          key={from}
           className="wx-hour-night"
-          data-from-start={start === 0 || undefined}
-          data-to-end={end === hours.length || undefined}
-          style={{ left: x(start), width: x(end - start), bottom: y(HEIGHT - BASE) }}
+          style={{ left: x(from / STEP), width: x((to - from) / STEP) }}
         />
       ))}
       <svg viewBox={`0 0 ${hours.length * STEP} ${HEIGHT}`} preserveAspectRatio="none">
@@ -143,6 +180,14 @@ export function HourlyChart({
         })}
         {zero != null && <path className="wx-hour-zero" d={`M0,${zero}H${hours.length * STEP}`} />}
         <path className="wx-hour-base" d={`M0,${BASE}H${hours.length * STEP}`} />
+        {sunMarks.map(({ time, x: markX, top }) => (
+          // The dashed line leaves a gap for its own label.
+          <path
+            key={time}
+            className="wx-hour-sun"
+            d={`M${markX},4V${Math.max(4, top - 2)}M${markX},${top + LABEL_HEIGHT + 2}V${BASE}`}
+          />
+        ))}
         <path className="wx-hour-guide" d={`M${center(selected)},0V${HEIGHT}`} />
         {temperature.map((run) => (
           <path key={run[0]![0]} className="wx-hour-curve" d={smoothPath(run)} />
@@ -178,6 +223,16 @@ export function HourlyChart({
           <span className="wx-hour-zero-label">0°</span>
         </div>
       )}
+      {sunMarks.map(({ time, type, x: markX, top }) => (
+        <span
+          key={time}
+          className="wx-hour-sun-label"
+          data-sun={type}
+          style={{ left: x(markX / STEP), top }}
+        >
+          {hourlyClock(time)}
+        </span>
+      ))}
       {peaks.map(({ index, mm }) => (
         <span
           key={index}

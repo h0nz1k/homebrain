@@ -67,18 +67,54 @@ describe('graf hodinového pásu', () => {
     expect(island).toMatch(/ 400,110L400,110H300Z$/);
   });
 
-  it('klade noční pás přesně přes noční sloupce až k základně grafu', () => {
+  it('klade noční pás na skutečný západ a východ slunce a popíše jeho hrany časem', () => {
     const hours = [hour(0, 0, 0), hour(1, 0, 0), hour(2, 0, 0), hour(3, 0, 0)];
+    const start = Date.parse(hours[0]!.t);
+    const sun = [
+      { time: start + 1.25 * 3_600_000, type: 'set' as const },
+      { time: start + 2.5 * 3_600_000, type: 'rise' as const },
+    ];
     const { container } = render(
-      <HourlyChart hours={hours} nights={[false, true, true, false]} selected={0} />,
+      <HourlyChart hours={hours} nights={[false, false, true, false]} selected={0} sun={sun} />,
     );
     const bands = container.querySelectorAll<HTMLElement>('.wx-hour-night');
     expect(bands).toHaveLength(1);
-    expect(bands[0]!.style.left).toBe('25%');
-    expect(bands[0]!.style.width).toBe('50%');
-    expect(parseFloat(bands[0]!.style.bottom)).toBeCloseTo((2 / 112) * 100, 3);
-    expect(bands[0]!.hasAttribute('data-from-start')).toBe(false);
-    expect(bands[0]!.hasAttribute('data-to-end')).toBe(false);
+    // A column centre is the hour itself: 1 h 15 min lies a quarter step right of the second centre.
+    expect(parseFloat(bands[0]!.style.left)).toBeCloseTo(((1.5 + 0.25) / 4) * 100, 5);
+    expect(parseFloat(bands[0]!.style.width)).toBeCloseTo((1.25 / 4) * 100, 5);
+    const labels = [...container.querySelectorAll<HTMLElement>('.wx-hour-sun-label')];
+    expect(labels.map((label) => label.textContent)).toEqual(['11:15', '12:30']);
+    expect(labels.map((label) => label.dataset.sun)).toEqual(['set', 'rise']);
+    expect(labels[0]!.style.left).toBe(bands[0]!.style.left);
+    expect(container.querySelectorAll('.wx-hour-sun')).toHaveLength(2);
+  });
+
+  it('bez událostí slunce stíní celý pás v noci a nic ve dne', () => {
+    const hours = [hour(0, 0, 0), hour(1, 0, 0)];
+    const night = render(<HourlyChart hours={hours} nights={[true, true]} selected={0} />);
+    const band = night.container.querySelector<HTMLElement>('.wx-hour-night')!;
+    expect([band.style.left, band.style.width]).toEqual(['0%', '100%']);
+    night.unmount();
+    const day = render(<HourlyChart hours={hours} nights={[false, false]} selected={0} />);
+    expect(day.container.querySelector('.wx-hour-night')).toBeNull();
+  });
+
+  it('uhne popiskem času slunce pod křivku, když křivka vede horním okrajem', () => {
+    const hours = [9, 9, 2, 2].map((t2m, i) => ({ ...hour(i, 0, 0), t2m }));
+    const start = Date.parse(hours[0]!.t);
+    const sun = [
+      { time: start + 0.5 * 3_600_000, type: 'set' as const },
+      { time: start + 3 * 3_600_000, type: 'rise' as const },
+    ];
+    const { container } = render(
+      <HourlyChart hours={hours} nights={[false, true, true, false]} selected={0} sun={sun} />,
+    );
+    const tops = [...container.querySelectorAll<HTMLElement>('.wx-hour-sun-label')].map((label) =>
+      parseFloat(label.style.top),
+    );
+    // The warm start runs along the top lane, the cold end leaves it free.
+    expect(tops[0]).toBeGreaterThan(13);
+    expect(tops[1]).toBe(1);
   });
 
   it('kreslí ochlazení přes nulu šikmo a čáru 0 °C mezi kladné a záporné tečky', () => {

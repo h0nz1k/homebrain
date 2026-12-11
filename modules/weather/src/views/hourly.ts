@@ -95,6 +95,15 @@ export function hourlyDetailTime(time: number, now: number) {
   return `${date === pragueDate(+tomorrow) ? 'zítra' : longDay.format(time)} ${hour}`;
 }
 
+const clockFormat = new Intl.DateTimeFormat('cs-CZ', {
+  timeZone: WX_TZ,
+  hour: 'numeric',
+  minute: '2-digit',
+  hourCycle: 'h23',
+});
+/** Prague clock time of a sunrise or sunset marker, e.g. "21:07" or "5:10". */
+export const hourlyClock = (time: number) => clockFormat.format(time);
+
 /** Format a Prague calendar date for the selected hourly forecast heading. */
 export function hourlyDayTitle(date: string) {
   return longDay.format(new Date(`${date}T12:00:00Z`));
