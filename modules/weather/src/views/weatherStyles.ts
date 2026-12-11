@@ -403,7 +403,7 @@ export const weatherStyles = `
 .wx-hour-viewport[data-start='true'][data-end='true']{-webkit-mask-image:none;mask-image:none}
 .wx-hour-scroll{overflow-x:auto;overflow-y:hidden;scrollbar-width:none;overscroll-behavior-x:contain;scroll-snap-type:x mandatory}
 .wx-hour-scroll::-webkit-scrollbar{display:none}
-.wx-hour-track{position:relative;display:grid;grid-template-columns:repeat(var(--wx-hour-count),var(--wx-hour-step));width:max-content;padding-top:3px}
+.wx-hour-track{position:relative;display:grid;grid-template-columns:repeat(var(--wx-hour-count),var(--wx-hour-step));width:max-content;padding-top:3px;padding-inline-end:var(--wx-hour-tail,0px)}
 .wx-hour-column{position:relative;display:flex;justify-content:center;align-items:flex-start;height:calc(var(--wx-hour-tile) + var(--wx-hour-plot));min-width:0;padding:0 2px;border:0;background:none;color:var(--hb-t1);font:inherit;cursor:pointer;scroll-snap-align:start}
 .wx-hour-column:last-child{scroll-snap-align:end}
 .wx-hour-tile{width:100%;height:calc(var(--wx-hour-tile) - 4px);display:grid;grid-template-rows:16px 27px 14px 18px;place-items:center;border-radius:14px}
@@ -445,7 +445,7 @@ export const weatherStyles = `
 .wx-hour-column:focus-visible .wx-hour-tile{outline:2px solid var(--hb-t1);outline-offset:-4px}
 @media (hover:hover){.wx-hour-column:hover:not([aria-pressed='true']) .wx-hour-tile{background:var(--wx-hour-hover)}}
 /* Labels near either end of the track must never widen the scroll area. */
-.wx-hour-chart{position:absolute;inset:auto 0 0;height:var(--wx-hour-plot);pointer-events:none;overflow-x:clip}
+.wx-hour-chart{position:absolute;inset:auto var(--wx-hour-tail,0px) 0 0;height:var(--wx-hour-plot);pointer-events:none;overflow-x:clip}
 .wx-hour-chart svg{position:relative;display:block;width:100%;height:100%}
 /* Night is one sharp band through the whole plot, from the real sunset to the real sunrise (not a
    whole hour). The tone is an opaque mix with the card (about 12 L* apart on dark cards, 8 on light
@@ -501,8 +501,13 @@ export const weatherStyles = `
 }
 @media (max-width:760px){
   .wx-hour-card{--wx-hour-inset:12px}
-  /* Six full hours; the seventh fits whole and dissolves under a fade exactly one column wide. */
-  .wx-hour-viewport{--wx-hour-step:calc((100cqi - 2 * var(--wx-hour-inset)) / 7);--wx-hour-fade-right:var(--wx-hour-step)}
+  /* As in the mockup, the strip runs to the card's right edge and shows six full hours (53 px each
+     on a 390 px phone); the seventh is cut by that edge, which tells the user the strip scrolls.
+     The track ends with a tail as wide as the card inset, so the last hour never sticks to the edge. */
+  .wx-hour-viewport{--wx-hour-tail:var(--wx-hour-inset);--wx-hour-step:min(62px,calc((100cqi - var(--wx-hour-inset)) / 6.53));--wx-hour-fade-right:16px;margin-inline-end:0}
+  .wx-hour-scroll{scroll-padding-inline-end:var(--wx-hour-tail)}
+  /* The cut hour keeps its texts: a clipped label is part of the affordance here. */
+  .wx-hour-column[data-clipped] :is(.wx-hour-time,.wx-hour-pop,b){visibility:visible}
   /* Columns snap to the left edge; a short ramp there keeps the first hour label fully legible. */
   .wx-hour-viewport[data-start='false']{--wx-hour-fade-left:10px}
   .wx-hour-card>.wx-ch{display:grid;gap:2px}

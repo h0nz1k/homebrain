@@ -60,10 +60,12 @@ async function rightFade(
     host.append(sheet);
     const bounds = el.getBoundingClientRect();
     const plot = host.getBoundingClientRect();
-    return { right: bounds.right, y: plot.top + plot.height / 2 };
+    const card = el.closest('.wx-hour-card')!.getBoundingClientRect();
+    return { right: bounds.right, card: card.left + 5, y: plot.top + plot.height / 2 };
   }, layer);
+  // The card colour is read in the left inset: on phones the strip runs to the card's right edge.
   const [background, ...samples] = await pixels(page, [
-    { x: box.right + 6, y: box.y },
+    { x: box.card, y: box.y },
     ...offsets.map((offset) => ({ x: box.right - offset, y: box.y })),
   ]);
   await viewport.evaluate((el: HTMLElement) => {
@@ -79,8 +81,12 @@ async function rightFade(
   return samples.map((rgb) => (rgb[channel]! - background![channel]!) / range);
 }
 
+/** Probe distances from the right edge: the wide desktop ramp and the 16 px one of the phone. */
+const WIDE_FADE = [60, 46, 38, 30, 22, 14, 6, 1];
+const PHONE_FADE = [24, 18, 13, 10, 7, 4, 1];
+
 /** The fade must be one smooth ramp: solid before it, monotonic inside, no step above 35 %. */
-async function expectSmoothFade(page: Page, card: Locator) {
+async function expectSmoothFade(page: Page, card: Locator, offsets = WIDE_FADE) {
   const mask = await card
     .locator('.wx-hour-viewport')
     .evaluate((el) => getComputedStyle(el).maskImage);
@@ -88,7 +94,7 @@ async function expectSmoothFade(page: Page, card: Locator) {
   expect(mask).toMatch(/^linear-gradient/);
   // The same ramp must hold over the columns and over the SVG plot (curve, area, bars).
   for (const layer of ['.wx-hour-viewport', '.wx-hour-chart'] as const) {
-    const [solid, ...ramp] = await rightFade(page, card, [60, 46, 38, 30, 22, 14, 6, 1], layer);
+    const [solid, ...ramp] = await rightFade(page, card, offsets, layer);
     expect(solid).toBeGreaterThan(0.98);
     expect(ramp[0]).toBeGreaterThan(0.85);
     expect(ramp.at(-1)).toBeLessThan(0.1);
@@ -252,11 +258,11 @@ for (const theme of ['light', 'dark']) {
           right: bounds.right,
           rightLast: cols.at(-1)!.right,
           nowInset: nowTile.left - cardBounds.left,
-          alignment: Math.max(
-            Math.abs(bounds.left - titleBounds.left),
-            Math.abs(bounds.right - titleBounds.right),
-          ),
+          alignment: Math.abs(bounds.left - titleBounds.left),
+          rightGap: titleBounds.right - bounds.right,
+          cardGap: cardBounds.right - bounds.right,
           rightSix: cols[5]!.right,
+          rightSeven: cols[6]!.right,
           step: cols[0]!.width,
           snap: getComputedStyle(el).scrollSnapType,
           maxDotOffset: Math.max(
@@ -278,6 +284,7 @@ for (const theme of ['light', 'dark']) {
       expect(layout.pageOverflow).toBeLessThanOrEqual(0);
       expect(layout.nowInset).toBeGreaterThanOrEqual(12);
       expect(layout.alignment).toBeLessThan(1);
+      if (width > 760) expect(Math.abs(layout.rightGap)).toBeLessThan(1);
       expect(layout.maxDotOffset).toBeLessThan(1);
       expect(layout.barBaselineSpread).toBeLessThan(1);
       // The fitted scale spreads the day's coldest and warmest hour at least 15 px apart.
@@ -485,12 +492,19 @@ for (const theme of ['light', 'dark']) {
       if (width <= 390) {
         expect(layout.snap).toBe('x mandatory');
         await expect(viewportMask).toHaveCSS('mask-image', /linear-gradient/);
-        // At rest the seventh hour fits whole under the fade, so its label is never cut.
+        // The strip runs to the card's right edge. Six hours fit whole; the seventh does not fit
+        // into the phone at all and is cut about half-way, which shows that the strip scrolls.
+        expect(layout.cardGap).toBeGreaterThanOrEqual(0);
+        expect(layout.cardGap).toBeLessThanOrEqual(1);
+        expect(layout.rightSeven).toBeGreaterThanOrEqual(width);
+        expect(layout.rightSix).toBeLessThanOrEqual(layout.right - 16);
         const nextHourVisible = (layout.right - layout.rightSix) / layout.step;
-        expect(nextHourVisible).toBeGreaterThanOrEqual(0.98);
-        expect(nextHourVisible).toBeLessThanOrEqual(1.01);
-        expect(layout.right - layout.rightSix).toBeGreaterThanOrEqual(40);
-        expect(layout.right - layout.rightSix).toBeLessThanOrEqual(52);
+        expect(nextHourVisible).toBeGreaterThanOrEqual(0.4);
+        expect(nextHourVisible).toBeLessThanOrEqual(0.65);
+        if (width === 390) {
+          expect(layout.step).toBeGreaterThanOrEqual(52);
+          expect(layout.step).toBeLessThanOrEqual(54);
+        }
         const labels = await scroll.evaluate((el) => {
           const bounds = el.getBoundingClientRect();
           return Array.from(el.querySelectorAll('.wx-hour-time'), (label) => {
@@ -498,16 +512,13 @@ for (const theme of ['light', 'dark']) {
             return {
               shown: getComputedStyle(label).visibility === 'visible',
               whole: box.left >= bounds.left && box.right <= bounds.right,
-              outside: box.left >= bounds.right || box.right <= bounds.left,
             };
           });
         });
-        expect(labels.filter(({ shown, whole, outside }) => shown && !whole && !outside)).toEqual(
-          [],
-        );
-        await expect(hours.nth(6).locator('.wx-hour-time')).toBeVisible();
-        await expect(hours.nth(5).locator('.wx-hour-time')).toBeVisible();
-        await expectSmoothFade(page, card);
+        // Six whole captions; the cut seventh keeps its text instead of leaving an empty gap.
+        expect(labels.slice(0, 6).every(({ shown, whole }) => shown && whole)).toBe(true);
+        expect(labels[6]).toEqual({ shown: true, whole: false });
+        await expectSmoothFade(page, card, PHONE_FADE);
         if (width === 390) await screenshot(page, `mobil-start-${theme}`);
         const referenceDot = card.locator('.wx-hour-dot').nth(6);
         const initialY = await referenceDot.evaluate((el) => el.getBoundingClientRect().y);
@@ -672,7 +683,7 @@ for (const theme of ['light', 'dark']) {
         expect(slope.crossesZero).toBe(true);
         await expect(card.locator('.wx-hour-peak')).toBeInViewport({ ratio: 1 });
         // The frost day is scrolled mid-strip: same ramp on the right, no block or hard edge.
-        await expectSmoothFade(page, card);
+        await expectSmoothFade(page, card, PHONE_FADE);
         // Scrolled columns snap to the left edge; the left ramp must not dim the first label.
         const leftLabel = await scroll.evaluate((el) => {
           const left = el.getBoundingClientRect().left;
@@ -697,8 +708,8 @@ for (const theme of ['light', 'dark']) {
             },
           };
         });
-        // The drawn temperature curve itself dissolves over the last 48 px, like the tiles do.
-        const offsets = [48, 42, 36, 30, 24, 18, 12, 6, 2];
+        // The drawn temperature curve itself dissolves over the last 16 px, like the tiles do.
+        const offsets = [48, 36, 24, 18, 14, 10, 6, 2];
         const rows = Math.ceil(dusk.plot.bottom - dusk.plot.top);
         const [paper, ...plotPixels] = await pixels(page, [
           dusk.cardEdge,
