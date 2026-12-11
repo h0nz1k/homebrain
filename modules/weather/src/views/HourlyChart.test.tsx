@@ -59,12 +59,12 @@ describe('graf hodinového pásu', () => {
     const [edge, island] = [...container.querySelectorAll('.wx-hour-probability')].map((area) =>
       area.getAttribute('d')!,
     );
-    // The first spell continues before the strip: level at its own height (92 − 0.6 × 24).
-    expect(edge).toMatch(/^M0,77\.6C/);
-    expect(edge).toMatch(/ 200,92L200,92H0Z$/);
+    // The first spell continues before the strip: level at its own height (110 − 0.6 × 24).
+    expect(edge).toMatch(/^M0,95\.6C/);
+    expect(edge).toMatch(/ 200,110L200,110H0Z$/);
     // An isolated wet hour is a hill inside its own column, from baseline to baseline.
-    expect(island).toMatch(/^M300,92C/);
-    expect(island).toMatch(/ 400,92L400,92H300Z$/);
+    expect(island).toMatch(/^M300,110C/);
+    expect(island).toMatch(/ 400,110L400,110H300Z$/);
   });
 
   it('klade noční pás přesně přes noční sloupce až k základně grafu', () => {
@@ -76,7 +76,7 @@ describe('graf hodinového pásu', () => {
     expect(bands).toHaveLength(1);
     expect(bands[0]!.style.left).toBe('25%');
     expect(bands[0]!.style.width).toBe('50%');
-    expect(parseFloat(bands[0]!.style.bottom)).toBeCloseTo((6 / 98) * 100, 3);
+    expect(parseFloat(bands[0]!.style.bottom)).toBeCloseTo((2 / 112) * 100, 3);
     expect(bands[0]!.hasAttribute('data-from-start')).toBe(false);
     expect(bands[0]!.hasAttribute('data-to-end')).toBe(false);
   });

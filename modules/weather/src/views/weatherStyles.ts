@@ -374,7 +374,7 @@ export const weatherStyles = `
 [data-theme='light'] :is(.wx-ic-snow,.wx-hour-card){--wx-snow-ink:#6746a0}
 @media (prefers-color-scheme:light){[data-theme='system'] :is(.wx-ic-snow,.wx-hour-card){--wx-snow-ink:#6746a0}}
 .wx-ic-snow{stroke:var(--wx-snow-ink)}
-.wx-hour-card{--wx-hour-inset:16px;--wx-hour-tile:83px;--wx-hour-plot:98px;container-type:inline-size;padding-inline:0}
+.wx-hour-card{--wx-hour-inset:16px;--wx-hour-tile:83px;--wx-hour-plot:112px;container-type:inline-size;padding-inline:0}
 .wx-hour-card>.wx-ch,.wx-hour-card>.wx-empty,.wx-hour-viewport,.wx-hour-detail{margin-inline:var(--wx-hour-inset)}
 .wx-hour-card>.wx-ch{align-items:center}
 /* Secondary text on the dark card is a step lighter than the global grey (about 9.8:1 instead of 8:1). */
@@ -451,23 +451,23 @@ export const weatherStyles = `
 .wx-hour-probability{fill:color-mix(in srgb,var(--wx-rain-ink) 18%,transparent)}
 .wx-hour-base,.wx-hour-zero,.wx-hour-guide,.wx-hour-curve{fill:none;vector-effect:non-scaling-stroke}
 .wx-hour-base{stroke:var(--hb-b2)}
-.wx-hour-zero{stroke:var(--hb-t2);stroke-opacity:.55;stroke-dasharray:4 4}
-.wx-hour-guide{stroke:var(--hb-ac);stroke-opacity:.55;stroke-width:1.5}
-.wx-hour-curve{stroke:var(--wx-hour-curve);stroke-width:2.5;stroke-linecap:round}
+.wx-hour-zero{stroke:var(--hb-t2);stroke-opacity:.5;stroke-dasharray:4 3}
+.wx-hour-guide{stroke:var(--hb-t1);stroke-opacity:.45;stroke-width:1.5}
+.wx-hour-curve{stroke:var(--wx-hour-curve);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .wx-hour-bar{fill:var(--wx-hour-bar);opacity:var(--wx-hour-bar-opacity)}
 /* On a dark card the bars sit clearly above the probability area: lighter and fully opaque. */
 .wx-hour-card{--wx-hour-bar:#8fd3ff;--wx-hour-bar-opacity:1}
 [data-theme='light'] .wx-hour-card{--wx-hour-bar:var(--wx-rain-ink);--wx-hour-bar-opacity:.78}
 @media (prefers-color-scheme:light){[data-theme='system'] .wx-hour-card{--wx-hour-bar:var(--wx-rain-ink);--wx-hour-bar-opacity:.78}}
 .wx-hour-bar--snow{fill:var(--wx-snow-ink);opacity:1}
-.wx-hour-dot{position:absolute;transform:translate(-50%,-50%);width:6px;height:6px;border:1.5px solid var(--wx-hour-curve);border-radius:50%;background:var(--wx-hour-dot-fill)}
-.wx-hour-dot.is-selected{width:8px;height:8px;border-width:2px}
-/* Temperature is warm in both themes, apart from the blue precipitation: amber with solid dots on
-   dark cards, a darker orange (over 3:1 on white and on the night band) with hollow dots on light. */
-.wx-hour-card{--wx-hour-curve:#f5b44a;--wx-hour-dot-fill:var(--wx-hour-curve)}
-[data-theme='light'] .wx-hour-card{--wx-hour-curve:#c2620a;--wx-hour-dot-fill:var(--hb-s1)}
-@media (prefers-color-scheme:light){[data-theme='system'] .wx-hour-card{--wx-hour-curve:#c2620a;--wx-hour-dot-fill:var(--hb-s1)}}
-.wx-hour-dot.is-selected{box-shadow:0 0 0 2px var(--hb-s1)}
+.wx-hour-dot{position:absolute;box-sizing:border-box;transform:translate(-50%,-50%);width:7px;height:7px;border:1.5px solid var(--wx-hour-curve);border-radius:50%;background:var(--wx-hour-dot-fill)}
+.wx-hour-dot.is-selected{width:11px;height:11px;border-width:2px}
+/* Temperature is a thin, calm line in the blue family of the theme accent (lightened on dark cards,
+   the accent itself on light ones, over 3:1 on both grounds); every hour is a white dot ringed in
+   the same blue, the selected hour a larger one. */
+.wx-hour-card{--wx-hour-curve:color-mix(in srgb,var(--hb-ac) 30%,#9fd6ff);--wx-hour-dot-fill:#fff}
+[data-theme='light'] .wx-hour-card{--wx-hour-curve:var(--hb-ac)}
+@media (prefers-color-scheme:light){[data-theme='system'] .wx-hour-card{--wx-hour-curve:var(--hb-ac)}}
 /* Chart labels carry a soft halo instead of a box. It takes the colour of the ground under the label
    (card by day, night tone in night columns) and stays translucent, so a label next to dusk or dawn
    does not cut a card-coloured notch into the ramp and make that edge look harder than the other. */
@@ -486,7 +486,7 @@ export const weatherStyles = `
   .wx-hour-track{--wx-hour-step:clamp(44px,calc((100cqi - 2 * var(--wx-hour-inset)) / var(--wx-hour-count)),62px)}
 }
 @media (max-width:760px){
-  .wx-hour-card{--wx-hour-inset:12px;--wx-hour-plot:80px;--wx-hour-peak-offset:5px}
+  .wx-hour-card{--wx-hour-inset:12px}
   /* Six full hours; the seventh fits whole and dissolves under a fade exactly one column wide. */
   .wx-hour-viewport{--wx-hour-step:calc((100cqi - 2 * var(--wx-hour-inset)) / 7);--wx-hour-fade-right:var(--wx-hour-step)}
   /* Columns snap to the left edge; a short ramp there keeps the first hour label fully legible. */

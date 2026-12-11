@@ -3,12 +3,13 @@ import { smoothPath, type Pt } from './curve.js';
 import { hourlyMillimetres, plottedTemperature, temperatureAxis, wet } from './hourly.js';
 
 const STEP = 100;
-const HEIGHT = 98;
-const BASE = 92;
+/** The plot is 112 CSS px tall on every screen, so one viewBox unit is one pixel vertically. */
+const HEIGHT = 112;
+const BASE = 110;
 const PRECIP_HEIGHT = 24;
-/** The temperature band takes the plot above the precipitation label: 5.5 px per °C at most. */
-const TEMP_TOP = 8;
-const TEMP_HEIGHT = 44;
+/** The temperature band starts 6 px under the tiles and ends above the precipitation label. */
+const TEMP_TOP = 6;
+const TEMP_HEIGHT = 58;
 /** About 3 CSS px even on the 80px mobile plot, so a likely shower is never invisible. */
 const MIN_BAR = 4;
 const LIKELY = 0.3;
@@ -67,8 +68,10 @@ function precipitationPeaks(hours: BlendPoint[]) {
 
 /**
  * Plot under the hour tiles: night bands, probability area, precipitation bars and the temperature
- * curve. The temperature scale is fitted to the shown hours (see `temperatureAxis`) and, like the
- * precipitation baseline, stays fixed across the scroll track. It draws no tiles and no detail.
+ * curve with a dot per hour. The selected hour gets a larger dot and a guide line through the whole
+ * plot, down to the detail row. The temperature scale is fitted to the shown hours (see
+ * `temperatureAxis`) and, like the precipitation baseline, stays fixed across the scroll track.
+ * It draws no tiles and no detail.
  */
 export function HourlyChart({
   hours,
@@ -140,7 +143,7 @@ export function HourlyChart({
         })}
         {zero != null && <path className="wx-hour-zero" d={`M0,${zero}H${hours.length * STEP}`} />}
         <path className="wx-hour-base" d={`M0,${BASE}H${hours.length * STEP}`} />
-        <path className="wx-hour-guide" d={`M${center(selected)},0V${BASE}`} />
+        <path className="wx-hour-guide" d={`M${center(selected)},0V${HEIGHT}`} />
         {temperature.map((run) => (
           <path key={run[0]![0]} className="wx-hour-curve" d={smoothPath(run)} />
         ))}
@@ -172,7 +175,7 @@ export function HourlyChart({
       )}
       {zero != null && (
         <div className="wx-hour-zero-level" style={{ top: y(zero) }}>
-          <span className="wx-hour-zero-label">0 °C</span>
+          <span className="wx-hour-zero-label">0°</span>
         </div>
       )}
       {peaks.map(({ index, mm }) => (

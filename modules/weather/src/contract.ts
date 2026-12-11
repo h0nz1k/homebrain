@@ -106,6 +106,8 @@ export interface BlendPoint {
   wind: number | null;
   gust: number | null;
   wind_dir: number | null;
+  /** Apparent temperature of the hour; optional, older snapshots do not carry it. */
+  feels_like?: number | null;
   msl: number | null;
   cloud: number | null;
   condition: Condition;

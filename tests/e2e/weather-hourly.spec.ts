@@ -454,43 +454,42 @@ for (const theme of ['light', 'dark']) {
         const nightStroke = strongest(curves.slice(dayCurve.length));
         expect(chroma(dayStroke)).toBeGreaterThan(60);
         expect(distance(nightStroke, dayStroke)).toBeLessThanOrEqual(8);
+        // Temperature is a calm line in the blue family of the theme accent, legible on the card
+        // and on the night band; its dots are white with a ring of the same blue.
+        const ink = await card.evaluate((el) => {
+          const style = (selector: string) => getComputedStyle(el.querySelector(selector)!);
+          return {
+            curve: style('.wx-hour-curve').stroke,
+            width: parseFloat(style('.wx-hour-curve').strokeWidth),
+            dot: style('.wx-hour-dot').backgroundColor,
+            ring: style('.wx-hour-dot').borderTopColor,
+            dotSize: parseFloat(style('.wx-hour-dot:not(.is-selected)').width),
+            selectedSize: parseFloat(style('.wx-hour-dot.is-selected').width),
+          };
+        });
+        const under = theme === 'dark' ? '#111418' : '#ffffff';
+        const [curve, dot, ring, paper, band] = await rgb(
+          page,
+          [ink.curve, ink.dot, ink.ring, night.card, night.fill],
+          under,
+        );
+        expect(curve![2]! - curve![0]!).toBeGreaterThan(80);
+        expect(contrast(curve!, paper!)).toBeGreaterThanOrEqual(3);
+        expect(contrast(curve!, band!)).toBeGreaterThanOrEqual(3);
+        expect(ink.width).toBeLessThanOrEqual(2);
+        expect(dot).toEqual([255, 255, 255]);
+        expect(ring).toEqual(curve);
+        expect(ink.dotSize).toBeGreaterThanOrEqual(6);
+        expect(ink.selectedSize).toBeGreaterThanOrEqual(ink.dotSize + 3);
         if (theme === 'dark') {
-          // Temperature is amber, apart from the blue precipitation, and its dots are solid.
-          const ink = await card.evaluate((el) => {
-            const style = (selector: string) => getComputedStyle(el.querySelector(selector)!);
-            return {
-              curve: style('.wx-hour-curve').stroke,
-              bar: style('.wx-hour-bar').fill,
-              area: style('.wx-hour-probability').fill,
-              dot: style('.wx-hour-dot').backgroundColor,
-              dotSize: parseFloat(style('.wx-hour-dot').width),
-              card: getComputedStyle(el).backgroundColor,
-            };
-          });
-          const [curve, bar, area, dot, cardInk] = await rgb(page, [
-            ink.curve,
-            ink.bar,
-            ink.area,
-            ink.dot,
-            ink.card,
-          ]);
-          expect(contrast(curve!, cardInk!)).toBeGreaterThanOrEqual(3);
-          expect(curve![0]! - curve![2]!).toBeGreaterThan(80);
-          expect(dot).toEqual(curve);
-          expect(ink.dotSize).toBeGreaterThanOrEqual(4);
           // Bars stand out from the probability area painted over the same card.
+          const fills = await card.evaluate((el) =>
+            ['.wx-hour-bar', '.wx-hour-probability'].map(
+              (selector) => getComputedStyle(el.querySelector(selector)!).fill,
+            ),
+          );
+          const [bar, area] = await rgb(page, fills);
           expect(contrast(bar!, area!)).toBeGreaterThanOrEqual(3);
-        }
-        if (theme === 'light') {
-          // Light cards draw temperature in a darker orange, legible on the card and on the night.
-          const stroke = await card
-            .locator('.wx-hour-curve')
-            .first()
-            .evaluate((el) => getComputedStyle(el).stroke);
-          const [curve, paper, band] = await rgb(page, [stroke, night.card, night.fill], '#ffffff');
-          expect(curve![0]! - curve![2]!).toBeGreaterThan(80);
-          expect(contrast(curve!, paper!)).toBeGreaterThanOrEqual(3);
-          expect(contrast(curve!, band!)).toBeGreaterThanOrEqual(3);
         }
       }
       if (width <= 390) {
@@ -579,6 +578,21 @@ for (const theme of ['light', 'dark']) {
       const guideX = await guide.evaluate((el) => el.getBoundingClientRect().x);
       const picked = (await hours.nth(3).boundingBox())!;
       expect(Math.abs(guideX - (picked.x + picked.width / 2))).toBeLessThan(1);
+      // The guide runs through the whole plot, from the tiles down to the detail row.
+      const reach = await card.evaluate((el) => {
+        const guide = el.querySelector('.wx-hour-guide')!.getBoundingClientRect();
+        const plot = el.querySelector('.wx-hour-chart')!.getBoundingClientRect();
+        const detail = el.querySelector('.wx-hour-detail')!.getBoundingClientRect();
+        return {
+          top: guide.top - plot.top,
+          bottom: plot.bottom - guide.bottom,
+          gap: detail.top - guide.bottom,
+        };
+      });
+      expect(reach.top).toBeLessThan(1);
+      expect(reach.bottom).toBeLessThan(1);
+      expect(reach.gap).toBeLessThan(8);
+      expect(await card.locator('.wx-hour-chart').evaluate((el) => el.clientHeight)).toBe(112);
       if (width === 390) await screenshot(page, `mobil-vyber-${theme}`);
       if (width === 1280) await screenshot(page, `desktop-${theme}`);
       await hours.nth(3).press('ArrowRight');
@@ -608,7 +622,7 @@ for (const theme of ['light', 'dark']) {
         await expect(card.locator('.wx-hour-peak')).toHaveText('0,5 mm');
         await card.scrollIntoViewIfNeeded();
         await expect(card.locator('.wx-hour-peak')).toBeInViewport({ ratio: 1 });
-        await expect(card.locator('.wx-hour-zero-label')).toHaveText('0 °C');
+        await expect(card.locator('.wx-hour-zero-label')).toHaveText('0°');
         const tomorrow = page
           .getByTestId('weather-10d')
           .getByRole('button', { name: /Ne .* po hodinách/ });

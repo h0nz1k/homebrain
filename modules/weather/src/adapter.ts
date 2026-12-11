@@ -8,6 +8,7 @@ import {
 import {
   buildMockHistory,
   buildMockSnapshot,
+  isStripScenario,
   mockRadarImage,
   type WeatherScenario,
 } from './fixtures.js';
@@ -68,7 +69,8 @@ export function scenarioFromUrl(search: string): WeatherScenario {
     raw === 'calm' ||
     raw === 'unavailable' ||
     raw === 'storm' ||
-    raw === 'frost'
+    raw === 'frost' ||
+    (raw != null && isStripScenario(raw))
     ? raw
     : 'default';
 }

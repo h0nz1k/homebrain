@@ -15,8 +15,19 @@ import type {
 } from './contract.js';
 
 /** Synthetic, deterministic snapshot for dev server, tests and screenshots. Not real data. */
-export type WeatherScenario = 'default' | 'stale' | 'calm' | 'unavailable' | 'storm' | 'frost';
+export type WeatherScenario =
+  'default' | 'stale' | 'calm' | 'unavailable' | 'storm' | 'frost' | StripScenario;
+/** Hourly-strip scenarios on a summer afternoon: light showers, a downpour, a thaw through 0 °C. */
+export type StripScenario = 'showers' | 'downpour' | 'thaw';
 export const MOCK_NOW = '2026-10-31T09:40:00Z';
+/** Clock of the strip scenarios: 15:05 in Prague, so dusk and dawn both fall into the 24 hours. */
+export const MOCK_SUMMER_NOW = '2026-07-15T13:05:00Z';
+const STRIP_SCENARIOS: readonly string[] = ['showers', 'downpour', 'thaw'];
+export const isStripScenario = (scenario: string): scenario is StripScenario =>
+  STRIP_SCENARIOS.includes(scenario);
+/** The synthetic "now" of a scenario; every timestamp of its snapshot derives from it. */
+export const mockNow = (scenario: WeatherScenario = 'default') =>
+  isStripScenario(scenario) ? MOCK_SUMMER_NOW : MOCK_NOW;
 
 const MODELS: [string, string, string, number, number][] = [
   ['chmi_aladin_cz_1km', 'ALADIN', 'ČHMÚ · 1 km', 0.4, 72],
@@ -38,20 +49,73 @@ const PRECIP_W: Record<string, number> = {
 const iso = (ms: number) => new Date(ms).toISOString().replace('.000Z', 'Z');
 const round = (v: number, d = 1) => Math.round(v * 10 ** d) / 10 ** d;
 
-function baseTemp(ms: number): number {
+function baseTemp(ms: number, now: number): number {
   const hourLocal = (new Date(ms).getUTCHours() + 1) % 24;
-  const days = (ms - Date.parse(MOCK_NOW)) / 86400000;
+  const days = (ms - now) / 86400000;
   return 6.5 - days * 1.1 + 4 * Math.sin(((hourLocal - 9) / 24) * 2 * Math.PI);
 }
-function basePrecip(ms: number): number {
-  const h = (ms - Date.parse(MOCK_NOW)) / 3600000;
+function basePrecip(ms: number, now: number): number {
+  const h = (ms - now) / 3600000;
   const front = Math.exp(-(((h - 1.5) / 1.2) ** 2)) * 1.6 + Math.exp(-(((h - 20) / 4) ** 2)) * 2.4;
   return front < 0.05 ? 0 : round(front, 1);
 }
 
+/** BoM apparent temperature from dew point and wind (m/s), like the integration derives it. */
+function feelsLike(t: number, td: number, wind: number): number {
+  const e = 6.105 * Math.exp((17.27 * td) / (237.7 + td));
+  return round(t + 0.33 * e - 0.7 * wind - 4);
+}
+
+/**
+ * Hour `h` of a strip scenario (0 = the current hour, 15:00 in Prague). The values are synthetic
+ * and chosen to exercise the strip: four evening showers (1,4 mm), a downpour peaking at 12 mm,
+ * and a thaw from −5 °C through 0 °C with snow turning to rain around midnight.
+ */
+function stripHour(scenario: StripScenario, h: number): Partial<BlendPoint> {
+  const local = (15 + h) % 24;
+  // Warmest at 16:00, coldest at 5:00.
+  const phase = local >= 5 && local < 16 ? (local - 5) / 11 : 1 - ((local + 24 - 16) % 24) / 13;
+  const ease = (1 - Math.cos(Math.PI * phase)) / 2;
+  let t2m = round(16 + 10 * ease - (h === 0 ? 0.6 : 0));
+  let precip = 0;
+  let pop = 0.1;
+  if (scenario === 'showers') {
+    precip = [0.2, 0.5, 0.5, 0.2][h - 3] ?? 0;
+    pop = [0.35, 0.5, 0.5, 0.35][h - 3] ?? 0.1;
+  } else if (scenario === 'downpour') {
+    precip = [0.1, 0.3, 1, 3, 6, 12, 6, 3, 1, 0.3, 0.1][h - 1] ?? 0;
+    pop = [0.1, 0.3, 0.55, 0.75, 0.85, 0.95, 0.85, 0.75, 0.55, 0.3, 0.1][h - 1] ?? 0;
+  } else {
+    t2m = round(h < 7 ? -5 + h * 0.43 : h < 14 ? -2 + (h - 7) * 0.71 : 3 - (h - 14) * 0.44);
+    precip = [0.3, 0.5, 0.8, 0.5, 0.3][h - 8] ?? 0;
+    pop = h >= 8 && h <= 12 ? 0.7 : h >= 6 && h <= 14 ? 0.2 : 0.05;
+  }
+  const wet = precip >= 0.1 || pop >= 0.2;
+  const condition: Condition = !wet
+    ? 'partly'
+    : t2m < 1
+      ? 'snow'
+      : precip >= 2.5
+        ? 'heavy_rain'
+        : 'rain';
+  const wind = round(3.3 + Math.sin(h / 4) * 1.2);
+  const td2m = round(t2m - (scenario === 'thaw' ? 2.5 : 11));
+  return {
+    t2m,
+    td2m,
+    precip,
+    pop,
+    condition,
+    wind,
+    gust: round(wind * 1.6),
+    wind_dir: 225 + Math.round(Math.sin(h / 5) * 40),
+    feels_like: feelsLike(t2m, td2m, wind),
+  };
+}
+
 /** Synthetic snapshot for the mock adapter, including a frost and snow forecast. */
 export function buildMockSnapshot(scenario: WeatherScenario = 'default'): WeatherSnapshot {
-  const now = Date.parse(MOCK_NOW);
+  const now = Date.parse(mockNow(scenario));
   const start = now - (now % 3600000);
   const unavailable = scenario === 'unavailable';
   const calm = scenario === 'calm';
@@ -69,9 +133,9 @@ export function buildMockSnapshot(scenario: WeatherScenario = 'default'): Weathe
         points: Array.from({ length: Math.min(49, horizon) }, (_, h) => {
           const ms = start + h * 3600000;
           const t2m = round(
-            baseTemp(ms) - frostShift(h) + offset * (0.4 + h / 40) + Math.sin(h / 5 + i) * 0.3,
+            baseTemp(ms, now) - frostShift(h) + offset * (0.4 + h / 40) + Math.sin(h / 5 + i) * 0.3,
           );
-          const p = calm ? 0 : Math.max(0, basePrecip(ms) + (i % 3 === 0 ? 0.3 : -0.2));
+          const p = calm ? 0 : Math.max(0, basePrecip(ms, now) + (i % 3 === 0 ? 0.3 : -0.2));
           return {
             t: iso(ms),
             t2m,
@@ -88,10 +152,10 @@ export function buildMockSnapshot(scenario: WeatherScenario = 'default'): Weathe
         const ms = start + h * 3600000;
         const temps = models.map((m) => m.points[h]?.t2m).filter((v): v is number => v != null);
         const sorted = [...temps].sort((a, b) => a - b);
-        const t2m = round(baseTemp(ms) + 0.1 - frostShift(h));
+        const t2m = round(baseTemp(ms, now) + 0.1 - frostShift(h));
         // Two synthetic snow showers: visible at the start and at Sunday 15:00 in Prague.
         const snow = frost && (h === 2 || h === 29);
-        const precip = frost ? (snow ? 0.5 : 0) : calm ? 0 : basePrecip(ms);
+        const precip = frost ? (snow ? 0.5 : 0) : calm ? 0 : basePrecip(ms, now);
         const pop = calm ? 0.05 : Math.min(0.95, precip > 0 ? 0.55 + precip / 4 : 0.1);
         const hourLocal = (new Date(ms).getUTCHours() + 1) % 24;
         const night = hourLocal < 7 || hourLocal >= 17;
@@ -108,6 +172,7 @@ export function buildMockSnapshot(scenario: WeatherScenario = 'default'): Weathe
                   : 'cloudy';
         const p10 = sorted[Math.floor(sorted.length * 0.1)] ?? t2m;
         const p90 = sorted[Math.ceil(sorted.length * 0.9) - 1] ?? t2m;
+        const wind = round(4 + Math.sin(h / 6) * 2 + (h > 14 && h < 30 ? 4.5 : 0));
         return {
           t: iso(ms),
           lead_h: h,
@@ -118,7 +183,8 @@ export function buildMockSnapshot(scenario: WeatherScenario = 'default'): Weathe
           td2m: round(t2m - 2.5),
           precip,
           pop: round(pop, 2),
-          wind: round(4 + Math.sin(h / 6) * 2 + (h > 14 && h < 30 ? 4.5 : 0)),
+          wind,
+          feels_like: feelsLike(t2m, t2m - 2.5, wind),
           gust: round(8 + Math.sin(h / 6) * 3 + (h > 14 && h < 30 ? 9 : 0)),
           wind_dir: 230,
           msl: round(1016 - h * 0.25),
@@ -132,6 +198,7 @@ export function buildMockSnapshot(scenario: WeatherScenario = 'default'): Weathe
             weight: PRECIP_W[m.id] ?? 0.04,
           })),
           precip_weights: 'verified',
+          ...(isStripScenario(scenario) ? stripHour(scenario, h) : null),
         };
       });
   const daily: DailyPoint[] = unavailable
@@ -154,7 +221,7 @@ export function buildMockSnapshot(scenario: WeatherScenario = 'default'): Weathe
           'partly',
         ];
         return {
-          date: iso(Date.parse('2026-10-31T12:00:00Z') + d * 86400000).slice(0, 10),
+          date: iso(now + 2 * 3600000 + d * 86400000).slice(0, 10),
           tmax,
           tmin,
           tmax_lo: round(tmax - spread),
@@ -253,7 +320,7 @@ export function buildMockSnapshot(scenario: WeatherScenario = 'default'): Weathe
   ];
   return {
     schema_version: 1,
-    generated_at: MOCK_NOW,
+    generated_at: mockNow(scenario),
     location: {
       elevation_m: 480,
       elevation_source: 'option',
@@ -361,7 +428,7 @@ export function buildMockSnapshot(scenario: WeatherScenario = 'default'): Weathe
       ? []
       : Array.from({ length: 12 }, (_, i) => {
           const ms = start - (12 - i) * 3600000;
-          return { t: iso(ms), t2m: round(baseTemp(ms) - 0.3 + Math.sin(i) * 0.2) };
+          return { t: iso(ms), t2m: round(baseTemp(ms, now) - 0.3 + Math.sin(i) * 0.2) };
         }),
     models,
     daily,
@@ -773,14 +840,14 @@ const noise = (i: number) => {
  * the day before are dry so the dry streak is 2 days.
  */
 export function buildMockHistory(scenario: WeatherScenario = 'default', days = 7): WeatherHistory {
-  const now = Date.parse(MOCK_NOW);
+  const now = Date.parse(mockNow(scenario));
   const today = pragueDay.format(new Date(now));
   const base: WeatherHistory = {
     status: scenario === 'unavailable' ? 'unconfigured' : 'ok',
     period: 'day',
     first: today,
     last: today,
-    generated_at: MOCK_NOW,
+    generated_at: mockNow(scenario),
     elevation_m: 480,
     elevation_source: 'option',
     vars: ['gust', 'p_abs', 'rain', 'rain_rate', 'rh', 't2m'],
