@@ -1,4 +1,6 @@
+import { DeviceIcon } from '@homebrain/ui';
 import { localParts } from '../../adapter.js';
+import { applianceIcon } from '../../applianceIcon.js';
 import type { ApplianceReading, ApplianceState } from '../../appliances.js';
 import type { EnergyModel } from '../../contract.js';
 import { fmt } from './format.js';
@@ -34,6 +36,7 @@ export function AppliancesCard({
         {items.map((a) => {
           const chip = APPLIANCE_CHIP[a.state];
           const [v, unit] = watts(a.power.value);
+          const icon = applianceIcon(a.slot, a.state);
           return (
             <li
               key={a.slot}
@@ -42,7 +45,11 @@ export function AppliancesCard({
               data-state={a.state}
             >
               <div className="en-appl-top">
-                <span className="en-appl-name">{a.label}</span>
+                <span className="en-appl-id">
+                  {/* drawn appliance; slots without a drawing get the neutral box */}
+                  <DeviceIcon kind={icon.kind ?? 'generic'} state={icon.state} size={28} />
+                  <span className="en-appl-name">{a.label}</span>
+                </span>
                 <span
                   className={
                     a.state === 'running' ? 'en-appl-running' : `en-chip en-chip--${chip.tone}`

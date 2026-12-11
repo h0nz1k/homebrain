@@ -343,8 +343,10 @@
 /* ── DeviceIcon tokens ──────────────────────────────────────────────────────
    Two colour families: "light-body" (UniFi gear: AP, switch, router) and
    "dark-body" (mini PC, NAS, router, VM/CT).
-   Accent blue is ONLY for AP ceiling rings and AP wall/outdoor bars.
-   LED token is neutral (soft grey) — no status colour inside icons.    */
+   Accent blue is ONLY for AP ceiling rings and AP wall/outdoor bars, USB 3 ports and
+   water / lit displays of appliances.
+   LED token is neutral (soft grey) — no status colour inside icons; the only state
+   colours are --hb-dev-heat (heat waves while heating) and --hb-dev-err (error badge). */
 :root,
 [data-theme='dark'] {
   /* shared structure */
@@ -371,6 +373,12 @@
   --hb-dev-dark-port: #1a2130;
   /* NAS/dark-body bay trays — lighter than body (#b4c0cc vs #5c6678 ≥ 3:1 contrast) */
   --hb-dev-dark-bay: #b4c0cc;
+  /* heatsink fins on dark bodies — lighter than the body so the comb reads at 24 px */
+  --hb-dev-dark-fin: #909bad;
+  /* appliance state: heat waves (heating) and the error badge with its card-coloured ring */
+  --hb-dev-heat: #ff9a4a;
+  --hb-dev-err: var(--hb-crit);
+  --hb-dev-badge-ring: var(--hb-s1);
 
   /* VM / CT — raised opacity; bluer tint for virtual feel */
   --hb-dev-virt-body: #2a3f5e;
@@ -399,6 +407,10 @@
   --hb-dev-dark-port: #1e2530;
   /* NAS/dark-body bay trays — light theme: same as dark-detail (unchanged) */
   --hb-dev-dark-bay: var(--hb-dev-dark-detail);
+  --hb-dev-dark-fin: #7a8594;
+  --hb-dev-heat: #e8650a;
+  --hb-dev-err: var(--hb-crit);
+  --hb-dev-badge-ring: var(--hb-s1);
 
   --hb-dev-virt-body: #d6e4f7;
   --hb-dev-virt-edge: #2563eb;
@@ -419,6 +431,10 @@
     --hb-dev-dark-detail: #5a6475;
     --hb-dev-dark-port: #1a2130;
     --hb-dev-dark-bay: #b4c0cc;
+    --hb-dev-dark-fin: #909bad;
+    --hb-dev-heat: #ff9a4a;
+    --hb-dev-err: var(--hb-crit);
+    --hb-dev-badge-ring: var(--hb-s1);
     --hb-dev-virt-body: #2a3f5e;
     --hb-dev-virt-edge: #3d6fa8;
   }
