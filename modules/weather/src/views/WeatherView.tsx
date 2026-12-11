@@ -1566,7 +1566,13 @@ function MeteogramCard({
                 className="wx-hour-track"
                 style={{ '--wx-hour-count': hours.length } as CSSProperties}
               >
-                <HourlyChart hours={hours} nights={nights} selected={selected} sun={sun} />
+                <HourlyChart
+                  hours={hours}
+                  nights={nights}
+                  selected={selected}
+                  pinned={picked != null}
+                  sun={sun}
+                />
                 {hours.map((hour, i) => {
                   const time = Date.parse(hour.t);
                   const previous = i === 0 ? undefined : Date.parse(hours[i - 1]!.t);

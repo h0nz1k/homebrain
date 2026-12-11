@@ -1,25 +1,21 @@
 import type { BlendPoint } from '../contract.js';
 import { smoothPath, type Pt } from './curve.js';
-import {
-  hourlyClock,
-  hourlyMillimetres,
-  plottedTemperature,
-  temperatureAxis,
-  wet,
-} from './hourly.js';
+import { hourlyClock, hourlyMillimetres, plottedTemperature, temperatureAxis } from './hourly.js';
 import type { SunEvent } from './sky.js';
 
 const STEP = 100;
 /** The plot is 112 CSS px tall on every screen, so one viewBox unit is one pixel vertically. */
 const HEIGHT = 112;
 const BASE = 110;
-const PRECIP_HEIGHT = 24;
-/** The temperature band starts 6 px under the tiles and ends above the precipitation label. */
+/** The temperature band starts 6 px under the tiles and keeps 3 px above the precipitation zone. */
 const TEMP_TOP = 6;
-const TEMP_HEIGHT = 58;
-/** About 3 CSS px even on the 80px mobile plot, so a likely shower is never invisible. */
-const MIN_BAR = 4;
-const LIKELY = 0.3;
+const TEMP_FOOT = 3;
+const RAIN_GAP = 4;
+/** Precipitation pills: 3 px for 0,1 mm up to 36 px for 16 mm and more, on one fixed scale. */
+const BAR_MIN = 3;
+const BAR_MAX = 36;
+const BAR_CAP_MM = 16;
+const BAR_WIDTH = 44;
 const center = (index: number) => (index + 0.5) * STEP;
 
 /** Keep discontinuities in the source visible when an hour has no value. */
@@ -73,74 +69,85 @@ function nightBands(hours: BlendPoint[], nights: boolean[], sun: SunEvent[]) {
   return { marks, bands: bands.filter(({ from, to }) => to - from > 1) };
 }
 
-/** Label the strongest hour in each wet spell, including the overall maximum. */
-function precipitationPeaks(hours: BlendPoint[]) {
-  const peaks: { index: number; mm: number }[] = [];
-  let active: { index: number; mm: number } | undefined;
-  hours.forEach(({ precip }, index) => {
-    const mm = precip ?? 0;
-    if (mm <= 0) {
-      active = undefined;
-    } else if (!active) {
-      active = { index, mm };
-      peaks.push(active);
-    } else if (mm > active.mm) {
-      active.index = index;
-      active.mm = mm;
-    }
-  });
-  return peaks;
+/**
+ * Height of an hour's precipitation pill. The square-root scale is the same for every strip, so
+ * 0,3 / 1 / 3 / 6 / 12 mm stay distinct and a drizzle never grows to the height of a downpour.
+ * Amounts under 0,1 mm draw nothing; their chance lives in the percentage row of the tiles.
+ */
+export function precipitationBar(mm: number | null) {
+  if (mm == null || mm < 0.1) return 0;
+  return BAR_MIN + (BAR_MAX - BAR_MIN) * Math.sqrt(Math.min(mm, BAR_CAP_MM) / BAR_CAP_MM);
 }
 
 /**
  * Plot under the hour tiles: sharp night bands through the whole plot with the sunset and sunrise
- * times on their edges, probability area, precipitation bars and the temperature
- * curve with a dot per hour. The selected hour gets a larger dot and a guide line through the whole
- * plot, down to the detail row. The temperature scale is fitted to the shown hours (see
- * `temperatureAxis`) and, like the precipitation baseline, stays fixed across the scroll track.
- * It draws no tiles and no detail.
+ * times on their edges, calm precipitation pills along the bottom and the temperature curve with
+ * a dot per hour. The selected hour gets a larger dot and a guide line through the whole plot,
+ * down to the detail row. One millimetre label names the wettest hour, or the picked hour's own
+ * pill once the user picks a wet one. The temperature scale is fitted to the shown hours (see
+ * `temperatureAxis`) and takes the height the pills leave free; on a dry strip that is the whole
+ * plot. It draws no probability area, no tiles and no detail.
  */
 export function HourlyChart({
   hours,
   nights,
   selected,
+  pinned = true,
   sun = [],
 }: {
   hours: BlendPoint[];
   nights: boolean[];
   selected: number;
+  /** False while nobody picked an hour: the amount label then stays on the wettest hour. */
+  pinned?: boolean;
   /** Sunrises and sunsets within the strip; they put the night band on the real clock time. */
   sun?: SunEvent[];
 }) {
+  const bars = hours.map(({ precip }) => precipitationBar(precip));
+  const tallest = Math.max(0, ...bars);
+  const tempBottom = BASE - (tallest > 0 ? Math.ceil(tallest) + 2 + RAIN_GAP : 0) - TEMP_FOOT;
   const axis = temperatureAxis(hours.map((hour) => hour.t2m));
   const tempY = (value: number) =>
-    TEMP_TOP + (axis?.position(plottedTemperature(value)) ?? 0) * TEMP_HEIGHT;
+    TEMP_TOP + (axis?.position(plottedTemperature(value)) ?? 0) * (tempBottom - TEMP_TOP);
   // The 0 °C line appears only when the shown temperatures really cross it.
   const zero = axis && axis.min < 0 && axis.max > 0 ? tempY(0) : null;
   const temperature = series(hours, (hour) => hour.t2m, tempY);
-  // The probability area covers only wet hours (the same ones that show a percentage), so the
-  // smoothing never grows a slope into the dry hour before or after a shower.
-  const probability = series(
-    hours,
-    (hour) => (wet(hour) ? hour.pop : null),
-    (pop) => BASE - pop * PRECIP_HEIGHT,
-  );
-  const peaks = precipitationPeaks(hours);
-  const peak = Math.max(0.1, ...peaks.map(({ mm }) => mm));
-  const ratio = (value: number) => (value / peak) * PRECIP_HEIGHT;
   const x = (index: number) => `${(index / hours.length) * 100}%`;
   const { marks, bands } = nightBands(hours, nights, sun);
   const dots = hours.flatMap(({ t2m }, i) => (t2m == null ? [] : [[center(i), tempY(t2m)] as Pt]));
+  /** Vertical extent of the curve's dots around a label centred on `labelX`. */
+  const curveNear = (labelX: number) => {
+    const ys = dots
+      .filter(([dotX]) => Math.abs(dotX - labelX) <= LABEL_HALF_WIDTH + STEP / 2)
+      .map(([, dotY]) => dotY);
+    return ys.length === 0 ? null : { top: Math.min(...ys) - 6, bottom: Math.max(...ys) + 6 };
+  };
   // A sun label sits in the top lane; where the curve passes there, it moves just under the curve.
   const sunMarks = marks.map((mark) => {
-    const near = dots.filter(([dotX]) => Math.abs(dotX - mark.x) <= LABEL_HALF_WIDTH + STEP / 2);
-    const ys = near.map(([, dotY]) => dotY);
-    const clear = ys.length === 0 || Math.min(...ys) - 6 >= 1 + LABEL_HEIGHT;
-    return { ...mark, top: clear ? 1 : Math.max(...ys) + 7 };
+    const curve = curveNear(mark.x);
+    const clear = !curve || curve.top >= 1 + LABEL_HEIGHT;
+    return { ...mark, top: clear ? 1 : curve.bottom + 1 };
   });
-  const y = (value: number) => `${(value / HEIGHT) * 100}%`;
-  // The selected dot's radius is fixed in CSS pixels even when the plot is shorter.
-  const peakLabelTop = `calc(${y(TEMP_TOP + TEMP_HEIGHT)} + var(--wx-hour-peak-offset, 4px))`;
+  // One amount label: the selected hour's pill, otherwise the wettest hour of the strip.
+  const labelled =
+    pinned && bars[selected]! > 0 ? selected : tallest > 0 ? bars.indexOf(tallest) : -1;
+  const amount = (() => {
+    if (labelled < 0) return null;
+    const above = BASE - bars[labelled]! - LABEL_HEIGHT - 2;
+    const curve = curveNear(center(labelled));
+    // Over the pill; if the curve runs through that spot, the label hops above the curve.
+    const top =
+      curve && curve.bottom > above && curve.top < above + LABEL_HEIGHT
+        ? Math.max(0, curve.top - LABEL_HEIGHT)
+        : above;
+    return { index: labelled, top, text: hourlyMillimetres(hours[labelled]!.precip!) };
+  })();
+  const guideX = center(selected);
+  // The guide leaves a gap for the amount label of its own hour.
+  const guide =
+    amount && amount.index === selected
+      ? `M${guideX},0V${Math.max(0, amount.top - 2)}M${guideX},${amount.top + LABEL_HEIGHT + 2}V${HEIGHT}`
+      : `M${guideX},0V${HEIGHT}`;
 
   return (
     <div className="wx-hour-chart" aria-hidden="true" data-testid="weather-hour-chart">
@@ -152,34 +159,8 @@ export function HourlyChart({
         />
       ))}
       <svg viewBox={`0 0 ${hours.length * STEP} ${HEIGHT}`} preserveAspectRatio="none">
-        {probability.map((run) => {
-          // A single measured probability still has a visible area within its column. Next to a
-          // dry hour the area rises from the baseline within the outer quarter of its own column
-          // (a soft shoulder: no wall, no spill); at either end of the strip the spell continues
-          // off-screen, so it stays level there.
-          const first = run[0]!;
-          const last = run[run.length - 1]!;
-          const opens = first[0] > STEP;
-          const closes = last[0] < (hours.length - 1) * STEP;
-          const start: Pt = [first[0] - STEP / 2, opens ? BASE : first[1]];
-          const end: Pt = [last[0] + STEP / 2, closes ? BASE : last[1]];
-          const outline: Pt[] = [
-            start,
-            ...(opens ? [[first[0] - STEP / 4, first[1]] as Pt] : []),
-            ...run,
-            ...(closes ? [[last[0] + STEP / 4, last[1]] as Pt] : []),
-            end,
-          ];
-          return (
-            <path
-              key={first[0]}
-              className="wx-hour-probability"
-              d={`${smoothPath(outline)}L${end[0]},${BASE}H${start[0]}Z`}
-            />
-          );
-        })}
         {zero != null && <path className="wx-hour-zero" d={`M0,${zero}H${hours.length * STEP}`} />}
-        <path className="wx-hour-base" d={`M0,${BASE}H${hours.length * STEP}`} />
+        <path className="wx-hour-guide" d={guide} />
         {sunMarks.map(({ time, x: markX, top }) => (
           // The dashed line leaves a gap for its own label.
           <path
@@ -188,38 +169,35 @@ export function HourlyChart({
             d={`M${markX},4V${Math.max(4, top - 2)}M${markX},${top + LABEL_HEIGHT + 2}V${BASE}`}
           />
         ))}
-        <path className="wx-hour-guide" d={`M${center(selected)},0V${HEIGHT}`} />
-        {temperature.map((run) => (
-          <path key={run[0]![0]} className="wx-hour-curve" d={smoothPath(run)} />
-        ))}
-        {hours.map(({ t, precip, pop, condition }, i) => {
-          const likely = (pop ?? 0) >= LIKELY;
-          if (!likely && (precip == null || precip <= 0)) return null;
-          const bar = Math.max(ratio(precip ?? 0), likely ? MIN_BAR : 0);
-          return (
+        {hours.map(({ t, condition }, i) =>
+          bars[i]! > 0 ? (
             <rect
               key={t}
               className={`wx-hour-bar${condition === 'snow' ? ' wx-hour-bar--snow' : ''}`}
-              x={center(i) - 19}
-              y={BASE - bar}
-              width={38}
-              height={bar}
-              rx={2}
+              x={center(i) - BAR_WIDTH / 2}
+              y={BASE - bars[i]!}
+              width={BAR_WIDTH}
+              height={bars[i]}
+              rx={2.5}
+              ry={1.5}
             />
-          );
-        })}
+          ) : null,
+        )}
+        {temperature.map((run) => (
+          <path key={run[0]![0]} className="wx-hour-curve" d={smoothPath(run)} />
+        ))}
       </svg>
       {hours.map(({ t, t2m }, i) =>
         t2m == null ? null : (
           <i
             key={t}
             className={`wx-hour-dot${i === selected ? ' is-selected' : ''}`}
-            style={{ left: x(i + 0.5), top: y(tempY(t2m)) }}
+            style={{ left: x(i + 0.5), top: tempY(t2m) }}
           />
         ),
       )}
       {zero != null && (
-        <div className="wx-hour-zero-level" style={{ top: y(zero) }}>
+        <div className="wx-hour-zero-level" style={{ top: zero }}>
           <span className="wx-hour-zero-label">0°</span>
         </div>
       )}
@@ -233,16 +211,16 @@ export function HourlyChart({
           {hourlyClock(time)}
         </span>
       ))}
-      {peaks.map(({ index, mm }) => (
+      {amount && (
         <span
-          key={index}
           className="wx-hour-peak"
-          data-wx-night={nights[index] || undefined}
-          style={{ left: x(index + 0.5), top: peakLabelTop }}
+          data-wx-night={nights[amount.index] || undefined}
+          data-selected={amount.index === selected || undefined}
+          style={{ left: x(amount.index + 0.5), top: amount.top }}
         >
-          {hourlyMillimetres(mm)}
+          {amount.text}
         </span>
-      ))}
+      )}
     </div>
   );
 }

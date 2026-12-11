@@ -425,7 +425,8 @@ export const weatherStyles = `
 .wx-hour-column:focus-visible{outline:0}
 .wx-hour-column:focus-visible .wx-hour-tile{outline:2px solid var(--hb-t1);outline-offset:-4px}
 @media (hover:hover){.wx-hour-column:hover:not([aria-pressed='true']) .wx-hour-tile{background:var(--wx-hour-hover)}}
-.wx-hour-chart{position:absolute;inset:auto 0 0;height:var(--wx-hour-plot);pointer-events:none}
+/* Labels near either end of the track must never widen the scroll area. */
+.wx-hour-chart{position:absolute;inset:auto 0 0;height:var(--wx-hour-plot);pointer-events:none;overflow-x:clip}
 .wx-hour-chart svg{position:relative;display:block;width:100%;height:100%}
 /* Night is one sharp band through the whole plot, from the real sunset to the real sunrise (not a
    whole hour). The tone is an opaque mix with the card (about 12 L* apart on dark cards, 8 on light
@@ -439,18 +440,16 @@ export const weatherStyles = `
 @media (prefers-color-scheme:light){[data-theme='system'] .wx-hour-card{--wx-hour-sun:#7a4e00}}
 .wx-hour-sun{fill:none;vector-effect:non-scaling-stroke;stroke:var(--wx-hour-sun);stroke-opacity:.6;stroke-dasharray:2 3}
 .wx-hour-sun-label{position:absolute;z-index:1;transform:translateX(-50%);font-size:11px;line-height:13px;font-weight:650;font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--wx-hour-sun);text-shadow:0 0 2px var(--wx-hour-halo),0 0 3px var(--wx-hour-halo),0 0 4px var(--wx-hour-halo)}
-.wx-hour-probability{fill:color-mix(in srgb,var(--wx-rain-ink) 18%,transparent)}
-.wx-hour-base,.wx-hour-zero,.wx-hour-guide,.wx-hour-curve{fill:none;vector-effect:non-scaling-stroke}
-.wx-hour-base{stroke:var(--hb-b2)}
+.wx-hour-zero,.wx-hour-guide,.wx-hour-curve{fill:none;vector-effect:non-scaling-stroke}
 .wx-hour-zero{stroke:var(--hb-t2);stroke-opacity:.5;stroke-dasharray:4 3}
 .wx-hour-guide{stroke:var(--hb-t1);stroke-opacity:.45;stroke-width:1.5}
 .wx-hour-curve{stroke:var(--wx-hour-curve);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .wx-hour-bar{fill:var(--wx-hour-bar);opacity:var(--wx-hour-bar-opacity)}
-/* On a dark card the bars sit clearly above the probability area: lighter and fully opaque. */
-.wx-hour-card{--wx-hour-bar:#8fd3ff;--wx-hour-bar-opacity:1}
-[data-theme='light'] .wx-hour-card{--wx-hour-bar:var(--wx-rain-ink);--wx-hour-bar-opacity:.78}
-@media (prefers-color-scheme:light){[data-theme='system'] .wx-hour-card{--wx-hour-bar:var(--wx-rain-ink);--wx-hour-bar-opacity:.78}}
-.wx-hour-bar--snow{fill:var(--wx-snow-ink);opacity:1}
+/* Precipitation is a row of calm, light pills in the curve's blue family; no area behind them. */
+.wx-hour-card{--wx-hour-bar:color-mix(in srgb,var(--hb-ac) 25%,#9fd6ff);--wx-hour-bar-opacity:.92}
+[data-theme='light'] .wx-hour-card{--wx-hour-bar:color-mix(in srgb,var(--hb-ac) 62%,var(--hb-s1))}
+@media (prefers-color-scheme:light){[data-theme='system'] .wx-hour-card{--wx-hour-bar:color-mix(in srgb,var(--hb-ac) 62%,var(--hb-s1))}}
+.wx-hour-bar--snow{fill:var(--wx-snow-ink)}
 .wx-hour-dot{position:absolute;box-sizing:border-box;transform:translate(-50%,-50%);width:7px;height:7px;border:1.5px solid var(--wx-hour-curve);border-radius:50%;background:var(--wx-hour-dot-fill)}
 .wx-hour-dot.is-selected{width:11px;height:11px;border-width:2px}
 /* Temperature is a thin, calm line in the blue family of the theme accent (lightened on dark cards,
@@ -464,8 +463,8 @@ export const weatherStyles = `
    does not cut a card-coloured notch into the ramp and make that edge look harder than the other. */
 .wx-hour-card{--wx-hour-halo:color-mix(in srgb,var(--hb-s1) 70%,transparent)}
 .wx-hour-peak[data-wx-night]{--wx-hour-halo:color-mix(in srgb,var(--wx-hour-night-fill) 70%,transparent)}
-.wx-hour-peak,.wx-hour-zero-label{z-index:1;font-size:11px;line-height:1.2;font-weight:650;white-space:nowrap;color:var(--hb-t1);text-shadow:0 0 2px var(--wx-hour-halo),0 0 3px var(--wx-hour-halo),0 0 4px var(--wx-hour-halo);padding:1px 3px}
-.wx-hour-peak{position:absolute;transform:translateX(-50%)}
+.wx-hour-peak,.wx-hour-zero-label{z-index:1;font-size:11px;line-height:13px;font-weight:600;white-space:nowrap;color:var(--hb-t1);text-shadow:0 0 2px var(--wx-hour-halo),0 0 3px var(--wx-hour-halo),0 0 4px var(--wx-hour-halo);padding:0 3px}
+.wx-hour-peak{position:absolute;transform:translateX(-50%);padding:0}
 .wx-hour-zero-level{position:absolute;inset-inline:0;transform:translateY(calc(-100% - 1px));display:flow-root}
 .wx-hour-zero-label{position:sticky;left:max(2px,var(--wx-hour-fade-left));display:table;margin-left:2px;color:var(--hb-t2)}
 .wx-hour-detail{display:flex;align-items:baseline;flex-wrap:wrap;gap:3px 16px;min-height:23px;margin-top:3px;font-size:13px;line-height:1.45}

@@ -180,10 +180,11 @@ for (const theme of ['light', 'dark']) {
       await expect(first.locator('.wx-hour-time')).toHaveText('Teď');
       await expect(hours.nth(3).locator('.wx-hour-time')).toHaveText('13 h');
       await expect(hours.nth(10).locator('.wx-hour-time')).toHaveText('20 h');
-      await expect(card.locator('.wx-hour-peak')).toHaveText(['1,6 mm', '2,4 mm']);
+      // One amount label only, on the wettest hour; no probability area behind the pills.
+      await expect(card.locator('.wx-hour-peak')).toHaveText(['2,4 mm']);
       await expect(card.locator('.wx-hour-curve')).toHaveAttribute('d', /C/);
       expect(await card.locator('.wx-hour-night').count()).toBeGreaterThan(0);
-      expect(await card.locator('.wx-hour-probability').count()).toBeGreaterThan(0);
+      await expect(card.locator('.wx-hour-probability')).toHaveCount(0);
 
       const layout = await scroll.evaluate((el) => {
         const bounds = el.getBoundingClientRect();
@@ -203,15 +204,8 @@ for (const theme of ['light', 'dark']) {
         const peaks = Array.from(el.querySelectorAll('.wx-hour-peak')).map((e) =>
           e.getBoundingClientRect(),
         );
-        const visible = (box: DOMRect) => box.left >= bounds.left && box.right <= bounds.right;
-        const precipTop = Math.min(
-          ...[...bars, ...peaks].filter(visible).map((precip) => precip.top),
-        );
-        const visibleDots = dots.filter(visible);
-        const curve = el.querySelector('.wx-hour-curve')!;
-        const halfStroke = parseFloat(getComputedStyle(curve).strokeWidth) / 2;
-        // The scale is fitted to the whole strip, so its coldest hour marks the foot of the curve.
-        const curveBottom = Math.max(...dots.map((dot) => dot.y + dot.height / 2)) + halfStroke;
+        const overlaps = (a: DOMRect, b: DOMRect) =>
+          a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
         const dotCenters = dots.map((dot) => dot.y + dot.height / 2);
         return {
           pageOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
@@ -233,9 +227,13 @@ for (const theme of ['light', 'dark']) {
           ),
           barBaselineSpread:
             Math.max(...bars.map((bar) => bar.bottom)) - Math.min(...bars.map((bar) => bar.bottom)),
-          precipGap: precipTop - curveBottom,
           curveRise: Math.max(...dotCenters) - Math.min(...dotCenters),
-          dotClearance: precipTop - Math.max(...visibleDots.map((dot) => dot.bottom)),
+          // Pills and the amount label never cover a temperature dot.
+          covered: dots.filter((dot) => [...bars, ...peaks].some((box) => overlaps(dot, box)))
+            .length,
+          barWidths: new Set(bars.map((bar) => Math.round(bar.width))).size,
+          barMax: Math.max(...bars.map((bar) => bar.height)),
+          barMin: Math.min(...bars.map((bar) => bar.height)),
         };
       });
       expect(layout.pageOverflow).toBeLessThanOrEqual(0);
@@ -245,10 +243,11 @@ for (const theme of ['light', 'dark']) {
       expect(layout.barBaselineSpread).toBeLessThan(1);
       // The fitted scale spreads the day's coldest and warmest hour at least 15 px apart.
       expect(layout.curveRise).toBeGreaterThanOrEqual(15);
-      if (width === 390 || width === 1280) {
-        expect(layout.dotClearance).toBeGreaterThan(0);
-        expect(layout.precipGap).toBeLessThanOrEqual(12);
-      }
+      expect(layout.covered).toBe(0);
+      // Calm pills: one width, 3 px at the least, never taller than a third of the plot.
+      expect(layout.barWidths).toBe(1);
+      expect(layout.barMin).toBeGreaterThanOrEqual(3);
+      expect(layout.barMax).toBeLessThanOrEqual(36);
       const tiny = await card.evaluate((el) =>
         Array.from(el.querySelectorAll('span, button, strong, b, h2'))
           .filter(
@@ -272,7 +271,7 @@ for (const theme of ['light', 'dark']) {
         4.5,
       );
       await card.scrollIntoViewIfNeeded();
-      await expect(card.locator('.wx-hour-peak').first()).toBeInViewport({ ratio: 1 });
+      await expect(detail).toBeInViewport({ ratio: 1 });
       const night = await scroll.evaluate((el) => {
         const chart = el.querySelector('.wx-hour-chart')!;
         const plot = chart.getBoundingClientRect();
@@ -308,7 +307,8 @@ for (const theme of ['light', 'dark']) {
             color: getComputedStyle(label).color,
           };
         });
-        const y = plot.top + plot.height * 0.62;
+        // A row under the curve: clear of pills in dry hours and around the dusk edge.
+        const y = plot.bottom - 4;
         return {
           // A column is shaded exactly when its hour starts in the night.
           mismatched: cols.filter(
@@ -442,16 +442,6 @@ for (const theme of ['light', 'dark']) {
         expect(ring).toEqual(curve);
         expect(ink.dotSize).toBeGreaterThanOrEqual(6);
         expect(ink.selectedSize).toBeGreaterThanOrEqual(ink.dotSize + 3);
-        if (theme === 'dark') {
-          // Bars stand out from the probability area painted over the same card.
-          const fills = await card.evaluate((el) =>
-            ['.wx-hour-bar', '.wx-hour-probability'].map(
-              (selector) => getComputedStyle(el.querySelector(selector)!).fill,
-            ),
-          );
-          const [bar, area] = await rgb(page, fills);
-          expect(contrast(bar!, area!)).toBeGreaterThanOrEqual(3);
-        }
       }
       if (width <= 390) {
         expect(layout.snap).toBe('x mandatory');
@@ -532,6 +522,10 @@ for (const theme of ['light', 'dark']) {
       expect(picked3.pop).toBeGreaterThanOrEqual(4.5);
       await expect(hours.nth(3).locator('.wx-hour-tile')).toHaveCSS('box-shadow', /inset/);
       await expect(detail.locator('strong')).toHaveText('13 h');
+      // The picked wet hour takes over the single amount label; the detail names the same amount.
+      await expect(card.locator('.wx-hour-peak')).toHaveCount(1);
+      await expect(detail).toContainText((await card.locator('.wx-hour-peak').textContent())!);
+      await expect(card.locator('.wx-hour-peak')).toHaveAttribute('data-selected', 'true');
       await expect(first.locator('.wx-hour-tile')).toHaveCSS('box-shadow', 'none');
       await expect(first.locator('.wx-hour-time')).toHaveCSS('text-decoration-line', 'underline');
       const guide = card.locator('.wx-hour-guide');

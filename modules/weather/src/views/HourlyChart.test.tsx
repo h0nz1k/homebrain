@@ -2,7 +2,7 @@
 import { cleanup, render } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { buildMockSnapshot } from '../fixtures.js';
-import { HourlyChart } from './HourlyChart.js';
+import { HourlyChart, precipitationBar } from './HourlyChart.js';
 import { wet } from './hourly.js';
 
 afterEach(cleanup);
@@ -24,47 +24,65 @@ describe('graf hodinového pásu', () => {
     expect(wet({ pop: null, precip: null })).toBe(false);
   });
 
-  it('kreslí výplň jen nad mokrými hodinami a nevyhlazuje ji do suchých', () => {
+  it('kreslí srážky jako pilulky na jedné pevné škále, bez plochy pravděpodobnosti', () => {
     const hours = [
-      hour(0, 0.1, 0),
-      hour(1, 0.1, 0),
-      hour(2, 0.6, 0.4),
-      hour(3, 0.8, 1),
-      hour(4, 0, 0),
+      hour(0, 0.9, 0.05),
+      hour(1, 0.4, 0.3),
+      hour(2, 0.6, 1),
+      hour(3, 0.8, 6),
+      hour(4, 0.9, 20),
+      hour(5, 0.5, 0),
     ];
     const { container } = render(
       <HourlyChart hours={hours} nights={hours.map(() => false)} selected={0} />,
     );
-    const areas = container.querySelectorAll('.wx-hour-probability');
-    expect(areas).toHaveLength(1);
-    // The area starts at the left edge of the first wet column (x = 200 in viewBox units).
-    const xs = [
-      ...areas[0]!.getAttribute('d')!.matchAll(/(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/g),
-    ].map((m) => Number(m[1]));
-    expect(Math.min(...xs)).toBe(200);
-    expect(Math.max(...xs)).toBe(400);
+    expect(container.querySelector('.wx-hour-probability')).toBeNull();
+    const bars = [...container.querySelectorAll('.wx-hour-bar')];
+    // A trace and a merely likely hour draw nothing; their chance is the percentage in the tile.
+    expect(bars).toHaveLength(4);
+    const heights = bars.map((bar) => Number(bar.getAttribute('height')));
+    heights.slice(1).forEach((height, i) => expect(height).toBeGreaterThan(heights[i]! + 3));
+    expect(heights.at(-1)).toBe(36);
+    // All pills stand on one baseline and are equally wide.
+    expect(
+      new Set(
+        bars.map((bar) => Number(bar.getAttribute('y')) + Number(bar.getAttribute('height'))),
+      ),
+    ).toEqual(new Set([110]));
+    expect(new Set(bars.map((bar) => bar.getAttribute('width')))).toEqual(new Set(['44']));
+    expect(precipitationBar(0.1)).toBeCloseTo(3 + 33 * Math.sqrt(0.1 / 16), 5);
+    expect(precipitationBar(null)).toBe(0);
   });
 
-  it('zvedá výplň od základny vedle suché hodiny a na okraji pásu ji drží v úrovni', () => {
-    const hours = [
-      hour(0, 0.6, 0.4),
-      hour(1, 0.8, 1),
-      hour(2, 0, 0),
-      hour(3, 0.5, 0.2),
-      hour(4, 0, 0),
-    ];
+  it('popisuje úhrn jen jednou: u maxima, nebo u vybrané mokré hodiny', () => {
+    const hours = [hour(0, 0, 0), hour(1, 0.6, 0.4), hour(2, 0.8, 3), hour(3, 0.6, 0.4)];
+    const nights = [false, false, true, true];
+    const view = render(<HourlyChart hours={hours} nights={nights} selected={0} />);
+    const peak = () => [...view.container.querySelectorAll<HTMLElement>('.wx-hour-peak')];
+    expect(peak().map((label) => label.textContent)).toEqual(['3,0 mm']);
+    expect(peak()[0]!.style.left).toBe('62.5%');
+    expect(peak()[0]!.hasAttribute('data-wx-night')).toBe(true);
+    const guide = () => view.container.querySelector('.wx-hour-guide')!.getAttribute('d')!;
+    // The guide of a dry hour runs through the whole plot.
+    expect(guide()).toBe('M50,0V112');
+    view.rerender(<HourlyChart hours={hours} nights={nights} selected={1} />);
+    expect(peak().map((label) => label.textContent)).toEqual(['0,4 mm']);
+    expect(peak()[0]!.style.left).toBe('37.5%');
+    // It leaves a gap for the amount label of its own hour and continues to the bottom.
+    expect(guide()).toMatch(/^M150,0V[\d.]+M150,[\d.]+V112$/);
+  });
+
+  it('na suchém pásu nechá křivce celou výšku plotu a nekreslí žádný popisek úhrnu', () => {
+    const hours = [20, 16, 12].map((t2m, i) => ({ ...hour(i, 0.1, 0), t2m }));
     const { container } = render(
       <HourlyChart hours={hours} nights={hours.map(() => false)} selected={0} />,
     );
-    const [edge, island] = [...container.querySelectorAll('.wx-hour-probability')].map((area) =>
-      area.getAttribute('d')!,
+    const tops = [...container.querySelectorAll<HTMLElement>('.wx-hour-dot')].map((dot) =>
+      parseFloat(dot.style.top),
     );
-    // The first spell continues before the strip: level at its own height (110 − 0.6 × 24).
-    expect(edge).toMatch(/^M0,95\.6C/);
-    expect(edge).toMatch(/ 200,110L200,110H0Z$/);
-    // An isolated wet hour is a hill inside its own column, from baseline to baseline.
-    expect(island).toMatch(/^M300,110C/);
-    expect(island).toMatch(/ 400,110L400,110H300Z$/);
+    expect(tops).toEqual([6, 56.5, 107]);
+    expect(container.querySelector('.wx-hour-peak')).toBeNull();
+    expect(container.querySelector('.wx-hour-bar')).toBeNull();
   });
 
   it('klade noční pás na skutečný západ a východ slunce a popíše jeho hrany časem', () => {
@@ -135,27 +153,5 @@ describe('graf hodinového pásu', () => {
     expect(zero).toBeCloseTo(tops[2]!, 5);
     expect(tops[1]).toBeLessThan(zero);
     expect(tops[3]).toBeGreaterThan(zero);
-  });
-
-  it('označí popisek úhrnu v nočním sloupci, aby jeho halo ladilo s nočním pásem', () => {
-    const hours = [hour(0, 0.6, 0.4), hour(1, 0, 0), hour(2, 0.8, 1)];
-    const { container } = render(
-      <HourlyChart hours={hours} nights={[false, true, true]} selected={0} />,
-    );
-    const peaks = [...container.querySelectorAll('.wx-hour-peak')];
-    expect(peaks.map((peak) => peak.hasAttribute('data-wx-night'))).toEqual([false, true]);
-  });
-
-  it('dává pravděpodobné hodině viditelný sloupec i při nepatrném úhrnu', () => {
-    const hours = [hour(0, 0.35, 0), hour(1, 0.25, 0), hour(2, 0.9, 2)];
-    const { container } = render(
-      <HourlyChart hours={hours} nights={hours.map(() => false)} selected={0} />,
-    );
-    const bars = [...container.querySelectorAll('.wx-hour-bar')].map((bar) =>
-      Number(bar.getAttribute('height')),
-    );
-    expect(bars).toHaveLength(2);
-    expect(bars[0]).toBeGreaterThanOrEqual(4);
-    expect(bars[1]).toBe(24);
   });
 });
