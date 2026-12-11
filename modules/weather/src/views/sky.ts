@@ -26,6 +26,44 @@ export function sunElevationDeg(date: Date, lat = CZ_LAT, lon = CZ_LON): number 
   return el / rad;
 }
 
+/** Sunrise and sunset: the sun's centre this far under the horizon (refraction + solar radius). */
+export const SUN_HORIZON_DEG = -0.833;
+/** One day/night predicate for icons, night bands and sun events. */
+export const isSunDown = (time: number) => sunElevationDeg(new Date(time)) < SUN_HORIZON_DEG;
+
+export interface SunEvent {
+  time: number;
+  type: 'rise' | 'set';
+}
+
+/**
+ * Sunrises and sunsets between two instants, in order, each found to the second by bisection of
+ * `isSunDown`. Like the hero sky it is computed for the centre of Czechia (the snapshot carries no
+ * coordinates), so it is a few minutes off a real address; it knows nothing about twilight.
+ */
+export function sunEvents(from: number, to: number): SunEvent[] {
+  const STEP = 600_000;
+  const events: SunEvent[] = [];
+  let before = from;
+  let down = isSunDown(from);
+  while (before < to) {
+    const after = Math.min(before + STEP, to);
+    if (isSunDown(after) !== down) {
+      let lo = before;
+      let hi = after;
+      while (hi - lo > 1000) {
+        const mid = (lo + hi) / 2;
+        if (isSunDown(mid) === down) lo = mid;
+        else hi = mid;
+      }
+      down = !down;
+      events.push({ time: hi, type: down ? 'set' : 'rise' });
+    }
+    before = after;
+  }
+  return events;
+}
+
 export type SkyPhase = 'night' | 'twilight' | 'low' | 'day';
 export type SkyGroup = 'clear' | 'partly' | 'grey' | 'rain' | 'snow' | 'storm';
 
