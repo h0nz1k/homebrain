@@ -6,6 +6,7 @@ import {
   hourlyDetailTime,
   hourlyMillimetres,
   hourlyWindow,
+  plottedTemperature,
   temperatureAxis,
 } from './hourly.js';
 
@@ -13,25 +14,38 @@ const now = Date.parse(MOCK_NOW);
 const hours = buildMockSnapshot().hourly;
 
 describe('hodinový pás', () => {
-  it('přizpůsobí osu rozsahu dat s 10% rezervou a drží ji jedinou pro všechny sloupce', () => {
-    const axis = temperatureAxis([null, -2, 0, 3, 0])!;
-    expect(axis.high - axis.low).toBeCloseTo(6);
-    expect(axis.position(3)).toBeCloseTo(0.5 / 6);
-    expect(axis.position(0)).toBeCloseTo(3.5 / 6);
-    expect(axis.position(-2)).toBeCloseTo(5.5 / 6);
+  it('staví osu z celých stupňů, které tiskne pás, a drží ji jedinou pro všechny sloupce', () => {
+    const axis = temperatureAxis([null, -2.2, 0.4, 3.3, 0])!;
+    // Rounded range −2…3 is padded evenly to 8 °C and out to whole degrees.
+    expect([axis.low, axis.high]).toEqual([-4, 5]);
+    expect(axis.position(3)).toBeCloseTo(2 / 9);
+    expect(axis.position(0)).toBeCloseTo(5 / 9);
     const wide = temperatureAxis([-12, 4, 9])!;
-    expect(wide.position(9)).toBeCloseTo(0.1 / 1.2);
-    expect(wide.position(-12)).toBeCloseTo(1.1 / 1.2);
+    expect([wide.low, wide.high]).toEqual([-12, 9]);
+    expect(wide.position(9)).toBe(0);
+    expect(wide.position(-12)).toBe(1);
     expect(temperatureAxis([null])).toBeNull();
   });
 
-  it('roztáhne dvoustupňový mrazivý den aspoň na 40 % výšky a šum pod stupeň nechá plochý', () => {
-    const frost = temperatureAxis([1, 0.2, -0.4, -1])!;
-    expect(frost.position(-1) - frost.position(1)).toBeGreaterThanOrEqual(0.4);
-    expect(frost.low).toBeLessThan(0);
-    expect(frost.high).toBeGreaterThan(0);
+  it('klade 0 °C mezi záporné a kladné teploty s odstupem celého stupně', () => {
+    // Frost scenario of the mock: the labels read −5 … 3, the samples carry decimals.
+    const samples = [0.7, 1.6, 2.9, 0.4, -0.6, -1.4, -4.6];
+    const axis = temperatureAxis(samples)!;
+    const y = (value: number) => axis.position(plottedTemperature(value));
+    const degree = 1 / (axis.high - axis.low);
+    for (const value of samples) {
+      const label = plottedTemperature(value);
+      if (label > 0) expect(y(0) - y(value)).toBeGreaterThanOrEqual(degree - 1e-9);
+      if (label < 0) expect(y(value) - y(0)).toBeGreaterThanOrEqual(degree - 1e-9);
+      if (label === 0) expect(y(value)).toBe(y(0));
+    }
+    expect(y(-0.6)).toBeGreaterThan(y(0));
+    expect(y(0)).toBeGreaterThan(y(0.7));
+    expect(Object.is(plottedTemperature(-0.4), 0)).toBe(true);
+    // A two-degree day still spends a quarter of the band; sub-degree noise stays flat.
     const still = temperatureAxis([5.1, 5.3, 5.2])!;
-    expect(still.position(5.1) - still.position(5.3)).toBeLessThan(0.1);
+    expect(still.position(5) - still.position(5)).toBe(0);
+    expect(still.high - still.low).toBe(8);
   });
 
   it('bere jednotlivé hodiny od Teď a při výběru dne respektuje pražskou půlnoc', () => {

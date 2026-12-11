@@ -81,18 +81,24 @@ describe('graf hodinového pásu', () => {
     expect(bands[0]!.hasAttribute('data-to-end')).toBe(false);
   });
 
-  it('kreslí dvoustupňové ochlazení přes nulu jako zřetelně šikmou křivku', () => {
-    const hours = [1, 0.4, -0.3, -1].map((t2m, i) => ({ ...hour(i, 0, 0), t2m }));
+  it('kreslí ochlazení přes nulu šikmo a čáru 0 °C mezi kladné a záporné tečky', () => {
+    const hours = [1.6, 0.7, 0.2, -0.6, -1.4].map((t2m, i) => ({ ...hour(i, 0, 0), t2m }));
     const { container } = render(
       <HourlyChart hours={hours} nights={hours.map(() => false)} selected={0} />,
     );
     const tops = [...container.querySelectorAll<HTMLElement>('.wx-hour-dot')].map((dot) =>
       parseFloat(dot.style.top),
     );
-    // 15 of 98 viewBox units: 15 px on the desktop plot, 12 px on the 80px mobile one.
-    expect(tops.at(-1)! - tops[0]!).toBeGreaterThanOrEqual((15 / 98) * 100);
-    tops.slice(1).forEach((top, i) => expect(top).toBeGreaterThan(tops[i]!));
-    expect(container.querySelector('.wx-hour-zero')).not.toBeNull();
+    // Labels read 2°, 1°, 0°, −1°, −1°: every whole degree is one equal, visible step.
+    const step = tops[1]! - tops[0]!;
+    expect(step).toBeGreaterThan(4);
+    expect(tops[2]! - tops[1]!).toBeCloseTo(step, 5);
+    expect(tops[3]! - tops[2]!).toBeCloseTo(step, 5);
+    expect(tops[4]).toBe(tops[3]);
+    const zero = parseFloat(container.querySelector<HTMLElement>('.wx-hour-zero-level')!.style.top);
+    expect(zero).toBeCloseTo(tops[2]!, 5);
+    expect(tops[1]).toBeLessThan(zero);
+    expect(tops[3]).toBeGreaterThan(zero);
   });
 
   it('označí popisek úhrnu v nočním sloupci, aby jeho halo ladilo s nočním pásem', () => {

@@ -1,14 +1,14 @@
 import type { BlendPoint } from '../contract.js';
 import { smoothPath, type Pt } from './curve.js';
-import { hourlyMillimetres, temperatureAxis, wet } from './hourly.js';
+import { hourlyMillimetres, plottedTemperature, temperatureAxis, wet } from './hourly.js';
 
 const STEP = 100;
 const HEIGHT = 98;
 const BASE = 92;
 const PRECIP_HEIGHT = 24;
-/** The temperature band is tall enough (28 px even on the 80px mobile plot) to show a slope. */
-const TEMP_TOP = 12;
-const TEMP_HEIGHT = 34;
+/** The temperature band takes the plot above the precipitation label: 5.5 px per °C at most. */
+const TEMP_TOP = 8;
+const TEMP_HEIGHT = 44;
 /** About 3 CSS px even on the 80px mobile plot, so a likely shower is never invisible. */
 const MIN_BAR = 4;
 const LIKELY = 0.3;
@@ -80,8 +80,10 @@ export function HourlyChart({
   selected: number;
 }) {
   const axis = temperatureAxis(hours.map((hour) => hour.t2m));
-  const tempY = (value: number) => TEMP_TOP + (axis?.position(value) ?? 0) * TEMP_HEIGHT;
-  const zero = axis && axis.low <= 0 && axis.high >= 0 ? tempY(0) : null;
+  const tempY = (value: number) =>
+    TEMP_TOP + (axis?.position(plottedTemperature(value)) ?? 0) * TEMP_HEIGHT;
+  // The 0 °C line appears only when the shown temperatures really cross it.
+  const zero = axis && axis.min < 0 && axis.max > 0 ? tempY(0) : null;
   const temperature = series(hours, (hour) => hour.t2m, tempY);
   // The probability area covers only wet hours (the same ones that show a percentage), so the
   // smoothing never grows a slope into the dry hour before or after a shower.
