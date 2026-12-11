@@ -404,24 +404,41 @@ export const weatherStyles = `
 .wx-hour-track{position:relative;display:grid;grid-template-columns:repeat(var(--wx-hour-count),var(--wx-hour-step));width:max-content;padding-top:3px}
 .wx-hour-column{position:relative;display:flex;justify-content:center;align-items:flex-start;height:calc(var(--wx-hour-tile) + var(--wx-hour-plot));min-width:0;padding:0 2px;border:0;background:none;color:var(--hb-t1);font:inherit;cursor:pointer;scroll-snap-align:start}
 .wx-hour-column:last-child{scroll-snap-align:end}
-.wx-hour-tile{width:100%;height:calc(var(--wx-hour-tile) - 4px);display:grid;grid-template-rows:16px 27px 14px 18px;place-items:center;border-radius:12px}
-.wx-hour-time,.wx-hour-pop{font-size:12px;font-weight:600;white-space:nowrap;line-height:1}
-.wx-hour-time{color:var(--hb-t2);padding-top:4px}
+.wx-hour-tile{width:100%;height:calc(var(--wx-hour-tile) - 4px);display:grid;grid-template-rows:16px 27px 14px 18px;place-items:center;border-radius:14px}
+.wx-hour-time,.wx-hour-pop{font-size:12px;font-weight:600;white-space:nowrap;line-height:1;font-variant-numeric:tabular-nums}
+.wx-hour-time{color:var(--hb-t2);padding-top:4px;font-weight:500}
+/* The midnight column names the new day instead of "0". */
+.wx-hour-card .wx-hour-time[data-day]{color:var(--hb-t1);font-weight:700}
 /* On light cards the percentage is a darker blue, so it keeps 4.5:1 over the lavender night band. */
 .wx-hour-card{--wx-hour-pop:var(--wx-rain-ink)}
 [data-theme='light'] .wx-hour-card{--wx-hour-pop:#0b5fa5}
 @media (prefers-color-scheme:light){[data-theme='system'] .wx-hour-card{--wx-hour-pop:#0b5fa5}}
 .wx-hour-pop{color:var(--wx-hour-pop)}
-.wx-hour-tile .wx-ic{width:26px;height:26px}
-.wx-hour-tile b{font-size:16px;font-weight:650;line-height:1}
+/* Filled, coloured hour glyphs (HourIcon): warm sun, light cloud, pale moon with a cooler cloud at
+   night, blue drops, violet snow. Light cards get deeper tones so the shapes hold on white. */
+.wx-hi{width:24px;height:24px;flex:none;filter:drop-shadow(0 1px 2px rgb(5 15 50 / .25))}
+.wx-hour-card{--wx-hi-sun:#ffd257;--wx-hi-cloud:#e3e8f0;--wx-hi-cloud-night:#b3bfdb;--wx-hi-moon:#e8eeff}
+[data-theme='light'] .wx-hour-card{--wx-hi-sun:#f5b301;--wx-hi-cloud:#b5c0cf;--wx-hi-cloud-night:#8f9cbb;--wx-hi-moon:#6f7fb4}
+@media (prefers-color-scheme:light){[data-theme='system'] .wx-hour-card{--wx-hi-sun:#f5b301;--wx-hi-cloud:#b5c0cf;--wx-hi-cloud-night:#8f9cbb;--wx-hi-moon:#6f7fb4}}
+.wx-hi-sun circle{fill:var(--wx-hi-sun)}.wx-hi-sun path{fill:none;stroke:var(--wx-hi-sun);stroke-width:1.4;stroke-linecap:round}
+.wx-hi-moon{fill:var(--wx-hi-moon)}
+.wx-hi-cloud{fill:var(--wx-hi-cloud)}.wx-hi--night .wx-hi-cloud{fill:var(--wx-hi-cloud-night)}
+.wx-hi-fog{fill:none;stroke:var(--wx-hi-cloud);stroke-width:1.8;stroke-linecap:round}
+.wx-hi-drop{fill:var(--wx-hour-pop)}
+.wx-hi-snow{fill:var(--wx-snow-ink)}
+.wx-hi-bolt{fill:var(--wx-hi-sun)}
+.wx-hour-tile b{font-size:16px;font-weight:400;line-height:1;font-variant-numeric:tabular-nums}
 .wx-hour-column[data-clipped] :is(.wx-hour-time,.wx-hour-pop,b){visibility:hidden}
 .wx-hour-column[data-now] .wx-hour-time{color:var(--hb-t1);font-weight:750;text-decoration:underline 2px var(--hb-ac);text-underline-offset:3px}
-/* On a dark card the selected and the hovered tile stand over 10 L* apart from the card. Light cards
-   keep the paler tones, where the blue percentage still reads at 4.5:1; the accent ring marks the choice. */
-.wx-hour-card{--wx-hour-selected:color-mix(in srgb,var(--hb-ac) 20%,var(--hb-s1));--wx-hour-hover:color-mix(in srgb,var(--hb-t1) 13%,var(--hb-s1))}
-[data-theme='light'] .wx-hour-card{--wx-hour-selected:color-mix(in srgb,var(--hb-ac) 13%,var(--hb-s1));--wx-hour-hover:var(--hb-s2)}
-@media (prefers-color-scheme:light){[data-theme='system'] .wx-hour-card{--wx-hour-selected:color-mix(in srgb,var(--hb-ac) 13%,var(--hb-s1));--wx-hour-hover:var(--hb-s2)}}
-.wx-hour-column[aria-pressed='true'] .wx-hour-tile{background:var(--wx-hour-selected);box-shadow:inset 0 0 0 2px var(--hb-ac)}
+/* The picked hour is a soft translucent tile with a pale ring, as in the mockup: no solid accent
+   fill. On a dark card the tile and the hovered one still stand over 10 L* apart from the card.
+   "Teď" keeps a hairline outline and its underlined caption while another hour is picked. */
+.wx-hour-card{--wx-hour-selected:color-mix(in srgb,var(--hb-t1) 15%,transparent);--wx-hour-ring:color-mix(in srgb,#cfe9ff 92%,transparent);--wx-hour-hairline:color-mix(in srgb,var(--hb-t1) 28%,transparent);--wx-hour-hover:color-mix(in srgb,var(--hb-t1) 13%,var(--hb-s1))}
+[data-theme='light'] .wx-hour-card{--wx-hour-selected:color-mix(in srgb,var(--hb-ac) 7%,transparent);--wx-hour-ring:color-mix(in srgb,var(--hb-ac) 55%,transparent);--wx-hour-hover:var(--hb-s2)}
+@media (prefers-color-scheme:light){[data-theme='system'] .wx-hour-card{--wx-hour-selected:color-mix(in srgb,var(--hb-ac) 7%,transparent);--wx-hour-ring:color-mix(in srgb,var(--hb-ac) 55%,transparent);--wx-hour-hover:var(--hb-s2)}}
+.wx-hour-column[data-now] .wx-hour-tile{box-shadow:inset 0 0 0 1px var(--wx-hour-hairline)}
+.wx-hour-column[aria-pressed='true'] .wx-hour-tile{background:var(--wx-hour-selected);box-shadow:inset 0 0 0 2px var(--wx-hour-ring),0 2px 10px rgb(5 15 50 / .18)}
+.wx-hour-column[aria-pressed='true'] .wx-hour-time{color:var(--hb-t1);font-weight:600}
 .wx-hour-column:focus-visible{outline:0}
 .wx-hour-column:focus-visible .wx-hour-tile{outline:2px solid var(--hb-t1);outline-offset:-4px}
 @media (hover:hover){.wx-hour-column:hover:not([aria-pressed='true']) .wx-hour-tile{background:var(--wx-hour-hover)}}

@@ -7,6 +7,7 @@ import {
   hourlyMillimetres,
   hourlyWindow,
   plottedTemperature,
+  startsDay,
   temperatureAxis,
 } from './hourly.js';
 
@@ -68,16 +69,19 @@ describe('hodinový pás', () => {
     expect(hourlyColumnTime(Date.parse(hours[14]!.t), now, Date.parse(hours[13]!.t))).toBe('Ne');
   });
 
-  it('píše hodiny v pásu stejně jako v detailu, vždy s jednotkou', () => {
+  it('píše v pásu holá čísla hodin, o půlnoci značku dne a v detailu hodinu s jednotkou', () => {
     const at = (index: number) => Date.parse(hours[index]!.t);
     expect(hourlyColumnTime(at(0), now)).toBe('Teď');
-    expect(hourlyColumnTime(at(10), now, at(9))).toBe('20 h');
-    expect(hourlyColumnTime(at(29), now, at(28))).toBe('15 h');
+    expect(hourlyColumnTime(at(10), now, at(9))).toBe('20');
+    expect(hourlyColumnTime(at(29), now, at(28))).toBe('15');
+    expect(startsDay(at(14), now, at(13))).toBe(true);
+    expect(startsDay(at(15), now, at(14))).toBe(false);
+    expect(startsDay(at(0), now)).toBe(false);
     for (let index = 1; index < 24; index += 1) {
       if (index === 14) continue;
       const label = hourlyColumnTime(at(index), now, at(index - 1));
-      expect(label).toMatch(/^\d{1,2} h$/);
-      expect(hourlyDetailTime(at(index), now).endsWith(label)).toBe(true);
+      expect(label).toMatch(/^\d{1,2}$/);
+      expect(hourlyDetailTime(at(index), now).endsWith(`${label} h`)).toBe(true);
     }
   });
 

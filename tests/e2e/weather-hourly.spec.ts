@@ -176,10 +176,26 @@ for (const theme of ['light', 'dark']) {
       await expect(hours).toHaveCount(24);
       await expect(first).toHaveAttribute('aria-pressed', 'true');
       await expect(detail.locator('strong')).toHaveText('Teď');
-      // The strip and the detail share one wording: "Teď", then hours with their unit.
+      // Tiles carry bare hour numbers; the unit lives in the title and the detail row.
       await expect(first.locator('.wx-hour-time')).toHaveText('Teď');
-      await expect(hours.nth(3).locator('.wx-hour-time')).toHaveText('13 h');
-      await expect(hours.nth(10).locator('.wx-hour-time')).toHaveText('20 h');
+      await expect(hours.nth(3).locator('.wx-hour-time')).toHaveText('13');
+      await expect(hours.nth(10).locator('.wx-hour-time')).toHaveText('20');
+      // Midnight names the new day in bold instead of "0".
+      const midnight = hours.nth(14).locator('.wx-hour-time');
+      await expect(midnight).toHaveText('Ne');
+      await expect(midnight).toHaveCSS('font-weight', '700');
+      await expect(hours.nth(13).locator('.wx-hour-time')).toHaveCSS('font-weight', '500');
+      // Temperatures are set light, icons are filled and coloured (night clouds cooler).
+      await expect(hours.nth(5).locator('b')).toHaveCSS('font-weight', '400');
+      await expect(scroll.locator('.wx-hi')).toHaveCount(24);
+      await expect(scroll.locator('.wx-ic')).toHaveCount(0);
+      const iconInk = await scroll.evaluate((el) => {
+        const fill = (selector: string) => getComputedStyle(el.querySelector(selector)!).fill;
+        return [fill('.wx-hi-moon'), fill('.wx-hi-cloud'), fill('.wx-hi--night .wx-hi-cloud')];
+      });
+      const [moonInk, cloudInk, nightCloudInk] = await rgb(page, iconInk);
+      expect(moonInk).not.toEqual(cloudInk);
+      expect(cloudInk).not.toEqual(nightCloudInk);
       // One amount label only, on the wettest hour; no probability area behind the pills.
       await expect(card.locator('.wx-hour-peak')).toHaveText(['2,4 mm']);
       await expect(card.locator('.wx-hour-curve')).toHaveAttribute('d', /C/);
@@ -334,7 +350,7 @@ for (const theme of ['light', 'dark']) {
               Node.DOCUMENT_POSITION_FOLLOWING,
           ),
           nights: cols.map((col) => col.hasAttribute('data-wx-night')),
-          firstMoon: cols.findIndex((col) => col.querySelector('.wx-ic-moon')),
+          firstMoon: cols.findIndex((col) => col.querySelector('.wx-hi--night')),
           firstAfterDusk: cols.findIndex((col) => center(col) >= edges[0]!),
           dusk: edges[0]!,
           fill: getComputedStyle(bands[0]!).backgroundColor,
@@ -497,13 +513,18 @@ for (const theme of ['light', 'dark']) {
         await card.getByRole('button', { name: 'Zpět na Teď' }).click();
       }
       const tile = async (column: Locator) => {
-        const [fill, cardInk, pop] = await rgb(page, [
-          await column
-            .locator('.wx-hour-tile')
-            .evaluate((el) => getComputedStyle(el).backgroundColor),
-          secondary.card,
-          await column.locator('.wx-hour-pop').evaluate((el) => getComputedStyle(el).color),
-        ]);
+        // The tile fill is translucent: composite it over the card of the theme.
+        const [fill, cardInk, pop] = await rgb(
+          page,
+          [
+            await column
+              .locator('.wx-hour-tile')
+              .evaluate((el) => getComputedStyle(el).backgroundColor),
+            secondary.card,
+            await column.locator('.wx-hour-pop').evaluate((el) => getComputedStyle(el).color),
+          ],
+          theme === 'dark' ? '#111418' : '#ffffff',
+        );
         return {
           lift: Math.abs(lightness(fill!) - lightness(cardInk!)),
           pop: contrast(pop!, fill!),
@@ -526,7 +547,15 @@ for (const theme of ['light', 'dark']) {
       await expect(card.locator('.wx-hour-peak')).toHaveCount(1);
       await expect(detail).toContainText((await card.locator('.wx-hour-peak').textContent())!);
       await expect(card.locator('.wx-hour-peak')).toHaveAttribute('data-selected', 'true');
-      await expect(first.locator('.wx-hour-tile')).toHaveCSS('box-shadow', 'none');
+      // A soft translucent tile, not a solid accent fill; "Teď" keeps only a hairline outline.
+      await expect(hours.nth(3).locator('.wx-hour-tile')).toHaveCSS(
+        'background-color',
+        /color\(srgb [\d. ]+ \/ 0\.\d+\)|rgba\(.*, 0\.\d+\)/,
+      );
+      await expect(first.locator('.wx-hour-tile')).toHaveCSS(
+        'box-shadow',
+        / 0px 0px 0px 1px inset$/,
+      );
       await expect(first.locator('.wx-hour-time')).toHaveCSS('text-decoration-line', 'underline');
       const guide = card.locator('.wx-hour-guide');
       await expect(guide).toHaveCount(1);
@@ -586,7 +615,7 @@ for (const theme of ['light', 'dark']) {
         await expect(hours).toHaveCount(24);
         const snow = card.getByRole('button', { name: /^zítra 15 h, Sněžení,/ });
         await snow.click();
-        await expect(snow.locator('.wx-ic-snow')).toBeVisible();
+        await expect(snow.locator('.wx-hi-snow')).toBeVisible();
         const snowFill = await card
           .locator('.wx-hour-bar--snow')
           .evaluate((el) => getComputedStyle(el).fill);

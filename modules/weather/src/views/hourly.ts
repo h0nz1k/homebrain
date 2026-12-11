@@ -64,24 +64,35 @@ export function isCurrentHour(time: number, now: number) {
   return Math.floor(time / HOUR) === Math.floor(now / HOUR);
 }
 
-/**
- * Single source of the hour wording for the strip, the detail and accessible names:
- * "Teď" for the current hour, otherwise the Prague hour with its unit ("20 h").
- * It knows nothing about days; callers add the day context their space allows.
- */
-function hourLabel(time: number, now: number) {
-  if (isCurrentHour(time, now)) return 'Teď';
-  const hour = hourFormat.formatToParts(time).find((part) => part.type === 'hour')!;
-  return `${Number(hour.value)} h`;
+/** Prague hour of a sample without a unit, e.g. "20". */
+function hourNumber(time: number) {
+  return String(Number(hourFormat.formatToParts(time).find((part) => part.type === 'hour')!.value));
 }
 
-/** Strip labels share the detail wording; only the midnight column names the new day instead. */
+/**
+ * Hour wording of the detail row and accessible names: "Teď" for the current hour, otherwise
+ * the Prague hour with its unit ("20 h"). It knows nothing about days; callers add the day.
+ */
+function hourLabel(time: number, now: number) {
+  return isCurrentHour(time, now) ? 'Teď' : `${hourNumber(time)} h`;
+}
+
+/** True for the first column of a new Prague day (the midnight column), never for "Teď". */
+export function startsDay(time: number, now: number, previous?: number) {
+  return !isCurrentHour(time, now) && previous != null && pragueDate(previous) !== pragueDate(time);
+}
+
+/**
+ * Tile caption: "Teď", a bare hour number ("20") or, in the midnight column, the short name of
+ * the new day ("Čt"). The unit lives in the card title and the detail row, not in every tile.
+ */
 export function hourlyColumnTime(time: number, now: number, previous?: number) {
-  if (!isCurrentHour(time, now) && previous != null && pragueDate(previous) !== pragueDate(time)) {
+  if (isCurrentHour(time, now)) return 'Teď';
+  if (startsDay(time, now, previous)) {
     const day = shortDay.format(time).replace(/\.$/, '');
     return day.charAt(0).toUpperCase() + day.slice(1);
   }
-  return hourLabel(time, now);
+  return hourNumber(time);
 }
 
 /** Detail and accessible labels use Prague dates, including tomorrow across a DST transition. */

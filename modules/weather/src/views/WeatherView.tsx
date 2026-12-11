@@ -19,6 +19,7 @@ import type {
 } from '../contract.js';
 import { weatherStyles } from './weatherStyles.js';
 import { Card, Cell, cap, nf, signed } from './parts.js';
+import { HourIcon } from './HourIcon.js';
 import { HourlyChart } from './HourlyChart.js';
 import {
   hourlyColumnTime,
@@ -28,6 +29,7 @@ import {
   hourlyWindow,
   wet,
   isCurrentHour,
+  startsDay,
 } from './hourly.js';
 import { chartTimeMarks } from './chartTime.js';
 import { RadarCard } from './RadarCard.js';
@@ -1597,10 +1599,13 @@ function MeteogramCard({
                       onKeyDown={(event) => keyboard(event, i)}
                     >
                       <span className="wx-hour-tile">
-                        <span className="wx-hour-time">
+                        <span
+                          className="wx-hour-time"
+                          data-day={startsDay(time, now, previous) || undefined}
+                        >
                           {hourlyColumnTime(time, now, previous)}
                         </span>
-                        <CondIcon c={hour.condition} night={nights[i]} />
+                        <HourIcon c={hour.condition} night={nights[i]} />
                         <span className="wx-hour-pop">
                           {showProbability && probability != null ? `${probability} %` : ''}
                         </span>
