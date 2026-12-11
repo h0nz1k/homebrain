@@ -176,6 +176,17 @@ for (const theme of ['light', 'dark']) {
       await expect(hours).toHaveCount(24);
       await expect(first).toHaveAttribute('aria-pressed', 'true');
       await expect(detail.locator('strong')).toHaveText('Teď');
+      // The header is a small spaced caption in capitals with a "when and how much" summary.
+      const title = card.getByRole('heading', { level: 2 });
+      await expect(title).toHaveText('Po hodinách · příštích 24 h');
+      await expect(title).toHaveCSS('text-transform', 'uppercase');
+      await expect(title).toHaveCSS('font-size', '11px');
+      expect(
+        parseFloat(await title.evaluate((el) => getComputedStyle(el).letterSpacing)),
+      ).toBeGreaterThan(1);
+      await expect(card.getByTestId('weather-hour-summary')).toHaveText(
+        /^(Déšť|Silný déšť|Přeháňky)\s\d{1,2}–\d{1,2}\sh\s· celkem\s17,6\smm$/,
+      );
       // Tiles carry bare hour numbers; the unit lives in the title and the detail row.
       await expect(first.locator('.wx-hour-time')).toHaveText('Teď');
       await expect(hours.nth(3).locator('.wx-hour-time')).toHaveText('13');
@@ -277,7 +288,7 @@ for (const theme of ['light', 'dark']) {
       const secondary = await card.evaluate((el) => ({
         card: getComputedStyle(el).backgroundColor,
         texts: Array.from(
-          el.querySelectorAll('.wx-ch .wx-cs, .wx-hour-time, .wx-hour-detail .wx-t2'),
+          el.querySelectorAll('.wx-ct, .wx-ch .wx-cs, .wx-hour-time, .wx-hour-detail .wx-t2'),
           (node) => getComputedStyle(node).color,
         ),
       }));

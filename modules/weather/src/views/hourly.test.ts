@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { buildMockSnapshot, MOCK_NOW } from '../fixtures.js';
+import { buildMockSnapshot, MOCK_NOW, mockNow } from '../fixtures.js';
 import { pragueDate } from './sky.js';
 import {
   hourlyColumnTime,
   hourlyDetailTime,
   hourlyMillimetres,
+  hourlySummary,
   hourlyWindow,
   plottedTemperature,
   startsDay,
@@ -93,5 +94,64 @@ describe('hodinový pás', () => {
   it('určuje zítřek kalendářně i v noci s návratem zimního času', () => {
     const sunday = Date.parse('2026-10-24T22:00:00Z');
     expect(hourlyDetailTime(Date.parse('2026-10-26T14:00:00Z'), sunday)).toBe('zítra 15 h');
+  });
+  describe('souhrn srážek v hlavičce', () => {
+    const plain = (text: string | null) => text?.replace(/\u00a0/g, ' ') ?? null;
+    const strip = (scenario: 'showers' | 'downpour' | 'thaw') =>
+      hourlyWindow(buildMockSnapshot(scenario).hourly, Date.parse(mockNow(scenario)), null);
+    const dry = hours.slice(0, 6).map((hour) => ({ ...hour, precip: 0, pop: 0.05 }));
+    const wetAt = (
+      amounts: Record<number, number>,
+      condition: (index: number) => 'rain' | 'snow' = () => 'rain',
+    ) =>
+      dry.map((hour, index) => ({
+        ...hour,
+        precip: amounts[index] ?? 0,
+        condition: condition(index),
+      }));
+
+    it('řekne kdy a kolik: přeháňky, silný déšť, sníh přecházející v déšť', () => {
+      expect(plain(hourlySummary(strip('showers')))).toBe('Přeháňky 18–21 h · celkem 1,4 mm');
+      expect(plain(hourlySummary(strip('downpour')))).toBe('Silný déšť 16–2 h · celkem 32,8 mm');
+      expect(plain(hourlySummary(strip('thaw')))).toBe('Sníh, pak déšť 23–3 h · celkem 2,4 mm');
+    });
+
+    it('rozliší suchý pás, pouhou šanci a stopové srážky', () => {
+      expect(hourlySummary(dry)).toBe('Bez srážek');
+      expect(plain(hourlySummary(dry.map((hour) => ({ ...hour, pop: 0.15 }))))).toBe(
+        'Bez srážek · šance nejvýš 15 %',
+      );
+      expect(plain(hourlySummary(dry.map((hour) => ({ ...hour, pop: 0.4 }))))).toBe(
+        'Srážky možné · 40 %',
+      );
+      // A trace that rounds to 0,0 mm with a low chance is still a dry strip.
+      expect(plain(hourlySummary(wetAt({ 2: 0.04 })))).toBe('Bez srážek');
+      expect(plain(hourlySummary(wetAt({ 2: 0.06 })))).toBe('Srážky možné · 5 %');
+    });
+
+    it('pojmenuje jedinou mokrou hodinu, sněžení, déšť a střídání', () => {
+      // The mock strip starts at 10:00 Prague time.
+      expect(plain(hourlySummary(wetAt({ 3: 0.6 })))).toBe('Přeháňky kolem 13 h · celkem 0,6 mm');
+      expect(plain(hourlySummary(wetAt({ 1: 1.5, 2: 1 }, () => 'snow')))).toBe(
+        'Sněžení 11–12 h · celkem 2,5 mm',
+      );
+      expect(plain(hourlySummary(wetAt({ 1: 0.3 }, () => 'snow')))).toBe(
+        'Sněhové přeháňky kolem 11 h · celkem 0,3 mm',
+      );
+      expect(plain(hourlySummary(wetAt({ 0: 3, 1: 3, 2: 3, 3: 3 })))).toBe(
+        'Déšť 10–13 h · celkem 12,0 mm',
+      );
+      expect(
+        plain(hourlySummary(wetAt({ 1: 1, 2: 1, 3: 1 }, (i) => (i === 2 ? 'snow' : 'rain')))),
+      ).toBe('Střídání sněhu a deště 11–13 h · celkem 3,0 mm');
+      expect(plain(hourlySummary(wetAt({ 1: 1, 2: 1 }, (i) => (i === 2 ? 'snow' : 'rain'))))).toBe(
+        'Déšť, pak sníh 11–12 h · celkem 2,0 mm',
+      );
+    });
+
+    it('mlčí, když úhrn některé hodiny chybí nebo pás nemá data', () => {
+      expect(hourlySummary([])).toBeNull();
+      expect(hourlySummary([{ ...dry[0]!, precip: null }, dry[1]!])).toBeNull();
+    });
   });
 });

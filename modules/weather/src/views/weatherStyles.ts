@@ -382,14 +382,16 @@ export const weatherStyles = `
 [data-theme='light'] .wx-hour-card{--wx-hour-ink2:var(--hb-t2)}
 @media (prefers-color-scheme:light){[data-theme='system'] .wx-hour-card{--wx-hour-ink2:var(--hb-t2)}}
 .wx-hour-card :is(.wx-cs,.wx-t2,.wx-hour-time,.wx-hour-zero-label){color:var(--wx-hour-ink2)}
-.wx-hour-card .wx-ct{font-size:14px}
+/* A small spaced caption in capitals, as in the mockup; the summary beside it says when it rains. */
+.wx-hour-card .wx-ct{font-size:11px;font-weight:500;letter-spacing:.12em;text-transform:uppercase;color:var(--wx-hour-ink2)}
 .wx-hour-actions,.wx-hour-nav{display:flex;align-items:center;gap:6px}
 .wx-hour-actions{flex-wrap:wrap;gap:8px 12px}
-.wx-hour-actions button{border:1px solid var(--hb-b1);background:var(--hb-s2);color:var(--hb-t1);border-radius:999px;cursor:pointer;font:inherit;min-height:32px}
+.wx-hour-actions button{border:1px solid var(--hb-b2);background:color-mix(in srgb,var(--hb-t1) 8%,transparent);color:var(--hb-t1);border-radius:999px;cursor:pointer;font:inherit;min-height:30px}
+@media (hover:hover){.wx-hour-actions button:hover:not(:disabled){background:color-mix(in srgb,var(--hb-t1) 16%,transparent)}}
 .wx-hour-actions button:focus-visible,.wx-day-button:focus-visible{outline:2px solid var(--hb-ac);outline-offset:2px}
-.wx-hour-actions button:disabled{opacity:.45;cursor:default}
+.wx-hour-actions button:disabled{opacity:.35;cursor:default}
 .wx-hour-actions .wx-hour-now-button{padding:0 12px;font-size:12px;font-weight:650}
-.wx-hour-nav button{width:32px;font-size:21px;line-height:1}
+.wx-hour-nav button{width:30px;height:30px;font-size:19px;line-height:1;display:grid;place-items:center;padding:0 0 2px}
 /* One alpha ramp on the fixed viewport fades every scrolling layer alike; no overlay, no per-column fade. */
 .wx-hour-viewport{
   --wx-hour-step:62px;--wx-hour-fade-left:24px;--wx-hour-fade-right:52px;

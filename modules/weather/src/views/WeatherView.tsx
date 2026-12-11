@@ -26,6 +26,7 @@ import {
   hourlyDayTitle,
   hourlyDetailTime,
   hourlyMillimetres,
+  hourlySummary,
   hourlyWindow,
   wet,
   isCurrentHour,
@@ -1504,14 +1505,7 @@ function MeteogramCard({
     buttons.current.get(hour.t)?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
   };
   const dateTitle = date && hourlyDayTitle(date);
-  const known = hours.filter((hour) => hour.precip != null);
-  const total = known.reduce((sum, hour) => sum + (hour.precip ?? 0), 0);
-  const precipSummary =
-    known.length === hours.length && hours.length > 0
-      ? total > 0
-        ? `Srážky celkem ${hourlyMillimetres(total)}`
-        : 'Bez srážek'
-      : null;
+  const precipSummary = hourlySummary(hours);
   return (
     <Card
       title={dateTitle ? `Po hodinách · ${dateTitle}` : 'Po hodinách · příštích 24 h'}
@@ -1520,7 +1514,11 @@ function MeteogramCard({
       right={
         active && (
           <div className="wx-hour-actions">
-            {precipSummary && <span className="wx-cs">{precipSummary}</span>}
+            {precipSummary && (
+              <span className="wx-cs" data-testid="weather-hour-summary">
+                {precipSummary}
+              </span>
+            )}
             {(date || !edges.start || selected > 0) && (
               <button
                 type="button"

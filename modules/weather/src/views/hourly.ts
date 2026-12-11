@@ -124,3 +124,49 @@ export function hourlyDayTitle(date: string) {
 export function hourlyMillimetres(value: number) {
   return `${nf(value, value < 0.1 ? 2 : 1)} mm`;
 }
+
+const percent = (pop: number) => `${nf(pop * 100, 0)}\u00a0%`;
+
+/**
+ * One-line "when and how much" summary of the strip for the card header, e.g.
+ * "Přeháňky 18–21 h · celkem 1,4 mm", "Sníh, pak déšť 23–3 h · celkem 2,4 mm" or "Bez srážek".
+ * The hours name the first and the last sample with at least 0,1 mm; the wording follows the
+ * precipitation type and strength. Returns null when an amount is unknown, so the header never
+ * claims a dry day it cannot vouch for. It does not describe temperature or wind.
+ */
+export function hourlySummary(hours: BlendPoint[]) {
+  if (hours.length === 0 || hours.some((hour) => hour.precip == null)) return null;
+  const wetHours = hours.filter((hour) => hour.precip! >= 0.1);
+  const total = Math.round(hours.reduce((sum, hour) => sum + hour.precip!, 0) * 10) / 10;
+  const chance = Math.max(0, ...hours.map((hour) => hour.pop ?? 0));
+  if (wetHours.length === 0 || total < 0.1) {
+    if (total > 0 || chance >= 0.2) return `Srážky možné\u00a0· ${percent(chance)}`;
+    return chance < 0.1 ? 'Bez srážek' : `Bez srážek\u00a0· šance nejvýš ${percent(chance)}`;
+  }
+  const types: ('snow' | 'rain')[] = [];
+  for (const { condition } of wetHours) {
+    const type = condition === 'snow' ? 'snow' : 'rain';
+    if (types.at(-1) !== type) types.push(type);
+  }
+  const strongest = Math.max(...wetHours.map((hour) => hour.precip!));
+  const what =
+    types.length > 2
+      ? 'Střídání sněhu a deště'
+      : types.length === 2
+        ? types[0] === 'snow'
+          ? 'Sníh, pak déšť'
+          : 'Déšť, pak sníh'
+        : types[0] === 'snow'
+          ? total >= 2
+            ? 'Sněžení'
+            : 'Sněhové přeháňky'
+          : strongest >= 4
+            ? 'Silný déšť'
+            : total >= 10
+              ? 'Déšť'
+              : 'Přeháňky';
+  const from = hourNumber(Date.parse(wetHours[0]!.t));
+  const to = hourNumber(Date.parse(wetHours.at(-1)!.t));
+  const when = wetHours.length === 1 ? `kolem\u00a0${from}\u00a0h` : `${from}–${to}\u00a0h`;
+  return `${what} ${when}\u00a0· celkem\u00a0${nf(total)}\u00a0mm`;
+}
