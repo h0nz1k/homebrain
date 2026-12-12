@@ -12,7 +12,7 @@
   "scripts": {
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "build": "tsc -p tsconfig.build.json"
+    "build": "tsc -p tsconfig.build.json && mkdir -p dist/views/assets && cp src/views/assets/*.webp dist/views/assets/"
   },
   "devDependencies": {
     "typescript": "catalog:",

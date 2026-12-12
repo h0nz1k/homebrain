@@ -96,7 +96,8 @@ addAccessDemo(dev);
 
 // 3) Theme, narrow layout, mount.
 const theme = new URLSearchParams(location.search).get('theme');
-demoHass.themes = { darkMode: theme !== 'light' };
+// `?theme=system` leaves darkMode unset so the shell follows prefers-color-scheme.
+demoHass.themes = { darkMode: theme === 'system' ? undefined : theme !== 'light' };
 panel.hass = demoHass;
 const media = window.matchMedia('(max-width: 600px)');
 const resize = () => {
