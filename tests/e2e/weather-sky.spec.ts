@@ -33,7 +33,8 @@ const results: ProbeResult[] = [];
 
 test('Počasí: fotka oblohy ve světlém dni, jinak dnešní přechod', async ({ page }, info) => {
   test.skip(info.project.name !== 'desktop', 'viewport se nastavuje v testu');
-  test.setTimeout(240_000);
+  // 17 navigations plus contrast samples. 4 min runs out on a shared host before contrast.json is written.
+  test.setTimeout(480_000);
   mkdirSync(OUT, { recursive: true });
   await page.emulateMedia({ reducedMotion: 'reduce' });
 
