@@ -10,6 +10,7 @@ import {
   hourlyMillimetres,
   hourlySummary,
   hourlyWindow,
+  isDaytimeShower,
   plottedTemperature,
   startsDay,
   temperatureAxis,
@@ -17,6 +18,25 @@ import {
 
 const now = Date.parse(MOCK_NOW);
 const hours = buildMockSnapshot().hourly;
+
+describe('denní přeháňky', () => {
+  const hour = {
+    condition: 'rain' as const,
+    cloud: 40,
+    wmo: null as number | null,
+  };
+  it('kreslí slunce u WMO 80–82 a u slabého deště pod 70 % oblačnosti, v noci ne', () => {
+    expect(isDaytimeShower(hour, false)).toBe(true);
+    expect(isDaytimeShower({ ...hour, cloud: 70 }, false)).toBe(false);
+    expect(isDaytimeShower({ ...hour, cloud: null }, false)).toBe(false);
+    expect(isDaytimeShower({ ...hour, condition: 'heavy_rain', cloud: 40 }, false)).toBe(false);
+    expect(isDaytimeShower({ condition: 'heavy_rain', cloud: 90, wmo: 82 }, false)).toBe(true);
+    expect(isDaytimeShower({ condition: 'rain', cloud: 90, wmo: 80 }, false)).toBe(true);
+    expect(isDaytimeShower({ condition: 'snow', cloud: 20, wmo: 80 }, false)).toBe(false);
+    expect(isDaytimeShower(hour, true)).toBe(false);
+    expect(isDaytimeShower({ ...hour, wmo: 81 }, true)).toBe(false);
+  });
+});
 
 describe('hodinový pás', () => {
   it('staví osu z celých stupňů, které tiskne pás, a drží ji jedinou pro všechny sloupce', () => {

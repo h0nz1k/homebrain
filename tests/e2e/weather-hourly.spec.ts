@@ -85,6 +85,18 @@ async function rightFade(
 const WIDE_FADE = [60, 46, 38, 30, 22, 14, 6, 1];
 const PHONE_FADE = [24, 18, 13, 10, 7, 4, 1];
 
+/**
+ * Pixel probe of the phone's right edge: alpha 2 px in is under 40 % of the alpha 60 px in.
+ * The sheet sits on the tiles and, separately, on the SVG plot, so both layers have to fade.
+ */
+async function expectEdgeDim(page: Page, card: Locator) {
+  for (const layer of ['.wx-hour-viewport', '.wx-hour-chart'] as const) {
+    const [far, near] = await rightFade(page, card, [60, 2], layer);
+    expect(far).toBeGreaterThan(0.9);
+    expect(near).toBeLessThan(far! * 0.4);
+  }
+}
+
 /** The fade must be one smooth ramp: solid before it, monotonic inside, no step above 35 %. */
 async function expectSmoothFade(page: Page, card: Locator, offsets = WIDE_FADE) {
   const mask = await card
@@ -351,6 +363,8 @@ for (const theme of ['light', 'dark']) {
             hour: hour!,
             size: parseFloat(getComputedStyle(label).fontSize),
             color: getComputedStyle(label).color,
+            background: getComputedStyle(label).backgroundColor,
+            radius: parseFloat(getComputedStyle(label).borderTopLeftRadius),
           };
         });
         // A row under the curve: clear of pills in dry hours and around the dusk edge.
@@ -408,9 +422,9 @@ for (const theme of ['light', 'dark']) {
         expect(label.size).toBeGreaterThanOrEqual(11);
       }
       // The tone is plainly apart from the card (10–14 L* on dark, 8–11 on light), yet still a tint.
-      const [nightFill, nightCard, ...sunInks] = await rgb(
+      const [nightFill, nightCard] = await rgb(
         page,
-        [night.fill, night.card, ...night.labels.map(({ color }) => color)],
+        [night.fill, night.card],
         theme === 'dark' ? '#111418' : '#ffffff',
       );
       const tone = Math.abs(lightness(nightFill!) - lightness(nightCard!));
@@ -418,10 +432,16 @@ for (const theme of ['light', 'dark']) {
       expect(tone).toBeGreaterThanOrEqual(toneMin);
       expect(tone).toBeLessThanOrEqual(toneMax);
       if (theme === 'dark') expect(nightFill![2]! - nightFill![0]!).toBeGreaterThan(12);
-      // The clock times read on the card and on the band they straddle.
-      for (const sunInk of sunInks) {
-        expect(contrast(sunInk, nightCard!)).toBeGreaterThanOrEqual(4.5);
-        expect(contrast(sunInk, nightFill!)).toBeGreaterThanOrEqual(4.5);
+      // Sunrise and sunset are dark pills. The amber digits clear 4.5:1 on the pill
+      // over the card and over the night band, in both themes.
+      for (const label of night.labels) {
+        expect(label.radius).toBeGreaterThanOrEqual(7);
+        for (const ground of [night.card, night.fill]) {
+          const [pill] = await rgb(page, [label.background], ground);
+          const [ink] = await rgb(page, [label.color], `rgb(${pill!.join(',')})`);
+          expect(lightness(pill!)).toBeLessThan(22);
+          expect(contrast(ink!, pill!)).toBeGreaterThanOrEqual(4.5);
+        }
       }
       expect(night.behind).toBe(true);
       if (width === 1280) {
@@ -539,7 +559,10 @@ for (const theme of ['light', 'dark']) {
         expect(labels.slice(0, 6).every(({ shown, whole }) => shown && whole)).toBe(true);
         expect(labels[6]).toEqual({ shown: true, whole: false });
         await expectSmoothFade(page, card, PHONE_FADE);
-        if (width === 390) await screenshot(page, `mobil-start-${theme}`);
+        if (width === 390) {
+          await expectEdgeDim(page, card);
+          await screenshot(page, `mobil-start-${theme}`);
+        }
         const referenceDot = card.locator('.wx-hour-dot').nth(6);
         const initialY = await referenceDot.evaluate((el) => el.getBoundingClientRect().y);
         await scroll.evaluate((el, step) => el.scrollTo({ left: 3.2 * step }), layout.step);
@@ -550,6 +573,7 @@ for (const theme of ['light', 'dark']) {
           initialY,
           0,
         );
+        if (width === 390) await expectEdgeDim(page, card);
         await card.getByRole('button', { name: 'Zpět na Teď' }).click();
         await expect.poll(() => scroll.evaluate((el) => el.scrollLeft)).toBe(0);
       } else if (width >= 1200) {
@@ -704,6 +728,7 @@ for (const theme of ['light', 'dark']) {
         await expect(card.locator('.wx-hour-peak')).toBeInViewport({ ratio: 1 });
         // The frost day is scrolled mid-strip: same ramp on the right, no block or hard edge.
         await expectSmoothFade(page, card, PHONE_FADE);
+        await expectEdgeDim(page, card);
         // Scrolled columns snap to the left edge; the left ramp must not dim the first label.
         const leftLabel = await scroll.evaluate((el) => {
           const left = el.getBoundingClientRect().left;
@@ -754,3 +779,20 @@ for (const theme of ['light', 'dark']) {
     expect(errors).toEqual([]);
   });
 }
+
+test('Denní přeháňky 18–21 h mají slunce, noční ikona ne', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/homebrain-pocasi?weather=showers&theme=light');
+  const hours = page.getByTestId('weather-hour-scroll').getByRole('button');
+  await expect(hours).toHaveCount(24);
+  for (const clock of ['18:00', '19:00', '20:00', '21:00']) {
+    const tile = page.getByRole('button', { name: new RegExp(`^${clock}, Déšť,`) });
+    await expect(tile.locator('.wx-hi-sun')).toBeVisible();
+    await expect(tile.locator('.wx-hi-drop')).toHaveCount(2);
+    await expect(tile.locator('.wx-hi--night')).toHaveCount(0);
+    await expect(tile.locator('.wx-hi')).toHaveAttribute('data-icon', 'rain');
+  }
+  const night = page.getByRole('button', { name: /^23:00, Polojasno,/ });
+  await expect(night.locator('.wx-hi-sun')).toHaveCount(0);
+  await expect(night.locator('.wx-hi--night')).toBeVisible();
+});

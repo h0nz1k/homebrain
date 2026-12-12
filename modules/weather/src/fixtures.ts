@@ -110,6 +110,8 @@ function stripHour(scenario: StripScenario, h: number): Partial<BlendPoint> {
     gust: round(wind * 1.6),
     wind_dir: 225 + Math.round(Math.sin(h / 5) * 40),
     feels_like: feelsLike(t2m, td2m, wind),
+    // Partly cloudy, so the 18–21 h showers draw a sun (cloud cover under 70 %).
+    ...(scenario === 'showers' ? { cloud: 45 } : null),
   };
 }
 

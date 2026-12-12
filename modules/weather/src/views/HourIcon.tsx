@@ -10,9 +10,19 @@ const DROP = 'M9.2 16.6l-1.6 2.9 1.3.7 1.6-2.9z';
  * Filled, coloured weather glyph of an hour tile: yellow sun, light cloud, pale moon and a cooler
  * cloud at night, blue drops, violet snow. Colours come from `--wx-hi-*` so both themes keep them
  * legible. It is decoration only (the tile's accessible name carries the condition) and covers
- * the hourly strip; the hero and the other cards keep their outline `CondIcon`.
+ * the hourly strip; the hero and the other cards keep their outline `CondIcon`. `shower` adds
+ * the daytime sun behind the cloud (see `isDaytimeShower`); at night the flag is ignored.
  */
-export function HourIcon({ c, night = false }: { c: Condition; night?: boolean }) {
+export function HourIcon({
+  c,
+  night = false,
+  shower = false,
+}: {
+  c: Condition;
+  night?: boolean;
+  shower?: boolean;
+}) {
+  const dayShower = shower && !night;
   const cloud = c !== 'clear' && c !== 'fog' && c !== 'unknown';
   const drops = c === 'rain' ? 2 : c === 'heavy_rain' ? 3 : 0;
   const falling = drops > 0 || c === 'snow' || c === 'thunder';
@@ -22,6 +32,7 @@ export function HourIcon({ c, night = false }: { c: Condition; night?: boolean }
       viewBox="0 0 24 24"
       aria-hidden="true"
       data-icon={c}
+      data-shower={dayShower ? 'true' : undefined}
     >
       {c === 'clear' && !night && (
         <g className="wx-hi-sun">
@@ -34,6 +45,12 @@ export function HourIcon({ c, night = false }: { c: Condition; night?: boolean }
         <g className="wx-hi-sun">
           <circle cx="16.4" cy="8" r="3.8" />
           <path d="M16.4 2.2v1.5M21 3.6l-1.1 1.1M22.4 8h-1.5M11.8 3.6l1.1 1.1" />
+        </g>
+      )}
+      {dayShower && (
+        <g className="wx-hi-sun">
+          <circle cx="17.2" cy="6.1" r="2.9" />
+          <path d="M17.2 1.3v1.3M20.8 2.7l-.9.9M21.8 6.1h-1.3M13.8 2.7l.9.9" />
         </g>
       )}
       {c === 'partly' && night && (
