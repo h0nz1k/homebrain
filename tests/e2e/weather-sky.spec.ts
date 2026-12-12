@@ -191,7 +191,7 @@ function firstUrl(background: string): string | null {
   return match?.[1] ?? match?.[2] ?? match?.[3] ?? null;
 }
 
-/** Ensure the only hero-wide layers are the unfiltered photo and its fallback. */
+/** Check the photo layers and the scrim layout at each breakpoint. */
 async function expectPhotoLayers(page: Page, narrow: boolean) {
   const hero = page.getByTestId('weather-hero');
   const summary = hero.locator('.wx-hero-summary');
@@ -203,12 +203,15 @@ async function expectPhotoLayers(page: Page, narrow: boolean) {
   expect(bounds!.height).toBeLessThan(heroBounds!.height);
   const overlay = await sky.evaluate((el) => getComputedStyle(el, '::after').content);
   expect(overlay).toBe('none');
+  const forecast = await hero.locator('.wx-hero-forecast').boundingBox();
   if (narrow) {
     const photoBounds = await sky.boundingBox();
-    const forecast = await hero.locator('.wx-hero-forecast').boundingBox();
     expect(photoBounds!.y + photoBounds!.height).toBeLessThan(forecast!.y);
     expect(photoBounds!.y + photoBounds!.height - (bounds!.y + bounds!.height)).toBeCloseTo(16);
     expect((bounds!.y - photoBounds!.y) / photoBounds!.height).toBeGreaterThanOrEqual(0.6);
+  } else {
+    expect(forecast!.x).toBeCloseTo(bounds!.x);
+    expect(forecast!.width).toBeCloseTo(bounds!.width);
   }
 }
 

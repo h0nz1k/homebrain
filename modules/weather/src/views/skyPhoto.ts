@@ -85,6 +85,12 @@ ${photoHero} .wx-hours{
 ${photoHero} .wx-hw[data-level]{
   background:linear-gradient(145deg,rgba(var(--wx-sev),.16),transparent 72%),var(--wx-glass)
 }
+/* Let the summary size both scrims while the hourly row keeps its own scroll area. */
+@media (width > 900px){
+  ${photoHero} .wx-hero-main{inline-size:fit-content}
+  ${photoHero} :is(.wx-hero-summary,.wx-hero-forecast){inline-size:auto}
+  ${photoHero} .wx-hero-forecast{contain:inline-size}
+}
 /* Reserve three fifths of the photo for unobstructed sky as the summary grows. */
 @media (max-width:900px){
   ${photoHero}{
