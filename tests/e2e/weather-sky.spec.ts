@@ -184,16 +184,15 @@ async function contrastOf(
   const meta = await loc.evaluate((el) => {
     const node = el as HTMLElement;
     const cs = getComputedStyle(node);
+    // Read before the assignment: CSSStyleDeclaration is live and would report transparent.
+    const color = cs.color;
+    const fontSize = Number.parseFloat(cs.fontSize);
+    const fontWeight = Number.parseInt(cs.fontWeight, 10);
     const nodes: HTMLElement[] = [node];
     node.querySelectorAll<HTMLElement>('*').forEach((n) => nodes.push(n));
     const prev = nodes.map((n) => n.style.color);
     for (const n of nodes) n.style.color = 'transparent';
-    return {
-      color: cs.color,
-      fontSize: Number.parseFloat(cs.fontSize),
-      fontWeight: Number.parseInt(cs.fontWeight, 10),
-      prev,
-    };
+    return { color, fontSize, fontWeight, prev };
   });
   const png = await loc.screenshot();
   await loc.evaluate((el, prev) => {

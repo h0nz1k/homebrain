@@ -43,7 +43,8 @@ ${scope}[data-sky='day-partly'] .wx-sky::before{content:"";position:absolute;ins
 @container (aspect-ratio < 1){
 ${scope}[data-sky='day-partly'] .wx-sky::before{${stack(partlyMobile, 'left top')}}
 }
-${scope}[data-sky='day-rain'] .wx-sky::after,${scope}[data-sky='day-storm'] .wx-sky::after{background:linear-gradient(90deg,rgba(255,255,255,.82),rgba(255,255,255,.6) 42%,rgba(255,255,255,.22) 72%,rgba(255,255,255,0) 92%)}
+${scope}[data-sky='day-rain'] .wx-sky::after{background:linear-gradient(90deg,rgba(255,255,255,.92),rgba(255,255,255,.8) 58%,rgba(255,255,255,.5) 82%,rgba(255,255,255,.18) 100%)}
+${scope}[data-sky='day-storm'] .wx-sky::after{background:linear-gradient(90deg,rgba(255,255,255,.9),rgba(255,255,255,.74) 54%,rgba(255,255,255,.4) 80%,rgba(255,255,255,0) 96%)}
 @container (aspect-ratio < 1){
 ${scope}[data-sky='day-rain'] .wx-sky::after,${scope}[data-sky='day-storm'] .wx-sky::after{background:linear-gradient(90deg,rgba(255,255,255,.88),rgba(255,255,255,.64) 62%,rgba(255,255,255,.5))}
 }
