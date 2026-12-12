@@ -42,6 +42,8 @@ function series(
 const HOUR = 3_600_000;
 /** Height of a chart label line and the room a sun label needs around the curve. */
 const LABEL_HEIGHT = 13;
+/** The sunrise/sunset chip is a 16 px pill, taller than the plain amount label. */
+const SUN_LABEL_HEIGHT = 16;
 const LABEL_HALF_WIDTH = 30;
 
 /**
@@ -124,10 +126,11 @@ export function HourlyChart({
       .map(([, dotY]) => dotY);
     return ys.length === 0 ? null : { top: Math.min(...ys) - 6, bottom: Math.max(...ys) + 6 };
   };
-  // A sun label sits in the top lane; where the curve passes there, it moves just under the curve.
+  // A sun pill sits in the top lane; where the curve passes there, it moves just under the curve
+  // so the chip never covers the line.
   const sunMarks = marks.map((mark) => {
     const curve = curveNear(mark.x);
-    const clear = !curve || curve.top >= 1 + LABEL_HEIGHT;
+    const clear = !curve || curve.top >= 1 + SUN_LABEL_HEIGHT;
     return { ...mark, top: clear ? 1 : curve.bottom + 1 };
   });
   // One amount label: the selected hour's pill, otherwise the wettest hour of the strip.
@@ -170,7 +173,7 @@ export function HourlyChart({
           <path
             key={time}
             className="wx-hour-sun"
-            d={`M${markX},4V${Math.max(4, top - 2)}M${markX},${top + LABEL_HEIGHT + 2}V${BASE}`}
+            d={`M${markX},4V${Math.max(4, top - 2)}M${markX},${top + SUN_LABEL_HEIGHT + 2}V${BASE}`}
           />
         ))}
         {hours.map(({ t, condition }, i) =>

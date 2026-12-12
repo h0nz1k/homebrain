@@ -30,6 +30,7 @@ import {
   hourlyMillimetres,
   hourlySummary,
   hourlyWindow,
+  isDaytimeShower,
   wet,
   isCurrentHour,
   startsDay,
@@ -1605,7 +1606,11 @@ function MeteogramCard({
                         >
                           {hourlyColumnTime(time, now, previous)}
                         </span>
-                        <HourIcon c={hour.condition} night={nights[i]} />
+                        <HourIcon
+                          c={hour.condition}
+                          night={nights[i]}
+                          shower={isDaytimeShower(hour, nights[i] === true)}
+                        />
                         <span className="wx-hour-pop">
                           {showProbability && probability != null ? `${probability} %` : ''}
                         </span>

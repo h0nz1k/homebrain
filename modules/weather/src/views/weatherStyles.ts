@@ -449,7 +449,7 @@ export const weatherStyles = `
 .wx-hour-chart svg{position:relative;display:block;width:100%;height:100%}
 /* Night is one band through the whole plot, from the real sunset to the real sunrise (not a whole
    hour). The tone is an opaque mix with the card (about 12 L* apart on dark cards, 8 on light
-   ones): a tint, never a grey block. Its edges carry the clock times on a dashed amber line.
+   ones): a tint, never a grey block. Its edges carry the clock times in a dark pill on a dashed amber line.
    Dusk and dawn are soft as in the mockup: the tint grows from nothing to the full tone over
    28 px, always inside the band, so no hour before sunset or after sunrise is shaded. An edge
    that is only the end of the strip stays hard. */
@@ -468,7 +468,9 @@ export const weatherStyles = `
 [data-theme='light'] .wx-hour-card{--wx-hour-sun:#7a4e00}
 @media (prefers-color-scheme:light){[data-theme='system'] .wx-hour-card{--wx-hour-sun:#7a4e00}}
 .wx-hour-sun{fill:none;vector-effect:non-scaling-stroke;stroke:var(--wx-hour-sun);stroke-opacity:.6;stroke-dasharray:2 3}
-.wx-hour-sun-label{position:absolute;z-index:1;transform:translateX(-50%);font-size:11px;line-height:13px;font-weight:650;font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--wx-hour-sun);text-shadow:0 0 2px var(--wx-hour-halo),0 0 3px var(--wx-hour-halo),0 0 4px var(--wx-hour-halo)}
+/* Clock time of sunrise and sunset: a dark pill in both themes, so the amber digits stay
+   readable on the card and on the night tint. The chart moves the pill off the curve. */
+.wx-hour-sun-label{position:absolute;z-index:1;transform:translateX(-50%);font-size:11px;line-height:16px;font-weight:650;font-variant-numeric:tabular-nums;white-space:nowrap;color:#ffe7a8;background:#121a2e;border-radius:999px;padding:0 6px}
 .wx-hour-zero,.wx-hour-guide,.wx-hour-curve{fill:none;vector-effect:non-scaling-stroke}
 .wx-hour-zero{stroke:var(--hb-t2);stroke-opacity:.5;stroke-dasharray:4 3}
 .wx-hour-guide{stroke:var(--hb-t1);stroke-opacity:.45;stroke-width:1.5}
