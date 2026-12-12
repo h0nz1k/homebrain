@@ -1,3 +1,5 @@
+import { lightSkyPhotoCss } from './skyPhoto.js';
+
 /** Plain exported CSS (same approach as modules/today). Round-2 tokens from packages/ui. */
 export const weatherStyles = `
 .wx{--wx-best:#fbbf24;--wx-best-ink:#fbbf24;--wx-rain-ink:var(--hb-weather-rain);--wx-m-arome:#FB923C;--wx-m-icon-eu:#818CF8;--wx-m-ukmo:#94A3B8;--wx-m-aifs:#E879F9;font-family:Inter,system-ui,sans-serif;font-feature-settings:"tnum","cv11","ss03";font-variant-numeric:tabular-nums;color:var(--hb-t1);min-width:0}
@@ -630,4 +632,4 @@ export const weatherStyles = `
 .hb-shell[data-narrow='true'] .wx,.hb-shell[data-layout-mobile='true'] .wx{padding-bottom:calc(var(--hb-tabbar-height,72px) + env(safe-area-inset-bottom,0px) + 24px)}
 /* Sticky bottom tab bar: keep scrolled-to controls (radar scrubber + time labels) above it. */
 .hb-shell[data-narrow='true'] .wx *,.hb-shell[data-layout-mobile='true'] .wx *{scroll-margin-bottom:calc(var(--hb-tabbar-height,72px) + env(safe-area-inset-bottom,0px) + 24px)}
-`;
+${lightSkyPhotoCss}`;

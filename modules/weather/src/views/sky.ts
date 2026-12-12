@@ -82,6 +82,29 @@ export function skyGroup(c: Condition): SkyGroup {
   return 'grey';
 }
 
+/**
+ * File name of the light-theme daytime sky photo, or null when the hero keeps today's gradient.
+ * A photo exists only while the page is light (or `system` and the OS prefers light), the sun is
+ * in phase `day`, and the group is clear, partly, grey, rain or storm. Snow, low sun, twilight,
+ * night, the dark theme and any other group stay on the gradient. `heroAspect` is the hero box
+ * width/height; partly uses the portrait file when that ratio is below 1. Does not load pixels.
+ */
+export function lightDaySkyPhoto(
+  theme: 'light' | 'dark' | 'system',
+  phase: SkyPhase,
+  group: SkyGroup,
+  heroAspect: number,
+  prefersLight = false,
+): string | null {
+  const light = theme === 'light' || (theme === 'system' && prefersLight);
+  if (!light || phase !== 'day') return null;
+  if (group === 'partly')
+    return heroAspect < 1 ? 'sky-light-partly-mobile.webp' : 'sky-light-partly.webp';
+  if (group === 'clear' || group === 'grey' || group === 'rain' || group === 'storm')
+    return `sky-light-${group}.webp`;
+  return null;
+}
+
 // [top, bottom, glow] – every bottom stop keeps white body text ≥ 3:1 (large text ≥ 4.5:1 at the top).
 const PALETTE: Record<SkyPhase, Record<SkyGroup, [string, string, string]>> = {
   day: {

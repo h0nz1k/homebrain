@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { buildMockSnapshot } from '../fixtures.js';
 import { bandPath, smoothPath } from './curve.js';
+import { weatherStyles } from './weatherStyles.js';
 import {
   conditionSentence,
   dailyWithToday,
   dayRange,
   hourlyDayRanges,
   pragueDate,
+  lightDaySkyPhoto,
   skyGroup,
   skyPhase,
   skyScene,
@@ -39,6 +41,60 @@ describe('sunEvents', () => {
       expect(isSunDown(time + 60_000)).toBe(type === 'set');
     }
     expect(sunEvents(from, from + 3_600_000)).toEqual([]);
+  });
+});
+
+describe('lightDaySkyPhoto', () => {
+  it('maps a light day to a sky file and leaves snow, night, low sun and dark theme on the gradient', () => {
+    expect(lightDaySkyPhoto('light', 'day', 'clear', 1.8)).toBe('sky-light-clear.webp');
+    expect(lightDaySkyPhoto('light', 'day', 'grey', 1.2)).toBe('sky-light-grey.webp');
+    expect(lightDaySkyPhoto('light', 'day', 'rain', 0.4)).toBe('sky-light-rain.webp');
+    expect(lightDaySkyPhoto('light', 'day', 'storm', 2)).toBe('sky-light-storm.webp');
+    expect(lightDaySkyPhoto('light', 'day', 'partly', 1)).toBe('sky-light-partly.webp');
+    expect(lightDaySkyPhoto('light', 'day', 'partly', 0.99)).toBe('sky-light-partly-mobile.webp');
+    expect(lightDaySkyPhoto('light', 'day', 'snow', 1.4)).toBeNull();
+    expect(lightDaySkyPhoto('light', 'day', 'other' as never, 1.4)).toBeNull();
+    expect(lightDaySkyPhoto('light', 'night', 'clear', 1.4)).toBeNull();
+    expect(lightDaySkyPhoto('light', 'twilight', 'rain', 1.4)).toBeNull();
+    expect(lightDaySkyPhoto('light', 'low', 'clear', 0.5)).toBeNull();
+    expect(lightDaySkyPhoto('dark', 'day', 'clear', 1.4)).toBeNull();
+    expect(lightDaySkyPhoto('dark', 'day', 'storm', 0.4)).toBeNull();
+    expect(lightDaySkyPhoto('system', 'day', 'partly', 0.5, false)).toBeNull();
+    expect(lightDaySkyPhoto('system', 'day', 'partly', 0.5, true)).toBe(
+      'sky-light-partly-mobile.webp',
+    );
+    const noon = skyScene('clear', new Date('2026-06-21T11:00:00Z'));
+    expect(lightDaySkyPhoto('light', noon.phase, noon.group, 1.6)).toBe('sky-light-clear.webp');
+    const night = skyScene('thunder', new Date('2026-06-21T23:00:00Z'));
+    expect(night).toMatchObject({ phase: 'night', group: 'storm' });
+    expect(lightDaySkyPhoto('light', night.phase, night.group, 1.6)).toBeNull();
+    const low = skyScene('snow', new Date('2026-10-31T14:30:00Z'));
+    expect(low.phase).toBe('low');
+    expect(lightDaySkyPhoto('light', low.phase, low.group, 0.8)).toBeNull();
+    expect(skyGroup('unknown')).toBe('grey');
+    expect(lightDaySkyPhoto('light', 'day', skyGroup('unknown'), 2)).toBe('sky-light-grey.webp');
+  });
+
+  it('puts each photo in the same background as the light-theme gradient', () => {
+    for (const name of [
+      'sky-light-clear',
+      'sky-light-partly',
+      'sky-light-partly-mobile',
+      'sky-light-grey',
+      'sky-light-rain',
+      'sky-light-storm',
+    ]) {
+      const at = weatherStyles.indexOf(name);
+      expect(at, name).toBeGreaterThan(-1);
+      const rule = weatherStyles.slice(
+        weatherStyles.lastIndexOf('{', at),
+        weatherStyles.indexOf('}', at),
+      );
+      expect(rule, name).toContain('var(--sky-la)');
+      expect(rule, name).toContain('var(--sky-lb)');
+    }
+    expect(weatherStyles).toContain('aspect-ratio < 1');
+    expect(weatherStyles).not.toContain('animation:sky');
   });
 });
 
