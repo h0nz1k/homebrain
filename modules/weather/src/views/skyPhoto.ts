@@ -85,22 +85,21 @@ ${photoHero} .wx-hours{
 ${photoHero} .wx-hw[data-level]{
   background:linear-gradient(145deg,rgba(var(--wx-sev),.16),transparent 72%),var(--wx-glass)
 }
-/* On narrow screens the summary shares the photo row; forecasts and warnings sit below it. */
+/* Reserve three fifths of the photo for unobstructed sky as the summary grows. */
 @media (max-width:900px){
   ${photoHero}{
     grid-template-columns:minmax(0,1fr);
-    grid-template-rows:minmax(370px,auto) auto auto;
+    grid-template-rows:minmax(216px,3fr) minmax(144px,2fr) auto auto;
     gap:12px;padding:0 0 16px
   }
   ${photoHero} .wx-hero-main{display:contents}
-  ${photoHero} .wx-sky{grid-row:1/2;grid-column:1/2;--wx-sky-position:center}
+  ${photoHero} .wx-sky{grid-row:1/3;grid-column:1/2;--wx-sky-position:center}
   ${scope}[data-sky='day-clear'] .wx-sky{--wx-sky-position:left center}
   ${scope}[data-sky='day-grey'] .wx-sky{--wx-sky-position:right center}
   ${scope}[data-sky='day-storm'] .wx-sky{--wx-sky-position:80% center}
   ${photoHero} .wx-hero-summary{
-    grid-row:1;align-self:start;margin:16px 16px 104px;max-inline-size:calc(100% - 32px)
+    grid-row:2;align-self:end;margin-inline:16px;margin-block:auto 16px;max-inline-size:calc(100% - 32px)
   }
-  ${scope}[data-sky='day-storm'] .wx-hero-summary{align-self:end;margin-block:200px 16px}
   ${photoHero} :is(.wx-hero-forecast,.wx-hw){
     --wx-ink:#0c1a2e;--wx-ink2:#1d3046;--wx-ink3:#26384d;--wx-ink4:var(--wx-ink3);
     --wx-line:rgba(12,26,46,.12);--wx-pill:rgba(12,26,46,.08);
@@ -109,11 +108,11 @@ ${photoHero} .wx-hw[data-level]{
     -webkit-backdrop-filter:none;backdrop-filter:none
   }
   ${photoHero} .wx-hero-forecast{
-    grid-row:2;padding:0;
+    grid-row:3;padding:0;
     max-inline-size:calc(100% - 40px);
     background:none;box-shadow:none
   }
-  ${photoHero} .wx-hw{grid-row:3;background:var(--hb-s2)}
+  ${photoHero} .wx-hw{grid-row:4;background:var(--hb-s2)}
   ${photoHero} .wx-hw[data-level]{
     background:linear-gradient(145deg,rgba(var(--wx-sev),.14),transparent 72%),var(--hb-s1)
   }

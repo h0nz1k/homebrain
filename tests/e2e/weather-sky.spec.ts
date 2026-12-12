@@ -204,7 +204,8 @@ async function expectPhotoLayers(page: Page, narrow: boolean) {
     const photoBounds = await sky.boundingBox();
     const forecast = await hero.locator('.wx-hero-forecast').boundingBox();
     expect(photoBounds!.y + photoBounds!.height).toBeLessThan(forecast!.y);
-    expect(photoBounds!.height - bounds!.height).toBeGreaterThan(80);
+    expect(photoBounds!.y + photoBounds!.height - (bounds!.y + bounds!.height)).toBeCloseTo(16);
+    expect((bounds!.y - photoBounds!.y) / photoBounds!.height).toBeGreaterThanOrEqual(0.6);
   }
 }
 
