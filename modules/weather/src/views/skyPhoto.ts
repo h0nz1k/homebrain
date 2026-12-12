@@ -59,7 +59,7 @@ ${scope}:is([data-sky='day-rain'],[data-sky='day-storm']){
 /* Keep a solid surface if the browser cannot blur or the user requests less transparency. */
 @supports (backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px)){
   @media (prefers-reduced-transparency:no-preference){
-    ${photoHero}{--wx-scrim-alpha:.62;--wx-scrim-blur:blur(12px)}
+    ${photoHero}{--wx-scrim-alpha:.45;--wx-scrim-blur:blur(12px)}
     ${scope}:is([data-sky='day-rain'],[data-sky='day-storm']){--wx-scrim-alpha:.66}
   }
 }

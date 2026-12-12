@@ -54,6 +54,9 @@ test('Počasí: fotka oblohy ve světlém dni, jinak dnešní přechod', async (
         expect(bg, row.group).toContain(expected);
         expect(bg).toMatch(/^url\("[^"]+"\)$/);
         await expectPhotoLayers(page, width === 390);
+        const summary = hero.locator('.wx-hero-summary');
+        const darkScrim = row.group === 'rain' || row.group === 'storm';
+        await expect(summary).toHaveCSS('--wx-scrim-alpha', darkScrim ? '.66' : '.45');
         if (expected === 'sky-light-partly') expect(bg).not.toContain('sky-light-partly-mobile');
         expect(await naturalWidth(page, bg)).toBeGreaterThan(0);
       } else {
