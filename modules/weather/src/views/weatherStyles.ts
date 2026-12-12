@@ -1,6 +1,6 @@
 import { lightSkyPhotoCss } from './skyPhoto.js';
 
-/** Plain exported CSS (same approach as modules/today). Round-2 tokens from packages/ui. */
+/** Weather layout and palette using shared UI tokens. Daytime photo rules are appended below. */
 export const weatherStyles = `
 .wx{--wx-best:#fbbf24;--wx-best-ink:#fbbf24;--wx-rain-ink:var(--hb-weather-rain);--wx-m-arome:#FB923C;--wx-m-icon-eu:#818CF8;--wx-m-ukmo:#94A3B8;--wx-m-aifs:#E879F9;font-family:Inter,system-ui,sans-serif;font-feature-settings:"tnum","cv11","ss03";font-variant-numeric:tabular-nums;color:var(--hb-t1);min-width:0}
 .wx *{box-sizing:border-box}
@@ -207,6 +207,7 @@ export const weatherStyles = `
 .wx-sky::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(4,10,24,.14),transparent 70%)}
 @keyframes wx-in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 .wx-hero-main{display:flex;flex-direction:column;min-width:0}
+.wx-hero-summary,.wx-hero-forecast{display:contents}
 .wx-hero-k{margin:0;display:flex;align-items:center;gap:8px;font-size:14px;font-weight:550;color:var(--wx-ink)}
 .wx-hero-now{display:flex;align-items:center;gap:16px;margin:4px 0 0}
 .wx-hero-t{font-variant-numeric:tabular-nums;font-feature-settings:"tnum","cv11";font-size:96px;font-weight:650;letter-spacing:-.045em;line-height:1.15;white-space:nowrap}

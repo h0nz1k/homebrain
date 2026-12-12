@@ -5,61 +5,132 @@ import partlyMobile from './assets/sky-light-partly-mobile.webp?no-inline';
 import rain from './assets/sky-light-rain.webp?no-inline';
 import storm from './assets/sky-light-storm.webp?no-inline';
 
-/**
- * Stylesheet fragment for the light-theme daytime sky photos.
- * The image sits in the same `background-image` as today's white wash and `--sky-la/--sky-lb`
- * gradient, so a failed load leaves the gradient. Only phase `day` and groups clear, partly,
- * grey, rain and storm are mentioned; snow, low sun, twilight, night and the dark theme keep
- * the rules that already ship. No animation and no script fetches the file — Vite emits the
- * WebP next to the panel bundle and the browser paints it as a CSS background.
- * Portrait partly (`hero width/height < 1`) uses the tall file. That file is brightest on the
- * left, so its position is `left top` and the calm field stays under the text. Landscape partly
- * is `65% top` so clouds reach the left of the hero; other landscape files keep the sun with
- * `right top`. Clear uses an 8% wash — 22% on a high-key frame erased the blue. Rain and storm
- * keep a white veil on `.wx-sky::after`: horizontal on a wide hero, top-to-bottom on a tall one
- * so the photo shows through under the text.
- */
-function cssUrl(href: string): string {
-  return `url("${href.replace(/["\\]/g, '\\$&')}")`;
-}
+const photos = { clear, partly, grey, rain, storm };
 
-/**
- * Photo on top, a flat white wash and the sky gradient underneath (one background).
- * `wash` is the wash alpha (default `.22`). A failed image load still paints the gradient.
- */
-function stack(href: string, position: string, wash = '.22'): string {
-  return (
-    `background-image:${cssUrl(href)},linear-gradient(rgba(255,255,255,${wash}),rgba(255,255,255,${wash})),` +
-    `linear-gradient(165deg,var(--sky-la),var(--sky-lb));` +
-    `background-size:cover,auto,auto;background-position:${position},center,center;background-repeat:no-repeat`
-  );
-}
-
-function rules(scope: string): string {
-  const photo = (group: string, href: string, position = 'right top', wash = '.22') =>
-    `${scope}[data-sky='day-${group}'] .wx-sky::before{content:"";position:absolute;inset:0;${stack(href, position, wash)}}`;
+/** Paint the photo above the fallback gradient and confine contrast surfaces to hero content. */
+function rules(theme: 'light' | 'system'): string {
+  const scope = `[data-theme='${theme}'] .wx-hero[data-wx-bright]`;
+  const scenes = Object.keys(photos).map((group) => `[data-sky='day-${group}']`);
+  const photoHero = `${scope}:is(${scenes.join(',')})`;
   return `
-${photo('clear', clear, 'right top', '.08')}
-${photo('grey', grey)}
-${photo('rain', rain)}
-${photo('storm', storm)}
-${scope}[data-sky='day-partly'] .wx-sky,${scope}[data-sky='day-rain'] .wx-sky,${scope}[data-sky='day-storm'] .wx-sky{container-type:size}
-${scope}[data-sky='day-partly'] .wx-sky::before{content:"";position:absolute;inset:0;${stack(partly, '65% top')}}
+${Object.entries(photos)
+  .map(
+    ([group, href]) =>
+      `${scope}[data-sky='day-${group}']{--wx-sky-photo:url(${JSON.stringify(href)})}`,
+  )
+  .join('\n')}
+${scope}[data-sky='day-partly'] .wx-sky{container-type:size;--wx-sky-position:65% top}
+${scope}[data-sky='day-grey'] .wx-sky{--wx-sky-position:right 68%}
 @container (aspect-ratio < 1){
-${scope}[data-sky='day-partly'] .wx-sky::before{${stack(partlyMobile, 'left top')}}
+  ${scope}[data-sky='day-partly'] .wx-sky::before{--wx-sky-photo:url(${JSON.stringify(partlyMobile)});--wx-sky-position:left top}
 }
-${scope}[data-sky='day-rain'] .wx-sky::after{background:linear-gradient(90deg,rgba(255,255,255,.72),rgba(255,255,255,.54) 58%,rgba(255,255,255,.26) 82%,rgba(255,255,255,.08) 100%)}
-${scope}[data-sky='day-storm'] .wx-sky::after{background:linear-gradient(90deg,rgba(255,255,255,.70),rgba(255,255,255,.50) 54%,rgba(255,255,255,.20) 80%,rgba(255,255,255,0) 96%)}
-@container (aspect-ratio < 1){
-${scope}[data-sky='day-rain'] .wx-sky::after{background:linear-gradient(180deg,rgba(255,255,255,.75) 0%,rgba(255,255,255,.60) 40%,rgba(255,255,255,.30) 70%,rgba(255,255,255,0) 100%)}
-${scope}[data-sky='day-storm'] .wx-sky::after{background:linear-gradient(180deg,rgba(255,255,255,.70) 0%,rgba(255,255,255,.55) 40%,rgba(255,255,255,.25) 70%,rgba(255,255,255,0) 100%)}
+${photoHero}{
+  --wx-scrim-rgb:246,250,255;
+  --wx-scrim-alpha:1;
+  --wx-scrim-blur:none;
+  --wx-scrim-edge:rgba(255,255,255,.2);
+  --wx-ink2:#1d3046;
+  --wx-ink3:#26384d;
+  --wx-ink4:var(--wx-ink3);
+  --wx-glass:rgba(var(--wx-scrim-rgb),var(--wx-scrim-alpha));
+  --wx-pill:rgba(128,144,163,.16);
+  background:var(--hb-s1)
+}
+${photoHero} .wx-sky{background:linear-gradient(165deg,var(--sky-la),var(--sky-lb))}
+${photoHero} .wx-sky::before{
+  content:"";position:absolute;inset:0;
+  background:var(--wx-sky-photo) var(--wx-sky-position,right top)/cover no-repeat
+}
+${photoHero} .wx-sky::after{content:none}
+${scope}:is([data-sky='day-rain'],[data-sky='day-storm']){
+  --wx-scrim-rgb:10,20,36;
+  --wx-scrim-edge:rgba(223,237,255,.18);
+  --wx-ink:#fff;
+  --wx-ink2:#eff5ff;
+  --wx-ink3:#e3edfb;
+  --wx-line:rgba(255,255,255,.23);
+  --wx-glass-edge:var(--wx-scrim-edge);
+  --wx-pill:rgba(255,255,255,.12);
+  --wx-sun:#ffe089;
+  --wx-drop:#a8d4ff;
+  --wx-moon:#e8eeff;
+  --wx-pop:#cae4ff
+}
+/* Keep a solid surface if the browser cannot blur or the user requests less transparency. */
+@supports (backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px)){
+  @media (prefers-reduced-transparency:no-preference){
+    ${photoHero}{--wx-scrim-alpha:.62;--wx-scrim-blur:blur(12px)}
+    ${scope}:is([data-sky='day-rain'],[data-sky='day-storm']){--wx-scrim-alpha:.66}
+  }
+}
+${photoHero} :is(.wx-hero-summary,.wx-hero-forecast,.wx-hw){
+  background:var(--wx-glass);
+  -webkit-backdrop-filter:var(--wx-scrim-blur);
+  backdrop-filter:var(--wx-scrim-blur)
+}
+${photoHero} :is(.wx-hero-summary,.wx-hero-forecast){
+  display:block;
+  inline-size:fit-content;
+  max-inline-size:100%;
+  padding:12px 16px;
+  border-radius:24px;
+  box-shadow:inset 0 0 0 1px var(--wx-scrim-edge),0 0 14px rgba(var(--wx-scrim-rgb),.12)
+}
+${photoHero} .wx-hero-forecast{margin-top:10px}
+${photoHero} .wx-hero-src{padding-top:0}
+${photoHero} .wx-hours{
+  margin:0 0 8px;padding:0 0 8px;border-top:0;border-bottom:1px solid var(--wx-line);
+  -webkit-mask-image:none;mask-image:none
+}
+${photoHero} .wx-hw[data-level]{
+  background:linear-gradient(145deg,rgba(var(--wx-sev),.16),transparent 72%),var(--wx-glass)
+}
+/* On narrow screens the summary shares the photo row; forecasts and warnings sit below it. */
+@media (max-width:900px){
+  ${photoHero}{
+    grid-template-columns:minmax(0,1fr);
+    grid-template-rows:minmax(370px,auto) auto auto;
+    gap:12px;padding:0 0 16px
+  }
+  ${photoHero} .wx-hero-main{display:contents}
+  ${photoHero} .wx-sky{grid-row:1/2;grid-column:1/2;--wx-sky-position:center}
+  ${scope}[data-sky='day-clear'] .wx-sky{--wx-sky-position:left center}
+  ${scope}[data-sky='day-grey'] .wx-sky{--wx-sky-position:right center}
+  ${scope}[data-sky='day-storm'] .wx-sky{--wx-sky-position:80% center}
+  ${photoHero} .wx-hero-summary{
+    grid-row:1;align-self:start;margin:16px 16px 104px;max-inline-size:calc(100% - 32px)
+  }
+  ${scope}[data-sky='day-storm'] .wx-hero-summary{align-self:end;margin-block:200px 16px}
+  ${photoHero} :is(.wx-hero-forecast,.wx-hw){
+    --wx-ink:#0c1a2e;--wx-ink2:#1d3046;--wx-ink3:#26384d;--wx-ink4:var(--wx-ink3);
+    --wx-line:rgba(12,26,46,.12);--wx-pill:rgba(12,26,46,.08);
+    --wx-sun:#e39a0b;--wx-drop:#1f6fc4;--wx-moon:#44506a;--wx-pop:#0b4386;
+    margin:0 20px;
+    -webkit-backdrop-filter:none;backdrop-filter:none
+  }
+  ${photoHero} .wx-hero-forecast{
+    grid-row:2;padding:0;
+    max-inline-size:calc(100% - 40px);
+    background:none;box-shadow:none
+  }
+  ${photoHero} .wx-hw{grid-row:3;background:var(--hb-s2)}
+  ${photoHero} .wx-hw[data-level]{
+    background:linear-gradient(145deg,rgba(var(--wx-sev),.14),transparent 72%),var(--hb-s1)
+  }
+}
+@media (max-width:600px){
+  ${photoHero} .wx-hero-summary{padding-inline:12px}
+  ${photoHero} .wx-hero-now{gap:12px}
+  ${photoHero} .wx-hero-t{font-size:clamp(54px,18vw,76px)}
+  ${photoHero} .wx-ic--hero{flex-shrink:1;min-inline-size:32px}
 }
 `;
 }
 
+/** Daytime photo rules for explicit light mode and for a system theme resolved to light. */
 export const lightSkyPhotoCss = `
-${rules("[data-theme='light'] .wx-hero[data-wx-bright]")}
+${rules('light')}
 @media (prefers-color-scheme:light){
-${rules("[data-theme='system'] .wx-hero[data-wx-bright]")}
+${rules('system')}
 }
 `;

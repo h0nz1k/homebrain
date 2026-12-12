@@ -475,6 +475,7 @@ function WarningsPanel({ d }: { d: WeatherSnapshot }) {
   );
 }
 
+/** Present current conditions, forecast and warnings with independently styled content surfaces. */
 function WeatherHero({ d, now }: { d: WeatherSnapshot; now: number }) {
   const scene = skyScene(d.current.condition, new Date(now));
   const t = d.current.t2m;
@@ -511,85 +512,97 @@ function WeatherHero({ d, now }: { d: WeatherSnapshot; now: number }) {
       <div className="wx-sky" aria-hidden="true" />
       <div className="wx-hero-main">
         <h1 className="wx-h1 wx-sr">Počasí</h1>
-        <p className="wx-hero-k">
-          <i className={`wx-dot wx-dot--${STATUS_TONE[st]}`} aria-hidden="true" />
-          Doma
-          {d.location.elevation_m != null && (
-            <span
-              data-testid="weather-elevation"
-              title={
-                d.location.elevation_source === 'option'
-                  ? 'Výška z nastavení HomeBrain (v Home Assistantu není vyplněná)'
-                  : undefined
-              }
-            >
-              {` · ${nf(d.location.elevation_m, 0)} m n. m.`}
+        <div className="wx-hero-summary">
+          <p className="wx-hero-k">
+            <i className={`wx-dot wx-dot--${STATUS_TONE[st]}`} aria-hidden="true" />
+            Doma
+            {d.location.elevation_m != null && (
+              <span
+                data-testid="weather-elevation"
+                title={
+                  d.location.elevation_source === 'option'
+                    ? 'Výška z nastavení HomeBrain (v Home Assistantu není vyplněná)'
+                    : undefined
+                }
+              >
+                {` · ${nf(d.location.elevation_m, 0)} m n. m.`}
+              </span>
+            )}
+            {' · '}
+            {st === 'fresh' ? 'stanice živě' : st === 'stale' ? 'stanice zastaralá' : 'bez stanice'}
+          </p>
+          <div className="wx-hero-now">
+            <span className="wx-hero-t" data-testid="weather-now-temp">
+              {nf(t)}
+              <span className="wx-hero-u">°C</span>
             </span>
-          )}
-          {' · '}
-          {st === 'fresh' ? 'stanice živě' : st === 'stale' ? 'stanice zastaralá' : 'bez stanice'}
-        </p>
-        <div className="wx-hero-now">
-          <span className="wx-hero-t" data-testid="weather-now-temp">
-            {nf(t)}
-            <span className="wx-hero-u">°C</span>
-          </span>
-          <CondIcon
-            c={d.current.condition}
-            night={scene.night}
-            label={CONDITION_CS[d.current.condition]}
-            hero
-          />
-        </div>
-        <p className="wx-hero-s" data-testid="weather-hero-sentence">
-          {conditionSentence(d, scene.night)}
-        </p>
-        <ul className="wx-hero-meta">
-          <li>
-            Pocitově <b>{nf(d.current.feels_like)}°</b>
-          </li>
-          {range.min != null && range.max != null && (
+            <CondIcon
+              c={d.current.condition}
+              night={scene.night}
+              label={CONDITION_CS[d.current.condition]}
+              hero
+            />
+          </div>
+          <p className="wx-hero-s" data-testid="weather-hero-sentence">
+            {conditionSentence(d, scene.night)}
+          </p>
+          <ul className="wx-hero-meta">
             <li>
-              Dnes <b>{nf(range.min, 0)}°</b> až <b>{nf(range.max, 0)}°</b>
+              Pocitově <b>{nf(d.current.feels_like)}°</b>
             </li>
-          )}
-          {trend != null && Math.abs(trend) > 0.2 && (
-            <li>
-              {trend > 0 ? 'Otepluje se' : 'Ochlazuje se'} <b>{signed(trend)} °C/h</b>
-            </li>
-          )}
-        </ul>
-        {hours.length > 1 && (
-          <ol className="wx-hours" data-testid="weather-hero-hours" aria-label="Příštích 12 hodin">
-            {hours.map((p, i) => (
-              <li key={p.t}>
-                <span className="wx-hours-h">
-                  {i === 0 && Math.abs(Date.parse(p.t) - now) <= 30 * 60000
-                    ? 'Teď'
-                    : hourOnly.format(new Date(p.t))}
-                </span>
-                <CondIcon c={p.condition} night={isNight(p.t)} label={CONDITION_CS[p.condition]} />
-                <b>
-                  {nf(
-                    i === 0 && Math.abs(Date.parse(p.t) - now) <= 30 * 60000 && t != null
-                      ? t
-                      : p.t2m,
-                    0,
-                  )}
-                  °
-                </b>
-                {showPop && (
-                  <span className={`wx-hours-p ${p.pop != null && p.pop >= 0.3 ? 'on' : ''}`}>
-                    {p.pop != null && p.pop >= 0.2 ? `${Math.round(p.pop * 100)} %` : ''}
-                  </span>
-                )}
+            {range.min != null && range.max != null && (
+              <li>
+                Dnes <b>{nf(range.min, 0)}°</b> až <b>{nf(range.max, 0)}°</b>
               </li>
-            ))}
-          </ol>
-        )}
-        <p className="wx-hero-src">
-          Předpověď = vážený mix {nModels} modelů · aktualizace {age(fc?.age_s)}
-        </p>
+            )}
+            {trend != null && Math.abs(trend) > 0.2 && (
+              <li>
+                {trend > 0 ? 'Otepluje se' : 'Ochlazuje se'} <b>{signed(trend)} °C/h</b>
+              </li>
+            )}
+          </ul>
+        </div>
+        <div className="wx-hero-forecast">
+          {hours.length > 1 && (
+            <ol
+              className="wx-hours"
+              data-testid="weather-hero-hours"
+              aria-label="Příštích 12 hodin"
+            >
+              {hours.map((p, i) => (
+                <li key={p.t}>
+                  <span className="wx-hours-h">
+                    {i === 0 && Math.abs(Date.parse(p.t) - now) <= 30 * 60000
+                      ? 'Teď'
+                      : hourOnly.format(new Date(p.t))}
+                  </span>
+                  <CondIcon
+                    c={p.condition}
+                    night={isNight(p.t)}
+                    label={CONDITION_CS[p.condition]}
+                  />
+                  <b>
+                    {nf(
+                      i === 0 && Math.abs(Date.parse(p.t) - now) <= 30 * 60000 && t != null
+                        ? t
+                        : p.t2m,
+                      0,
+                    )}
+                    °
+                  </b>
+                  {showPop && (
+                    <span className={`wx-hours-p ${p.pop != null && p.pop >= 0.3 ? 'on' : ''}`}>
+                      {p.pop != null && p.pop >= 0.2 ? `${Math.round(p.pop * 100)} %` : ''}
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ol>
+          )}
+          <p className="wx-hero-src">
+            Předpověď = vážený mix {nModels} modelů · aktualizace {age(fc?.age_s)}
+          </p>
+        </div>
       </div>
       <WarningsPanel d={d} />
     </section>

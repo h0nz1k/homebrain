@@ -75,26 +75,40 @@ describe('lightDaySkyPhoto', () => {
     expect(lightDaySkyPhoto('light', 'day', skyGroup('unknown'), 2)).toBe('sky-light-grey.webp');
   });
 
-  it('puts each photo in the same background as the light-theme gradient', () => {
-    for (const name of [
-      'sky-light-clear',
-      'sky-light-partly',
-      'sky-light-partly-mobile',
-      'sky-light-grey',
-      'sky-light-rain',
-      'sky-light-storm',
-    ]) {
-      const at = weatherStyles.indexOf(name);
-      expect(at, name).toBeGreaterThan(-1);
-      const rule = weatherStyles.slice(
-        weatherStyles.lastIndexOf('{', at),
-        weatherStyles.indexOf('}', at),
+  it('paints every photo above only the fallback gradient and disables the hero-wide veil', () => {
+    const groups = ['clear', 'partly', 'grey', 'rain', 'storm'];
+    for (const theme of ['light', 'system']) {
+      const scope = `[data-theme='${theme}'] .wx-hero[data-wx-bright]`;
+      const photoHero = `${scope}:is(${groups.map((group) => `[data-sky='day-${group}']`).join(',')})`;
+      for (const group of groups) {
+        expect(weatherStyles).toContain(`${scope}[data-sky='day-${group}']{--wx-sky-photo:url(`);
+      }
+      const skyRule = weatherStyles.split(`${photoHero} .wx-sky::before{`)[1]?.split('}')[0];
+      expect(skyRule?.trim()).toBe(
+        'content:"";position:absolute;inset:0;\n  background:var(--wx-sky-photo) var(--wx-sky-position,right top)/cover no-repeat',
       );
-      expect(rule, name).toContain('var(--sky-la)');
-      expect(rule, name).toContain('var(--sky-lb)');
+      expect(weatherStyles).toContain(`${photoHero} .wx-sky::after{content:none}`);
+      expect(weatherStyles).toContain(
+        `${photoHero} .wx-sky{background:linear-gradient(165deg,var(--sky-la),var(--sky-lb))}`,
+      );
     }
     expect(weatherStyles).toContain('aspect-ratio < 1');
-    expect(weatherStyles).not.toContain('animation:sky');
+    expect(weatherStyles).toContain('sky-light-partly-mobile');
+  });
+
+  it('limits the scrim to content and defaults to solid without blur support', () => {
+    const surface = ' :is(.wx-hero-summary,.wx-hero-forecast,.wx-hw)';
+    const summary = ' :is(.wx-hero-summary,.wx-hero-forecast)';
+    const paint = weatherStyles.split(`${surface}{`)[1]?.split('}')[0];
+    const layout = weatherStyles.split(`${summary}{`)[1]?.split('}')[0];
+    expect(paint).toContain('background:var(--wx-glass)');
+    expect(paint).toContain('backdrop-filter:var(--wx-scrim-blur)');
+    expect(layout).toContain('inline-size:fit-content');
+    expect(layout).toContain('padding:12px 16px');
+    expect(layout).toContain('border-radius:24px');
+    expect(weatherStyles).toContain('--wx-scrim-alpha:1');
+    expect(weatherStyles).toContain('--wx-scrim-blur:none');
+    expect(weatherStyles).toContain('@media (prefers-reduced-transparency:no-preference)');
   });
 });
 

@@ -1,10 +1,10 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { inflateSync } from 'node:zlib';
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
 /**
  * Light-theme daytime sky photos. Runs once (desktop project) and sets the viewport itself.
- * `?sky=` / `?skyat=` exist only on the dev server. Screenshots land outside the repo.
+ * Synthetic dev-server scenes only. The PNGs use the requested viewport rather than a hero crop.
  */
 const OUT = '/home/agentops/.local/share/lana/hb-weather-parity/lightsky';
 const NIGHT = '2026-06-21T23:00:00Z';
@@ -22,21 +22,20 @@ const GROUPS = [
 type ProbeResult = {
   group: string;
   width: number;
-  name: string;
+  text: string;
+  part: 'souhrn' | 'hodiny' | 'výstrahy';
   ratio: number;
   min: number;
   large: boolean;
   color: string;
 };
 
-const results: ProbeResult[] = [];
-
 test('Počasí: fotka oblohy ve světlém dni, jinak dnešní přechod', async ({ page }, info) => {
   test.skip(info.project.name !== 'desktop', 'viewport se nastavuje v testu');
-  // 17 navigations plus contrast samples. 4 min runs out on a shared host before contrast.json is written.
+  // Include cold Vite navigation and screenshots on the shared runner.
   test.setTimeout(480_000);
   mkdirSync(OUT, { recursive: true });
-  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const results: ProbeResult[] = [];
 
   for (const width of [390, 1440] as const) {
     const height = width === 390 ? 844 : 900;
@@ -53,14 +52,17 @@ test('Počasí: fotka oblohy ve světlém dni, jinak dnešní přechod', async (
       const expected = row.group === 'partly' && aspect < 1 ? 'sky-light-partly-mobile' : row.file;
       if (expected) {
         expect(bg, row.group).toContain(expected);
+        expect(bg).toMatch(/^url\("[^"]+"\)$/);
+        await expectPhotoLayers(page, width === 390);
         if (expected === 'sky-light-partly') expect(bg).not.toContain('sky-light-partly-mobile');
         expect(await naturalWidth(page, bg)).toBeGreaterThan(0);
       } else {
         expect(bg).not.toContain('sky-light');
         expect(await paintedBackground(page)).not.toContain('sky-light');
+        await expect(hero.locator('.wx-hero-summary')).toHaveCSS('display', 'contents');
       }
-      await measure(page, row.group, width);
-      await hero.screenshot({ path: `${OUT}/${row.group}-${width}.png` });
+      await page.screenshot({ path: `${OUT}/${row.group}-${width}.png` });
+      results.push(...(await measure(page, row.group, width)));
     }
   }
 
@@ -70,7 +72,9 @@ test('Počasí: fotka oblohy ve světlém dni, jinak dnešní přechod', async (
   await expect(dark).toHaveAttribute('data-sky', 'day-clear');
   expect(await beforeImage(page)).not.toContain('sky-light');
   expect(await paintedBackground(page)).not.toContain('sky-light');
-  await dark.screenshot({ path: `${OUT}/dark-1440.png` });
+  await expect(dark.locator('.wx-hero-summary')).toHaveCSS('display', 'contents');
+  await page.screenshot({ path: `${OUT}/dark-1440.png` });
+  results.push(...(await measure(page, 'dark', 1440)));
 
   await openSky(page, { theme: 'light', sky: 'clear', at: NIGHT, colorScheme: 'light' });
   await expect(page.getByTestId('weather-hero')).toHaveAttribute('data-sky', 'night-clear');
@@ -81,19 +85,53 @@ test('Počasí: fotka oblohy ve světlém dni, jinak dnešní přechod', async (
   await expect(page.getByTestId('weather-hero')).toHaveAttribute('data-sky', 'low-clear');
   expect(await paintedBackground(page)).not.toContain('sky-light');
 
-  await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: 'light' });
   await openSky(page, { theme: 'system', sky: 'partly', colorScheme: 'light' });
   await expect(page.locator('.hb-shell')).toHaveAttribute('data-theme', 'system');
   const systemLight = await beforeImage(page);
   expect(systemLight).toContain('sky-light-partly');
   expect(await naturalWidth(page, systemLight)).toBeGreaterThan(0);
 
-  await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: 'dark' });
   await openSky(page, { theme: 'system', sky: 'partly', colorScheme: 'dark' });
   expect(await paintedBackground(page)).not.toContain('sky-light');
 
-  writeFileSync(`${OUT}/contrast.json`, JSON.stringify(results, null, 2));
-  const failed = results.filter((r) => r.group !== 'snow' && r.ratio + 1e-6 < r.min);
+  // A missing file exposes the gradient, and reduced transparency makes the scrim solid.
+  const stormAsset = '**/sky-light-storm.webp*';
+  await page.route(stormAsset, (route) =>
+    route.request().resourceType() === 'image' ? route.abort() : route.fallback(),
+  );
+  await Promise.all([
+    page.waitForEvent(
+      'requestfailed',
+      (request) =>
+        request.resourceType() === 'image' && request.url().includes('sky-light-storm.webp'),
+    ),
+    openSky(page, { theme: 'light', sky: 'thunder', colorScheme: 'light' }),
+  ]);
+  await expect(page.locator('.wx-sky')).toHaveCSS('background-image', /^linear-gradient/);
+  results.push(...(await measure(page, 'storm-bez-fotky', 1440)));
+
+  await page.unroute(stormAsset);
+  await openSky(page, { theme: 'light', sky: 'thunder', colorScheme: 'light' });
+  expect(await naturalWidth(page, await beforeImage(page))).toBeGreaterThan(0);
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Emulation.setEmulatedMedia', {
+    features: [
+      { name: 'prefers-color-scheme', value: 'light' },
+      { name: 'prefers-reduced-motion', value: 'reduce' },
+      { name: 'prefers-reduced-transparency', value: 'reduce' },
+    ],
+  });
+  expect(
+    await page.evaluate(() => matchMedia('(prefers-reduced-transparency:reduce)').matches),
+  ).toBe(true);
+  const scrim = page.locator('.wx-hero-summary');
+  await expect(scrim).toHaveCSS('background-color', 'rgb(10, 20, 36)');
+  await expect(scrim).toHaveCSS('backdrop-filter', 'none');
+  results.push(...(await measure(page, 'storm-omezená-průhlednost', 1440)));
+  await cdp.detach();
+
+  writeFileSync(`${OUT}/contrast.json`, JSON.stringify(results, null, 2) + '\n');
+  const failed = results.filter((r) => r.ratio < r.min);
   expect(failed, JSON.stringify(failed, null, 2)).toEqual([]);
 });
 
@@ -104,12 +142,13 @@ async function openSky(
   await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: opts.colorScheme });
   const q = new URLSearchParams({ theme: opts.theme, sky: opts.sky });
   if (opts.at) q.set('skyat', opts.at);
-  await page.goto(`/homebrain-pocasi?${q}`);
+  await page.goto(`/homebrain-pocasi?${q}`, { waitUntil: 'domcontentloaded' });
   await expect(page.getByTestId('weather-now-temp')).toBeVisible();
   await expect(page.locator('.hb-shell')).toHaveAttribute(
     'data-theme',
     opts.theme === 'system' ? 'system' : opts.theme === 'light' ? 'light' : 'dark',
   );
+  await page.evaluate(() => document.fonts.ready);
 }
 
 async function heroAspect(page: Page): Promise<number> {
@@ -149,92 +188,128 @@ function firstUrl(background: string): string | null {
   return match?.[1] ?? match?.[2] ?? match?.[3] ?? null;
 }
 
-const PROBES = [
-  { name: 'teplota', sel: '[data-testid="weather-now-temp"]' },
-  { name: 'jednotka', sel: '.wx-hero-u' },
-  { name: 'popis', sel: '[data-testid="weather-hero-sentence"]' },
-  { name: 'pocitove', sel: '.wx-hero-meta' },
-  { name: 'pilulka', sel: '.wx-hw .hb-pill' },
-  { name: 'varovani', sel: '.wx-hw-e' },
-  { name: 'varovani-text', sel: '.wx-hw-d' },
-  { name: 'hodiny', sel: '.wx-hours b' },
-];
-
-async function measure(page: Page, group: string, width: number) {
-  for (const probe of PROBES) {
-    const loc = page.locator(probe.sel).first();
-    if ((await loc.count()) === 0) continue;
-    const sample = await contrastOf(loc);
-    if (!sample) continue;
-    const min = sample.large ? 3 : 4.5;
-    results.push({
-      group,
-      width,
-      name: probe.name,
-      ratio: Math.round(sample.ratio * 100) / 100,
-      min,
-      large: sample.large,
-      color: sample.color,
-    });
+/** Ensure the only hero-wide layers are the unfiltered photo and its fallback. */
+async function expectPhotoLayers(page: Page, narrow: boolean) {
+  const hero = page.getByTestId('weather-hero');
+  const summary = hero.locator('.wx-hero-summary');
+  const sky = hero.locator('.wx-sky');
+  await expect(summary).toHaveCSS('display', 'block');
+  const bounds = await summary.boundingBox();
+  const heroBounds = await hero.boundingBox();
+  expect(bounds!.width).toBeLessThan(heroBounds!.width);
+  expect(bounds!.height).toBeLessThan(heroBounds!.height);
+  const overlay = await sky.evaluate((el) => getComputedStyle(el, '::after').content);
+  expect(overlay).toBe('none');
+  if (narrow) {
+    const photoBounds = await sky.boundingBox();
+    const forecast = await hero.locator('.wx-hero-forecast').boundingBox();
+    expect(photoBounds!.y + photoBounds!.height).toBeLessThan(forecast!.y);
+    expect(photoBounds!.height - bounds!.height).toBeGreaterThan(80);
   }
 }
 
-async function contrastOf(
-  loc: Locator,
-): Promise<{ ratio: number; large: boolean; color: string } | null> {
-  const meta = await loc.evaluate((el) => {
-    const node = el as HTMLElement;
-    const cs = getComputedStyle(node);
-    // Read before the assignment: CSSStyleDeclaration is live and would report transparent.
-    const color = cs.color;
-    const fontSize = Number.parseFloat(cs.fontSize);
-    const fontWeight = Number.parseInt(cs.fontWeight, 10);
-    const nodes: HTMLElement[] = [node];
-    node.querySelectorAll<HTMLElement>('*').forEach((n) => nodes.push(n));
-    const prev = nodes.map((n) => n.style.color);
-    for (const n of nodes) n.style.color = 'transparent';
-    return { color, fontSize, fontWeight, prev };
-  });
-  const png = await loc.screenshot();
-  await loc.evaluate((el, prev) => {
-    const node = el as HTMLElement;
-    const nodes: HTMLElement[] = [node];
-    node.querySelectorAll<HTMLElement>('*').forEach((n) => nodes.push(n));
-    nodes.forEach((n, i) => {
-      n.style.color = prev[i] ?? '';
-    });
-  }, meta.prev);
-  const bitmap = decodePng(png);
-  if (!bitmap) return null;
-  const fg = parseColor(meta.color);
-  let worst = Infinity;
-  const { w, h, data } = bitmap;
-  // Stay off the rounded border and antialiased edge; those pixels are not behind the glyphs.
-  const x0 = Math.min(w - 1, Math.max(0, Math.floor(w * 0.12)));
-  const x1 = Math.max(x0 + 1, Math.ceil(w * 0.88));
-  const y0 = Math.min(h - 1, Math.max(0, Math.floor(h * 0.2)));
-  const y1 = Math.max(y0 + 1, Math.ceil(h * 0.8));
-  for (let y = y0; y < y1; y += 1) {
-    for (let x = x0; x < x1; x += 2) {
-      const i = (y * w + x) * 4;
-      if ((data[i + 3] ?? 0) < 250) continue;
-      const bg = { r: data[i]!, g: data[i + 1]!, b: data[i + 2]! };
-      worst = Math.min(worst, contrast(composite(fg, bg), bg));
+/**
+ * Sample each text run against the same screenshot with glyph paint suppressed.
+ * Range rectangles cover wrapped text while preserving the original layout and CSS backgrounds.
+ */
+async function measure(page: Page, group: string, width: number): Promise<ProbeResult[]> {
+  const hero = page.getByTestId('weather-hero');
+  const { probes, capture } = await hero.evaluate((root) => {
+    const origin = root.getBoundingClientRect();
+    const x = Math.floor(origin.left + window.scrollX);
+    const y = Math.floor(origin.top + window.scrollY);
+    const capture = {
+      x,
+      y,
+      width: Math.ceil(origin.right + window.scrollX) - x,
+      height: Math.ceil(origin.bottom + window.scrollY) - y,
+    };
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    const runs = [];
+    for (let text = walker.nextNode(); text; text = walker.nextNode()) {
+      const element = text.parentElement!;
+      const value = text.textContent ?? '';
+      if (!value.trim() || !(element instanceof HTMLElement) || element.closest('.wx-sr')) continue;
+      const details = element.closest('details:not([open])');
+      if (details && !element.closest('summary')) continue;
+      const style = getComputedStyle(element);
+      if (style.visibility !== 'visible') continue;
+
+      // Clip horizontally scrolling hours to the visible area and clamped descriptions to their box.
+      const clip = element.closest('.wx-hours,.wx-hw-d')?.getBoundingClientRect() ?? origin;
+      const range = document.createRange();
+      range.setStart(text, value.length - value.trimStart().length);
+      range.setEnd(text, value.trimEnd().length);
+      const rects = Array.from(range.getClientRects(), (rect) => ({
+        left: Math.max(rect.left, clip.left) + window.scrollX - x,
+        top: Math.max(rect.top, clip.top) + window.scrollY - y,
+        right: Math.min(rect.right, clip.right) + window.scrollX - x,
+        bottom: Math.min(rect.bottom, clip.bottom) + window.scrollY - y,
+      })).filter(({ left, top, right, bottom }) => right - left >= 1 && bottom - top >= 1);
+      if (rects.length === 0) continue;
+      const fontSize = Number.parseFloat(style.fontSize);
+      const fontWeight = Number.parseInt(style.fontWeight, 10);
+      runs.push({
+        text: value.trim(),
+        part: element.closest('.wx-hw')
+          ? ('výstrahy' as const)
+          : element.closest('.wx-hours')
+            ? ('hodiny' as const)
+            : ('souhrn' as const),
+        color: style.color,
+        large: fontSize >= 24 || (fontSize >= 14 / 0.75 && fontWeight >= 700),
+        rects,
+      });
     }
-  }
-  if (!Number.isFinite(worst)) return null;
-  const pt = meta.fontSize * 0.75;
-  const large = pt >= 18 || (pt >= 14 && meta.fontWeight >= 700);
-  return { ratio: worst, large, color: meta.color };
+    return { probes: runs, capture };
+  });
+  // Capture in document coordinates so auto-scrolling cannot put the sticky topbar over the hero.
+  const png = await page.screenshot({
+    fullPage: true,
+    clip: capture,
+    style: '.wx-hero, .wx-hero * { -webkit-text-fill-color: transparent !important; }',
+  });
+  const bitmap = decodePng(png);
+  expect(bitmap, 'RGB/RGBA PNG from the hero').not.toBeNull();
+  const { w, h, data } = bitmap!;
+  expect({ width: w, height: h }).toEqual({ width: capture.width, height: capture.height });
+  expect(probes.length).toBeGreaterThan(0);
+
+  return probes.map(({ text, part, color, large, rects }) => {
+    const fg = parseColor(color);
+    let worst = Infinity;
+    for (const { left, top, right, bottom } of rects) {
+      // Take every pixel whose centre falls inside the text rectangle, including its edges.
+      for (let y = Math.max(0, Math.ceil(top - 0.5)); y < Math.min(h, bottom - 0.5); y += 1) {
+        for (let x = Math.max(0, Math.ceil(left - 0.5)); x < Math.min(w, right - 0.5); x += 1) {
+          const i = (y * w + x) * 4;
+          const bg = { r: data[i]!, g: data[i + 1]!, b: data[i + 2]! };
+          worst = Math.min(worst, contrast(composite(fg, bg), bg));
+        }
+      }
+    }
+    expect(Number.isFinite(worst), text).toBe(true);
+    return {
+      group,
+      width,
+      text,
+      part,
+      ratio: Math.floor(worst * 100) / 100,
+      min: large ? 3 : 4.5,
+      large,
+      color,
+    };
+  });
 }
 
 function parseColor(color: string): { r: number; g: number; b: number; a: number } {
-  const match = /rgba?\(([^)]+)\)/.exec(color);
-  const parts = (match?.[1] ?? '12,26,46')
+  const match = /^rgba?\(([^)]+)\)$/.exec(color);
+  if (!match) throw new Error(`Unsupported text color ${color}`);
+  const [r, g, b, a = 1] = match[1]!
     .split(/[,\s/]+/)
     .filter(Boolean)
     .map(Number);
-  return { r: parts[0] ?? 12, g: parts[1] ?? 26, b: parts[2] ?? 46, a: parts[3] ?? 1 };
+  return { r: r!, g: g!, b: b!, a };
 }
 
 function composite(
