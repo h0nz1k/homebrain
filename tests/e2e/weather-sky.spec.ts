@@ -184,7 +184,8 @@ async function contrastOf(
   const meta = await loc.evaluate((el) => {
     const node = el as HTMLElement;
     const cs = getComputedStyle(node);
-    const nodes = [node, ...node.querySelectorAll<HTMLElement>('*')];
+    const nodes: HTMLElement[] = [node];
+    node.querySelectorAll<HTMLElement>('*').forEach((n) => nodes.push(n));
     const prev = nodes.map((n) => n.style.color);
     for (const n of nodes) n.style.color = 'transparent';
     return {
@@ -197,7 +198,8 @@ async function contrastOf(
   const png = await loc.screenshot();
   await loc.evaluate((el, prev) => {
     const node = el as HTMLElement;
-    const nodes = [node, ...node.querySelectorAll<HTMLElement>('*')];
+    const nodes: HTMLElement[] = [node];
+    node.querySelectorAll<HTMLElement>('*').forEach((n) => nodes.push(n));
     nodes.forEach((n, i) => {
       n.style.color = prev[i] ?? '';
     });
