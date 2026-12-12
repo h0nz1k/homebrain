@@ -110,6 +110,11 @@ export interface BlendPoint {
   feels_like?: number | null;
   msl: number | null;
   cloud: number | null;
+  /**
+   * WMO weather code when a source still has one (80–82 are rain showers). The blend usually folds it into `condition`
+   * and leaves this unset; the hourly shower glyph reads it when it is present.
+   */
+  wmo?: number | null;
   condition: Condition;
   confidence: Confidence;
   contributors: Contributor[];
