@@ -19,7 +19,8 @@ ${Object.entries(photos)
       `${scope}[data-sky='day-${group}']{--wx-sky-photo:url(${JSON.stringify(href)})}`,
   )
   .join('\n')}
-${scope}[data-sky='day-partly'] .wx-sky{container-type:size;--wx-sky-position:65% top}
+${scope}:is([data-sky='day-clear'],[data-sky='day-partly']) .wx-sky{--wx-sky-position:50% top}
+${scope}[data-sky='day-partly'] .wx-sky{container-type:size}
 ${scope}[data-sky='day-grey'] .wx-sky{--wx-sky-position:right 68%}
 @container (aspect-ratio < 1){
   ${scope}[data-sky='day-partly'] .wx-sky::before{--wx-sky-photo:url(${JSON.stringify(partlyMobile)});--wx-sky-position:left top}
@@ -99,9 +100,9 @@ ${photoHero} .wx-hw[data-level]{
     gap:12px;padding:0 0 16px
   }
   ${photoHero} .wx-hero-main{display:contents}
-  ${photoHero} .wx-sky{grid-row:1/3;grid-column:1/2;--wx-sky-position:center}
-  ${scope}[data-sky='day-clear'] .wx-sky{--wx-sky-position:left center}
+  ${photoHero} .wx-sky{grid-row:1/3;grid-column:1/2}
   ${scope}[data-sky='day-grey'] .wx-sky{--wx-sky-position:right center}
+  ${scope}[data-sky='day-rain'] .wx-sky{--wx-sky-position:center}
   ${scope}[data-sky='day-storm'] .wx-sky{--wx-sky-position:80% center}
   ${photoHero} .wx-hero-summary{
     grid-row:2;align-self:end;margin-inline:16px;margin-block:auto 16px;max-inline-size:calc(100% - 32px)

@@ -58,6 +58,13 @@ test('Počasí: fotka oblohy ve světlém dni, jinak dnešní přechod', async (
         const darkScrim = row.group === 'rain' || row.group === 'storm';
         await expect(summary).toHaveCSS('--wx-scrim-alpha', darkScrim ? '.66' : '.45');
         if (expected === 'sky-light-partly') expect(bg).not.toContain('sky-light-partly-mobile');
+        if (row.group === 'clear' || row.group === 'partly') {
+          const position = await hero
+            .locator('.wx-sky')
+            .evaluate((el) => getComputedStyle(el, '::before').backgroundPosition);
+          const horizontal = expected === 'sky-light-partly-mobile' ? '0%' : '50%';
+          expect(position, `${row.group} ${width}`).toBe(`${horizontal} 0%`);
+        }
         expect(await naturalWidth(page, bg)).toBeGreaterThan(0);
       } else {
         expect(bg).not.toContain('sky-light');
