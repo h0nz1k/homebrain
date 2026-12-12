@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { buildMockSnapshot } from '../fixtures.js';
 import { bandPath, smoothPath } from './curve.js';
+import { weatherStyles } from './weatherStyles.js';
 import {
   conditionSentence,
   dailyWithToday,
   dayRange,
   hourlyDayRanges,
   pragueDate,
+  lightDaySkyPhoto,
   skyGroup,
   skyPhase,
   skyScene,
@@ -39,6 +41,74 @@ describe('sunEvents', () => {
       expect(isSunDown(time + 60_000)).toBe(type === 'set');
     }
     expect(sunEvents(from, from + 3_600_000)).toEqual([]);
+  });
+});
+
+describe('lightDaySkyPhoto', () => {
+  it('maps a light day to a sky file and leaves snow, night, low sun and dark theme on the gradient', () => {
+    expect(lightDaySkyPhoto('light', 'day', 'clear', 1.8)).toBe('sky-light-clear.webp');
+    expect(lightDaySkyPhoto('light', 'day', 'grey', 1.2)).toBe('sky-light-grey.webp');
+    expect(lightDaySkyPhoto('light', 'day', 'rain', 0.4)).toBe('sky-light-rain.webp');
+    expect(lightDaySkyPhoto('light', 'day', 'storm', 2)).toBe('sky-light-storm.webp');
+    expect(lightDaySkyPhoto('light', 'day', 'partly', 1)).toBe('sky-light-partly.webp');
+    expect(lightDaySkyPhoto('light', 'day', 'partly', 0.99)).toBe('sky-light-partly-mobile.webp');
+    expect(lightDaySkyPhoto('light', 'day', 'snow', 1.4)).toBeNull();
+    expect(lightDaySkyPhoto('light', 'day', 'other' as never, 1.4)).toBeNull();
+    expect(lightDaySkyPhoto('light', 'night', 'clear', 1.4)).toBeNull();
+    expect(lightDaySkyPhoto('light', 'twilight', 'rain', 1.4)).toBeNull();
+    expect(lightDaySkyPhoto('light', 'low', 'clear', 0.5)).toBeNull();
+    expect(lightDaySkyPhoto('dark', 'day', 'clear', 1.4)).toBeNull();
+    expect(lightDaySkyPhoto('dark', 'day', 'storm', 0.4)).toBeNull();
+    expect(lightDaySkyPhoto('system', 'day', 'partly', 0.5, false)).toBeNull();
+    expect(lightDaySkyPhoto('system', 'day', 'partly', 0.5, true)).toBe(
+      'sky-light-partly-mobile.webp',
+    );
+    const noon = skyScene('clear', new Date('2026-06-21T11:00:00Z'));
+    expect(lightDaySkyPhoto('light', noon.phase, noon.group, 1.6)).toBe('sky-light-clear.webp');
+    const night = skyScene('thunder', new Date('2026-06-21T23:00:00Z'));
+    expect(night).toMatchObject({ phase: 'night', group: 'storm' });
+    expect(lightDaySkyPhoto('light', night.phase, night.group, 1.6)).toBeNull();
+    const low = skyScene('snow', new Date('2026-10-31T14:30:00Z'));
+    expect(low.phase).toBe('low');
+    expect(lightDaySkyPhoto('light', low.phase, low.group, 0.8)).toBeNull();
+    expect(skyGroup('unknown')).toBe('grey');
+    expect(lightDaySkyPhoto('light', 'day', skyGroup('unknown'), 2)).toBe('sky-light-grey.webp');
+  });
+
+  it('paints every photo above only the fallback gradient and disables the hero-wide veil', () => {
+    const groups = ['clear', 'partly', 'grey', 'rain', 'storm'];
+    for (const theme of ['light', 'system']) {
+      const scope = `[data-theme='${theme}'] .wx-hero[data-wx-bright]`;
+      const photoHero = `${scope}:is(${groups.map((group) => `[data-sky='day-${group}']`).join(',')})`;
+      for (const group of groups) {
+        expect(weatherStyles).toContain(`${scope}[data-sky='day-${group}']{--wx-sky-photo:url(`);
+      }
+      const skyRule = weatherStyles.split(`${photoHero} .wx-sky::before{`)[1]?.split('}')[0];
+      expect(skyRule?.trim()).toBe(
+        'content:"";position:absolute;inset:0;\n  background:var(--wx-sky-photo) var(--wx-sky-position,right top)/cover no-repeat',
+      );
+      expect(weatherStyles).toContain(`${photoHero} .wx-sky::after{content:none}`);
+      expect(weatherStyles).toContain(
+        `${photoHero} .wx-sky{background:linear-gradient(165deg,var(--sky-la),var(--sky-lb))}`,
+      );
+    }
+    expect(weatherStyles).toContain('aspect-ratio < 1');
+    expect(weatherStyles).toContain('sky-light-partly-mobile');
+  });
+
+  it('limits the scrim to content and defaults to solid without blur support', () => {
+    const surface = ' :is(.wx-hero-summary,.wx-hero-forecast,.wx-hw)';
+    const summary = ' :is(.wx-hero-summary,.wx-hero-forecast)';
+    const paint = weatherStyles.split(`${surface}{`)[1]?.split('}')[0];
+    const layout = weatherStyles.split(`${summary}{`)[1]?.split('}')[0];
+    expect(paint).toContain('background:var(--wx-glass)');
+    expect(paint).toContain('backdrop-filter:var(--wx-scrim-blur)');
+    expect(layout).toContain('inline-size:fit-content');
+    expect(layout).toContain('padding:12px 16px');
+    expect(layout).toContain('border-radius:24px');
+    expect(weatherStyles).toContain('--wx-scrim-alpha:1');
+    expect(weatherStyles).toContain('--wx-scrim-blur:none');
+    expect(weatherStyles).toContain('@media (prefers-reduced-transparency:no-preference)');
   });
 });
 
