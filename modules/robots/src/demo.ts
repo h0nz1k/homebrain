@@ -83,6 +83,7 @@ export function demoMapImage(slot: number, highlight: number[] = []): string {
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 }
 
+/** Supply synthetic slot bindings, states and metadata for browser demos and tests. */
 export function createRobotsDemo(nowMs: number, scenario: RobotsScenario = 'default') {
   const at = new Date(nowMs).toISOString();
   const states: Record<string, EntityStateLike> = {};

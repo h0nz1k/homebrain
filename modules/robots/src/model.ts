@@ -1,3 +1,4 @@
+/** Builds the robot view from slot configuration and bound entity state. */
 import type { ConnectionLike, EntityStateLike } from '@homebrain/ha-client';
 import {
   consumableInfo,

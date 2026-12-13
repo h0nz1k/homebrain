@@ -1,3 +1,4 @@
+/** Plans and validates the robot panel’s direct Home Assistant service calls. */
 import type { ConnectionLike } from '@homebrain/ha-client';
 import { ServiceNotAllowedError } from '@homebrain/ha-client';
 import { RESOLVABLE_DOCK_ERROR_CODES } from './errors.js';

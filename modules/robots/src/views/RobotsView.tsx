@@ -1,3 +1,4 @@
+/** Renders live robot controls and maintenance using the selected slot’s bindings. */
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { ModuleViewProps } from '@homebrain/ha-client';
 import {

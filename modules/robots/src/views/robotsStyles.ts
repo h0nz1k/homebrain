@@ -1,3 +1,4 @@
+/** Styles scoped to the Roboti panel and its controls. */
 export const robotsStyles = `
 .rb {
   --rb-cleaning: var(--hb-ac);

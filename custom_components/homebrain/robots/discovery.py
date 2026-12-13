@@ -157,7 +157,7 @@ def discover_floor(hass: HomeAssistant, vacuum: str) -> str | None:
 def missing_bindings(
     current: Mapping[str, str], slot: int, found: Mapping[str, str]
 ) -> dict[str, str]:
-    """Discovered bindings for keys of ``slot`` that are still empty (never overwrites)."""
+    """Suggest empty editable bindings for the slot while keeping manual values."""
     return {
         key: entity_id
         for suffix, entity_id in found.items()
