@@ -125,11 +125,12 @@ export function maintenanceItems(robot: MaintSource, guides: GuideSet | null): M
   return sortMaint([...counters, ...tanks, ...extra]);
 }
 
-/** „Robot“ then „Dok“; empty groups are dropped unless the dock reports an error. */
+/** „Robot“ then „Dok“; keep an empty dock group when it has a fault or manual controls. */
 export function maintenanceGroups(
   items: MaintItem[],
   dockError: { title: string } | null,
   dockRefillAck = false,
+  hasDockActions = false,
 ) {
   return (['robot', 'dock'] as const)
     .map((id): MaintGroup => ({
@@ -138,7 +139,9 @@ export function maintenanceGroups(
       items: items.filter((item) => item.group === id),
       note: id === 'dock' && dockError && !dockRefillAck ? dockError.title : null,
     }))
-    .filter((group) => group.items.length > 0 || group.note);
+    .filter(
+      (group) => group.items.length > 0 || group.note || (group.id === 'dock' && hasDockActions),
+    );
 }
 
 export function maintenanceSummary(

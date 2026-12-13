@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it } from 'vitest';
 import { createEntityStore, type ConnectionLike } from '@homebrain/ha-client';
-import { createRobotsDemo } from '../demo.js';
+import { createRobotsDemo, type RobotsScenario } from '../demo.js';
 import { createSchedulesDemo } from '../schedules.js';
 import { demoVectorMap } from '../map/demo.js';
 import { Toaster } from '@homebrain/ui';
@@ -48,8 +48,12 @@ it('Údržba: díl po termínu má prázdný kroužek (ne plný) a souhrn rozli�
   expect(screen.getByTestId('robots-part-dirty_water').textContent).toContain('Vylít');
 });
 
-function setup(vector: 'demo' | 'broken' | 'off' = 'off', hold?: Promise<void>) {
-  const demo = createRobotsDemo(Date.now());
+function setup(
+  vector: 'demo' | 'broken' | 'off' = 'off',
+  hold?: Promise<void>,
+  scenario: RobotsScenario = 'default',
+) {
+  const demo = createRobotsDemo(Date.now(), scenario);
   const store = createEntityStore();
   store.update(demo.states);
   const sent: Record<string, unknown>[] = [];
@@ -92,7 +96,7 @@ function setup(vector: 'demo' | 'broken' | 'off' = 'off', hold?: Promise<void>) 
       <Toaster />
     </>,
   );
-  return { sent };
+  return { sent, store, demo };
 }
 
 it('switches floors and shows the Czech fix for a robot error', async () => {
@@ -216,4 +220,90 @@ it('falls back to the map image when the vector map fails to render', async () =
   } finally {
     console.error = error;
   }
+});
+
+it.each([
+  ['docked', false, null],
+  ['default', true, 'Robot není v doku'],
+  ['dock-error', true, 'Nejdřív vyřeš chybu doku'],
+] as const)('povoluje akce podle stavu doku (%s)', async (scenario, disabled, reason) => {
+  setup('off', undefined, scenario);
+  const dock = await screen.findByTestId('robots-dock-actions');
+  const buttons = dock.querySelectorAll('button');
+  expect(buttons).toHaveLength(3);
+  for (const button of buttons) expect(button.disabled).toBe(disabled);
+  if (reason) expect(dock.textContent).toContain(reason);
+});
+
+it.each([
+  ['emptying', 'dock_dust_emptying', 'Vysypává…', 'Zastavit'],
+  ['washing', 'dock_mop_washing', 'Pere mop…', 'Zastavit'],
+  ['drying', 'dock_mop_drying', 'Suší mop', 'Vypnout'],
+] as const)('nabízí zastavení běžící akce (%s)', async (scenario, key, running, stop) => {
+  const { sent } = setup('off', undefined, scenario);
+  const button = (await screen.findByTestId(`robots-${key}`)) as HTMLButtonElement;
+  expect(button.disabled).toBe(false);
+  expect(button.textContent).toContain(running);
+  expect(button.textContent).toContain(stop);
+  fireEvent.click(button);
+  await act(async () => fireEvent.click(screen.getByTestId('robots-confirm-send')));
+  expect(sent).toEqual([expect.objectContaining({ domain: 'switch', service: 'turn_off' })]);
+  expect(screen.getByText('Příkaz odeslán.')).toBeTruthy();
+});
+
+it('robota na nabíječce lze ovládat a bez vazby sušení nemá tlačítko', async () => {
+  setup();
+  fireEvent.click(await screen.findByTestId('robots-floor-3'));
+  expect((screen.getByTestId('robots-dock_mop_washing') as HTMLButtonElement).disabled).toBe(false);
+  expect(screen.queryByTestId('robots-dock_mop_drying')).toBeNull();
+});
+
+it('dvojí potvrzení odešle jediný příkaz a při čekání zablokuje akci', async () => {
+  let release!: () => void;
+  const { sent } = setup(
+    'off',
+    new Promise<void>((resolve) => {
+      release = resolve;
+    }),
+    'docked',
+  );
+  const action = (await screen.findByTestId('robots-dock_dust_emptying')) as HTMLButtonElement;
+  fireEvent.click(action);
+  const send = screen.getByTestId('robots-confirm-send') as HTMLButtonElement;
+  act(() => {
+    fireEvent.click(send);
+    fireEvent.click(send);
+  });
+  expect(send.disabled).toBe(true);
+  expect(action.disabled).toBe(true);
+  expect(sent).toHaveLength(1);
+  await act(async () => release());
+  expect(action.disabled).toBe(false);
+  expect(screen.getByText('Příkaz odeslán.')).toBeTruthy();
+});
+
+it('chybu odeslání zobrazí u akce', async () => {
+  let fail!: (reason: Error) => void;
+  setup(
+    'off',
+    new Promise<void>((_, reject) => {
+      fail = reject;
+    }),
+    'docked',
+  );
+  const action = await screen.findByTestId('robots-dock_mop_drying');
+  fireEvent.click(action);
+  fireEvent.click(screen.getByTestId('robots-confirm-send'));
+  await act(async () => fail(new Error('demo')));
+  expect(action.parentElement?.textContent).toContain('Příkaz se nepodařilo odeslat.');
+});
+
+it('pokud robot při potvrzování opustí dok, příkaz se neodešle', async () => {
+  const { sent, store, demo } = setup('off', undefined, 'docked');
+  fireEvent.click(await screen.findByTestId('robots-dock_dust_emptying'));
+  const id = demo.bindings.robot1_status!;
+  act(() => store.update({ ...demo.states, [id]: { ...demo.states[id]!, state: 'docking' } }));
+  fireEvent.click(screen.getByTestId('robots-confirm-send'));
+  expect(screen.queryByTestId('robots-confirm')).toBeNull();
+  expect(sent).toHaveLength(0);
 });

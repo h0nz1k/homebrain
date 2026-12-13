@@ -10,11 +10,14 @@ import { describeStatus, type RobotStatus } from './status.js';
 import { activeMap, type RobotMap, type Room } from './rooms.js';
 import { normRotation, type MapRotation } from './map/geometry.js';
 import {
+  DOCK_ACTION_KEYS,
   fanChoices,
   modeFromOption,
   mopRouteChoices,
   waterChoices,
   type CleanMode,
+  type DockAction,
+  type DockSwitchBindings,
 } from './commands.js';
 import { maxPassesForModel } from './passes.js';
 
@@ -59,6 +62,8 @@ export interface RobotModel {
   progress: number | null;
   error: ErrorAdvice | null;
   dockError: ErrorAdvice | null;
+  dockSwitches: DockSwitchBindings;
+  dockSwitchStates: Partial<Record<DockAction, string>>;
   /** HA `last_changed` of `dock_error` (acknowledgement key for refill-type dock faults). */
   dockErrorStamp: string | null;
   consumables: ConsumableInfo[];
@@ -151,6 +156,20 @@ function selectModel(
   return list.length > 1 ? { entity, value, choices: list } : null;
 }
 
+/** Return the reason a manual action cannot run against the robot’s current dock state. */
+export function dockActionBlockReason(robot: RobotModel, action: DockAction): string | null {
+  if (robot.dockError) return 'Nejdřív vyřeš chybu doku';
+  const { tone, code } = robot.status;
+  const dockBusy =
+    tone === 'emptying' || code === 'washing_the_mop' || code === 'washing_the_mop_2';
+  if (tone !== 'docked' && tone !== 'charging' && !dockBusy) return 'Robot není v doku';
+  const state = robot.dockSwitchStates[action];
+  if (state === 'unavailable' || !state) return 'Akce není dostupná';
+  if (dockBusy && state !== 'on') return 'Dok právě pracuje';
+  return null;
+}
+
+/** Assemble a robot from its configured slot and the latest states of its bound entities. */
 export function buildRobot(
   slot: number,
   bindings: Record<string, string>,
@@ -176,6 +195,15 @@ export function buildRobot(
     if (state !== 'on' && state !== 'off') return [];
     return [{ key: suffix, label, ok: state === 'off', text: state === 'off' ? good : bad }];
   });
+  const dockSwitches: DockSwitchBindings = {};
+  const dockSwitchStates: RobotModel['dockSwitchStates'] = {};
+  for (const action of DOCK_ACTION_KEYS) {
+    if (b('vacuum') !== vacuumId) break;
+    const entityId = b(action);
+    if (!entityId) continue;
+    dockSwitches[action] = entityId;
+    dockSwitchStates[action] = get(entityId)?.state ?? 'unavailable';
+  }
   const modeSelectId = b('cleaning_mode') ?? null;
   const modeState = get(modeSelectId ?? undefined);
   const options = modeState?.attributes.options;
@@ -208,6 +236,8 @@ export function buildRobot(
     progress: status.tone === 'cleaning' ? num(get(b('cleaning_progress'))) : null,
     error: describeError('robot', errorCode),
     dockError: describeError('dock', text(get(b('dock_error')))),
+    dockSwitches,
+    dockSwitchStates,
     dockErrorStamp: (() => {
       const dockState = get(b('dock_error'));
       const changed = (dockState as { last_changed?: string } | undefined)?.last_changed;

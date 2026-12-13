@@ -5,6 +5,7 @@ import {
   createRobotsUiMemoryDemo,
   createSchedulesDemo,
   demoHistory,
+  DOCK_ACTION_KEYS,
   demoVectorMap,
   parseVectorMap,
   roomAt,
@@ -16,6 +17,7 @@ import type { DevHass, WsHandlers } from './shared.js';
 
 /**
  * Roboti: synthetic vacuums, vector maps, presets and schedules. `?robots=<scenario>`,
+ * `?robots=docked|emptying|washing|drying|dock-error` exercises the dock controls.
  * `?presets=demo`, `?schedules=demo`, `?photos=a,b,c`, `?otoceni=90|180|270`, `?drahaod=<0–1>`,
  * `?scena=kuchyne|chodba|dok`, `?mistnost=uzka`, `?vektor=chyba`, `?mapapoll=<ms>`,
  * `?historie=demo|prazdna` (cleaning history; default = demo), `?stari=1` (robot 1 state and
@@ -271,7 +273,7 @@ export function addRobotsDemo({ hass, now, refresh }: DevHass) {
   return {
     bindings: robotsDemo.bindings,
     handlers,
-    /** `vacuum.send_command resolve_error` clears the dock error; every call is recorded. */
+    /** Simulate dock feedback and record service calls made by the panel. */
     onCallService(message: unknown) {
       const call = message as {
         domain?: string;
@@ -305,6 +307,27 @@ export function addRobotsDemo({ hass, now, refresh }: DevHass) {
           };
           // One frame of pending UI before the store sees dock_error „ok“ (e2e, dev screenshots).
           globalThis.setTimeout(applyOk, 120);
+        }
+      }
+      if (call.domain === 'switch' && (call.service === 'turn_on' || call.service === 'turn_off')) {
+        const entityId = call.target?.entity_id ?? '';
+        const slot = robotsDemo.ws.robots.find(({ slot }) =>
+          DOCK_ACTION_KEYS.some((key) => robotsDemo.bindings[`robot${slot}_${key}`] === entityId),
+        )?.slot;
+        const state = hass.states[entityId];
+        if (slot && state) {
+          const on = call.service === 'turn_on';
+          hass.states[entityId] = { ...state, state: on ? 'on' : 'off' };
+          const statusId = robotsDemo.bindings[`robot${slot}_status`]!;
+          const status = hass.states[statusId];
+          if (status && entityId !== robotsDemo.bindings[`robot${slot}_dock_mop_drying`]) {
+            const running =
+              entityId === robotsDemo.bindings[`robot${slot}_dock_dust_emptying`]
+                ? 'emptying_the_bin'
+                : 'washing_the_mop';
+            hass.states[statusId] = { ...status, state: on ? running : 'charging_complete' };
+          }
+          refresh();
         }
       }
       robotCalls.push(message);

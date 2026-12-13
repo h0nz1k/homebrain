@@ -1,9 +1,19 @@
 import type { EntityStateLike } from '@homebrain/ha-client';
+import { DOCK_ACTION_KEYS } from './commands.js';
 import type { RobotMeta } from './model.js';
 import { MODEL_A144, MODEL_A187, MODEL_A27, maxPassesForModel } from './passes.js';
 
 /** Synthetic robots for the dev server, unit tests and e2e (no real house data). */
-export type RobotsScenario = 'default' | 'calm' | 'error' | 'docked' | 'water';
+export type RobotsScenario =
+  | 'default'
+  | 'calm'
+  | 'error'
+  | 'docked'
+  | 'water'
+  | 'emptying'
+  | 'washing'
+  | 'drying'
+  | 'dock-error';
 
 type RoomRect = [id: number, name: string, x: number, y: number, w: number, h: number];
 const PALETTE = [
@@ -101,6 +111,21 @@ export function createRobotsDemo(nowMs: number, scenario: RobotsScenario = 'defa
   const waterKraken = ['off', 'slight', 'low', 'medium', 'moderate', 'high', 'extreme'];
   const mopKraken = ['standard', 'deep', 'deep_plus', 'fast', 'smart_mode', 'custom'];
   const modeKraken = ['vacuum', 'vac_and_mop', 'mop'];
+  const atDock = ['docked', 'emptying', 'washing', 'drying', 'dock-error'].includes(scenario);
+  const dockStatus =
+    scenario === 'emptying'
+      ? 'emptying_the_bin'
+      : scenario === 'washing'
+        ? 'washing_the_mop_2'
+        : 'charging_complete';
+  const runningAction =
+    scenario === 'emptying'
+      ? 'dock_dust_emptying'
+      : scenario === 'washing'
+        ? 'dock_mop_washing'
+        : scenario === 'drying'
+          ? 'dock_mop_drying'
+          : null;
   const robots: {
     slot: number;
     model: string;
@@ -121,14 +146,14 @@ export function createRobotsDemo(nowMs: number, scenario: RobotsScenario = 'defa
       model: MODEL_A144,
       // `docked`: robot 1 waits in its dock (plan a clean; pair with the map scene `dok`).
       // `water`: segment clean with dock_error water_empty (Kraken-like advanced selects).
-      vacuum: scenario === 'docked' ? 'docked' : 'cleaning',
-      status: scenario === 'docked' ? 'charging_complete' : 'segment_cleaning',
+      vacuum: atDock ? 'docked' : 'cleaning',
+      status: atDock ? dockStatus : 'segment_cleaning',
       fan: 'balanced',
-      battery: scenario === 'docked' ? 100 : 64,
+      battery: atDock ? 100 : 64,
       room: 'Kuchyně',
-      progress: scenario === 'docked' ? null : 38,
+      progress: atDock ? null : 38,
       error: 'none',
-      dock: scenario === 'water' ? 'water_empty' : 'ok',
+      dock: scenario === 'water' || scenario === 'dock-error' ? 'water_empty' : 'ok',
       hours: [279, 173, 129, 2.9, 11, null],
       tanks:
         scenario === 'water'
@@ -202,6 +227,10 @@ export function createRobotsDemo(nowMs: number, scenario: RobotsScenario = 'defa
     });
     put(r.slot, 'error', 'sensor', r.error);
     put(r.slot, 'dock_error', 'sensor', r.dock);
+    for (const action of DOCK_ACTION_KEYS) {
+      if (r.slot === 3 && action === 'dock_mop_drying') continue;
+      put(r.slot, action, 'switch', r.slot === 1 && action === runningAction ? 'on' : 'off');
+    }
     if (scenario === 'water' && r.slot === 1) {
       const dockId = bindings[`robot${r.slot}_dock_error`]!;
       const stamp = '2026-11-10T08:15:00.000Z';

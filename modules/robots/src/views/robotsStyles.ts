@@ -310,6 +310,18 @@ export const robotsStyles = `
 .rb-maint-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 10px; margin-bottom: 8px; }
 .rb-maint-head h4 { margin: 0; font-size: 13px; font-weight: 600; color: var(--hb-t2); }
 .rb-maint-note { font-size: 13px; font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+.rb-dock-actions { list-style: none; display: grid; gap: 8px; margin: 0 0 12px; padding: 0; }
+.rb .rb-dock-action {
+  display: flex; justify-content: flex-start; width: 100%; min-height: 48px;
+  padding: 8px 12px; gap: 8px; white-space: normal; text-align: left; font-size: 14px;
+  border: 1px solid var(--hb-ac);
+  background: color-mix(in srgb, var(--hb-ac) 8%, var(--hb-s1));
+  color: var(--hb-t1);
+}
+.rb .rb-dock-action[data-running='true'] { background: color-mix(in srgb, var(--hb-ac) 18%, var(--hb-s1)); }
+.rb .rb-dock-action strong { margin-inline-start: auto; }
+.rb .rb-dock-action:disabled { opacity: 1; background: var(--hb-s1); border-color: var(--hb-s2); color: var(--hb-t1); }
+.rb-dock-actions p { margin: 4px 0 0; padding-inline: 12px; font-size: 14px; color: var(--hb-t1); }
 .rb-maint-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .rb-maint-grid li { display: grid; min-width: 0; }
 /* Odd count: the last tile spans the row instead of leaving an empty cell. */

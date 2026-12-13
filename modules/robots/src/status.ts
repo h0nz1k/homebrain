@@ -48,6 +48,7 @@ const S: Record<string, [string, RobotTone]> = {
   charging_complete: ['Nabito, čeká v doku', 'docked'],
   emptying_the_bin: ['Vysypává koš', 'emptying'],
   washing_the_mop: ['Pere mop', 'washing'],
+  washing_the_mop_2: ['Pere mop', 'washing'],
   air_drying_stopping: ['Suší mop', 'washing'],
   attaching_the_mop: ['Nasazuje mop', 'washing'],
   detaching_the_mop: ['Sundává mop', 'washing'],
