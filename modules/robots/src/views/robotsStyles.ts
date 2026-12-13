@@ -304,9 +304,11 @@ export const robotsStyles = `
 .rb-maint-summary { font-weight: 600; }
 .rb-care[data-rb-maint='ok'] .rb-maint-summary { color: var(--hb-ok); }
 .rb-care[data-rb-maint='warn'] .rb-maint-summary { color: var(--hb-warn); }
-.rb-care[data-rb-maint='crit'] .rb-maint-summary, .rb-maint-note { color: var(--hb-crit); }
+.rb-care[data-rb-maint='crit'] .rb-maint-summary, .rb-maint-note, .rb-dock-action-reason > .rb-ico { color: var(--hb-crit); }
 [data-theme='light'] .rb-care[data-rb-maint='warn'] .rb-maint-summary { color: #a35d00; }
-[data-theme='light'] .rb-care[data-rb-maint='crit'] .rb-maint-summary, [data-theme='light'] .rb-maint-note { color: #c4262c; }
+[data-theme='light'] .rb-care[data-rb-maint='crit'] .rb-maint-summary,
+[data-theme='light'] .rb-maint-note,
+[data-theme='light'] .rb-dock-action-reason > .rb-ico { color: #c4262c; }
 .rb-maint-group {
   --rb-dock-border-width: 1px;
   --rb-dock-padding-inline: 12px;
@@ -329,14 +331,17 @@ export const robotsStyles = `
 .rb .rb-dock-action[data-running='true'] { background: color-mix(in srgb, var(--hb-ac) 18%, var(--hb-s1)); }
 .rb .rb-dock-action strong { margin-inline-start: auto; }
 .rb .rb-dock-action:disabled { opacity: 1; background: var(--hb-s2); border-color: transparent; color: var(--hb-t3); font-weight: 400; }
-.rb .rb-dock-action:disabled[aria-describedby]:not([data-running='true'], [aria-busy='true']) {
-  background: transparent; border-style: dashed; border-color: var(--hb-b2); box-shadow: none; cursor: not-allowed;
+.rb .rb-dock-action:disabled:not([data-running='true'], [aria-busy='true']) {
+  opacity: .38; color: var(--hb-t1); background: transparent; box-shadow: none; cursor: not-allowed;
 }
-.rb .rb-dock-action:disabled[aria-describedby]:not([data-running='true'], [aria-busy='true']) > .hb-icon { opacity: .5; }
 .rb .rb-dock-action:disabled strong { color: inherit; font-weight: inherit; }
 .rb-dock-action-reason {
+  display: grid; grid-template-columns: var(--rb-dock-icon-width) minmax(0, 1fr); gap: var(--rb-dock-gap);
   margin: 0 0 8px; font-size: 14px; color: var(--hb-t1);
-  padding-inline: calc(var(--rb-dock-border-width) + var(--rb-dock-padding-inline) + var(--rb-dock-icon-width) + var(--rb-dock-gap)) var(--rb-dock-padding-inline);
+  padding-inline: calc(var(--rb-dock-border-width) + var(--rb-dock-padding-inline)) var(--rb-dock-padding-inline);
+}
+.rb-dock-action-reason > .rb-ico {
+  width: 16px; height: 16px; justify-self: center; margin-top: 2px;
 }
 .rb-dock-actions p { margin: 4px 0 0; padding-inline: 12px; font-size: 14px; color: var(--hb-t1); }
 .rb-maint-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }

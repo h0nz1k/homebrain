@@ -3,11 +3,11 @@ import { expect, test, type Locator } from '@playwright/test';
 /** Check the rendered reason's text bounds against the label, including when it wraps. */
 async function expectAlignedReason(button: Locator, reason: Locator) {
   const label = await button.locator(':scope > span:not(.hb-icon)').boundingBox();
-  const text = await reason.evaluate((paragraph) => {
+  const text = await reason.evaluate((text) => {
     const range = document.createRange();
-    range.selectNodeContents(paragraph);
+    range.selectNodeContents(text);
     const lines = Array.from(range.getClientRects());
-    const bounds = paragraph.getBoundingClientRect();
+    const bounds = text.getBoundingClientRect();
     return {
       left: lines[0]?.left,
       lines: lines.length,
@@ -22,9 +22,9 @@ async function expectAlignedReason(button: Locator, reason: Locator) {
   expect(text.fits).toBe(true);
 }
 
-/** Measure WCAG text contrast over the opaque surface behind a transparent dock button. */
-async function disabledContrast(button: Locator) {
-  return button.evaluate((element) => {
+/** Measure the visible reason's text contrast against its nearest solid surface. */
+async function reasonContrast(reason: Locator) {
+  return reason.evaluate((element) => {
     const luminance = (color: string) => {
       const channels = color
         .match(/\d+/g)!
@@ -45,7 +45,7 @@ async function disabledContrast(button: Locator) {
       const background = luminance(style.backgroundColor);
       return (Math.max(text, background) + 0.05) / (Math.min(text, background) + 0.05);
     }
-    throw new Error('Expected a solid background behind the dock action.');
+    throw new Error('Expected a solid background behind the dock action reason.');
   });
 }
 
@@ -93,7 +93,6 @@ for (const theme of ['light', 'dark']) {
       await page.setViewportSize({ width, height });
       const dock = page.getByTestId('robots-dock-actions');
       const dry = dock.getByTestId('robots-dock_mop_drying');
-      let enabledStyle = { color: '', background: '' };
       for (const [scenario, state] of [
         ['docked', 'aktivni'],
         ['washing', 'bezi'],
@@ -106,15 +105,17 @@ for (const theme of ['light', 'dark']) {
         const largest = width >= 800;
         if (largest) expect((await wash.boundingBox())!.height).toBeGreaterThanOrEqual(48);
         if (scenario === 'docked') {
-          await expect(dry).toBeEnabled();
-          enabledStyle = await dry.evaluate((button) => {
-            const style = getComputedStyle(button);
-            return { color: style.color, background: style.backgroundColor };
-          });
+          const buttons = dock.getByRole('button');
+          await expect(buttons).toHaveCount(3);
+          for (const button of await buttons.all()) {
+            await expect(button).toBeEnabled();
+            await expect(button).toHaveCSS('opacity', '1');
+          }
         }
         if (scenario === 'washing') {
           await expect(wash).toHaveText('Pere mop…Zastavit');
           await expect(wash).toBeEnabled();
+          await expect(wash).toHaveCSS('opacity', '1');
           await expect(wash).toHaveCSS('border-top-style', 'solid');
           await expect(wash.locator('.hb-icon')).toHaveCSS('opacity', '1');
           await expect(wash).toHaveAccessibleDescription('');
@@ -127,22 +128,34 @@ for (const theme of ['light', 'dark']) {
             .getByTestId('robots-maint-dock')
             .getByText(reasonText, { exact: true });
           await expect(reason).toHaveCount(1);
+          const reasonIcon = page.locator('.rb-dock-action-reason > svg');
+          await expect(reasonIcon).toBeVisible();
+          await expect(reasonIcon).toHaveAttribute('aria-hidden', 'true');
+          const errorNote = page.getByTestId('robots-maint-dock-note');
+          await expect(errorNote).toBeVisible();
+          await expect(reasonIcon).toHaveCSS(
+            'color',
+            await errorNote.evaluate((note) => getComputedStyle(note).color),
+          );
           const buttons = dock.getByRole('button');
           await expect(buttons).toHaveCount(3);
           for (const button of await buttons.all()) {
             await expect(button).toBeDisabled();
             await expect(button).toHaveAccessibleDescription(reasonText);
-            await expect(button).not.toHaveCSS('background-color', enabledStyle.background);
-            await expect(button).toHaveCSS('border-top-style', 'dashed');
-            await expect(button).toHaveCSS('opacity', '1');
-            await expect(button.locator('.hb-icon')).toHaveCSS('opacity', '0.5');
+            await expect(button).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+            await expect(button).toHaveCSS('border-top-color', 'rgba(0, 0, 0, 0)');
+            await expect(button).not.toHaveCSS('border-top-style', 'dashed');
+            await expect(button).toHaveCSS('box-shadow', 'none');
+            await expect(button).toHaveCSS('cursor', 'not-allowed');
+            await expect(button).toHaveCSS('font-weight', '400');
+            await expect
+              .poll(() => button.evaluate((element) => Number(getComputedStyle(element).opacity)))
+              .toBeLessThanOrEqual(0.5);
+            await expect(button.locator('.hb-icon')).toHaveCSS('opacity', '1');
             await expectAlignedReason(button, reason);
           }
-          const disabledColor = await dry.evaluate((button) => getComputedStyle(button).color);
-          expect(disabledColor).not.toBe(enabledStyle.color);
-          await expect(dry.getByText('Zapnout')).toHaveCSS('color', disabledColor);
           await expect(dry.getByText('Zapnout')).toHaveCSS('font-weight', '400');
-          const contrast = await disabledContrast(wash);
+          const contrast = await reasonContrast(reason);
           testInfo.annotations.push({
             type: 'Kontrast',
             description: `${theme} ${width}: ${contrast.toFixed(2)}:1`,

@@ -849,7 +849,8 @@ function RobotPanel({
               <>
                 {dockReasons.map((reason, index) => (
                   <p key={reason} id={`${dockReasonId}-${index}`} className="rb-dock-action-reason">
-                    {reason}
+                    <InfoIcon />
+                    <span>{reason}</span>
                   </p>
                 ))}
                 <ul className="rb-dock-actions" data-testid="robots-dock-actions">
