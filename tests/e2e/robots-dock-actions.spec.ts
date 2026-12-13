@@ -1,3 +1,4 @@
+/** Exercise dock controls and compare their rendered states against synthetic robot scenarios. */
 import { expect, test, type Locator } from '@playwright/test';
 
 /** Check the rendered reason's text bounds against the label, including when it wraps. */
@@ -22,25 +23,33 @@ async function expectAlignedReason(button: Locator, reason: Locator) {
   expect(text.fits).toBe(true);
 }
 
-/** Check that the reason sits in the action block, one row gap above the buttons, icon on its first line. */
+/** Check the panel against the tile grid and the reason against its first line and the buttons. */
 async function expectGroupedReason(reason: Locator, dock: Locator) {
   const layout = await reason.evaluate((text) => {
     const row = text.closest('p')!;
     const block = row.parentElement!;
     const list = block.querySelector('[data-testid="robots-dock-actions"]')!;
+    const panel = block.getBoundingClientRect();
+    const grid = block.parentElement!.querySelector('.rb-maint-grid')!.getBoundingClientRect();
     const range = document.createRange();
     range.selectNodeContents(text);
     const line = range.getClientRects()[0]!;
     const icon = row.querySelector('svg')!.getBoundingClientRect();
     return {
       blocked: block.getAttribute('data-blocked'),
+      panelEdges: [panel.left, panel.right],
+      gridEdges: [grid.left, grid.right],
       children: block.children.length,
       gap: list.getBoundingClientRect().top - row.getBoundingClientRect().bottom,
       rowGap: parseFloat(getComputedStyle(list).rowGap),
       iconOffset: (icon.top + icon.bottom) / 2 - (line.top + line.bottom) / 2,
     };
   });
-  await expect(dock.locator('xpath=..')).toHaveClass('rb-dock-action-block');
+  const block = dock.locator('xpath=..');
+  await expect(block).toHaveClass('rb-dock-action-block');
+  // A spread shadow paints outside the bounding box even when both edges match.
+  await expect(block).toHaveCSS('box-shadow', 'none');
+  expect(layout.panelEdges).toEqual(layout.gridEdges);
   expect(layout.blocked).toBe('true');
   expect(layout.children).toBe(2);
   expect(layout.gap).toBe(layout.rowGap);
@@ -115,7 +124,10 @@ for (const theme of ['light', 'dark']) {
   ] as const) {
     test(`snímky akcí doku ${theme} ${width}`, async ({ page }, testInfo) => {
       test.skip(testInfo.project.name !== 'desktop', 'Snímky se pořizují jednou.');
+      test.setTimeout(60_000); // Four full panel loads and screenshots share one test timeout.
       await page.setViewportSize({ width, height });
+      const section = page.getByTestId('robots-maint-dock');
+      const reasonIcon = section.locator('.rb-dock-action-reason > svg');
       const dock = page.getByTestId('robots-dock-actions');
       const dry = dock.getByTestId('robots-dock_mop_drying');
       const enabledBoxes: Array<{ x: number; width: number; height: number }> = [];
@@ -124,10 +136,16 @@ for (const theme of ['light', 'dark']) {
         ['docked', 'aktivni'],
         ['washing', 'bezi'],
         ['dock-error', 'neaktivni'],
+        ['default', 'neaktivni-nodock'],
       ] as const) {
         await page.goto(`/homebrain-roboti?robots=${scenario}&theme=${theme}`);
         await expect(dock).toBeVisible();
         await page.evaluate(() => document.fonts.ready);
+        // Bring the tiles into view before the checks so their icons paint before capture.
+        await dock.evaluate((list) =>
+          list.scrollIntoView({ block: 'center', behavior: 'instant' }),
+        );
+        await expect(section).toBeInViewport({ ratio: 1 });
         const wash = dock.getByTestId('robots-dock_mop_washing');
         const largest = width >= 800;
         if (largest) expect((await wash.boundingBox())!.height).toBeGreaterThanOrEqual(48);
@@ -151,25 +169,34 @@ for (const theme of ['light', 'dark']) {
           await expect(dry).toHaveAccessibleDescription('Dok právě pracuje');
           await expectAlignedReason(dry, page.getByText('Dok právě pracuje', { exact: true }));
         }
+        if (scenario !== 'docked') {
+          const colorSource =
+            scenario === 'dock-error'
+              ? section.getByTestId('robots-maint-dock-note')
+              : section.getByRole('heading', { name: 'Dok', exact: true });
+          await expect(colorSource).toBeVisible();
+          await expect(reasonIcon).toHaveCSS(
+            'color',
+            await colorSource.evaluate((element) => getComputedStyle(element).color),
+          );
+        }
         if (scenario === 'dock-error') {
-          const reasonText = 'Nejdřív vyřeš chybu doku';
-          const reason = page
-            .getByTestId('robots-maint-dock')
-            .getByText(reasonText, { exact: true });
+          await expect(section.getByTestId('robots-maint-dock-note')).toHaveText(
+            'Došla čistá voda',
+          );
+          await expect(section.getByTestId('robots-part-clean_water')).toContainText('Doplnit');
+        }
+        if (scenario === 'dock-error' || scenario === 'default') {
+          const reasonText =
+            scenario === 'dock-error' ? 'Nejdřív vyřeš chybu doku' : 'Robot není v doku';
+          const reason = section.getByText(reasonText, { exact: true });
           await expect(reason).toHaveCount(1);
-          const reasonIcon = page.locator('.rb-dock-action-reason > svg');
           await expect(reasonIcon).toBeVisible();
           await expect(reasonIcon).toHaveAttribute('aria-hidden', 'true');
           // Outlined "i": the ring must not be filled by the shared icon rule.
           await expect(reasonIcon.locator('circle').first()).toHaveCSS('fill', 'none');
           await expect(reasonIcon.locator('circle').first()).not.toHaveCSS('stroke', 'none');
           await expectGroupedReason(reason, dock);
-          const errorNote = page.getByTestId('robots-maint-dock-note');
-          await expect(errorNote).toBeVisible();
-          await expect(reasonIcon).toHaveCSS(
-            'color',
-            await errorNote.evaluate((note) => getComputedStyle(note).color),
-          );
           const buttons = dock.getByRole('button');
           await expect(buttons).toHaveCount(3);
           for (const [index, button] of (await buttons.all()).entries()) {
@@ -208,11 +235,10 @@ for (const theme of ['light', 'dark']) {
           const contrast = await reasonContrast(reason);
           testInfo.annotations.push({
             type: 'Kontrast',
-            description: `${theme} ${width}: ${contrast.toFixed(2)}:1`,
+            description: `${state} ${theme} ${width}: ${contrast.toFixed(2)}:1`,
           });
           expect(contrast).toBeGreaterThanOrEqual(4.5);
         }
-        await dock.scrollIntoViewIfNeeded();
         await page.screenshot({
           path: `test-results/robots-dock-actions/${state}-${theme}-${width}.png`,
           animations: 'disabled',

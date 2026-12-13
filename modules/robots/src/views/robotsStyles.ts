@@ -304,11 +304,12 @@ export const robotsStyles = `
 .rb-maint-summary { font-weight: 600; }
 .rb-care[data-rb-maint='ok'] .rb-maint-summary { color: var(--hb-ok); }
 .rb-care[data-rb-maint='warn'] .rb-maint-summary { color: var(--hb-warn); }
-.rb-care[data-rb-maint='crit'] .rb-maint-summary, .rb-maint-note, .rb-dock-action-reason > .rb-ico { color: var(--hb-crit); }
+.rb-care[data-rb-maint='crit'] .rb-maint-summary, .rb-maint-note,
+.rb-dock-action-reason[data-severity='error'] > .rb-ico { color: var(--hb-crit); }
 [data-theme='light'] .rb-care[data-rb-maint='warn'] .rb-maint-summary { color: #a35d00; }
 [data-theme='light'] .rb-care[data-rb-maint='crit'] .rb-maint-summary,
 [data-theme='light'] .rb-maint-note,
-[data-theme='light'] .rb-dock-action-reason > .rb-ico { color: #c4262c; }
+[data-theme='light'] .rb-dock-action-reason[data-severity='error'] > .rb-ico { color: #c4262c; }
 .rb-maint-group {
   --rb-dock-border-width: 1px;
   --rb-dock-padding-inline: 12px;
@@ -322,10 +323,10 @@ export const robotsStyles = `
 .rb-maint-note { font-size: 13px; font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
 /* Dock actions: the reason and the buttons it explains form one block, a row gap apart. */
 .rb-dock-action-block { display: grid; gap: 8px; margin: 0 0 14px; }
-/* Blocked: a tonal panel drawn as a spread shadow, so the buttons keep their enabled position and width. */
+/* Keep the tonal surface within the tile grid and preserve the enabled button width. */
 .rb-dock-action-block[data-blocked='true'] {
   margin: 18px 0 22px; padding-top: 2px; border-radius: 16px;
-  background: var(--hb-s2); box-shadow: 0 0 0 8px var(--hb-s2);
+  background: var(--hb-s2);
 }
 .rb-dock-actions { list-style: none; display: grid; gap: 8px; margin: 0; padding: 0; }
 .rb .rb-dock-action {
@@ -351,7 +352,7 @@ export const robotsStyles = `
   padding-inline: calc(var(--rb-dock-border-width) + var(--rb-dock-padding-inline)) var(--rb-dock-padding-inline);
 }
 /* The 18px glyph sits in a line-high box, so it centres on the first text line even when the reason wraps. */
-.rb-dock-action-reason > .rb-ico { width: 18px; height: 20px; justify-self: center; }
+.rb-dock-action-reason > .rb-ico { width: 18px; height: 20px; justify-self: center; color: var(--hb-t2); }
 .rb-dock-actions p { margin: 4px 0 0; padding-inline: 12px; font-size: 14px; color: var(--hb-t1); }
 .rb-maint-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .rb-maint-grid li { display: grid; min-width: 0; }

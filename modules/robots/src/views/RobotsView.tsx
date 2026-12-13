@@ -848,7 +848,12 @@ function RobotPanel({
             {group.id === 'dock' && dockActions.length > 0 && (
               <div className="rb-dock-action-block" data-blocked={dockReasons.length > 0}>
                 {dockReasons.map((reason, index) => (
-                  <p key={reason} id={`${dockReasonId}-${index}`} className="rb-dock-action-reason">
+                  <p
+                    key={reason}
+                    id={`${dockReasonId}-${index}`}
+                    className="rb-dock-action-reason"
+                    data-severity={robot.dockError ? 'error' : 'info'}
+                  >
                     <InfoIcon />
                     <span>{reason}</span>
                   </p>

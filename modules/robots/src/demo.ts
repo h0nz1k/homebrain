@@ -113,6 +113,7 @@ export function createRobotsDemo(nowMs: number, scenario: RobotsScenario = 'defa
   const mopKraken = ['standard', 'deep', 'deep_plus', 'fast', 'smart_mode', 'custom'];
   const modeKraken = ['vacuum', 'vac_and_mop', 'mop'];
   const atDock = ['docked', 'emptying', 'washing', 'drying', 'dock-error'].includes(scenario);
+  const cleanWaterEmpty = scenario === 'water' || scenario === 'dock-error';
   const dockStatus =
     scenario === 'emptying'
       ? 'emptying_the_bin'
@@ -154,12 +155,9 @@ export function createRobotsDemo(nowMs: number, scenario: RobotsScenario = 'defa
       room: 'Kuchyně',
       progress: atDock ? null : 38,
       error: 'none',
-      dock: scenario === 'water' || scenario === 'dock-error' ? 'water_empty' : 'ok',
+      dock: cleanWaterEmpty ? 'water_empty' : 'ok',
       hours: [279, 173, 129, 2.9, 11, null],
-      tanks:
-        scenario === 'water'
-          ? ['on', 'off', 'off', 'off']
-          : (['off', 'off', 'off', 'off'] as const),
+      tanks: [cleanWaterEmpty ? 'on' : 'off', 'off', 'off', 'off'],
       mode: 'vac_and_mop',
     },
     {
