@@ -79,6 +79,7 @@ for (const theme of ['light', 'dark']) {
           const disabledColor = await dry.evaluate((button) => getComputedStyle(button).color);
           expect(disabledColor).not.toBe(enabledColor);
           await expect(dry.getByText('Zapnout')).toHaveCSS('color', disabledColor);
+          await expect(dry.getByText('Zapnout')).toHaveCSS('font-weight', '400');
           const contrast = await wash.evaluate((button) => {
             const style = getComputedStyle(button);
             const luminance = (color: string) => {

@@ -321,8 +321,8 @@ export const robotsStyles = `
 }
 .rb .rb-dock-action[data-running='true'] { background: color-mix(in srgb, var(--hb-ac) 18%, var(--hb-s1)); }
 .rb .rb-dock-action strong { margin-inline-start: auto; }
-.rb .rb-dock-action:disabled { opacity: 1; background: var(--hb-s2); border-color: transparent; color: var(--hb-t3); }
-.rb .rb-dock-action:disabled strong { color: inherit; }
+.rb .rb-dock-action:disabled { opacity: 1; background: var(--hb-s2); border-color: transparent; color: var(--hb-t3); font-weight: 400; }
+.rb .rb-dock-action:disabled strong { color: inherit; font-weight: inherit; }
 .rb-dock-action-reason { margin: 0 0 8px; padding-inline: 12px; font-size: 14px; color: var(--hb-t1); }
 .rb-dock-actions p { margin: 4px 0 0; padding-inline: 12px; font-size: 14px; color: var(--hb-t1); }
 .rb-maint-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
