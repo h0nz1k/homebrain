@@ -23,6 +23,14 @@ test('ruční akce doku vyžaduje potvrzení a zobrazí stav u tlačítka', asyn
   await stopConfirm.getByRole('button', { name: 'Odeslat' }).click();
   await expect(dust).toBeEnabled();
   await expect(dock.getByRole('status')).toHaveText('Příkaz odeslán.');
+
+  await page.goto('/homebrain-roboti?robots=default');
+  const reason = 'Robot není v doku';
+  await expect(
+    page.getByTestId('robots-maint-dock').getByText(reason, { exact: true }),
+  ).toHaveCount(1);
+  await expect(dust).toBeDisabled();
+  await expect(dust).toHaveAccessibleDescription(reason);
 });
 
 for (const theme of ['light', 'dark']) {
@@ -35,6 +43,8 @@ for (const theme of ['light', 'dark']) {
       test.skip(testInfo.project.name !== 'desktop', 'Snímky se pořizují jednou.');
       await page.setViewportSize({ width, height });
       const dock = page.getByTestId('robots-dock-actions');
+      const dry = dock.getByTestId('robots-dock_mop_drying');
+      let enabledColor = '';
       for (const [scenario, state] of [
         ['docked', 'pripraveno'],
         ['washing', 'bezi'],
@@ -45,10 +55,30 @@ for (const theme of ['light', 'dark']) {
         const wash = dock.getByTestId('robots-dock_mop_washing');
         const largest = width >= 800;
         if (largest) expect((await wash.boundingBox())!.height).toBeGreaterThanOrEqual(48);
-        if (scenario === 'washing') await expect(wash).toHaveText('Pere mop…Zastavit');
+        if (scenario === 'docked') {
+          enabledColor = await dry.evaluate((button) => getComputedStyle(button).color);
+        }
+        if (scenario === 'washing') {
+          await expect(wash).toHaveText('Pere mop…Zastavit');
+          await expect(wash).toBeEnabled();
+          await expect(wash).toHaveAccessibleDescription('');
+          await expect(dry).toHaveAccessibleDescription('Dok právě pracuje');
+        }
         if (scenario === 'dock-error') {
-          await expect(wash).toBeDisabled();
-          await expect(wash).toHaveAccessibleDescription('Nejdřív vyřeš chybu doku');
+          const reason = 'Nejdřív vyřeš chybu doku';
+          await expect(
+            page.getByTestId('robots-maint-dock').getByText(reason, { exact: true }),
+          ).toHaveCount(1);
+          const buttons = dock.getByRole('button');
+          await expect(buttons).toHaveCount(3);
+          for (const button of await buttons.all()) {
+            await expect(button).toBeDisabled();
+            await expect(button).toHaveAccessibleDescription(reason);
+            await expect(button).toHaveCSS('border-top-color', 'rgba(0, 0, 0, 0)');
+          }
+          const disabledColor = await dry.evaluate((button) => getComputedStyle(button).color);
+          expect(disabledColor).not.toBe(enabledColor);
+          await expect(dry.getByText('Zapnout')).toHaveCSS('color', disabledColor);
           const contrast = await wash.evaluate((button) => {
             const style = getComputedStyle(button);
             const luminance = (color: string) => {

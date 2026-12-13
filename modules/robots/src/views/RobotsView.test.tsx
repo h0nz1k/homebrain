@@ -231,8 +231,12 @@ it.each([
   const dock = await screen.findByTestId('robots-dock-actions');
   const buttons = dock.querySelectorAll('button');
   expect(buttons).toHaveLength(3);
-  for (const button of buttons) expect(button.disabled).toBe(disabled);
-  if (reason) expect(dock.textContent).toContain(reason);
+  const note = reason ? screen.getByText(reason, { exact: true }) : null;
+  if (note) expect(dock.previousElementSibling).toBe(note);
+  for (const button of buttons) {
+    expect(button.disabled).toBe(disabled);
+    expect(button.getAttribute('aria-describedby')).toBe(note?.id ?? null);
+  }
 });
 
 it.each([

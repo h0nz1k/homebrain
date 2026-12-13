@@ -1,5 +1,13 @@
 /** Renders live robot controls and maintenance using the selected slot’s bindings. */
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import type { ModuleViewProps } from '@homebrain/ha-client';
 import {
   Button,
@@ -459,6 +467,12 @@ function RobotPanel({
     vectorOn,
   );
   const canAct = !!connection && robot.available;
+  const dockReasonId = useId();
+  const dockControls = dockActions.map((action) => ({
+    action,
+    reason: dockActionBlockReason(robot, action) ?? (!canAct ? 'Akce není dostupná' : null),
+  }));
+  const dockReasons = [...new Set(dockControls.flatMap(({ reason }) => (reason ? [reason] : [])))];
   const vmap = vector?.available ? vector.map : null;
   const rooms = useMemo(() => {
     if (!vmap) return robot.rooms;
@@ -832,38 +846,44 @@ function RobotPanel({
               )}
             </div>
             {group.id === 'dock' && dockActions.length > 0 && (
-              <ul className="rb-dock-actions" data-testid="robots-dock-actions">
-                {dockActions.map((action) => {
-                  const running = robot.dockSwitchStates[action] === 'on';
-                  const label = DOCK_ACTION_LABELS[action];
-                  const reason =
-                    dockActionBlockReason(robot, action) ?? (!canAct ? 'Akce není dostupná' : null);
-                  const feedback = dockFeedback[action];
-                  const inFlight = sending && confirm?.dockAction === action;
-                  return (
-                    <li key={action}>
-                      <Button
-                        className="rb-dock-action"
-                        data-testid={`robots-${action}`}
-                        data-running={running}
-                        disabled={!!reason || sending}
-                        loading={inFlight}
-                        icon={<DockActionIcon action={action} />}
-                        aria-describedby={reason ? `rb-${action}-reason` : undefined}
-                        onClick={() => askDockAction(action)}
-                      >
-                        <span>{running ? label.running : label.start}</span>
-                        {running && <strong>{label.stop}</strong>}
-                        {!running && action === 'dock_mop_drying' && <strong>Zapnout</strong>}
-                      </Button>
-                      {reason && <p id={`rb-${action}-reason`}>{reason}</p>}
-                      {(feedback || inFlight) && (
-                        <p role="status">{inFlight ? 'Odesílám…' : feedback}</p>
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
+              <>
+                {dockReasons.map((reason, index) => (
+                  <p key={reason} id={`${dockReasonId}-${index}`} className="rb-dock-action-reason">
+                    {reason}
+                  </p>
+                ))}
+                <ul className="rb-dock-actions" data-testid="robots-dock-actions">
+                  {dockControls.map(({ action, reason }) => {
+                    const running = robot.dockSwitchStates[action] === 'on';
+                    const label = DOCK_ACTION_LABELS[action];
+                    const feedback = dockFeedback[action];
+                    const inFlight = sending && confirm?.dockAction === action;
+                    return (
+                      <li key={action}>
+                        <Button
+                          className="rb-dock-action"
+                          data-testid={`robots-${action}`}
+                          data-running={running}
+                          disabled={!!reason || sending}
+                          loading={inFlight}
+                          icon={<DockActionIcon action={action} />}
+                          aria-describedby={
+                            reason ? `${dockReasonId}-${dockReasons.indexOf(reason)}` : undefined
+                          }
+                          onClick={() => askDockAction(action)}
+                        >
+                          <span>{running ? label.running : label.start}</span>
+                          {running && <strong>{label.stop}</strong>}
+                          {!running && action === 'dock_mop_drying' && <strong>Zapnout</strong>}
+                        </Button>
+                        {(feedback || inFlight) && (
+                          <p role="status">{inFlight ? 'Odesílám…' : feedback}</p>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </>
             )}
             {group.items.length > 0 && (
               <ul className="rb-maint-grid">
