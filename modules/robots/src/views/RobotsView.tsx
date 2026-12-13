@@ -846,7 +846,7 @@ function RobotPanel({
               )}
             </div>
             {group.id === 'dock' && dockActions.length > 0 && (
-              <>
+              <div className="rb-dock-action-block" data-blocked={dockReasons.length > 0}>
                 {dockReasons.map((reason, index) => (
                   <p key={reason} id={`${dockReasonId}-${index}`} className="rb-dock-action-reason">
                     <InfoIcon />
@@ -884,7 +884,7 @@ function RobotPanel({
                     );
                   })}
                 </ul>
-              </>
+              </div>
             )}
             {group.items.length > 0 && (
               <ul className="rb-maint-grid">

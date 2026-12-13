@@ -22,6 +22,31 @@ async function expectAlignedReason(button: Locator, reason: Locator) {
   expect(text.fits).toBe(true);
 }
 
+/** Check that the reason sits in the action block, one row gap above the buttons, icon on its first line. */
+async function expectGroupedReason(reason: Locator, dock: Locator) {
+  const layout = await reason.evaluate((text) => {
+    const row = text.closest('p')!;
+    const block = row.parentElement!;
+    const list = block.querySelector('[data-testid="robots-dock-actions"]')!;
+    const range = document.createRange();
+    range.selectNodeContents(text);
+    const line = range.getClientRects()[0]!;
+    const icon = row.querySelector('svg')!.getBoundingClientRect();
+    return {
+      blocked: block.getAttribute('data-blocked'),
+      children: block.children.length,
+      gap: list.getBoundingClientRect().top - row.getBoundingClientRect().bottom,
+      rowGap: parseFloat(getComputedStyle(list).rowGap),
+      iconOffset: (icon.top + icon.bottom) / 2 - (line.top + line.bottom) / 2,
+    };
+  });
+  await expect(dock.locator('xpath=..')).toHaveClass('rb-dock-action-block');
+  expect(layout.blocked).toBe('true');
+  expect(layout.children).toBe(2);
+  expect(layout.gap).toBe(layout.rowGap);
+  expect(Math.abs(layout.iconOffset)).toBeLessThanOrEqual(1);
+}
+
 /** Measure the visible reason's text contrast against its nearest solid surface. */
 async function reasonContrast(reason: Locator) {
   return reason.evaluate((element) => {
@@ -93,6 +118,8 @@ for (const theme of ['light', 'dark']) {
       await page.setViewportSize({ width, height });
       const dock = page.getByTestId('robots-dock-actions');
       const dry = dock.getByTestId('robots-dock_mop_drying');
+      const enabledBoxes: Array<{ x: number; width: number; height: number }> = [];
+      let enabledRadius = '';
       for (const [scenario, state] of [
         ['docked', 'aktivni'],
         ['washing', 'bezi'],
@@ -110,6 +137,8 @@ for (const theme of ['light', 'dark']) {
           for (const button of await buttons.all()) {
             await expect(button).toBeEnabled();
             await expect(button).toHaveCSS('opacity', '1');
+            enabledBoxes.push((await button.boundingBox())!);
+            enabledRadius = await button.evaluate((b) => getComputedStyle(b).borderRadius);
           }
         }
         if (scenario === 'washing') {
@@ -131,6 +160,10 @@ for (const theme of ['light', 'dark']) {
           const reasonIcon = page.locator('.rb-dock-action-reason > svg');
           await expect(reasonIcon).toBeVisible();
           await expect(reasonIcon).toHaveAttribute('aria-hidden', 'true');
+          // Outlined "i": the ring must not be filled by the shared icon rule.
+          await expect(reasonIcon.locator('circle').first()).toHaveCSS('fill', 'none');
+          await expect(reasonIcon.locator('circle').first()).not.toHaveCSS('stroke', 'none');
+          await expectGroupedReason(reason, dock);
           const errorNote = page.getByTestId('robots-maint-dock-note');
           await expect(errorNote).toBeVisible();
           await expect(reasonIcon).toHaveCSS(
@@ -139,12 +172,20 @@ for (const theme of ['light', 'dark']) {
           );
           const buttons = dock.getByRole('button');
           await expect(buttons).toHaveCount(3);
-          for (const button of await buttons.all()) {
+          for (const [index, button] of (await buttons.all()).entries()) {
             await expect(button).toBeDisabled();
             await expect(button).toHaveAccessibleDescription(reasonText);
+            // Still a button: the enabled shape and size with a quiet neutral outline, no fill.
+            const box = (await button.boundingBox())!;
+            const enabled = enabledBoxes[index]!;
+            expect(box.x).toBe(enabled.x);
+            expect(box.width).toBe(enabled.width);
+            expect(box.height).toBe(enabled.height);
             await expect(button).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
-            await expect(button).toHaveCSS('border-top-color', 'rgba(0, 0, 0, 0)');
-            await expect(button).not.toHaveCSS('border-top-style', 'dashed');
+            await expect(button).toHaveCSS('border-top-style', 'solid');
+            await expect(button).toHaveCSS('border-top-width', '1px');
+            await expect(button).not.toHaveCSS('border-top-color', 'rgba(0, 0, 0, 0)');
+            await expect(button).toHaveCSS('border-radius', enabledRadius);
             await expect(button).toHaveCSS('box-shadow', 'none');
             await expect(button).toHaveCSS('cursor', 'not-allowed');
             await expect(button).toHaveCSS('font-weight', '400');
@@ -154,7 +195,16 @@ for (const theme of ['light', 'dark']) {
             await expect(button.locator('.hb-icon')).toHaveCSS('opacity', '1');
             await expectAlignedReason(button, reason);
           }
-          await expect(dry.getByText('Zapnout')).toHaveCSS('font-weight', '400');
+          // „Zapnout" stays inside the button, at its trailing edge, and dims with it.
+          const toggle = dry.getByText('Zapnout');
+          await expect(toggle).toHaveCSS('font-weight', '400');
+          await expect(toggle).toHaveCSS(
+            'color',
+            await dry.evaluate((b) => getComputedStyle(b).color),
+          );
+          const dryBox = (await dry.boundingBox())!;
+          const toggleBox = (await toggle.boundingBox())!;
+          expect(dryBox.x + dryBox.width - (toggleBox.x + toggleBox.width)).toBeLessThanOrEqual(14);
           const contrast = await reasonContrast(reason);
           testInfo.annotations.push({
             type: 'Kontrast',

@@ -233,6 +233,10 @@ it.each([
   expect(buttons).toHaveLength(3);
   const note = reason ? screen.getByText(reason, { exact: true }).closest('p') : null;
   if (reason) expect(dock.previousElementSibling).toBe(note);
+  const block = dock.parentElement!;
+  expect(block.className).toBe('rb-dock-action-block');
+  expect(block.getAttribute('data-blocked')).toBe(String(!!reason));
+  expect(note?.querySelector('circle')?.getAttribute('fill') ?? 'none').toBe('none');
   for (const button of buttons) {
     expect(button.disabled).toBe(disabled);
     expect(button.getAttribute('aria-describedby')).toBe(note?.id ?? null);

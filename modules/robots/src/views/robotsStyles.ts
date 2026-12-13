@@ -314,12 +314,20 @@ export const robotsStyles = `
   --rb-dock-padding-inline: 12px;
   --rb-dock-icon-width: 20px;
   --rb-dock-gap: 8px;
+  --rb-dock-off-outline: color-mix(in srgb, var(--hb-t1) 60%, transparent);
 }
 .rb-maint-group + .rb-maint-group { margin-top: 16px; }
 .rb-maint-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 10px; margin-bottom: 8px; }
 .rb-maint-head h4 { margin: 0; font-size: 13px; font-weight: 600; color: var(--hb-t2); }
 .rb-maint-note { font-size: 13px; font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
-.rb-dock-actions { list-style: none; display: grid; gap: 8px; margin: 0 0 12px; padding: 0; }
+/* Dock actions: the reason and the buttons it explains form one block, a row gap apart. */
+.rb-dock-action-block { display: grid; gap: 8px; margin: 0 0 14px; }
+/* Blocked: a tonal panel drawn as a spread shadow, so the buttons keep their enabled position and width. */
+.rb-dock-action-block[data-blocked='true'] {
+  margin: 18px 0 22px; padding-top: 2px; border-radius: 16px;
+  background: var(--hb-s2); box-shadow: 0 0 0 8px var(--hb-s2);
+}
+.rb-dock-actions { list-style: none; display: grid; gap: 8px; margin: 0; padding: 0; }
 .rb .rb-dock-action {
   display: flex; justify-content: flex-start; width: 100%; min-height: 48px;
   padding: 8px var(--rb-dock-padding-inline); gap: var(--rb-dock-gap); white-space: normal; text-align: left; font-size: 14px;
@@ -331,18 +339,19 @@ export const robotsStyles = `
 .rb .rb-dock-action[data-running='true'] { background: color-mix(in srgb, var(--hb-ac) 18%, var(--hb-s1)); }
 .rb .rb-dock-action strong { margin-inline-start: auto; }
 .rb .rb-dock-action:disabled { opacity: 1; background: var(--hb-s2); border-color: transparent; color: var(--hb-t3); font-weight: 400; }
+/* Inactive = Material 3 disabled outlined button: same shape, neutral outline, content at 38 %. */
 .rb .rb-dock-action:disabled:not([data-running='true'], [aria-busy='true']) {
-  opacity: .38; color: var(--hb-t1); background: transparent; box-shadow: none; cursor: not-allowed;
+  opacity: .38; color: var(--hb-t1); background: transparent; border-color: var(--rb-dock-off-outline);
+  box-shadow: none; cursor: not-allowed;
 }
 .rb .rb-dock-action:disabled strong { color: inherit; font-weight: inherit; }
 .rb-dock-action-reason {
   display: grid; grid-template-columns: var(--rb-dock-icon-width) minmax(0, 1fr); gap: var(--rb-dock-gap);
-  margin: 0 0 8px; font-size: 14px; color: var(--hb-t1);
+  margin: 0; font-size: 14px; line-height: 20px; color: var(--hb-t1);
   padding-inline: calc(var(--rb-dock-border-width) + var(--rb-dock-padding-inline)) var(--rb-dock-padding-inline);
 }
-.rb-dock-action-reason > .rb-ico {
-  width: 16px; height: 16px; justify-self: center; margin-top: 2px;
-}
+/* The 18px glyph sits in a line-high box, so it centres on the first text line even when the reason wraps. */
+.rb-dock-action-reason > .rb-ico { width: 18px; height: 20px; justify-self: center; }
 .rb-dock-actions p { margin: 4px 0 0; padding-inline: 12px; font-size: 14px; color: var(--hb-t1); }
 .rb-maint-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .rb-maint-grid li { display: grid; min-width: 0; }

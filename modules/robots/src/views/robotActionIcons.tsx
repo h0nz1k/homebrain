@@ -56,12 +56,16 @@ export function PlusIcon() {
   );
 }
 
+/**
+ * Outlined "i" for hints and details. The ring carries its own `fill="none"`: the shared
+ * `.rb-ico { fill: currentColor }` rule beats a presentation attribute on the SVG root.
+ */
 export function InfoIcon() {
   return (
-    <svg viewBox={VB} className="rb-ico" aria-hidden="true" fill="none">
-      <circle cx="12" cy="12" r="8.5" stroke="currentColor" strokeWidth={SW} />
-      <path d="M12 11v6" stroke="currentColor" strokeWidth={SW} strokeLinecap="round" />
-      <circle cx="12" cy="7.8" r="1.1" fill="currentColor" />
+    <svg viewBox={VB} className="rb-ico" aria-hidden="true">
+      <circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" strokeWidth={SW} />
+      <path d="M12 11v6" fill="none" stroke="currentColor" strokeWidth={SW} strokeLinecap="round" />
+      <circle cx="12" cy="7.8" r="1.1" fill="currentColor" stroke="none" />
     </svg>
   );
 }
