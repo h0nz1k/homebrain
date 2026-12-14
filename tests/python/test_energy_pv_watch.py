@@ -117,6 +117,7 @@ def test_each_rule_pending_active_clear():
         state,
     )
     assert views["string_dead"].state == "ok"
+    assert views["string_dead"].title == "✓ řetězce bez výpadku"
 
     views, state = _run([(0, {"inverter": "Fault Mode"})])
     assert views["inverter_state"].state == "pending"
@@ -128,7 +129,7 @@ def test_each_rule_pending_active_clear():
     assert views["inverter_state"].state == "active"
     views, _state = _run([(11, {"inverter": "Normal (On-Grid)"})], state)
     assert views["inverter_state"].state == "ok"
-    assert views["inverter_state"].title == "✓ normální provoz"
+    assert views["inverter_state"].title == "✓ střídač OK"
 
 
 def test_offgrid_notice_and_info_modes_do_not_notify_by_themselves():

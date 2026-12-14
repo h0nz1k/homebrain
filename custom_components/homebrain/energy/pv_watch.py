@@ -440,7 +440,7 @@ def _rule_string(sample: PvSample, st: RuleState, cfg: PvWatchThresholds) -> Rul
             return _view("string_dead", "night", title="— v noci se nehlídá")
         if sample.string1_w is None or sample.string2_w is None:
             return _view("string_dead", "ok", title="— bez aktuálních dat")
-        return _view("string_dead", "ok", title="✓ oba řetězce vyrábí")
+        return _view("string_dead", "ok", title="✓ řetězce bez výpadku")
     phase = _hold(
         st,
         sample.now,
@@ -479,7 +479,7 @@ def _rule_string(sample: PvSample, st: RuleState, cfg: PvWatchThresholds) -> Rul
         )
     if day is False:
         return _view("string_dead", "night", title="— v noci se nehlídá")
-    return _view("string_dead", "ok", title="✓ oba řetězce vyrábí")
+    return _view("string_dead", "ok", title="✓ řetězce bez výpadku")
 
 
 def _dead_string(sample: PvSample, cfg: PvWatchThresholds) -> tuple[int, float] | None:
@@ -556,7 +556,7 @@ def _inverter_ok(mode: str) -> str:
     if mode in ("", "unknown", "unavailable", "none"):
         return "— bez aktuálních dat"
     if mode == "Normal (On-Grid)":
-        return "✓ normální provoz"
+        return "✓ střídač OK"
     if mode == "Wait Mode":
         return "Čeká (Wait Mode)"
     if mode == "Flash Mode":

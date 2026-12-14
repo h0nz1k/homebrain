@@ -24,6 +24,8 @@ describe('PvWatchCard', () => {
     const card = screen.getByTestId('pv-watch');
     expect(card.textContent).toContain('Hlídání výroby');
     expect(card.textContent).toContain(text);
+    expect(card.textContent).not.toContain('oba řetězce vyrábí');
+    expect(card.textContent).not.toContain('normální provoz');
     expect(card.querySelectorAll('li')).toHaveLength(4);
   });
 
@@ -31,6 +33,8 @@ describe('PvWatchCard', () => {
     const { container } = render(<PvWatchCard watch={pvWatchDemo('no_production', NOW)} />);
     const states = [...container.querySelectorAll('li')].map((li) => li.getAttribute('data-state'));
     expect(states).toEqual(['ok', 'active', 'ok', 'ok']);
+    expect(container.textContent).toContain('✓ řetězce bez výpadku');
+    expect(container.textContent).toContain('✓ střídač OK');
     expect(container.querySelector('[data-state="active"]')?.textContent).toContain(
       'Příčinou může být sníh na panelech nebo závada.',
     );

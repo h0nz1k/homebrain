@@ -24,6 +24,7 @@ export const energyStyles = `
 .en-pvwatch li{font-size:13px;line-height:1.35;color:var(--hb-t2);min-width:min(100%,16rem)}
 .en-pvwatch li b{font-weight:600;color:var(--hb-t1)}
 .en-pvwatch li[data-state='active'] b{color:var(--hb-warn)}
+.en-pvwatch li[data-state='active'] b::before{content:'⚠\u00a0'}
 .en-pvwatch li[data-severity='critical'] b{color:var(--hb-err,var(--hb-warn))}
 .en-textin{width:100%;box-sizing:border-box;margin-top:8px;padding:8px 10px;border:1px solid var(--hb-b1);border-radius:8px;background:var(--hb-s2);color:var(--hb-t1);font:inherit}
 .en-grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:12px;align-items:stretch}
