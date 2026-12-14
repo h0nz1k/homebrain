@@ -315,7 +315,7 @@ export const robotsStyles = `
   --rb-dock-padding-inline: 12px;
   --rb-dock-icon-width: 20px;
   --rb-dock-gap: 8px;
-  --rb-dock-off-outline: color-mix(in srgb, var(--hb-t1) 60%, transparent);
+  --rb-dock-off-outline: color-mix(in srgb, var(--hb-t1) 40%, transparent);
 }
 .rb-maint-group + .rb-maint-group { margin-top: 16px; }
 .rb-maint-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 10px; margin-bottom: 8px; }
@@ -323,10 +323,15 @@ export const robotsStyles = `
 .rb-maint-note { font-size: 13px; font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
 /* Dock actions: the reason and the buttons it explains form one block, a row gap apart. */
 .rb-dock-action-block { display: grid; gap: 8px; margin: 0 0 14px; }
-/* Keep the tonal surface within the tile grid and preserve the enabled button width. */
+/* Inset the blocked controls without extending the tonal surface beyond the tile grid. */
 .rb-dock-action-block[data-blocked='true'] {
-  margin: 18px 0 22px; padding-top: 2px; border-radius: 16px;
+  margin: 18px 0 22px; padding: 2px 8px 8px; border-radius: 16px;
   background: var(--hb-s2);
+}
+/* A reason can also apply to just some actions. Keep the others, including Stop, full width. */
+.rb-dock-action-block[data-blocked='true']:has(button:enabled, [data-running='true']) {
+  padding: 2px 0 0;
+  --rb-dock-off-outline: color-mix(in srgb, var(--hb-t1) 60%, transparent);
 }
 .rb-dock-actions { list-style: none; display: grid; gap: 8px; margin: 0; padding: 0; }
 .rb .rb-dock-action {
