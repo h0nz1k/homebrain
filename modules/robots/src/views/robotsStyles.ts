@@ -328,9 +328,16 @@ export const robotsStyles = `
   margin: 18px 0 22px; padding: 12px; border-radius: 32px;
   background: var(--hb-s2);
 }
-[data-theme='dark'] .rb-dock-action-block[data-blocked='true']:not(:has(button:enabled, [data-running='true'])) {
+[data-theme='light'] .rb-dock-action-block[data-blocked='true']:not(:has(button:enabled, [data-running='true'])) {
   outline: 1px solid var(--hb-s3);
   outline-offset: -1px;
+}
+[data-theme='dark'] .rb-dock-action-block[data-blocked='true']:not(:has(button:enabled, [data-running='true'])) {
+  outline: 1px solid var(--hb-b2);
+  outline-offset: -1px;
+}
+.rb-dock-action-block[data-blocked='true']:not(:has(button:enabled, [data-running='true'])) button:disabled {
+  border-style: dashed;
 }
 /* A reason can also apply to just some actions. Keep the others, including Stop, full width. */
 .rb-dock-action-block[data-blocked='true']:has(button:enabled, [data-running='true']) {

@@ -219,7 +219,7 @@ for (const theme of ['light', 'dark']) {
             expect(box.width).toBeGreaterThanOrEqual(enabled.width - 24);
             expect(box.height).toBe(enabled.height);
             await expect(button).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
-            await expect(button).toHaveCSS('border-top-style', 'solid');
+            await expect(button).toHaveCSS('border-top-style', 'dashed');
             await expect(button).toHaveCSS('border-top-width', '1px');
             await expect(button).not.toHaveCSS('border-top-color', 'rgba(0, 0, 0, 0)');
             await expect(button).toHaveCSS('border-radius', enabledRadius);
