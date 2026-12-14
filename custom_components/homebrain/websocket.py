@@ -9,6 +9,7 @@ from homeassistant.core import HomeAssistant, callback
 from .bindings import get_bindings, is_valid_key, validate_binding
 from .const import BINDING_MODULES, DOMAIN
 from .modules import entry_disabled_modules, unavailable_modules
+from .robots.discovery import add_dock_action_bindings
 from .roles import (
     ASSIGNABLE_ROLES,
     CONF_ROLES,
@@ -45,6 +46,15 @@ def websocket_get_session(
     )
 
 
+def _panel_bindings(
+    hass: HomeAssistant, bindings: dict[str, dict[str, str]]
+) -> dict[str, dict[str, str]]:
+    """Include registry-derived dock controls when serving options to the panel."""
+    if robots := bindings.get("robots"):
+        add_dock_action_bindings(hass, robots)
+    return bindings
+
+
 @websocket_api.websocket_command({vol.Required("type"): "homebrain/bindings/get"})
 @require_dnes_access
 @callback
@@ -58,7 +68,7 @@ def websocket_get_bindings(
     if not (entries := hass.config_entries.async_entries(DOMAIN)):
         connection.send_error(msg["id"], "not_found", "HomeBrain is not configured")
         return
-    connection.send_result(msg["id"], get_bindings(entries[0]))
+    connection.send_result(msg["id"], _panel_bindings(hass, get_bindings(entries[0])))
 
 
 @websocket_api.websocket_command(
@@ -102,7 +112,7 @@ def websocket_set_bindings(
             values[key] = value
     bindings[module] = values
     hass.config_entries.async_update_entry(entry, options={**entry.options, "bindings": bindings})
-    connection.send_result(msg["id"], get_bindings(entry))
+    connection.send_result(msg["id"], _panel_bindings(hass, get_bindings(entry)))
 
 
 @websocket_api.websocket_command({vol.Required("type"): "homebrain/roles/get"})

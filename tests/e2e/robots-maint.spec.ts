@@ -7,7 +7,7 @@ import { expect, test, type Page } from '@playwright/test';
 async function tiles(page: Page, group: 'robot' | 'dock') {
   return page
     .getByTestId(`robots-maint-${group}`)
-    .locator('li')
+    .locator('.rb-maint-grid > li')
     .evaluateAll((items) => items.map((li) => li.getAttribute('data-testid')));
 }
 

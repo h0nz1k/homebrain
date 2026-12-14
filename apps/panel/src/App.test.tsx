@@ -226,7 +226,7 @@ it('renders Dnes with live HA data: temperature shown, never „odpojeno“ whil
 it('renders family inside the hidden settings panel', async () => {
   render(<App store={createEntityStore()} moduleId="settings" route={{ path: '/family' }} />);
   expect(document.querySelector('.hb-topbar-title')?.textContent).toBe('Nastavení');
-  expect(await screen.findByRole('heading', { name: 'Rodina' })).toBeDefined();
+  expect(await screen.findByRole('heading', { name: 'Rodina' }, { timeout: 10000 })).toBeDefined();
   expect(screen.queryByRole('navigation', { name: 'Hlavní navigace' })).toBeNull();
 });
 

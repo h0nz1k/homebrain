@@ -1,3 +1,4 @@
+/** Plans and validates the robot panel’s direct Home Assistant service calls. */
 import type { ConnectionLike } from '@homebrain/ha-client';
 import { ServiceNotAllowedError } from '@homebrain/ha-client';
 import { RESOLVABLE_DOCK_ERROR_CODES } from './errors.js';
@@ -12,6 +13,8 @@ export const ROBOT_SERVICE_ALLOWLIST = [
   'select.select_option',
   // Roborock „reset consumable“ buttons (Údržba → návod → Hotovo, vynulovat počítadlo).
   'button.press',
+  'switch.turn_on',
+  'switch.turn_off',
 ] as const;
 export type RobotService = (typeof ROBOT_SERVICE_ALLOWLIST)[number];
 
@@ -290,14 +293,75 @@ export function planResetCounter(button: string, vacuum: string, part: string): 
   return [{ service: 'button.press', entityId: button, summary: `Vynulovat počítadlo: ${part}` }];
 }
 
+/** Binding suffixes for the only switches the Roboti panel can operate. */
+export const DOCK_ACTION_KEYS = [
+  'dock_dust_emptying',
+  'dock_mop_washing',
+  'dock_mop_drying',
+] as const;
+export type DockAction = (typeof DOCK_ACTION_KEYS)[number];
+export type DockSwitchBindings = Partial<Record<DockAction, string>>;
+
+/** Czech controls and confirmation sentences for each discovered switch. */
+export const DOCK_ACTION_LABELS = {
+  dock_dust_emptying: {
+    start: 'Vysypat prach',
+    running: 'Vysypává…',
+    stop: 'Zastavit',
+    on: 'Dok vysype prachovou nádobku robota.',
+    off: 'Dok zastaví vysypávání prachu.',
+  },
+  dock_mop_washing: {
+    start: 'Umýt mop',
+    running: 'Pere mop…',
+    stop: 'Zastavit',
+    on: 'Dok umyje mop robota.',
+    off: 'Dok zastaví mytí mopu.',
+  },
+  dock_mop_drying: {
+    start: 'Sušit mop',
+    running: 'Suší mop',
+    stop: 'Vypnout',
+    on: 'Dok zapne sušení mopu.',
+    off: 'Dok vypne sušení mopu.',
+  },
+} as const;
+
+/** Require an exact discovery binding for this robot, regardless of the switch's localized ID. */
+export function isRobotDockSwitch(entityId: string, dockSwitches: DockSwitchBindings): boolean {
+  return (
+    /^switch\.[a-z0-9_]+$/.test(entityId) &&
+    DOCK_ACTION_KEYS.some((key) => dockSwitches[key] === entityId)
+  );
+}
+
+/** Plan a single explicit start or stop on a discovered dock switch. */
+export function planDockAction(
+  action: DockAction,
+  turnOn: boolean,
+  dockSwitches: DockSwitchBindings,
+): ServiceCallPlan[] {
+  const entityId = dockSwitches[action];
+  if (!entityId || !isRobotDockSwitch(entityId, dockSwitches)) return [];
+  return [
+    {
+      service: turnOn ? 'switch.turn_on' : 'switch.turn_off',
+      entityId,
+      summary: DOCK_ACTION_LABELS[action][turnOn ? 'on' : 'off'],
+    },
+  ];
+}
+
 /**
  * Sends the plan in order through HA `call_service`; rejects anything off the allowlist.
  * `button.press` additionally needs `vacuums` (the configured robots) and a reset-button target.
+ * Switch calls require the current robot’s discovery bindings and carry no service data.
  */
 export async function runPlan(
   connection: ConnectionLike,
   plan: ServiceCallPlan[],
   vacuums: readonly string[] = [],
+  dockSwitches: DockSwitchBindings = {},
 ): Promise<void> {
   const allowed = new Set<string>(ROBOT_SERVICE_ALLOWLIST);
   for (const step of plan) {
@@ -305,6 +369,11 @@ export async function runPlan(
     if (
       step.service === 'button.press' &&
       !vacuums.some((vacuum) => isRobotResetButton(step.entityId, vacuum))
+    )
+      throw new ServiceNotAllowedError(`${step.service} ${step.entityId}`);
+    if (
+      (step.service === 'switch.turn_on' || step.service === 'switch.turn_off') &&
+      (!isRobotDockSwitch(step.entityId, dockSwitches) || Object.keys(step.data ?? {}).length)
     )
       throw new ServiceNotAllowedError(`${step.service} ${step.entityId}`);
     if (step.service === 'vacuum.send_command' && step.data?.command === 'resolve_error') {

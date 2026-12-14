@@ -15,7 +15,12 @@ Integrace sama volá jen `roborock.get_maps`, a to read-only s cache přes WS `h
 
 **Obrázek robota:** výchozí je neutrální SVG ilustrace. Fotky výrobce do repa nepatří, každý si nahraje vlastní.
 
-**Dev:** `/homebrain-roboti?robot=2&robots=default|calm|error|water|docked&theme=light`, 3 syntetičtí roboti (`src/demo.ts`; robot 1 = Kraken-like volby). Volání služeb se v dev jen zaznamenají do `window.__hbRobotCalls`.
+Pro ruční akce v doku panel po potvrzení volá `switch.turn_on` nebo `switch.turn_off`.
+Povolené cíle určuje integrace z registru Roborock pro daného robota
+(`dock_dust_emptying`, `dock_mop_washing`, případně `dock_mop_drying`).
+Akce jsou dostupné v doku bez chyby a výsledek odeslání se zobrazí u tlačítka.
+
+**Dev:** `/homebrain-roboti?robot=2&robots=default|calm|error|water|docked|emptying|washing|drying|dock-error&theme=light`, 3 syntetičtí roboti (`src/demo.ts`; robot 1 = Kraken-like volby). Robot 3 představuje dok bez sušení. Volání služeb se v dev zaznamenají do `window.__hbRobotCalls` a akce doku mění syntetický stav.
 
 ## Fotky robota (volitelné, jen lokálně)
 

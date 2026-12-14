@@ -1,3 +1,4 @@
+/** Styles scoped to the Roboti panel and its controls. */
 export const robotsStyles = `
 .rb {
   --rb-cleaning: var(--hb-ac);
@@ -303,13 +304,72 @@ export const robotsStyles = `
 .rb-maint-summary { font-weight: 600; }
 .rb-care[data-rb-maint='ok'] .rb-maint-summary { color: var(--hb-ok); }
 .rb-care[data-rb-maint='warn'] .rb-maint-summary { color: var(--hb-warn); }
-.rb-care[data-rb-maint='crit'] .rb-maint-summary, .rb-maint-note { color: var(--hb-crit); }
+.rb-care[data-rb-maint='crit'] .rb-maint-summary, .rb-maint-note,
+.rb-dock-action-reason[data-severity='error'] > .rb-ico { color: var(--hb-crit); }
 [data-theme='light'] .rb-care[data-rb-maint='warn'] .rb-maint-summary { color: #a35d00; }
-[data-theme='light'] .rb-care[data-rb-maint='crit'] .rb-maint-summary, [data-theme='light'] .rb-maint-note { color: #c4262c; }
+[data-theme='light'] .rb-care[data-rb-maint='crit'] .rb-maint-summary,
+[data-theme='light'] .rb-maint-note,
+[data-theme='light'] .rb-dock-action-reason[data-severity='error'] > .rb-ico { color: #c4262c; }
+.rb-maint-group {
+  --rb-dock-border-width: 1px;
+  --rb-dock-padding-inline: 12px;
+  --rb-dock-icon-width: 20px;
+  --rb-dock-gap: 8px;
+  --rb-dock-off-outline: color-mix(in srgb, var(--hb-t1) 50%, transparent);
+}
 .rb-maint-group + .rb-maint-group { margin-top: 16px; }
 .rb-maint-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 10px; margin-bottom: 8px; }
 .rb-maint-head h4 { margin: 0; font-size: 13px; font-weight: 600; color: var(--hb-t2); }
 .rb-maint-note { font-size: 13px; font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+/* Dock actions: the reason and the buttons it explains form one block, a row gap apart. */
+.rb-dock-action-block { display: grid; gap: 8px; margin: 0 0 14px; }
+/* Inset the blocked controls without extending the tonal surface beyond the tile grid. */
+.rb-dock-action-block[data-blocked='true'] {
+  margin: 18px 0 22px; padding: 12px; border-radius: 32px;
+  background: var(--hb-s2);
+}
+[data-theme='light'] .rb-dock-action-block[data-blocked='true']:not(:has(button:enabled, [data-running='true'])) {
+  outline: 1px solid var(--hb-s3);
+  outline-offset: -1px;
+}
+[data-theme='dark'] .rb-dock-action-block[data-blocked='true']:not(:has(button:enabled, [data-running='true'])) {
+  outline: 1px solid var(--hb-b2);
+  outline-offset: -1px;
+}
+.rb-dock-action-block[data-blocked='true']:not(:has(button:enabled, [data-running='true'])) button:disabled {
+  border-style: dashed;
+}
+/* A reason can also apply to just some actions. Keep the others, including Stop, full width. */
+.rb-dock-action-block[data-blocked='true']:has(button:enabled, [data-running='true']) {
+  padding: 2px 0 0;
+  --rb-dock-off-outline: color-mix(in srgb, var(--hb-t1) 60%, transparent);
+}
+.rb-dock-actions { list-style: none; display: grid; gap: 8px; margin: 0; padding: 0; }
+.rb .rb-dock-action {
+  display: flex; justify-content: flex-start; width: 100%; min-height: 48px;
+  padding: 8px var(--rb-dock-padding-inline); gap: var(--rb-dock-gap); white-space: normal; text-align: left; font-size: 14px;
+  border: var(--rb-dock-border-width) solid var(--hb-ac);
+  background: color-mix(in srgb, var(--hb-ac) 8%, var(--hb-s1));
+  color: var(--hb-t1);
+}
+.rb .rb-dock-action > .hb-icon > .rb-ico { width: var(--rb-dock-icon-width); }
+.rb .rb-dock-action[data-running='true'] { background: color-mix(in srgb, var(--hb-ac) 18%, var(--hb-s1)); }
+.rb .rb-dock-action strong { margin-inline-start: auto; }
+.rb .rb-dock-action:disabled { opacity: 1; background: var(--hb-s2); border-color: transparent; color: var(--hb-t3); font-weight: 400; }
+/* Inactive = Material 3 disabled outlined button: same shape, neutral outline, content at 38 %. */
+.rb .rb-dock-action:disabled:not([data-running='true'], [aria-busy='true']) {
+  opacity: .38; color: var(--hb-t1); background: transparent; border-color: var(--rb-dock-off-outline);
+  box-shadow: none; cursor: not-allowed;
+}
+.rb .rb-dock-action:disabled strong { color: inherit; font-weight: inherit; }
+.rb-dock-action-reason {
+  display: grid; grid-template-columns: var(--rb-dock-icon-width) minmax(0, 1fr); gap: var(--rb-dock-gap);
+  margin: 0; font-size: 14px; line-height: 20px; color: var(--hb-t1);
+  padding-inline: calc(var(--rb-dock-border-width) + var(--rb-dock-padding-inline)) var(--rb-dock-padding-inline);
+}
+/* The 18px glyph sits in a line-high box, so it centres on the first text line even when the reason wraps. */
+.rb-dock-action-reason > .rb-ico { width: 18px; height: 20px; justify-self: center; color: var(--hb-t2); }
+.rb-dock-actions p { margin: 4px 0 0; padding-inline: 12px; font-size: 14px; color: var(--hb-t1); }
 .rb-maint-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .rb-maint-grid li { display: grid; min-width: 0; }
 /* Odd count: the last tile spans the row instead of leaving an empty cell. */

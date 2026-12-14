@@ -18,6 +18,7 @@
 | `WIN` | Vinotéka | [wine.md](./wine.md) |
 | `FAM` | Rodina | [family.md](./family.md) |
 | `ANW` | Hlídání domu (#128, fáze 1) | [anomaly-watch.md](./anomaly-watch.md) |
+| `ROB` | Roboti | [robots.md](./robots.md) |
 | `X` | Průřezové | tento README |
 
 Každý požadavek (`XXX-NNN`) musí obsahovat: **Popis**, **Zdroj** (repo@SHA, PR diff, `HA revize 2026-10-31`, nebo `ADR-0001 §…`), **Priorita** (`MVP` | `later`; podmíněné požadavky se počítají jako `later`; vyřazené (zamítnuté vlastníkem) se nepočítají), **Akceptace** (měřitelné nebo Given/When/Then).
@@ -43,6 +44,7 @@ Moduly mimo sklizeň #13: krátký kontrakt entit / vazeb (syntetická data).
 
 | Modul | Soubor |
 | --- | --- |
+| Roboti (#220) | [robots.md](./robots.md) |
 | Agenti (#179) | [agents.md](./agents.md) |
 | Server / Proxmox | [server-proxmox.md](./server-proxmox.md) |
 

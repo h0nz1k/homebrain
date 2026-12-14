@@ -32,6 +32,8 @@ COMMON = {
     "status": "sensor.{r}_stav",
     "error": "sensor.{r}_chyba_vysavace",
     "dock_error": "sensor.{r}_dock_chyba_doku",
+    "dock_dust_emptying": "switch.{r}_dock_vysypavani_prachu",
+    "dock_mop_washing": "switch.{r}_dock_mop_se_pere",
     "battery": "sensor.{r}_baterie",
     "current_room": "sensor.{r}_aktualni_mistnost",
     "cleaning_progress": "sensor.{r}_prubeh_uklidu",
@@ -49,11 +51,18 @@ COMMON = {
     "selected_map": "select.{r}_vybrana_mapa",
 }
 MODELS = {
-    "qrevo_edge": ("robot_a", {"map_image": "image.robot_a_prizemi"}),
+    "qrevo_edge": (
+        "robot_a",
+        {
+            "map_image": "image.robot_a_prizemi",
+            "dock_mop_drying": "switch.robot_a_dock_mop_schne",
+        },
+    ),
     "saros_10r": (
         "robot_b",
         {
             "map_image": "image.robot_b_map_0",
+            "dock_mop_drying": "switch.robot_b_dock_mop_schne",
             "cleaning_fluid": "binary_sensor.robot_b_dock_cistici_kapalina",
         },
     ),
@@ -240,3 +249,50 @@ async def test_ws_robots_get_floor_from_ha_area_else_manual(hass: HomeAssistant,
         (1, "Přízemí"),
         (2, "Půda"),
     ]
+
+
+async def test_ws_dock_bindings_only_exposes_enabled_switches_on_the_robot_dock(
+    hass: HomeAssistant, hass_ws_client
+):
+    """Saved robot slots acquire only the controls from their own dock registry."""
+    first = install_registry(hass, "qrevo_edge")
+    second = install_registry(hass, "s7_maxv_ultra")
+    registry = er.async_get(hass)
+    registry.async_update_entity(
+        "switch.robot_a_dock_mop_schne", disabled_by=er.RegistryEntryDisabler.USER
+    )
+    vac = registry.async_get(first["vacuum"])
+    registry.async_get_or_create(
+        "switch",
+        "roborock",
+        "mop_drying_demo_robot_1_wrong_device",
+        config_entry=hass.config_entries.async_get_entry(vac.config_entry_id),
+        device_id=vac.device_id,
+        translation_key="mop_drying",
+    )
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        options={
+            "bindings": {
+                "robots": {
+                    "robot1_vacuum": first["vacuum"],
+                    "robot1_dock_dust_emptying": "switch.demo_robot_1_child_lock",
+                    "robot3_vacuum": second["vacuum"],
+                }
+            }
+        },
+    )
+    entry.add_to_hass(hass)
+    assert await async_setup_component(hass, DOMAIN, {})
+    client = await hass_ws_client(hass)
+    await client.send_json({"id": 1, "type": "homebrain/bindings/get"})
+    response = await client.receive_json()
+    assert response["success"]
+    assert response["result"]["robots"] == {
+        "robot1_vacuum": first["vacuum"],
+        "robot1_dock_dust_emptying": "switch.robot_a_dock_vysypavani_prachu",
+        "robot1_dock_mop_washing": "switch.robot_a_dock_mop_se_pere",
+        "robot3_vacuum": second["vacuum"],
+        "robot3_dock_dust_emptying": "switch.robot_c_dock_vysypavani_prachu",
+        "robot3_dock_mop_washing": "switch.robot_c_dock_mop_se_pere",
+    }

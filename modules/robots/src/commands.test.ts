@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   CLEAN_MODE_LABELS,
+  DOCK_ACTION_KEYS,
   findResetButton,
   mopRouteChoices,
   planCleanRooms,
+  planDockAction,
   planResolveDockError,
   runPlan,
   WATER_LABELS,
@@ -146,5 +148,72 @@ describe('findResetButton', () => {
     expect(findResetButton('mop', 'vacuum.demo_robot_2', has)).toBeUndefined();
     expect(findResetButton('main_brush', 'vacuum.demo_robot_3', has)).toBeUndefined();
     expect(findResetButton('main_brush', '', has)).toBeUndefined();
+  });
+});
+
+describe('discovered dock switches', () => {
+  const switches = {
+    dock_dust_emptying: 'switch.demo_robot_1_vysypavani',
+    dock_mop_washing: 'switch.demo_robot_1_myti',
+    dock_mop_drying: 'switch.demo_robot_1_suseni',
+  };
+
+  it.each(DOCK_ACTION_KEYS)('plans explicit on and off for %s', async (action) => {
+    const sent: unknown[] = [];
+    const connection: ConnectionLike = {
+      async sendMessagePromise<T>(message: unknown) {
+        sent.push(message);
+        return undefined as T;
+      },
+    };
+    for (const [on, service] of [
+      [true, 'turn_on'],
+      [false, 'turn_off'],
+    ] as const) {
+      const plan = planDockAction(action, on, switches);
+      expect(plan).toEqual([
+        {
+          service: `switch.${service}`,
+          entityId: switches[action],
+          summary: expect.stringMatching(/\.$/),
+        },
+      ]);
+      await runPlan(connection, plan, [], switches);
+      expect(sent.at(-1)).toEqual({
+        type: 'call_service',
+        domain: 'switch',
+        service,
+        target: { entity_id: switches[action] },
+        service_data: {},
+      });
+    }
+  });
+
+  it('refuses another switch, another robot, and extra service data', async () => {
+    const connection: ConnectionLike = {
+      async sendMessagePromise() {
+        throw new Error('call must be rejected before sending');
+      },
+    };
+    const [step] = planDockAction('dock_mop_drying', true, switches);
+    for (const entityId of ['switch.demo_robot_1_child_lock', 'switch.demo_robot_2_suseni']) {
+      await expect(
+        runPlan(connection, [{ ...step!, entityId }], [], switches),
+      ).rejects.toBeInstanceOf(ServiceNotAllowedError);
+    }
+    await expect(
+      runPlan(
+        connection,
+        [
+          {
+            ...step!,
+            data: { entity_id: 'switch.demo_robot_1_child_lock' },
+          },
+        ],
+        [],
+        switches,
+      ),
+    ).rejects.toBeInstanceOf(ServiceNotAllowedError);
+    expect(planDockAction('dock_mop_drying', true, {})).toEqual([]);
   });
 });
