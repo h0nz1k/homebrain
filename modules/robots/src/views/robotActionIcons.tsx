@@ -56,12 +56,16 @@ export function PlusIcon() {
   );
 }
 
+/**
+ * Outlined "i" for hints and details. The ring carries its own `fill="none"`: the shared
+ * `.rb-ico { fill: currentColor }` rule beats a presentation attribute on the SVG root.
+ */
 export function InfoIcon() {
   return (
-    <svg viewBox={VB} className="rb-ico" aria-hidden="true" fill="none">
-      <circle cx="12" cy="12" r="8.5" stroke="currentColor" strokeWidth={SW} />
-      <path d="M12 11v6" stroke="currentColor" strokeWidth={SW} strokeLinecap="round" />
-      <circle cx="12" cy="7.8" r="1.1" fill="currentColor" />
+    <svg viewBox={VB} className="rb-ico" aria-hidden="true">
+      <circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" strokeWidth={SW} />
+      <path d="M12 11v6" fill="none" stroke="currentColor" strokeWidth={SW} strokeLinecap="round" />
+      <circle cx="12" cy="7.8" r="1.1" fill="currentColor" stroke="none" />
     </svg>
   );
 }
@@ -89,6 +93,29 @@ export function RouteIcon() {
       />
       <circle cx="18.5" cy="17.5" r="2" fill="currentColor" stroke="none" />
       <circle cx="5" cy="7.5" r="2" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
+const DOCK_ACTION_PATHS = {
+  dock_dust_emptying: 'M6 4h12M7 8h10l-1 12H8L7 8Zm5 3v6m-2-2 2 2 2-2',
+  dock_mop_washing:
+    'M12 3c-2.5 4-5.5 6.7-5.5 10a5.5 5.5 0 0 0 11 0c0-3.3-3-6-5.5-10ZM9.5 14a2.5 2.5 0 0 0 2.5 2.5',
+  dock_mop_drying: 'M3 8h12a2.5 2.5 0 1 0-2.5-2.5M3 12h16a2 2 0 1 1-2 2M3 16h8a2 2 0 1 1-2 2',
+} as const;
+
+/** Draw the dock operation’s glyph inside its labeled button. */
+export function DockActionIcon({ action }: { action: keyof typeof DOCK_ACTION_PATHS }) {
+  return (
+    <svg viewBox={VB} className="rb-ico" aria-hidden="true">
+      <path
+        d={DOCK_ACTION_PATHS[action]}
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={SW}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
     </svg>
   );
 }

@@ -1,7 +1,7 @@
 """Roboti (#21): robot floor + entity bindings discovered from the HA registries.
 
-Only public helpers (``entity_registry``/``device_registry``/``area_registry``/
-``floor_registry``). Used by the options flow alone – nothing is rediscovered at setup.
+The options flow suggests ordinary bindings. Dock controls are discovered when serving
+panel bindings, so an arbitrary or stale switch in options cannot authorize an action.
 """
 
 from __future__ import annotations
@@ -15,7 +15,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import floor_registry as fr
 
-from .config import ROBOT_KEY_DOMAINS
+from .config import ROBOT_KEY_DOMAINS, ROBOT_SLOTS
 
 # (domain, translation_key) of the HA Roborock entities -> binding suffix. Verified on
 # Qrevo Edge (a187), Saros 10R (a144) and S7 MaxV Ultra (a27); dock entities live on the
@@ -25,6 +25,9 @@ TRANSLATION_KEYS: Final[dict[tuple[str, str], str]] = {
     ("sensor", "status"): "status",
     ("sensor", "vacuum_error"): "error",
     ("sensor", "dock_error"): "dock_error",
+    ("switch", "dust_emptying"): "dock_dust_emptying",
+    ("switch", "mop_washing"): "dock_mop_washing",
+    ("switch", "mop_drying"): "dock_mop_drying",
     ("sensor", "current_room"): "current_room",
     ("sensor", "clean_percent"): "cleaning_progress",
     ("sensor", "main_brush_time_left"): "main_brush",
@@ -45,6 +48,9 @@ TRANSLATION_KEYS: Final[dict[tuple[str, str], str]] = {
 # Entities without a translation_key, matched by device class instead.
 DEVICE_CLASSES: Final[dict[tuple[str, str], str]] = {("sensor", "battery"): "battery"}
 DOCK_SUFFIX: Final = "_dock"
+DOCK_ACTION_KEYS: Final = frozenset(
+    suffix for (domain, _), suffix in TRANSLATION_KEYS.items() if domain == "switch"
+)
 
 
 def vacuum_device_model(hass: HomeAssistant, vacuum: str) -> str | None:
@@ -101,16 +107,38 @@ def discover_bindings(hass: HomeAssistant, vacuum: str) -> dict[str, str]:
             er.async_entries_for_device(registry, companion.id), key=lambda e: e.entity_id
         )
         for entity in entries:
-            if entity.hidden_by is not None:
+            if entity.hidden_by is not None or entity.disabled_by is not None:
                 continue
             if entity.domain == "image" and companion.id == device.id:
                 images.append(entity.entity_id)
             suffix = _suffix(entity)
-            if suffix and suffix not in result and ROBOT_KEY_DOMAINS[suffix] == entity.domain:
+            if suffix in DOCK_ACTION_KEYS:
+                if (
+                    vacuum_entity.platform == entity.platform == "roborock"
+                    and vacuum_entity.config_entry_id is not None
+                    and entity.config_entry_id == vacuum_entity.config_entry_id
+                    and any(
+                        domain == "roborock"
+                        and (domain, f"{identifier}{DOCK_SUFFIX}") in companion.identifiers
+                        for domain, identifier in device.identifiers
+                    )
+                ):
+                    result.setdefault(suffix, entity.entity_id)
+            elif suffix and suffix not in result and ROBOT_KEY_DOMAINS[suffix] == entity.domain:
                 result[suffix] = entity.entity_id
     if len(images) == 1:  # several maps -> ambiguous, the user picks one
         result["map_image"] = images[0]
     return result
+
+
+def add_dock_action_bindings(hass: HomeAssistant, bindings: dict[str, str]) -> None:
+    """Expose optional switches for the configured vacuums without storing editable bindings."""
+    for slot in ROBOT_SLOTS:
+        if vacuum := bindings.get(f"robot{slot}_vacuum"):
+            found = discover_bindings(hass, vacuum)
+            for suffix in DOCK_ACTION_KEYS:
+                if entity_id := found.get(suffix):
+                    bindings[f"robot{slot}_{suffix}"] = entity_id
 
 
 def discover_floor(hass: HomeAssistant, vacuum: str) -> str | None:
@@ -129,9 +157,9 @@ def discover_floor(hass: HomeAssistant, vacuum: str) -> str | None:
 def missing_bindings(
     current: Mapping[str, str], slot: int, found: Mapping[str, str]
 ) -> dict[str, str]:
-    """Discovered bindings for keys of ``slot`` that are still empty (never overwrites)."""
+    """Suggest empty editable bindings for the slot while keeping manual values."""
     return {
         key: entity_id
         for suffix, entity_id in found.items()
-        if not current.get(key := f"robot{slot}_{suffix}")
+        if suffix not in DOCK_ACTION_KEYS and not current.get(key := f"robot{slot}_{suffix}")
     }

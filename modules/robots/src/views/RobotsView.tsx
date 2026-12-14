@@ -1,4 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+/** Renders live robot controls and maintenance using the selected slot’s bindings. */
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import type { ModuleViewProps } from '@homebrain/ha-client';
 import {
   Button,
@@ -16,6 +25,7 @@ import {
   attention,
   buildRobot,
   configuredSlots,
+  dockActionBlockReason,
   fetchRobots,
   type RobotMeta,
   type RobotModel,
@@ -23,11 +33,14 @@ import {
 import {
   CLEAN_MODE_LABELS,
   FAN_LABELS,
+  DOCK_ACTION_KEYS,
+  DOCK_ACTION_LABELS,
   MOP_ROUTE_LABELS,
   WATER_LABELS,
   modeMops,
   modeOptionAvailable,
   planCleanRooms,
+  planDockAction,
   findResetButton,
   isRobotResetButton,
   planResetCounter,
@@ -36,6 +49,7 @@ import {
   planSimple,
   runPlan,
   type CleanMode,
+  type DockAction,
   type ServiceCallPlan,
 } from '../commands.js';
 import { orderBadge, pruneOrder, toggleRoom } from '../rooms.js';
@@ -114,6 +128,7 @@ import { useRobotsUiMemory } from '../useRobotsUiMemory.js';
 import type { SlotUiMemory } from '../uiMemory.js';
 import {
   CheckIcon,
+  DockActionIcon,
   EditIcon,
   HomeIcon,
   InfoIcon,
@@ -398,8 +413,11 @@ function RobotPanel({
     title: string;
     plan: ServiceCallPlan[];
     start?: StartRequest;
+    dockAction?: DockAction;
   } | null>(null);
   const [sending, setSending] = useState(false);
+  const sendingConfirm = useRef(false);
+  const [dockFeedback, setDockFeedback] = useState<Partial<Record<DockAction, string>>>({});
   // The robot command on its way: its button says „Odesílám…“ (other actions stay usable).
   const [sendingAction, setSendingAction] = useState<PendingAction | null>(null);
   // „Odesláno, čekám na robota…“ until the vacuum state confirms (or 60 s → retry by hand).
@@ -423,7 +441,13 @@ function RobotPanel({
   const maintItems = maintenanceItems(robot, guides);
   const tone = robot.status.tone;
   const busy = tone === 'cleaning' || tone === 'returning';
-  const maintGroups = maintenanceGroups(maintItems, robot.dockError, dockResolvePending);
+  const dockActions = DOCK_ACTION_KEYS.filter((key) => robot.dockSwitches[key]);
+  const maintGroups = maintenanceGroups(
+    maintItems,
+    robot.dockError,
+    dockResolvePending,
+    dockActions.length > 0,
+  );
   const maintSummary = maintenanceSummary(maintItems, robot.dockError, dockResolvePending);
   // Guide's own reset entity wins; else the robot's Roborock reset button found in HA.
   const guideWithReset = (part: GuidePart) => {
@@ -443,6 +467,12 @@ function RobotPanel({
     vectorOn,
   );
   const canAct = !!connection && robot.available;
+  const dockReasonId = useId();
+  const dockControls = dockActions.map((action) => ({
+    action,
+    reason: dockActionBlockReason(robot, action) ?? (!canAct ? 'Akce není dostupná' : null),
+  }));
+  const dockReasons = [...new Set(dockControls.flatMap(({ reason }) => (reason ? [reason] : [])))];
   const vmap = vector?.available ? vector.map : null;
   const rooms = useMemo(() => {
     if (!vmap) return robot.rooms;
@@ -568,6 +598,25 @@ function RobotPanel({
   const mops = modeMops(mode ?? robot.mode);
   const ask = (title: string, plan: ServiceCallPlan[]) =>
     plan.length && setConfirm({ title, plan });
+  const askDockAction = (dockAction: DockAction) => {
+    const turnOn = robot.dockSwitchStates[dockAction] !== 'on';
+    const plan = planDockAction(dockAction, turnOn, robot.dockSwitches);
+    if (
+      !plan.length ||
+      !canAct ||
+      sendingConfirm.current ||
+      dockActionBlockReason(robot, dockAction)
+    )
+      return;
+    const label = DOCK_ACTION_LABELS[dockAction];
+    const title =
+      dockAction === 'dock_mop_drying'
+        ? `${turnOn ? 'Zapnout' : 'Vypnout'} sušení mopu`
+        : turnOn
+          ? label.start
+          : label.stop;
+    setConfirm({ title: `${title}?`, plan, dockAction });
+  };
   // Owner decision: a preset chip starts right away (no confirm); the WS start is sent only
   // after the 5 s „Zrušit“ window, so cancelling never has to stop a running robot.
   const [managePresets, setManagePresets] = useState(false);
@@ -648,12 +697,36 @@ function RobotPanel({
     }
   };
   const send = async () => {
-    if (!confirm || !connection) return;
+    if (!confirm || !connection || sendingConfirm.current) return;
+    const { dockAction } = confirm;
+    sendingConfirm.current = true;
     const services = confirm.plan.map((step) => step.service);
     const action = actionOfPlan(services, !!confirm.start);
     setSending(true);
     setSendingAction(action);
     try {
+      if (dockAction) {
+        const [step] = confirm.plan;
+        const reason = dockActionBlockReason(robot, dockAction);
+        const running = robot.dockSwitchStates[dockAction] === 'on';
+        if (
+          reason ||
+          !canAct ||
+          !step ||
+          step.entityId !== robot.dockSwitches[dockAction] ||
+          step.service !== (running ? 'switch.turn_off' : 'switch.turn_on')
+        ) {
+          setDockFeedback((prev) => ({
+            ...prev,
+            [dockAction]: reason ? 'Příkaz nebyl odeslán.' : 'Stav doku se změnil.',
+          }));
+          return;
+        }
+        setDockFeedback((prev) => ({ ...prev, [dockAction]: undefined }));
+        await runPlan(connection, confirm.plan, [robot.vacuum], robot.dockSwitches);
+        setDockFeedback((prev) => ({ ...prev, [dockAction]: 'Příkaz odeslán.' }));
+        return;
+      }
       // Cleaning starts go through the backend: it applies the settings, waits until HA
       // reports them and only then starts the robot (no race with the old suction/water).
       if (confirm.start) {
@@ -680,10 +753,15 @@ function RobotPanel({
         markSent(action, sendPlan);
       }
     } catch (error) {
+      if (dockAction) {
+        setDockFeedback((prev) => ({ ...prev, [dockAction]: 'Příkaz se nepodařilo odeslat.' }));
+        return;
+      }
       notify.error(
         `Příkaz se nepodařilo odeslat${error instanceof Error && error.message ? `: ${error.message}` : '.'}`,
       );
     } finally {
+      sendingConfirm.current = false;
       setSending(false);
       setSendingAction(null);
       setConfirm(null);
@@ -767,6 +845,52 @@ function RobotPanel({
                 </span>
               )}
             </div>
+            {group.id === 'dock' && dockActions.length > 0 && (
+              <div className="rb-dock-action-block" data-blocked={dockReasons.length > 0}>
+                {dockReasons.map((reason, index) => (
+                  <p
+                    key={reason}
+                    id={`${dockReasonId}-${index}`}
+                    className="rb-dock-action-reason"
+                    data-severity={robot.dockError ? 'error' : 'info'}
+                  >
+                    <InfoIcon />
+                    <span>{reason}</span>
+                  </p>
+                ))}
+                <ul className="rb-dock-actions" data-testid="robots-dock-actions">
+                  {dockControls.map(({ action, reason }) => {
+                    const running = robot.dockSwitchStates[action] === 'on';
+                    const label = DOCK_ACTION_LABELS[action];
+                    const feedback = dockFeedback[action];
+                    const inFlight = sending && confirm?.dockAction === action;
+                    return (
+                      <li key={action}>
+                        <Button
+                          className="rb-dock-action"
+                          data-testid={`robots-${action}`}
+                          data-running={running}
+                          disabled={!!reason || sending}
+                          loading={inFlight}
+                          icon={<DockActionIcon action={action} />}
+                          aria-describedby={
+                            reason ? `${dockReasonId}-${dockReasons.indexOf(reason)}` : undefined
+                          }
+                          onClick={() => askDockAction(action)}
+                        >
+                          <span>{running ? label.running : label.start}</span>
+                          {running && <strong>{label.stop}</strong>}
+                          {!running && action === 'dock_mop_drying' && <strong>Zapnout</strong>}
+                        </Button>
+                        {(feedback || inFlight) && (
+                          <p role="status">{inFlight ? 'Odesílám…' : feedback}</p>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            )}
             {group.items.length > 0 && (
               <ul className="rb-maint-grid">
                 {group.items.map((item) => (
