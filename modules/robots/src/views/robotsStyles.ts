@@ -315,7 +315,7 @@ export const robotsStyles = `
   --rb-dock-padding-inline: 12px;
   --rb-dock-icon-width: 20px;
   --rb-dock-gap: 8px;
-  --rb-dock-off-outline: color-mix(in srgb, var(--hb-t1) 40%, transparent);
+  --rb-dock-off-outline: color-mix(in srgb, var(--hb-t1) 50%, transparent);
 }
 .rb-maint-group + .rb-maint-group { margin-top: 16px; }
 .rb-maint-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 10px; margin-bottom: 8px; }
@@ -325,7 +325,7 @@ export const robotsStyles = `
 .rb-dock-action-block { display: grid; gap: 8px; margin: 0 0 14px; }
 /* Inset the blocked controls without extending the tonal surface beyond the tile grid. */
 .rb-dock-action-block[data-blocked='true'] {
-  margin: 18px 0 22px; padding: 2px 8px 8px; border-radius: 16px;
+  margin: 18px 0 22px; padding: 2px 12px 12px; border-radius: 32px;
   background: var(--hb-s2);
 }
 /* A reason can also apply to just some actions. Keep the others, including Stop, full width. */

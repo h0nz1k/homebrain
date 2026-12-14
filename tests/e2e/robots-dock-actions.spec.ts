@@ -53,7 +53,7 @@ async function expectGroupedReason(reason: Locator, dock: Locator) {
   await expect(block).toHaveCSS('box-shadow', 'none');
   expect(layout.panelEdges[0]).toBeGreaterThanOrEqual(layout.gridEdges[0]);
   expect(layout.panelEdges[1]).toBeLessThanOrEqual(layout.gridEdges[1]);
-  expect(layout.bottomInset).toBe(8);
+  expect(layout.bottomInset).toBe(12);
   expect(layout.blocked).toBe('true');
   expect(layout.children).toBe(2);
   expect(layout.gap).toBe(layout.rowGap);
@@ -211,9 +211,9 @@ for (const theme of ['light', 'dark']) {
             // Inset the buttons on both sides while preserving their height and shape.
             const box = (await button.boundingBox())!;
             const enabled = enabledBoxes[index]!;
-            expect(box.x - panelLeft).toBe(8);
-            expect(panelRight - (box.x + box.width)).toBe(8);
-            expect(box.width).toBeGreaterThanOrEqual(enabled.width - 20);
+            expect(box.x - panelLeft).toBe(12);
+            expect(panelRight - (box.x + box.width)).toBe(12);
+            expect(box.width).toBeGreaterThanOrEqual(enabled.width - 24);
             expect(box.height).toBe(enabled.height);
             await expect(button).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
             await expect(button).toHaveCSS('border-top-style', 'solid');
