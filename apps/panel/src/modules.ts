@@ -23,6 +23,7 @@ today.registerTodaySignalSource('weather', weather.weatherTodaySignalSource);
 // Dnes: appliance notices („Myčka dokončila“). Registered under its own key so the feed does
 // not take over other energy signals (withSignalFeeds drops base signals of the feed's key).
 today.registerTodaySignalSource('energy.appliances', energy.energyAppliancesTodaySignalSource);
+today.registerTodaySignalSource('energy.pv', energy.pvWatchTodaySignalSource);
 // Dnes: live airfryer (entity store; hidden while the fryer is off).
 today.registerTodaySignalSource('recipes', recipes.recipesFryerTodaySignalSource);
 // Dnes: running kitchen timers (Minutky), own key so other recipes signals stay untouched.

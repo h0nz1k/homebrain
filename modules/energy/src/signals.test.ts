@@ -3,6 +3,7 @@ import { rank } from '@homebrain/signals';
 import { adaptEnergyEntities } from './adapter';
 import { createEnergyDemo, type EnergyScenario } from './fixtures';
 import { energySignals } from './signals';
+import { pvWatchDemo } from './pvWatch';
 import type { EnergyHistory } from './contract';
 
 const NOW = Date.parse('2026-10-31T10:40:00+01:00');
@@ -61,6 +62,25 @@ describe('energySignals', () => {
     const ranked = rank(energySignals(m, history), new Date(NOW));
     expect(ranked.all.length).toBeGreaterThan(0);
   });
+});
+
+it('turns an active pv-watch rule into a risk signal and stays silent when stale', () => {
+  const { m } = model();
+  const live = pvWatchDemo('no_production', NOW);
+  const signal = energySignals(m, undefined, {}, live).find(
+    (s) => s.id === 'energy.pv.no_production',
+  );
+  expect(signal).toMatchObject({
+    tone: 'risk',
+    severity: 'warning',
+    title: live.rules[1]?.title,
+    action: { type: 'navigate', href: '/energy' },
+  });
+  const stale = { ...live, updated_at: new Date(NOW - 20 * 60_000).toISOString() };
+  expect(energySignals(m, undefined, {}, stale).some((s) => s.id.startsWith('energy.pv.'))).toBe(
+    false,
+  );
+  expect(energySignals(m).some((s) => s.id.startsWith('energy.pv.'))).toBe(false);
 });
 
 it('never suggests when to run appliances (no cheap-power windows)', () => {

@@ -12,6 +12,7 @@ export * from './adapter.js';
 export * from './signals.js';
 export * from './appliances.js';
 export * from './pvForecast.js';
+export * from './pvWatch.js';
 export * from './costs.js';
 export * from './fixtures.js';
 export * from './flow.js';

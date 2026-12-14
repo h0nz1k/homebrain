@@ -19,6 +19,13 @@ export const energyStyles = `
 .en-signals li[data-tone='risk']{border-color:color-mix(in srgb,var(--hb-warn) 40%,transparent)}
 .en-signals li[data-tone='risk'] b{color:var(--hb-warn)}
 .en-signals li[data-tone='risk'] .en-signal-v{color:var(--hb-warn)}
+.en-pvwatch{display:flex;flex-direction:column;gap:6px;min-width:0;padding:10px 12px;border:1px solid var(--hb-b1);border-radius:12px;background:var(--hb-s1)}
+.en-pvwatch ul{display:flex;flex-wrap:wrap;gap:4px 16px;margin:0;padding:0;list-style:none}
+.en-pvwatch li{font-size:13px;line-height:1.35;color:var(--hb-t2);min-width:min(100%,16rem)}
+.en-pvwatch li b{font-weight:600;color:var(--hb-t1)}
+.en-pvwatch li[data-state='active'] b{color:var(--hb-warn)}
+.en-pvwatch li[data-severity='critical'] b{color:var(--hb-err,var(--hb-warn))}
+.en-textin{width:100%;box-sizing:border-box;margin-top:8px;padding:8px 10px;border:1px solid var(--hb-b1);border-radius:8px;background:var(--hb-s2);color:var(--hb-t1);font:inherit}
 .en-grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:12px;align-items:stretch}
 .en-card{min-width:0;padding:14px 16px;border:1px solid var(--hb-b1);border-radius:var(--hb-radius-card,16px);background:var(--hb-s1);box-shadow:var(--hb-card-shadow);display:flex;flex-direction:column;gap:8px}
 .en-ct{margin:0;font-size:13px;font-weight:600;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
