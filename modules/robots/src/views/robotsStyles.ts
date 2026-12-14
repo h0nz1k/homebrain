@@ -325,8 +325,12 @@ export const robotsStyles = `
 .rb-dock-action-block { display: grid; gap: 8px; margin: 0 0 14px; }
 /* Inset the blocked controls without extending the tonal surface beyond the tile grid. */
 .rb-dock-action-block[data-blocked='true'] {
-  margin: 18px 0 22px; padding: 2px 12px 12px; border-radius: 32px;
+  margin: 18px 0 22px; padding: 12px; border-radius: 32px;
   background: var(--hb-s2);
+}
+[data-theme='dark'] .rb-dock-action-block[data-blocked='true']:not(:has(button:enabled, [data-running='true'])) {
+  outline: 1px solid var(--hb-s3);
+  outline-offset: -1px;
 }
 /* A reason can also apply to just some actions. Keep the others, including Stop, full width. */
 .rb-dock-action-block[data-blocked='true']:has(button:enabled, [data-running='true']) {

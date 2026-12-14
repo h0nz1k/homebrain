@@ -32,6 +32,7 @@ async function expectGroupedReason(reason: Locator, dock: Locator) {
     const actions = list.getBoundingClientRect();
     const panel = block.getBoundingClientRect();
     const grid = block.parentElement!.querySelector('.rb-maint-grid')!.getBoundingClientRect();
+    const rowBox = row.getBoundingClientRect();
     const range = document.createRange();
     range.selectNodeContents(text);
     const line = range.getClientRects()[0]!;
@@ -40,6 +41,7 @@ async function expectGroupedReason(reason: Locator, dock: Locator) {
       blocked: block.getAttribute('data-blocked'),
       panelEdges: [panel.left, panel.right] as const,
       gridEdges: [grid.left, grid.right] as const,
+      topInset: rowBox.top - panel.top,
       bottomInset: panel.bottom - actions.bottom,
       children: block.children.length,
       gap: actions.top - row.getBoundingClientRect().bottom,
@@ -53,6 +55,7 @@ async function expectGroupedReason(reason: Locator, dock: Locator) {
   await expect(block).toHaveCSS('box-shadow', 'none');
   expect(layout.panelEdges[0]).toBeGreaterThanOrEqual(layout.gridEdges[0]);
   expect(layout.panelEdges[1]).toBeLessThanOrEqual(layout.gridEdges[1]);
+  expect(layout.topInset).toBe(12);
   expect(layout.bottomInset).toBe(12);
   expect(layout.blocked).toBe('true');
   expect(layout.children).toBe(2);
