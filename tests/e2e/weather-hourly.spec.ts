@@ -242,7 +242,14 @@ for (const theme of ['light', 'dark']) {
         const bounds = el.getBoundingClientRect();
         const card = el.closest('.wx-hour-card')!;
         const cardBounds = card.getBoundingClientRect();
-        const titleBounds = card.querySelector('.wx-ch')!.getBoundingClientRect();
+        // The header shares the card's glass; compare with its content box (inside the padding).
+        const header = card.querySelector('.wx-ch')!;
+        const headerBox = header.getBoundingClientRect();
+        const headerStyle = getComputedStyle(header);
+        const titleBounds = {
+          left: headerBox.left + parseFloat(headerStyle.paddingLeft),
+          right: headerBox.right - parseFloat(headerStyle.paddingRight),
+        };
         const nowTile = el.querySelector('.wx-hour-tile')!.getBoundingClientRect();
         const cols = Array.from(el.querySelectorAll('button')).map((e) =>
           e.getBoundingClientRect(),
@@ -422,17 +429,18 @@ for (const theme of ['light', 'dark']) {
       if (width <= 390) {
         expect(layout.snap).toBe('x mandatory');
         await expect(viewportMask).toHaveCSS('mask-image', /linear-gradient/);
-        // The strip runs to the card's right edge. Six hours fit whole; the seventh does not fit
-        // into the phone at all and is cut about half-way, which shows that the strip scrolls.
+        // The strip runs to the card's right edge. Six hours fit whole; the seventh is cut by the
+        // edge of the glass card about half-way, which shows that the strip scrolls.
         expect(layout.cardGap).toBeGreaterThanOrEqual(0);
         expect(layout.cardGap).toBeLessThanOrEqual(1);
-        expect(layout.rightSeven).toBeGreaterThanOrEqual(width);
+        expect(layout.rightSeven).toBeGreaterThan(layout.right + layout.step / 3);
         expect(layout.rightSix).toBeLessThanOrEqual(layout.right - 16);
         const nextHourVisible = (layout.right - layout.rightSix) / layout.step;
         expect(nextHourVisible).toBeGreaterThanOrEqual(0.4);
         expect(nextHourVisible).toBeLessThanOrEqual(0.65);
+        // Inside the glass card a column is a little narrower, still above a 44 px touch target.
         if (width === 390) {
-          expect(layout.step).toBeGreaterThanOrEqual(52);
+          expect(layout.step).toBeGreaterThanOrEqual(48);
           expect(layout.step).toBeLessThanOrEqual(54);
         }
         const labels = await scroll.evaluate((el) => {

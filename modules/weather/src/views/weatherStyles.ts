@@ -399,13 +399,14 @@ ${theme === 'system' ? '}' : ''}
 .wx-ic-snow{stroke:currentColor}
 .wx-hour-card{
   position:relative;container-type:inline-size;display:flex;flex-direction:column;
-  --wx-hour-gutter:16px;--wx-hour-inset:6px;--wx-hour-tile:90px;--wx-hour-plot:112px;
+  --wx-hour-gutter:16px;--wx-hour-inset:14px;--wx-hour-tile:90px;--wx-hour-plot:112px;
   --wx-hour-above:176px;--wx-hour-below:176px;
   --wx-hour-hairline:color-mix(in srgb,var(--wx-accent) 55%,transparent)
 }
 .wx-hour-card>.wx-ch,.wx-hour-card>.wx-empty,.wx-hour-detail{position:relative;z-index:1}
 /* Header, hours, chart and detail share one pane of the hero's glass. The hourly wash is
-   clipped to that pane, so weather changes only along the time axis, never above the card. */
+   clipped to that pane, so weather changes only along the time axis, never above the card.
+   The inset equals the header padding: the first tile lines up with the title text. */
 .wx-forecast .wx-hour-card{margin-inline:var(--wx-hour-gutter);overflow:clip;border-radius:20px}
 .wx-forecast .wx-hour-card :is(.wx-ch,.wx-hour-detail,.wx-empty){background:none;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;border-radius:0}
 .wx-forecast .wx-hour-card>.wx-ch{margin-bottom:0}
@@ -527,7 +528,7 @@ ${theme === 'system' ? '}' : ''}
   .wx-hour-track{--wx-hour-step:max(44px,calc((100cqi - 2 * var(--wx-hour-inset)) / var(--wx-hour-count)))}
 }
 @media (max-width:760px){
-  .wx-hour-card{--wx-hour-gutter:12px;--wx-hour-inset:4px}
+  .wx-hour-card{--wx-hour-gutter:12px;--wx-hour-inset:12px}
   .wx-hour-viewport{--wx-hour-step:min(62px,calc((100cqi - var(--wx-hour-inset)) / 6.53));--wx-hour-fade-right:16px}
   .wx-hour-viewport[data-start='false']{--wx-hour-fade-left:12px}
   .wx-hour-card>.wx-ch{display:grid;gap:2px}
