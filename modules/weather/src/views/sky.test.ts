@@ -81,7 +81,9 @@ describe('lightDaySkyPhoto', () => {
       const scope = `[data-theme='${theme}'] .wx-hero[data-wx-bright]`;
       const photoHero = `${scope}:is(${groups.map((group) => `[data-sky='day-${group}']`).join(',')})`;
       for (const group of groups) {
-        expect(weatherStyles).toContain(`${scope}[data-sky='day-${group}']{--wx-sky-photo:url(`);
+        expect(weatherStyles).toContain(
+          `${scope}[data-sky='day-${group}'],[data-theme='${theme}'] .wx-hour-sky [data-sky='day-${group}']{--wx-sky-photo:url(`,
+        );
       }
       const skyRule = weatherStyles.split(`${photoHero} .wx-sky::before{`)[1]?.split('}')[0];
       expect(skyRule?.trim()).toBe(
@@ -97,8 +99,8 @@ describe('lightDaySkyPhoto', () => {
   });
 
   it('limits the scrim to content and defaults to solid without blur support', () => {
-    const surface = ' :is(.wx-hero-summary,.wx-hero-forecast,.wx-hw)';
-    const summary = ' :is(.wx-hero-summary,.wx-hero-forecast)';
+    const surface = ' :is(.wx-hero-summary,.wx-hw)';
+    const summary = ' .wx-hero-summary';
     const paint = weatherStyles.split(`${surface}{`)[1]?.split('}')[0];
     const layout = weatherStyles.split(`${summary}{`)[1]?.split('}')[0];
     expect(paint).toContain('background:var(--wx-glass)');

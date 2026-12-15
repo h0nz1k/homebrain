@@ -20,6 +20,7 @@ import type {
 import { weatherStyles } from './weatherStyles.js';
 import { Card, Cell, cap, nf, signed } from './parts.js';
 import { HourIcon } from './HourIcon.js';
+import { hourlySky } from './hourlySky.js';
 import { HourlyChart } from './HourlyChart.js';
 import {
   hourlyColumnTime,
@@ -58,13 +59,13 @@ import {
   dayRange,
   pragueDate,
   skyScene,
+  type SkyScene,
   isSunDown,
   sunEvents,
 } from './sky.js';
 
 // ---------- formatting ----------
 const hm = new Intl.DateTimeFormat('cs-CZ', { hour: 'numeric', minute: '2-digit' });
-const hourOnly = new Intl.DateTimeFormat('cs-CZ', { hour: 'numeric' });
 const weekday = new Intl.DateTimeFormat('cs-CZ', { weekday: 'short' });
 const dayMonth = new Intl.DateTimeFormat('cs-CZ', { day: 'numeric', month: 'numeric' });
 const fullDate = new Intl.DateTimeFormat('cs-CZ', {
@@ -475,20 +476,9 @@ function WarningsPanel({ d }: { d: WeatherSnapshot }) {
   );
 }
 
-/** Present current conditions, forecast and warnings with independently styled content surfaces. */
-function WeatherHero({ d, now }: { d: WeatherSnapshot; now: number }) {
-  const scene = skyScene(d.current.condition, new Date(now));
-  const t = d.current.t2m;
-  const trend = d.station.derived.temp_trend_c_h;
-  const range = dayRange(d);
-  const hours = d.hourly
-    .filter((p) => Date.parse(p.t) > now - 30 * 60000 && p.t2m != null)
-    .slice(0, 12);
-  const showPop = hours.some((p) => p.pop != null && p.pop >= 0.3);
-  const nModels = d.hourly[1]?.contributors.length ?? d.models.length;
-  const fc = d.sources.find((s) => s.id.startsWith('om:') && s.age_s != null);
-  const st = d.station.status;
-  const style = {
+/** Shared gradient stops for the current sky and each scrollable forecast layer. */
+function skyVars(scene: SkyScene): CSSProperties {
+  return {
     '--sky-a': scene.top,
     '--sky-b': scene.bottom,
     '--sky-glow': scene.glow,
@@ -500,12 +490,21 @@ function WeatherHero({ d, now }: { d: WeatherSnapshot; now: number }) {
       '--sky-lglow': scene.light.glow,
     }),
   } as CSSProperties;
+}
+
+/** Current observation and the single ČHMÚ warning surface above the hourly forecast. */
+function WeatherHero({ d, scene }: { d: WeatherSnapshot; scene: SkyScene }) {
+  const t = d.current.t2m;
+  const trend = d.station.derived.temp_trend_c_h;
+  const range = dayRange(d);
+  const nModels = d.hourly[1]?.contributors.length ?? d.models.length;
+  const fc = d.sources.find((s) => s.id.startsWith('om:') && s.age_s != null);
+  const st = d.station.status;
   return (
     <section
       className="wx-hero"
       data-sky={`${scene.phase}-${scene.group}`}
       data-wx-bright={scene.light ? 'true' : undefined}
-      style={style}
       data-testid="weather-hero"
       aria-label="Teď"
     >
@@ -561,46 +560,8 @@ function WeatherHero({ d, now }: { d: WeatherSnapshot; now: number }) {
               </li>
             )}
           </ul>
-        </div>
-        <div className="wx-hero-forecast">
-          {hours.length > 1 && (
-            <ol
-              className="wx-hours"
-              data-testid="weather-hero-hours"
-              aria-label="Příštích 12 hodin"
-            >
-              {hours.map((p, i) => (
-                <li key={p.t}>
-                  <span className="wx-hours-h">
-                    {i === 0 && Math.abs(Date.parse(p.t) - now) <= 30 * 60000
-                      ? 'Teď'
-                      : hourOnly.format(new Date(p.t))}
-                  </span>
-                  <CondIcon
-                    c={p.condition}
-                    night={isNight(p.t)}
-                    label={CONDITION_CS[p.condition]}
-                  />
-                  <b>
-                    {nf(
-                      i === 0 && Math.abs(Date.parse(p.t) - now) <= 30 * 60000 && t != null
-                        ? t
-                        : p.t2m,
-                      0,
-                    )}
-                    °
-                  </b>
-                  {showPop && (
-                    <span className={`wx-hours-p ${p.pop != null && p.pop >= 0.3 ? 'on' : ''}`}>
-                      {p.pop != null && p.pop >= 0.2 ? `${Math.round(p.pop * 100)} %` : ''}
-                    </span>
-                  )}
-                </li>
-              ))}
-            </ol>
-          )}
           <p className="wx-hero-src">
-            Předpověď = vážený mix {nModels} modelů · aktualizace {age(fc?.age_s)}
+            Mix {nModels} modelů · aktualizace {age(fc?.age_s)}
           </p>
         </div>
       </div>
@@ -1433,11 +1394,13 @@ function ScoreCard({ d }: { d: WeatherSnapshot }) {
 /** Interactive hourly forecast. The selected day changes the samples, not their resolution. */
 function MeteogramCard({
   hours,
+  currentSky,
   now,
   date,
   onNow,
 }: {
   hours: BlendPoint[];
+  currentSky: SkyScene;
   now: number;
   date: string | null;
   onNow: () => void;
@@ -1459,6 +1422,10 @@ function MeteogramCard({
         ? []
         : sunEvents(Date.parse(hours[0]!.t) - 1_800_000, Date.parse(hours.at(-1)!.t) + 1_800_000),
     [hours],
+  );
+  const layers = useMemo(
+    () => hourlySky(hours, now, currentSky, sun),
+    [hours, now, currentSky, sun],
   );
   const updateEdges = (el: HTMLDivElement) => {
     const start = el.scrollLeft < 2;
@@ -1485,7 +1452,9 @@ function MeteogramCard({
             },
             { root: el, threshold: 0.98 },
           );
-    track.querySelectorAll('button').forEach((button) => visibility?.observe(button));
+    track
+      .querySelectorAll('button,.wx-hour-peak,.wx-hour-sun-label')
+      .forEach((item) => visibility?.observe(item));
     return () => {
       resize?.disconnect();
       visibility?.disconnect();
@@ -1525,6 +1494,7 @@ function MeteogramCard({
   return (
     <Card
       title={dateTitle ? `Po hodinách · ${dateTitle}` : 'Po hodinách · příštích 24 h'}
+      embedded
       className="wx-hour-card"
       testId="weather-hourly"
       right={
@@ -1582,6 +1552,25 @@ function MeteogramCard({
                 className="wx-hour-track"
                 style={{ '--wx-hour-count': hours.length } as CSSProperties}
               >
+                <div className="wx-hour-sky" aria-hidden="true">
+                  <div>
+                    {layers.map(({ scene, start, solid, end }, i) => (
+                      <span
+                        key={i}
+                        data-sky={`${scene.phase}-${scene.group}`}
+                        data-wx-bright={scene.light ? 'true' : undefined}
+                        style={
+                          {
+                            ...skyVars(scene),
+                            left: `${(100 * start) / hours.length}%`,
+                            right: `${(100 * (hours.length - end)) / hours.length}%`,
+                            '--wx-blend': `${(100 * (solid - start)) / (end - start)}%`,
+                          } as CSSProperties
+                        }
+                      />
+                    ))}
+                  </div>
+                </div>
                 <HourlyChart
                   hours={hours}
                   nights={nights}
@@ -1752,9 +1741,9 @@ function DailyCard({
     x.date === today ? 'Dnes' : cap(weekday.format(new Date(`${x.date}T12:00:00`)));
   return (
     <Card
+      embedded
       title="10 dní"
-      sub="min–max · světlé pásmo = rozptyl modelů"
-      right={<span className="wx-cs">jistota z rozptylu</span>}
+      right={<span className="wx-cs">Min–max · světlé pásmo ukazuje rozptyl modelů</span>}
       className="wx-daily"
       testId="weather-10d"
     >
@@ -1866,7 +1855,7 @@ export default function WeatherView({ connection }: Partial<ModuleViewProps>) {
   const [state, setState] = useState<WeatherState>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
-  const hourlyAnchor = useRef<HTMLDivElement>(null);
+  const forecast = useRef<HTMLElement>(null);
   useEffect(() => {
     if (!adapter) return;
     let alive = true;
@@ -1943,36 +1932,48 @@ export default function WeatherView({ connection }: Partial<ModuleViewProps>) {
       .map(pragueDate),
   );
   const date = selectedDate && hourlyDates.has(selectedDate) ? selectedDate : null;
-  const changeDay = (next: string | null) => {
-    setSelectedDate(next);
-    hourlyAnchor.current?.focus({ preventScroll: true });
-    hourlyAnchor.current?.scrollIntoView?.({ block: 'start' });
+  const scene = skyScene(d.current.condition, new Date(now));
+  const returnToNow = () => {
+    setSelectedDate(null);
+    // The day-specific strip, including its focused reset button, is replaced on this render.
+    requestAnimationFrame(() =>
+      forecast.current
+        ?.querySelector<HTMLButtonElement>('.wx-hour-column')
+        ?.focus({ preventScroll: true }),
+    );
   };
   return (
-    <div className="wx" data-testid="weather">
+    <div className="wx" data-testid="weather" style={skyVars(scene)}>
       <style>{weatherStyles}</style>
-      <WeatherHero d={d} now={now} />
+      <section
+        ref={forecast}
+        className="wx-forecast"
+        data-testid="weather-forecast"
+        aria-label="Teď a dál"
+      >
+        <WeatherHero d={d} scene={scene} />
+        <MeteogramCard
+          key={date ?? 'now'}
+          currentSky={scene}
+          hours={hourlyWindow(d.hourly, now, date)}
+          now={now}
+          date={date}
+          onNow={returnToNow}
+        />
+        <DailyCard d={d} hourlyDates={hourlyDates} selectedDate={date} onDay={setSelectedDate} />
+      </section>
+      <h2 className="wx-details-title">Podrobnosti</h2>
       <div className="wx-grid">
         <StationCard d={d} now={now} />
         <RadarCard d={d} now={now} radarImage={adapter?.radarImage} />
         <ScoreCard d={d} />
+        <ModelsCard d={d} now={now} />
         {adapter?.history && (
           <>
             <YesterdayTodayCard hist={hist} d={d} />
             <HistoryCard hist={hist} now={now} />
           </>
         )}
-        <div className="wx-mg-card" tabIndex={-1} ref={hourlyAnchor}>
-          <MeteogramCard
-            key={date ?? 'now'}
-            hours={hourlyWindow(d.hourly, now, date)}
-            now={now}
-            date={date}
-            onNow={() => changeDay(null)}
-          />
-        </div>
-        <ModelsCard d={d} now={now} />
-        <DailyCard d={d} hourlyDates={hourlyDates} selectedDate={date} onDay={changeDay} />
         <SourcesCard d={d} />
       </div>
     </div>
