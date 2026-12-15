@@ -405,7 +405,13 @@ for (const theme of ['light', 'dark']) {
         const hide = await page.addStyleTag({ content: '.wx-hour-chart{visibility:hidden}' });
         const [day, dark] = await pixels(page, [night.day, night.night]);
         await hide.evaluate((el) => el.parentNode!.removeChild(el));
-        expect(lightness(day!) - lightness(dark!)).toBeGreaterThan(5);
+        if (theme === 'dark') expect(lightness(day!) - lightness(dark!)).toBeGreaterThan(5);
+        else {
+          // The light page caps the night wash at ≈ 30 % (r4), so it no longer has to be darker
+          // than a rainy day hour. It stays clearly different and blue.
+          expect(distance(day!, dark!)).toBeGreaterThan(12);
+          expect(dark![2]! - dark![0]!).toBeGreaterThan(15);
+        }
         const ink = await card.evaluate((el) => {
           const style = (selector: string) => getComputedStyle(el.querySelector(selector)!);
           return {

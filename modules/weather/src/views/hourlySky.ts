@@ -69,11 +69,11 @@ export function hourlySky(
     // up a strong warm tone. Rain and thunder keep the deeper colour of their clouds.
     const dusk = scene.phase === 'twilight' && fair(scene);
     const dark = dusk ? DUSK.dark : scene.group === 'storm' ? STORM_DARK : scene.top;
-    // The light surface keeps dark labels across midnight. Use a clear, muted night blue
+    // The light surface keeps dark labels across midnight. Use a deep, clear night blue
     // instead of putting the unmodified night palette behind that ink.
     const base = dusk
       ? DUSK.light
-      : (scene.light?.top ?? `color-mix(in srgb,${scene.top} 40%,#6f8fe6)`);
+      : (scene.light?.top ?? `color-mix(in srgb,${scene.top} 62%,#4a6cd0)`);
     // Night, twilight and storm come from the dark palette. Cap them so they never form a slab.
     const heavy = !dusk && (!scene.light || scene.group === 'storm');
     const light = heavy ? `color-mix(in srgb,${base} ${HEAVY_LIGHT_ALPHA}%,transparent)` : base;
