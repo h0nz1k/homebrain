@@ -40,7 +40,7 @@ export function hourlySky(
     // instead of putting the unmodified night palette behind that ink.
     const light = dusk
       ? '#ffb483'
-      : (scene.light?.top ?? `color-mix(in srgb,${scene.top} 55%,#97b1ff)`);
+      : (scene.light?.top ?? `color-mix(in srgb,${scene.top} 51%,#97b1ff)`);
     return { scene, light, dark };
   });
 }

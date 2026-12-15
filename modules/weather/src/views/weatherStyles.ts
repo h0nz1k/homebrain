@@ -236,14 +236,15 @@ export const weatherStyles = `
 .wx-hero-meta b{color:var(--wx-ink);font-weight:600}
 .wx-hero-src{margin:10px 0 0;font-size:12px;color:var(--wx-ink3)}
 .wx-hero .wx-dot--ok{background:var(--wx-ok)}.wx-hero .wx-dot--warn{background:var(--wx-sun)}.wx-hero .wx-dot--crit{background:#f87171}
-.wx-hw{align-self:start;display:flex;flex-direction:column;gap:10px;padding:16px 18px;color:var(--wx-ink);font-size:14px;min-width:0}
+.wx-hw{align-self:start;display:flex;flex-direction:column;gap:8px;padding:12px 14px;color:var(--wx-ink);font-size:14px;min-width:0}
 .wx-forecast .wx-hw[data-level]{--wx-sev:245,165,36;box-shadow:inset 0 0 0 1px rgba(var(--wx-sev),.65)}
 .wx-hw[data-level='2']{--wx-sev:251,140,60}.wx-hw[data-level='3'],.wx-hw[data-level='4']{--wx-sev:242,85,90}
 .wx-hw--ok{flex-direction:row;align-items:center;flex-wrap:wrap;gap:8px 10px;align-self:start;justify-self:end;padding:10px 14px;border-radius:999px}
 .wx-hw .hb-pill[data-variant='soft']{background:var(--wx-pill);color:var(--wx-ink)}.wx-hw .hb-pill[data-tone='ok'] .hb-dot{background:var(--wx-ok)}
 .wx-hw-item{display:flex;flex-direction:column;gap:3px;min-width:0}
 .wx-hw-item + .wx-hw-item{padding-top:10px;border-top:1px solid var(--wx-line)}
-.wx-hw-h{display:flex;align-items:center;gap:8px;margin-bottom:4px}
+.wx-hw-h{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;margin-bottom:2px}
+.wx-hw-item[data-level='1'] .hb-pill,.wx-hw-seg[data-level='1']{background:var(--wx-sun);color:#031326}
 .wx-hw-sub{font-size:13px;color:var(--wx-ink3)}
 .wx-hw-e{font-size:19px;font-weight:600;letter-spacing:-.012em;line-height:1.25}
 .wx-hw-t{font-size:13px;color:var(--wx-ink2)}
@@ -549,7 +550,7 @@ ${theme === 'system' ? '}' : ''}
   .wx-hero-s{font-size:18px}.wx-hero-meta{font-size:14px;gap:4px 14px}
   .wx-chart{margin-right:76px}.wx-xlabs{margin-right:76px}
   .wx-models .wx-xl-noon{display:none}
-  .wx-hw-foot,.wx-hw-tlx,.wx-spark-x,.wx-foot,.wx-rank-k,.wx-attr,.wx-xlabs span,.wx-ylab,.wx-lg-w{font-size:13px}
+  .wx-spark-x,.wx-foot,.wx-rank-k,.wx-attr,.wx-xlabs span,.wx-ylab,.wx-lg-w{font-size:13px}
 }
 /* Včera a dnes + Historie (issue #131 A): own station statistics, gaps shown, never filled. */
 .wx-yt{grid-column:span 5}.wx-hist{grid-column:span 7}

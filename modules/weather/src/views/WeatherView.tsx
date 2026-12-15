@@ -400,6 +400,7 @@ function WarningsPanel({ d }: { d: WeatherSnapshot }) {
       </aside>
     );
   const top = Math.max(...ws.map((w) => w.level));
+  const areaShown = d.location.area && ws.every((w) => w.area === d.location.area?.name);
   return (
     <aside
       id="vystrahy"
@@ -420,9 +421,8 @@ function WarningsPanel({ d }: { d: WeatherSnapshot }) {
             <Pill tone={LEVEL_TONE[w.level] ?? 'warn'} variant="solid">
               {w.level_label} výstraha
             </Pill>
-            <span className="wx-hw-sub">ČHMÚ</span>
+            <b className="wx-hw-e">{w.event}</b>
           </div>
-          <b className="wx-hw-e">{w.event}</b>
           <span className="wx-hw-t">
             {w.onset && Date.parse(w.onset) > now
               ? cap(fullDate.format(new Date(w.onset)))
@@ -463,7 +463,8 @@ function WarningsPanel({ d }: { d: WeatherSnapshot }) {
         </div>
       </div>
       <p className="wx-hw-foot">
-        ČHMÚ (CC BY 4.0) · {scope} · {age(src?.age_s)} ·{' '}
+        ČHMÚ (CC BY 4.0) · {!areaShown && `${scope} · `}
+        {age(src?.age_s)} ·{' '}
         <a
           href="https://www.chmi.cz/predpovedi/vystrahy-a-informace"
           target="_blank"

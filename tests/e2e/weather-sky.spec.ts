@@ -4,6 +4,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 /** Local, opt-in evidence for the unified sky. CI keeps all pixel probes in memory. */
 const OUT = process.env.HB_WEATHER_UNIFIED_DIR;
+const SCENARIOS = ['den', 'vecer', 'tmavy', 'snih', 'vyber', 'posun'];
 const NIGHT = '2026-06-21T23:00:00Z';
 const LOW = '2026-10-31T14:30:00Z';
 
@@ -235,7 +236,7 @@ test('Teď a dál: souvislá obloha a kontrast každého řádku', async ({ page
     [1280, 800],
   ] as const) {
     await page.setViewportSize({ width, height });
-    for (const group of ['den', 'vecer', 'tmavy', 'snih', 'vyber', 'posun']) {
+    for (const group of SCENARIOS) {
       const theme = group === 'tmavy' ? 'dark' : 'light';
       const weather = group === 'vecer' ? 'evening' : group === 'snih' ? 'snow' : 'unified';
       await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: theme });
@@ -252,6 +253,19 @@ test('Teď a dál: souvislá obloha a kontrast každého řádku', async ({ page
         'data-sky',
         (await hero.getAttribute('data-sky'))!,
       );
+      if (group === 'den') {
+        await expect(hero.getByTestId('weather-hero-sentence')).toHaveText(
+          'Jasno. Kolem 19 h bouřky.',
+        );
+        await expect(hero.getByTestId('weather-alert-banner')).toContainText('Bouřky');
+        await expect(block.getByTestId('weather-hour-summary')).toHaveText(
+          'Silný déšť 17–19 h · celkem 8,4 mm',
+        );
+      }
+      if (group === 'vecer') {
+        await expect(hero.getByTestId('weather-warnings')).toContainText('Bez výstrah');
+        await expect(block.getByTestId('weather-hour-summary')).toHaveText('Bez srážek');
+      }
       if (width === 1280) {
         await expect(page.locator('.hb-shell')).toHaveAttribute('data-kiosk', 'true');
         expect(await scroll.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
@@ -317,14 +331,14 @@ test('Teď a dál: souvislá obloha a kontrast každého řádku', async ({ page
           const fixed = await page.addStyleTag({ content: staticShell });
           await page.evaluate(() => window.scrollTo(0, 0));
           const top = await hero.locator('.wx-hero-summary').boundingBox();
-          const first = await columns.first().boundingBox();
+          const first = await columns.first().locator('.wx-hour-tile').boundingBox();
           const y = Math.floor(top!.y + top!.height / 2);
           await page.screenshot({
             path: `${OUT}/sev-${group}-390.png`,
             animations: 'disabled',
-            clip: { x: 0, y, width, height: Math.ceil(first!.y + 90) - y },
+            clip: { x: 0, y, width, height: Math.ceil(first!.y + first!.height) - y },
           });
-          await fixed.evaluate((el) => el.remove());
+          await fixed.evaluate((el) => el.parentNode?.removeChild(el));
         }
       }
       const rows = await measure(page, group, width, true);
@@ -448,6 +462,20 @@ async function measure(
   expect(bitmap).not.toBeNull();
   const { w, h, data } = bitmap!;
   expect(probes.length).toBeGreaterThan(0);
+  if (full && width === 390 && SCENARIOS.includes(group)) {
+    // At x=6 the phone gutter has neither glass nor labels. A full-range linear
+    // fade over 250px changes a channel by about 10 per 10px, plus raster rounding.
+    const from = Math.max(...probes.filter((p) => p.part === 'výstrahy').map((p) => p.rect.top));
+    const to = Math.min(...probes.filter((p) => p.part === 'hodiny').map((p) => p.rect.bottom));
+    expect(Number.isFinite(from) && Number.isFinite(to) && to > from + 10).toBe(true);
+    let jump = 0;
+    for (let y = Math.round(from); y <= to - 10; y++) {
+      const offset = (y * w + 6) * 4;
+      for (let c = 0; c < 3; c++)
+        jump = Math.max(jump, Math.abs(data[offset + c]! - data[offset + 10 * w * 4 + c]!));
+    }
+    expect(jump, `Přechod oblohy: ${group}`).toBeLessThanOrEqual(12);
+  }
   return probes.map(({ text, part, color, large, rect, line, graphic }) => {
     const fg = parseColor(color);
     const pixels = [];

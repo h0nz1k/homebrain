@@ -30,9 +30,10 @@ ${photo} .wx-sky::before{
   content:"";position:absolute;inset:0;
   background:var(--wx-sky-photo) var(--wx-sky-position,right top)/cover no-repeat
 }
-/* The rain asset has bright clouds under white labels. Apply one uniform tint
+/* Rain and thunder have bright clouds under white labels. Apply one uniform tint
    over its entire extent, including the observation and the Teď column. */
 ${scope}[data-sky='day-rain'] .wx-sky::before{background-color:#8594a8;background-blend-mode:multiply}
+${scope}[data-sky='day-storm'] .wx-sky::before{background-color:#c3cfe0;background-blend-mode:multiply}
 /* Reserve a little unobstructed sky above the reading surface. */
 @media (max-width:900px){
   ${photo} .wx-hero{padding-top:clamp(64px,18vw,124px)}
