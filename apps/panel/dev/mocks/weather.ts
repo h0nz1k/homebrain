@@ -43,7 +43,7 @@ function withSkyOverride(data: WeatherSnapshot): WeatherSnapshot {
 }
 
 const clocks = {
-  unified: '2026-07-15T11:05:00Z',
+  unified: '2026-07-15T12:05:00Z',
   evening: '2026-07-15T18:05:00Z',
   snow: '2026-12-15T10:05:00Z',
 };
@@ -94,6 +94,12 @@ function previewAdapter(preview: Preview): WeatherAdapter {
   const start = new Date(now).getUTCHours() + (snow ? 1 : 2);
   const midnight = now - (now % HOUR) - start * HOUR;
   const day = Array.from({ length: 24 }, (_, hour) => sample(hour, snow));
+  // The front clears overnight. Tomorrow retains the morning fog, without a repeated storm.
+  const tomorrow = day.map((h) =>
+    h.precip
+      ? { ...h, condition: 'partly' as const, precip: 0, pop: 0.05, cloud: 35, wind: 3, gust: 6 }
+      : h,
+  );
   const seen = day.slice(0, start + 1);
   const total = (hours: typeof day) => round(hours.reduce((sum, h) => sum + h.precip, 0));
   const extreme = (fn: typeof Math.min) => {
@@ -135,7 +141,7 @@ function previewAdapter(preview: Preview): WeatherAdapter {
         point.t2m = sample(start + i - d.observed.length, snow).t2m;
       });
       d.hourly.forEach((h, i) => {
-        const hour = day[(start + i) % 24]!;
+        const hour = (start + i < 24 ? day : tomorrow)[(start + i) % 24]!;
         Object.assign(h, hour, { p10: hour.t2m - 1, p90: hour.t2m + 1 });
       });
       d.models.forEach((model, index) => {
@@ -149,7 +155,7 @@ function previewAdapter(preview: Preview): WeatherAdapter {
         const delta = i < 3 ? 0 : Math.round(3 * Math.sin(i));
         const tmin = day[3]!.t2m + delta;
         const tmax = day[15]!.t2m + delta;
-        const wet = i < 3 || i === 6;
+        const wet = i === 0 || i === 6;
         Object.assign(daily, {
           tmin,
           tmax,

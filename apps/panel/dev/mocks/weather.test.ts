@@ -40,9 +40,9 @@ describe('náhled celé oblohy', () => {
       expect(['rain', 'thunder'].includes(h.condition)).toBe(h.precip! > 0 && h.pop! >= 0.2);
     }
     expect(evening.hourly[0]).toMatchObject({
-      t: hours[7]!.t,
-      condition: hours[7]!.condition,
-      t2m: hours[7]!.t2m,
+      t: hours[6]!.t,
+      condition: hours[6]!.condition,
+      t2m: hours[6]!.t2m,
     });
   });
 
