@@ -46,7 +46,7 @@ test('Počasí: fotka oblohy ve světlém dni, jinak dnešní přechod', async (
       const hero = page.getByTestId('weather-hero');
       await expect(hero).toHaveAttribute('data-sky', `day-${row.group}`);
       await expect(hero).toHaveAttribute('data-wx-bright', 'true');
-      const aspect = await heroAspect(page);
+      const aspect = await skyAspect(page);
       if (width === 390 && row.file) expect(aspect, `${row.group} 390`).toBeLessThan(1);
       if (width === 1440) expect(aspect, `${row.group} 1440`).toBeGreaterThanOrEqual(1);
       const bg = await beforeImage(page);
@@ -57,10 +57,10 @@ test('Počasí: fotka oblohy ve světlém dni, jinak dnešní přechod', async (
         await expectPhotoLayers(page, width === 390);
         const summary = hero.locator('.wx-hero-summary');
         const darkScrim = row.group === 'rain' || row.group === 'storm';
-        await expect(summary).toHaveCSS('--wx-scrim-alpha', darkScrim ? '.66' : '.45');
+        await expect(summary).toHaveCSS('--wx-scrim-alpha', darkScrim ? '.66' : '.48');
         if (expected === 'sky-light-partly') expect(bg).not.toContain('sky-light-partly-mobile');
         if (row.group === 'clear' || row.group === 'partly') {
-          const position = await hero
+          const position = await page
             .locator('.wx-sky')
             .evaluate((el) => getComputedStyle(el, '::before').backgroundPosition);
           const horizontal = expected === 'sky-light-partly-mobile' ? '0%' : '50%';
@@ -70,9 +70,10 @@ test('Počasí: fotka oblohy ve světlém dni, jinak dnešní přechod', async (
       } else {
         expect(bg).not.toContain('sky-light');
         expect(await paintedBackground(page)).not.toContain('sky-light');
-        await expect(hero.locator('.wx-hero-summary')).toHaveCSS('display', 'contents');
+        await expect(hero.locator('.wx-hero-summary')).toHaveCSS('display', 'block');
       }
       results.push(...(await measure(page, row.group, width)));
+      results.push(...(await measure(page, row.group, width, true)));
     }
   }
 
@@ -82,7 +83,7 @@ test('Počasí: fotka oblohy ve světlém dni, jinak dnešní přechod', async (
   await expect(dark).toHaveAttribute('data-sky', 'day-clear');
   expect(await beforeImage(page)).not.toContain('sky-light');
   expect(await paintedBackground(page)).not.toContain('sky-light');
-  await expect(dark.locator('.wx-hero-summary')).toHaveCSS('display', 'contents');
+  await expect(dark.locator('.wx-hero-summary')).toHaveCSS('display', 'block');
   results.push(...(await measure(page, 'dark', 1440)));
 
   await openSky(page, { theme: 'light', sky: 'clear', at: NIGHT, colorScheme: 'light' });
@@ -159,8 +160,8 @@ async function openSky(
   await page.evaluate(() => document.fonts.ready);
 }
 
-async function heroAspect(page: Page): Promise<number> {
-  const box = await page.locator('[data-testid="weather-hero"] .wx-sky').boundingBox();
+async function skyAspect(page: Page): Promise<number> {
+  const box = await page.locator('[data-testid="weather-forecast"] .wx-sky').boundingBox();
   expect(box?.height ?? 0).toBeGreaterThan(80);
   return box!.width / box!.height;
 }
@@ -200,7 +201,7 @@ function firstUrl(background: string): string | null {
 async function expectPhotoLayers(page: Page, narrow: boolean) {
   const hero = page.getByTestId('weather-hero');
   const summary = hero.locator('.wx-hero-summary');
-  const sky = hero.locator('.wx-sky');
+  const sky = page.locator('.wx-sky');
   await expect(summary).toHaveCSS('display', 'block');
   const bounds = await summary.boundingBox();
   const heroBounds = await hero.boundingBox();
@@ -209,13 +210,14 @@ async function expectPhotoLayers(page: Page, narrow: boolean) {
   const overlay = await sky.evaluate((el) => getComputedStyle(el, '::after').content);
   expect(overlay).toBe('none');
   const photo = await sky.boundingBox();
-  const hours = await page.getByTestId('weather-hour-scroll').boundingBox();
-  expect(photo!.y + photo!.height).toBeGreaterThan(hours!.y);
-  if (narrow) expect(bounds!.y - photo!.y).toBeGreaterThan(80);
-  const first = page.locator('.wx-hour-sky span').first();
+  const block = await page.getByTestId('weather-forecast').boundingBox();
+  expect(photo).toEqual(block);
+  if (narrow) expect(bounds!.y - photo!.y).toBeGreaterThan(60);
+  const first = page.locator('.wx-hour-column').first();
   await expect(first).toHaveAttribute('data-sky', (await hero.getAttribute('data-sky'))!);
-  expect(await first.evaluate((el) => getComputedStyle(el, '::before').backgroundImage)).toContain(
-    'sky-light-',
+  await expect(page.locator('.wx-hour-sky')).toHaveCSS(
+    'background-image',
+    /^linear-gradient\(90deg, rgba\(0, 0, 0, 0\)/,
   );
 }
 
@@ -233,14 +235,7 @@ test('Teď a dál: souvislá obloha a kontrast každého řádku', async ({ page
     [1280, 800],
   ] as const) {
     await page.setViewportSize({ width, height });
-    for (const group of [
-      'den',
-      'vecer',
-      'tmavy',
-      'snih',
-      'vyber',
-      ...(width === 390 ? ['posun'] : []),
-    ]) {
+    for (const group of ['den', 'vecer', 'tmavy', 'snih', 'vyber', 'posun']) {
       const theme = group === 'tmavy' ? 'dark' : 'light';
       const weather = group === 'vecer' ? 'evening' : group === 'snih' ? 'snow' : 'unified';
       await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: theme });
@@ -249,10 +244,14 @@ test('Teď a dál: souvislá obloha a kontrast každého řádku', async ({ page
       );
       const block = page.getByTestId('weather-forecast');
       const scroll = block.getByTestId('weather-hour-scroll');
-      const sky = scroll.locator('.wx-hour-sky span');
+      const sky = scroll.locator('.wx-hour-sky');
+      const columns = scroll.locator('.wx-hour-column');
       const hero = block.getByTestId('weather-hero');
       await expect(scroll.getByRole('button')).toHaveCount(24);
-      await expect(sky.first()).toHaveAttribute('data-sky', (await hero.getAttribute('data-sky'))!);
+      await expect(columns.first()).toHaveAttribute(
+        'data-sky',
+        (await hero.getAttribute('data-sky'))!,
+      );
       if (width === 1280) {
         await expect(page.locator('.hb-shell')).toHaveAttribute('data-kiosk', 'true');
         expect(await scroll.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
@@ -261,37 +260,44 @@ test('Teď a dál: souvislá obloha a kontrast každého řádku', async ({ page
         const day = block.getByTestId('weather-10d').getByRole('button').nth(1);
         await day.click();
         await expect(day).toHaveAttribute('aria-pressed', 'true');
-        await expect(sky.first()).toHaveAttribute('data-sky', /^night-/);
+        await expect(columns.first()).toHaveAttribute('data-sky', /^night-/);
       } else if (group === 'posun') {
-        const first = await sky.first().boundingBox();
+        const first = await sky.boundingBox();
         await scroll.getByRole('button').nth(5).click();
         await scroll.evaluate((el) =>
           el.scrollTo({ left: el.querySelector('button')!.getBoundingClientRect().width * 4 }),
         );
-        await expect.poll(() => scroll.evaluate((el) => el.scrollLeft)).toBeGreaterThan(180);
-        expect(first!.x - (await sky.first().boundingBox())!.x).toBeCloseTo(
+        // On wide screens all 24 hours fit. Select the same storm without forcing overflow.
+        if (width === 390)
+          await expect.poll(() => scroll.evaluate((el) => el.scrollLeft)).toBeGreaterThan(180);
+        else expect(await scroll.evaluate((el) => el.scrollLeft)).toBe(0);
+        await expect(columns.nth(5)).toHaveAttribute('aria-pressed', 'true');
+        expect(first!.x - (await sky.boundingBox())!.x).toBeCloseTo(
           await scroll.evaluate((el) => el.scrollLeft),
           0,
         );
       }
-      const images = await block.evaluate(async (root) => {
-        await document.fonts.ready;
-        return Promise.all(
-          Array.from(root.querySelectorAll('.wx-hour-sky span,.wx-sky'), async (el) => {
-            const url = getComputedStyle(el, '::before').backgroundImage.match(
-              /^url\("(.+)"\)/,
-            )?.[1];
-            if (url) {
-              const img = new Image();
-              img.src = url;
-              await img.decode();
-            }
-            return Boolean(url);
-          }),
-        );
+      await page.evaluate(() => document.fonts.ready);
+      await expect(block.locator('.wx-sky')).toHaveCount(1);
+      const photo = await beforeImage(page);
+      if (group === 'tmavy' || group === 'snih' || group === 'vecer') expect(photo).toBe('none');
+      else expect(await naturalWidth(page, photo)).toBeGreaterThan(0);
+      await expect(sky).toHaveCSS('background-image', /^linear-gradient\(90deg/);
+      const colors = await block.evaluate((root) => {
+        const style = (selector: string) => getComputedStyle(root.querySelector(selector)!);
+        return {
+          glass: ['.wx-hero-summary', '.wx-hour-card .wx-ch', '.wx-hour-detail', '.wx-day'].map(
+            (sel) => style(sel).backgroundColor,
+          ),
+          temperature: [
+            style('.wx-hero-t').color,
+            style('.wx-hour-tile b').color,
+            style('.wx-hour-curve').stroke,
+          ],
+        };
       });
-      if (group === 'tmavy' || group === 'snih') expect(images.some(Boolean)).toBe(false);
-      if (group === 'den') expect(images.filter(Boolean).length).toBeGreaterThanOrEqual(5);
+      expect(new Set(colors.glass).size).toBe(1);
+      expect(new Set(colors.temperature).size).toBe(1);
       expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
       if (OUT) {
         await page.getByTestId('weather-radar-img').locator('canvas.on').waitFor();
@@ -307,6 +313,19 @@ test('Teď a dál: souvislá obloha a kontrast každého řádku', async ({ page
           style: staticShell,
           animations: 'disabled',
         });
+        if (width === 390) {
+          const fixed = await page.addStyleTag({ content: staticShell });
+          await page.evaluate(() => window.scrollTo(0, 0));
+          const top = await hero.locator('.wx-hero-summary').boundingBox();
+          const first = await columns.first().boundingBox();
+          const y = Math.floor(top!.y + top!.height / 2);
+          await page.screenshot({
+            path: `${OUT}/sev-${group}-390.png`,
+            animations: 'disabled',
+            clip: { x: 0, y, width, height: Math.ceil(first!.y + 90) - y },
+          });
+          await fixed.evaluate((el) => el.remove());
+        }
       }
       const rows = await measure(page, group, width, true);
       for (const part of ['souhrn', 'hodiny', 'teploty', 'detail', 'dny', 'křivka']) {

@@ -319,9 +319,9 @@ for (const theme of ['light', 'dark']) {
         const chart = el.querySelector('.wx-hour-chart')!;
         const plot = chart.getBoundingClientRect();
         const cols = Array.from(el.querySelectorAll('button'));
-        const layers = Array.from(el.querySelectorAll('.wx-hour-sky span'));
         const track = el.querySelector('.wx-hour-track')!.getBoundingClientRect();
-        const sky = el.querySelector('.wx-hour-sky')!.getBoundingClientRect();
+        const tint = el.querySelector('.wx-hour-sky')!;
+        const sky = tint.getBoundingClientRect();
         const center = (col: Element) => {
           const box = col.getBoundingClientRect();
           return box.left + box.width / 2;
@@ -350,11 +350,10 @@ for (const theme of ['light', 'dark']) {
           };
         });
         return {
-          groups: layers.map((layer) => layer.getAttribute('data-sky')),
-          masks: layers.map((layer) => getComputedStyle(layer).maskImage),
-          behind: layers.every(
-            (layer) => layer.compareDocumentPosition(chart) & Node.DOCUMENT_POSITION_FOLLOWING,
-          ),
+          groups: cols.map((col) => col.getAttribute('data-sky')),
+          gradient: getComputedStyle(tint).backgroundImage,
+          mask: getComputedStyle(tint).maskImage,
+          behind: Boolean(tint.compareDocumentPosition(chart) & Node.DOCUMENT_POSITION_FOLLOWING),
           covers:
             sky.top <= cols[0]!.getBoundingClientRect().top &&
             sky.bottom >= plot.bottom &&
@@ -375,7 +374,8 @@ for (const theme of ['light', 'dark']) {
       );
       for (const phase of ['day', 'twilight', 'night'])
         expect(night.groups.some((g) => g!.startsWith(phase + '-'))).toBe(true);
-      for (const mask of night.masks) expect(mask).toMatch(/^linear-gradient/);
+      expect(night.mask).toMatch(/^linear-gradient/);
+      expect(night.gradient).toMatch(/^linear-gradient\(90deg/);
       // Sunset and sunrise of the mock day (31. 10., centre of Czechia) with their clock times,
       // each on its marker and on the real minute, not on a whole hour.
       expect(night.labels.map(({ text }) => text)).toEqual(['16:37', '6:46']);
@@ -454,7 +454,7 @@ for (const theme of ['light', 'dark']) {
           await screenshot(page, `mobil-start-${theme}`);
         }
         const referenceDot = card.locator('.wx-hour-dot').nth(6);
-        const skyLayer = card.locator('.wx-hour-sky span').first();
+        const skyLayer = card.locator('.wx-hour-sky');
         const initialX = (await skyLayer.boundingBox())!.x;
         const initialY = await referenceDot.evaluate((el) => el.getBoundingClientRect().y);
         await scroll.evaluate((el, step) => el.scrollTo({ left: 3.2 * step }), layout.step);

@@ -78,18 +78,17 @@ describe('lightDaySkyPhoto', () => {
   it('paints every photo above only the fallback gradient and disables the hero-wide veil', () => {
     const groups = ['clear', 'partly', 'grey', 'rain', 'storm'];
     for (const theme of ['light', 'system']) {
-      const scope = `[data-theme='${theme}'] .wx-hero[data-wx-bright]`;
+      const scope = `[data-theme='${theme}'] .wx-forecast[data-wx-bright]`;
       const photoHero = `${scope}:is(${groups.map((group) => `[data-sky='day-${group}']`).join(',')})`;
       for (const group of groups) {
-        expect(weatherStyles).toContain(
-          `${scope}[data-sky='day-${group}'],[data-theme='${theme}'] .wx-hour-sky [data-sky='day-${group}']{--wx-sky-photo:url(`,
-        );
+        expect(weatherStyles).toContain(`${scope}[data-sky='day-${group}']{--wx-sky-photo:url(`);
       }
       const skyRule = weatherStyles.split(`${photoHero} .wx-sky::before{`)[1]?.split('}')[0];
       expect(skyRule?.trim()).toBe(
         'content:"";position:absolute;inset:0;\n  background:var(--wx-sky-photo) var(--wx-sky-position,right top)/cover no-repeat',
       );
-      expect(weatherStyles).toContain(`${photoHero} .wx-sky::after{content:none}`);
+      expect(weatherStyles).not.toContain('.wx-sky::after');
+      expect(weatherStyles).not.toMatch(/\.wx-hour-sky[^}]*--wx-sky-photo/);
       expect(weatherStyles).toContain(
         `${photoHero} .wx-sky{background:linear-gradient(165deg,var(--sky-la),var(--sky-lb))}`,
       );
@@ -99,7 +98,7 @@ describe('lightDaySkyPhoto', () => {
   });
 
   it('limits the scrim to content and defaults to solid without blur support', () => {
-    const surface = ' :is(.wx-hero-summary,.wx-hw)';
+    const surface = ' :is(.wx-hero-summary,.wx-hw,.wx-ch,.wx-hour-detail,.wx-day,.wx-empty)';
     const summary = ' .wx-hero-summary';
     const paint = weatherStyles.split(`${surface}{`)[1]?.split('}')[0];
     const layout = weatherStyles.split(`${summary}{`)[1]?.split('}')[0];
@@ -107,7 +106,7 @@ describe('lightDaySkyPhoto', () => {
     expect(paint).toContain('backdrop-filter:var(--wx-scrim-blur)');
     expect(layout).toContain('inline-size:fit-content');
     expect(layout).toContain('padding:12px 16px');
-    expect(layout).toContain('border-radius:24px');
+    expect(layout).toContain('border-radius:22px');
     expect(weatherStyles).toContain('--wx-scrim-alpha:1');
     expect(weatherStyles).toContain('--wx-scrim-blur:none');
     expect(weatherStyles).toContain('@media (prefers-reduced-transparency:no-preference)');

@@ -1,7 +1,7 @@
 import type { Condition, DailyPoint, WeatherSnapshot } from '../contract.js';
 
 /**
- * Hero sky (#64 slice 2): a soft day gradient picked by weather condition and sun elevation.
+ * Shared forecast sky (#64): a soft day gradient picked by weather condition and sun elevation.
  * The snapshot carries no coordinates (privacy), and HomeBrain targets Czechia only, so the
  * sun is computed for the geographic centre of Czechia – the error is a few minutes of dawn.
  */
@@ -83,10 +83,10 @@ export function skyGroup(c: Condition): SkyGroup {
 }
 
 /**
- * File name of the light-theme daytime sky photo, or null when the hero keeps today's gradient.
+ * File name of the light-theme daytime sky photo, or null when the forecast uses its gradient.
  * A photo exists only while the page is light (or `system` and the OS prefers light), the sun is
  * in phase `day`, and the group is clear, partly, grey, rain or storm. Snow, low sun, twilight,
- * night, the dark theme and any other group stay on the gradient. `heroAspect` is the hero box
+ * night, the dark theme and any other group stay on the gradient. `heroAspect` is the forecast box
  * width/height; partly uses the portrait file when that ratio is below 1. Does not load pixels.
  */
 export function lightDaySkyPhoto(
@@ -144,24 +144,24 @@ const PALETTE: Record<SkyPhase, Record<SkyGroup, [string, string, string]>> = {
 /**
  * Light theme (#64 slice 2 r2): a bright day sky so the hero belongs to the light page. Only
  * day and low sun get it – twilight and night stay dark in both themes (it IS dark outside).
- * Body text on these switches to dark ink (≥ 4.5:1 on the bottom stop).
+ * Daytime rain and storm photos retain the dark glass with light ink.
  */
 const LIGHT_PALETTE: Partial<Record<SkyPhase, Record<SkyGroup, [string, string, string]>>> = {
   day: {
     clear: ['#6fb3f0', '#cde5fa', 'rgba(255,226,140,.7)'],
-    partly: ['#8bbdee', '#d4e7f9', 'rgba(255,232,170,.55)'],
-    grey: ['#a2c4ea', '#d9e8f8', 'rgba(255,248,225,.65)'],
-    rain: ['#9ab7d9', '#d6e3f2', 'rgba(205,225,250,.5)'],
-    snow: ['#c4d3e5', '#eef3f8', 'rgba(255,255,255,.6)'],
-    storm: ['#a5a6c4', '#dad9e8', 'rgba(220,210,255,.4)'],
+    partly: ['#95cbf7', '#d4e7f9', 'rgba(255,232,170,.55)'],
+    grey: ['#92abc5', '#d9e8f8', 'rgba(255,248,225,.65)'],
+    rain: ['#5b87ae', '#d6e3f2', 'rgba(205,225,250,.5)'],
+    snow: ['#cddff2', '#eef3f8', 'rgba(255,255,255,.6)'],
+    storm: ['#665181', '#dad9e8', 'rgba(220,210,255,.4)'],
   },
   low: {
-    clear: ['#93bdec', '#f7d6bb', 'rgba(255,186,110,.6)'],
-    partly: ['#a3c0e3', '#f0d6c6', 'rgba(255,196,140,.5)'],
-    grey: ['#b7c4d4', '#e9dfd8', 'rgba(255,214,180,.4)'],
-    rain: ['#a9b6c6', '#ddd9dd', 'rgba(255,214,180,.3)'],
-    snow: ['#c6d1e1', '#eee6e3', 'rgba(255,224,200,.45)'],
-    storm: ['#a6a4c0', '#dacfd8', 'rgba(255,190,170,.35)'],
+    clear: ['#93bdec', '#c6d9f6', 'rgba(255,186,110,.6)'],
+    partly: ['#a3c0e3', '#c9dbf2', 'rgba(255,196,140,.5)'],
+    grey: ['#94acc4', '#e9dfd8', 'rgba(255,214,180,.4)'],
+    rain: ['#517ba3', '#ddd9dd', 'rgba(255,214,180,.3)'],
+    snow: ['#d3e4f3', '#edf5ff', 'rgba(255,224,200,.45)'],
+    storm: ['#6a5786', '#dacfd8', 'rgba(255,190,170,.35)'],
   },
 };
 
@@ -171,7 +171,7 @@ export interface SkyScene {
   top: string;
   bottom: string;
   glow: string;
-  /** Glow (sun/moon) position in % of the hero box. */
+  /** Glow (sun/moon) position in % of the forecast box. */
   glowX: number;
   glowY: number;
   night: boolean;
@@ -179,6 +179,7 @@ export interface SkyScene {
   light: { top: string; bottom: string; glow: string } | null;
 }
 
+/** Resolve the same palette for the current observation and each forecast hour, without loading assets. */
 export function skyScene(condition: Condition, at: Date): SkyScene {
   const elevation = sunElevationDeg(at);
   const phase = skyPhase(elevation);

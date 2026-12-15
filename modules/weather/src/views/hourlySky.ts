@@ -2,51 +2,58 @@ import type { BlendPoint } from '../contract.js';
 import { isCurrentHour } from './hourly.js';
 import { skyScene, type SkyScene, type SunEvent } from './sky.js';
 
-/** Coordinates in column widths. Each layer fades in over the previous, still opaque layer. */
-interface SkyLayer {
+/** One stop per column. A transparent stop leaves the actual sky (including its texture) intact. */
+interface SkyStop {
   scene: SkyScene;
-  start: number;
-  solid: number;
-  end: number;
+  light: string;
+  dark: string;
 }
 
 /**
- * Compose the sky in track coordinates. Each centre shows its own scene, including the observed
- * sky at Teď. The same solar elevation as the hero drives twilight. If a whole-hour sample misses
- * twilight, add the actual horizon crossing between the two centres, without adding a column.
- * Later layers paint last, so a crossfade never exposes the page between adjacent textures.
+ * Sample the shared sky at the centre of each hour. At a steep crossing, twilight can fall
+ * entirely between two samples. Give the nearest forecast hour its colour in that case.
+ * The clock marker stays at the exact crossing, independent of the width of the colour ramp.
  */
 export function hourlySky(
   hours: Pick<BlendPoint, 't' | 'condition'>[],
   now: number,
   current: SkyScene,
   sun: SunEvent[],
-): SkyLayer[] {
-  const layers: SkyLayer[] = [];
-  let previousCenter = 0;
-  function paint(scene: SkyScene, center: number) {
-    const last = layers.at(-1);
-    if (!last || last.scene.group !== scene.group || last.scene.phase !== scene.phase) {
-      if (last) last.end = center;
-      layers.push({ scene, start: previousCenter, solid: last ? center : 0, end: hours.length });
-    }
-    previousCenter = center;
-  }
-
-  hours.forEach(({ t, condition }, i) => {
+): SkyStop[] {
+  return hours.map(({ t, condition }) => {
     const time = Date.parse(t);
-    const scene = isCurrentHour(time, now) ? current : skyScene(condition, new Date(time));
-    const previous = hours[i - 1];
-    if (previous && scene.phase !== 'twilight' && layers.at(-1)?.scene.phase !== 'twilight') {
-      const before = Date.parse(previous.t);
-      const event = sun.find(({ time: at }) => at > before && at < time && at > now);
-      if (event) {
-        const fraction = (event.time - before) / (time - before);
-        const sky = skyScene(fraction < 0.5 ? previous.condition : condition, new Date(event.time));
-        paint(sky, i - 0.5 + fraction);
-      }
-    }
-    paint(scene, i + 0.5);
+    const crossing = sun.find(
+      ({ time: at }) => at > now && at >= time - 1_800_000 && at < time + 1_800_000,
+    );
+    const scene = isCurrentHour(time, now)
+      ? current
+      : skyScene(condition, new Date(crossing?.time ?? time));
+    if (scene.phase === current.phase && scene.group === current.group)
+      return { scene, light: 'transparent', dark: 'transparent' };
+
+    // The daylight palette keeps snow icy even with low sun. At dusk only fair skies pick
+    // up a strong warm tone. Rain and thunder keep the deeper colour of their clouds.
+    const fair = scene.group === 'clear' || scene.group === 'partly';
+    const dusk = scene.phase === 'twilight' && fair;
+    const dark = dusk ? '#975f77' : scene.top;
+    // The light surface keeps dark labels across midnight. Use a cool, muted indigo
+    // instead of putting the unmodified night palette behind that ink.
+    const light = dusk
+      ? '#ffb483'
+      : (scene.light?.top ?? `color-mix(in srgb,${scene.top} 55%,#97b1ff)`);
+    return { scene, light, dark };
   });
-  return layers;
+}
+
+/**
+ * One continuous horizontal wash, with no extra photos or edges between hours. Interpolate
+ * from centre to centre (a full column on each side of sunset), extending into the gutters.
+ */
+export function skyGradient(stops: SkyStop[], palette: 'light' | 'dark'): string {
+  if (stops.length < 2) return stops[0]?.[palette] ?? 'transparent';
+  const colors = stops.map(
+    (stop, i) =>
+      `${stop[palette]} calc(var(--wx-hour-inset) + ${i + 0.5} * var(--wx-column-width))`,
+  );
+  return `linear-gradient(90deg, ${colors.join(', ')})`;
 }

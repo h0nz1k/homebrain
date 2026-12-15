@@ -20,7 +20,7 @@ import type {
 import { weatherStyles } from './weatherStyles.js';
 import { Card, Cell, cap, nf, signed } from './parts.js';
 import { HourIcon } from './HourIcon.js';
-import { hourlySky } from './hourlySky.js';
+import { hourlySky, skyGradient } from './hourlySky.js';
 import { HourlyChart } from './HourlyChart.js';
 import {
   hourlyColumnTime,
@@ -476,7 +476,7 @@ function WarningsPanel({ d }: { d: WeatherSnapshot }) {
   );
 }
 
-/** Shared gradient stops for the current sky and each scrollable forecast layer. */
+/** Base colours for the single sky behind all three forecast sections. */
 function skyVars(scene: SkyScene): CSSProperties {
   return {
     '--sky-a': scene.top,
@@ -508,7 +508,6 @@ function WeatherHero({ d, scene }: { d: WeatherSnapshot; scene: SkyScene }) {
       data-testid="weather-hero"
       aria-label="Teď"
     >
-      <div className="wx-sky" aria-hidden="true" />
       <div className="wx-hero-main">
         <h1 className="wx-h1 wx-sr">Počasí</h1>
         <div className="wx-hero-summary">
@@ -1423,7 +1422,7 @@ function MeteogramCard({
         : sunEvents(Date.parse(hours[0]!.t) - 1_800_000, Date.parse(hours.at(-1)!.t) + 1_800_000),
     [hours],
   );
-  const layers = useMemo(
+  const stops = useMemo(
     () => hourlySky(hours, now, currentSky, sun),
     [hours, now, currentSky, sun],
   );
@@ -1552,25 +1551,16 @@ function MeteogramCard({
                 className="wx-hour-track"
                 style={{ '--wx-hour-count': hours.length } as CSSProperties}
               >
-                <div className="wx-hour-sky" aria-hidden="true">
-                  <div>
-                    {layers.map(({ scene, start, solid, end }, i) => (
-                      <span
-                        key={i}
-                        data-sky={`${scene.phase}-${scene.group}`}
-                        data-wx-bright={scene.light ? 'true' : undefined}
-                        style={
-                          {
-                            ...skyVars(scene),
-                            left: `${(100 * start) / hours.length}%`,
-                            right: `${(100 * (hours.length - end)) / hours.length}%`,
-                            '--wx-blend': (solid - start) / (end - start),
-                          } as CSSProperties
-                        }
-                      />
-                    ))}
-                  </div>
-                </div>
+                <div
+                  className="wx-hour-sky"
+                  aria-hidden="true"
+                  style={
+                    {
+                      '--wx-hours-light': skyGradient(stops, 'light'),
+                      '--wx-hours-dark': skyGradient(stops, 'dark'),
+                    } as CSSProperties
+                  }
+                />
                 <HourlyChart
                   hours={hours}
                   nights={nights}
@@ -1579,6 +1569,7 @@ function MeteogramCard({
                   sun={sun}
                 />
                 {hours.map((hour, i) => {
+                  const { scene } = stops[i]!;
                   const time = Date.parse(hour.t);
                   const previous = i === 0 ? undefined : Date.parse(hours[i - 1]!.t);
                   const current = isCurrentHour(time, now);
@@ -1593,6 +1584,7 @@ function MeteogramCard({
                       }}
                       type="button"
                       className="wx-hour-column"
+                      data-sky={`${scene.phase}-${scene.group}`}
                       data-now={current || undefined}
                       data-wx-night={nights[i] || undefined}
                       aria-pressed={i === selected}
@@ -1948,9 +1940,12 @@ export default function WeatherView({ connection }: Partial<ModuleViewProps>) {
       <section
         ref={forecast}
         className="wx-forecast"
+        data-sky={`${scene.phase}-${scene.group}`}
+        data-wx-bright={scene.light ? 'true' : undefined}
         data-testid="weather-forecast"
         aria-label="Teď a dál"
       >
+        <div className="wx-sky" aria-hidden="true" />
         <WeatherHero d={d} scene={scene} />
         <MeteogramCard
           key={date ?? 'now'}

@@ -17,13 +17,14 @@ describe('WeatherView', () => {
     expect((await screen.findByTestId('weather-now-temp')).textContent).toContain('7,8°C');
     expect(screen.getByTestId('weather-alert-banner').textContent).toContain('Oranžová výstraha');
     const block = screen.getByRole('region', { name: 'Teď a dál' });
-    expect([...block.children].map((node) => node.getAttribute('data-testid'))).toEqual([
-      'weather-hero',
-      'weather-hourly',
-      'weather-10d',
-    ]);
+    expect(block.querySelectorAll(':scope > .wx-sky')).toHaveLength(1);
+    expect(
+      [...block.querySelectorAll(':scope > section')].map((node) =>
+        node.getAttribute('data-testid'),
+      ),
+    ).toEqual(['weather-hero', 'weather-hourly', 'weather-10d']);
     expect(block.querySelector('.wx-card')).toBeNull();
-    expect(block.querySelector('.wx-hour-sky span')!.getAttribute('data-sky')).toBe(
+    expect(block.querySelector('.wx-hour-column')!.getAttribute('data-sky')).toBe(
       screen.getByTestId('weather-hero').getAttribute('data-sky'),
     );
     // one warning, shown once – inside the hero
