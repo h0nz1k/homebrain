@@ -10,6 +10,16 @@ interface SkyStop {
 }
 
 const DUSK = { light: '#ffb483', dark: '#975f77' };
+/**
+ * Storm on the dark surface: violet cloud lit by an amber flash, so a thunder hour no longer
+ * reads as one more dark rain column.
+ */
+const STORM_DARK = 'color-mix(in srgb,#6b55a8 72%,#d9962e)';
+/**
+ * The light page lays its wash at 62 % opacity. Night, twilight and storm are dark, so cap their
+ * alpha at 48 %: 0.48 × 0.62 ≈ 30 % coverage. Night stays recognisably blue, not a dark slab.
+ */
+const HEAVY_LIGHT_ALPHA = 48;
 const fair = (scene: SkyScene) => scene.group === 'clear' || scene.group === 'partly';
 const daylight = (scene: SkyScene) => scene.phase === 'day' || scene.phase === 'low';
 
@@ -21,7 +31,9 @@ const daylight = (scene: SkyScene) => scene.phase === 'day' || scene.phase === '
  * Hours that look like the observation stay transparent, so the hero's own sky and glass
  * continue unchanged: same scene, or fair weather (clear/partly) in the same light (day/low
  * sun, or night). Only a real change of weather or light tints the strip. A warm dusk spills
- * a weaker glow into both neighbours, so sunset spreads over about two columns.
+ * a weaker glow into both neighbours, so sunset spreads over about two columns. On the light
+ * page night, twilight and storm stay translucent (≤ 30 % coverage); a picked later day opens on glass.
+ * Colours only: the vertical fade and the opacity per theme live in weatherStyles.
  */
 export function hourlySky(
   hours: Pick<BlendPoint, 't' | 'condition'>[],
@@ -29,6 +41,13 @@ export function hourlySky(
   current: SkyScene,
   sun: SunEvent[],
 ): SkyStop[] {
+  // A picked later day starts at midnight. Its leading night hours keep the hero's glass, so the
+  // first visible columns match the hero; night only shows from the evening on (or after scrolling).
+  const leadingNight =
+    hours.length > 0 &&
+    Date.parse(hours[0]!.t) > now &&
+    !isCurrentHour(Date.parse(hours[0]!.t), now);
+  let opening = leadingNight;
   const stops = hours.map(({ t, condition }) => {
     const time = Date.parse(t);
     const crossing = sun.find(
@@ -37,7 +56,9 @@ export function hourlySky(
     const scene = isCurrentHour(time, now)
       ? current
       : skyScene(condition, new Date(crossing?.time ?? time));
-    const sameLight = scene.phase === current.phase || (daylight(scene) && daylight(current));
+    opening &&= scene.phase === 'night';
+    const sameLight =
+      opening || scene.phase === current.phase || (daylight(scene) && daylight(current));
     if (
       (scene.phase === current.phase && scene.group === current.group) ||
       (sameLight && fair(scene) && fair(current))
@@ -47,12 +68,15 @@ export function hourlySky(
     // The daylight palette keeps snow icy even with low sun. At dusk only fair skies pick
     // up a strong warm tone. Rain and thunder keep the deeper colour of their clouds.
     const dusk = scene.phase === 'twilight' && fair(scene);
-    const dark = dusk ? DUSK.dark : scene.top;
+    const dark = dusk ? DUSK.dark : scene.group === 'storm' ? STORM_DARK : scene.top;
     // The light surface keeps dark labels across midnight. Use a clear, muted night blue
     // instead of putting the unmodified night palette behind that ink.
-    const light = dusk
+    const base = dusk
       ? DUSK.light
       : (scene.light?.top ?? `color-mix(in srgb,${scene.top} 40%,#6f8fe6)`);
+    // Night, twilight and storm come from the dark palette. Cap them so they never form a slab.
+    const heavy = !dusk && (!scene.light || scene.group === 'storm');
+    const light = heavy ? `color-mix(in srgb,${base} ${HEAVY_LIGHT_ALPHA}%,transparent)` : base;
     return { scene, light, dark };
   });
   return stops.map((stop, i) => {

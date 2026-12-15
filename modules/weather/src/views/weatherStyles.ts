@@ -315,7 +315,8 @@ ${bright}:not([data-sky='day-rain'],[data-sky='day-storm']){
   --wx-scrim-rgb:246,251,255;--wx-opacity:.48;--wx-glass-edge:rgb(255 255 255 / .42);
   --wx-pill:rgb(22 64 105 / .09);--wx-sun:#d57a00;--wx-drop:#003d73;--wx-moon:#273e70;
   --wx-ok:#00865a;--wx-snow-ink:#4a7fbf;--wx-cloud:#425d7e;--wx-cloud-night:#2d4669;
-  --wx-accent:#031831;--wx-selected:rgb(250 253 255 / .5)
+  --wx-accent:#031831;--wx-selected:rgb(250 253 255 / .5);
+  --wx-bolt:var(--wx-sun);--wx-bolt-scale:1;--wx-bolt-glow:drop-shadow(0 1px 1px rgb(5 15 50 / .16))
 }
 ${bright}:not([data-sky='day-rain'],[data-sky='day-storm']) .wx-hour-sky{background:var(--wx-hours-light);opacity:.62}
 ${theme === 'system' ? '}' : ''}
@@ -463,7 +464,10 @@ ${theme === 'system' ? '}' : ''}
 .wx-hi-fog{fill:none;stroke:var(--wx-cloud);stroke-width:1.8;stroke-linecap:round}
 .wx-hi-drop{fill:var(--wx-drop)}
 .wx-hi-snow{fill:var(--wx-snow-ink)}
-.wx-hi-bolt{fill:var(--wx-sun)}
+/* Dark surface: a larger amber bolt with a soft flash, so thunder never reads as rain. The light
+   page resets both variables and keeps its small sun-coloured bolt. */
+.wx-hi-bolt{fill:var(--wx-bolt,#ffc23d);transform:scale(var(--wx-bolt-scale,1.4));transform-box:fill-box;transform-origin:50% 30%}
+.wx-hi[data-icon='thunder']{filter:var(--wx-bolt-glow,drop-shadow(0 0 3px rgb(255 184 56 / .75)))}
 .wx-hour-tile b{color:var(--wx-temp);font-size:16px;font-weight:400;line-height:1;font-variant-numeric:tabular-nums}
 .wx-hour-column[data-clipped] :is(.wx-hour-time,.wx-hour-pop,b),.wx-hour-chart [data-clipped]{visibility:hidden}
 .wx-hour-column[data-now] .wx-hour-time{color:var(--wx-ink);font-weight:750;text-decoration:underline 2px var(--wx-accent);text-underline-offset:3px}

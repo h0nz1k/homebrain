@@ -438,7 +438,8 @@ for (const theme of ['light', 'dark']) {
         const nextHourVisible = (layout.right - layout.rightSix) / layout.step;
         expect(nextHourVisible).toBeGreaterThanOrEqual(0.4);
         expect(nextHourVisible).toBeLessThanOrEqual(0.65);
-        // Inside the glass card a column is a little narrower, still above a 44 px touch target.
+        // 48 px, not 52: inside the glass card a column is narrower because of the card's inner
+        // padding (owner-approved in r4). The 44 px minimum touch target is still met.
         if (width === 390) {
           expect(layout.step).toBeGreaterThanOrEqual(48);
           expect(layout.step).toBeLessThanOrEqual(54);

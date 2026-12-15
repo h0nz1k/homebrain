@@ -42,15 +42,52 @@ describe('obloha hodinového pásu', () => {
     const colors = stops.map((s) => s[palette]);
     expect(colors.slice(0, 2)).toEqual(['transparent', 'transparent']);
     expect(new Set(colors.slice(2)).size).toBe(4);
-    const brightness = (i: number) => {
-      const [r, g, b] = colors[i]!.slice(1)
+    const brightness = (color: string) => {
+      const [r, g, b] = color
+        .match(/#[\da-f]{6}/i)![0]
+        .slice(1)
         .match(/../g)!
         .map((x) => parseInt(x, 16));
       return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
     };
-    expect(brightness(4)).toBeLessThan(brightness(3));
-    expect(brightness(3)).toBeLessThan(brightness(2));
-    expect(brightness(5)).toBeGreaterThan(brightness(2));
+    expect(brightness(colors[3]!)).toBeLessThan(brightness(colors[2]!));
+    expect(brightness(colors[5]!)).toBeGreaterThan(brightness(colors[2]!));
+    if (palette === 'light') {
+      // Darker violet than rain, but translucent: 48 % × 62 % layer opacity ≈ 30 % coverage.
+      expect(brightness(colors[4]!)).toBeLessThan(brightness(colors[3]!));
+      expect(colors[4]).toMatch(/ 48%,transparent\)$/);
+    } else {
+      // The dark surface lights the storm with amber, so it never looks like more rain.
+      expect(colors[4]).toContain('#d9962e');
+    }
+  });
+
+  it('noc ve světlém motivu je průsvitná, v tmavém plná', () => {
+    const at = Date.parse('2026-07-15T23:30:00Z');
+    const stops = hourlySky([sample(now), sample(at)], now, current, []);
+    expect(stops[1]!.scene.phase).toBe('night');
+    expect(stops[1]!.light).toMatch(/^color-mix\(in srgb,color-mix\(.+\) 48%,transparent\)$/);
+    expect(stops[1]!.dark).toBe(stops[1]!.scene.top);
+  });
+
+  it('vybraný den začínající o půlnoci otevře sklem hera, noc až od večera', () => {
+    const start = Date.parse('2026-07-15T22:00:00Z'); // 0:00 Prague, the next day
+    const sun = sunEvents(start, start + 24 * hour);
+    const hours = Array.from({ length: 24 }, (_, i) => sample(start + i * hour));
+    const stops = hourlySky(hours, now, current, sun);
+    expect(stops.slice(0, 5).every((s) => s.scene.phase === 'night')).toBe(true);
+    // The first visible columns (≥ 5, ≈ 250 px) carry no night tone at all: glass, then only
+    // the warm glow spilling ahead of sunrise.
+    for (const stop of stops.slice(0, 4)) {
+      expect(stop).toMatchObject({ light: 'transparent', dark: 'transparent' });
+    }
+    expect(stops[4]!.light).toBe('color-mix(in srgb,transparent,#ffb483 45%)');
+    // The following evening is night again and tinted as usual.
+    expect(stops.at(-1)!.scene.phase).toBe('night');
+    expect(stops.at(-1)!.light).not.toBe('transparent');
+    // Leading night rain still shows the rain.
+    const wet = hourlySky([sample(start, 'rain'), ...hours.slice(1)], now, current, sun);
+    expect(wet[0]!.light).not.toBe('transparent');
   });
 
   it.each(['2026-06-21', '2026-12-21', '2026-03-20'])(
