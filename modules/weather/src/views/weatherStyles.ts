@@ -440,11 +440,13 @@ ${theme === 'system' ? '}' : ''}
   --wx-a:var(--sky-a);--wx-b:var(--sky-b);--wx-glow:var(--sky-glow);--wx-dim:.34;
   position:absolute;top:0;bottom:0;
   background:linear-gradient(var(--wx-a),var(--wx-b));
-  --wx-crossfade:linear-gradient(90deg,transparent,#000 var(--wx-blend));
+  /* Only the columns count towards the ramp. The outer gutter extends the final texture,
+     but it must already be opaque where the preceding layer ends. */
+  --wx-crossfade:linear-gradient(90deg,transparent,#000 calc((100% - var(--wx-gutter,0px)) * var(--wx-blend)));
   -webkit-mask-image:var(--wx-crossfade);mask-image:var(--wx-crossfade)
 }
 .wx-hour-sky span:first-child{margin-left:calc(-1 * var(--wx-hour-inset))}
-.wx-hour-sky span:last-child{margin-right:calc(-1 * var(--wx-hour-inset))}
+.wx-hour-sky span:last-child{--wx-gutter:var(--wx-hour-inset);margin-right:calc(-1 * var(--wx-gutter))}
 .wx-hour-sky span::before{
   content:"";position:absolute;inset:0;
   background:var(--wx-sky-photo,radial-gradient(ellipse at 50% 56%,var(--wx-glow),transparent 66%)) center/cover no-repeat

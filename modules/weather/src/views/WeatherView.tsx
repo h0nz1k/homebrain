@@ -1564,7 +1564,7 @@ function MeteogramCard({
                             ...skyVars(scene),
                             left: `${(100 * start) / hours.length}%`,
                             right: `${(100 * (hours.length - end)) / hours.length}%`,
-                            '--wx-blend': `${(100 * (solid - start)) / (end - start)}%`,
+                            '--wx-blend': (solid - start) / (end - start),
                           } as CSSProperties
                         }
                       />
