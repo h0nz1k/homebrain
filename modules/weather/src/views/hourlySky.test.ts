@@ -78,4 +78,25 @@ describe('obloha hodinového pásu', () => {
       }
     },
   );
+
+  it('jasno a polojasno ve dne nechají sklo hera beze změny, Teď ani vedle soumraku', () => {
+    const stops = hourlySky(
+      [sample(now), sample(now + hour, 'partly'), sample(now + 2 * hour, 'clear')],
+      now,
+      current,
+      [],
+    );
+    expect(stops.map((s) => s.light)).toEqual(['transparent', 'transparent', 'transparent']);
+    const start = Date.parse('2026-07-15T00:00:00Z');
+    const sun = sunEvents(start, start + 24 * hour);
+    const sunset = sun.at(-1)!.time;
+    const i = Math.round((sunset - start) / hour);
+    const at = start + (i - 1) * hour + 300_000;
+    const hours = Array.from({ length: 4 }, (_, k) => sample(start + (i - 1 + k) * hour));
+    const dusk = hourlySky(hours, at, skyScene('clear', new Date(at)), sun);
+    expect(dusk[1]!.scene.phase).toBe('twilight');
+    expect(dusk[0]).toMatchObject({ light: 'transparent', dark: 'transparent' });
+    expect(dusk[2]!.light).toMatch(/^color-mix\(in srgb,.+,#ffb483 45%\)$/);
+    expect(dusk[2]!.dark).toMatch(/#975f77 45%\)$/);
+  });
 });

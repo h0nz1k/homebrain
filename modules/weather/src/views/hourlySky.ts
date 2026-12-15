@@ -9,10 +9,19 @@ interface SkyStop {
   dark: string;
 }
 
+const DUSK = { light: '#ffb483', dark: '#975f77' };
+const fair = (scene: SkyScene) => scene.group === 'clear' || scene.group === 'partly';
+const daylight = (scene: SkyScene) => scene.phase === 'day' || scene.phase === 'low';
+
 /**
  * Sample the shared sky at the centre of each hour. At a steep crossing, twilight can fall
  * entirely between two samples. Give the nearest forecast hour its colour in that case.
  * The clock marker stays at the exact crossing, independent of the width of the colour ramp.
+ *
+ * Hours that look like the observation stay transparent, so the hero's own sky and glass
+ * continue unchanged: same scene, or fair weather (clear/partly) in the same light (day/low
+ * sun, or night). Only a real change of weather or light tints the strip. A warm dusk spills
+ * a weaker glow into both neighbours, so sunset spreads over about two columns.
  */
 export function hourlySky(
   hours: Pick<BlendPoint, 't' | 'condition'>[],
@@ -20,7 +29,7 @@ export function hourlySky(
   current: SkyScene,
   sun: SunEvent[],
 ): SkyStop[] {
-  return hours.map(({ t, condition }) => {
+  const stops = hours.map(({ t, condition }) => {
     const time = Date.parse(t);
     const crossing = sun.find(
       ({ time: at }) => at > now && at >= time - 1_800_000 && at < time + 1_800_000,
@@ -28,20 +37,34 @@ export function hourlySky(
     const scene = isCurrentHour(time, now)
       ? current
       : skyScene(condition, new Date(crossing?.time ?? time));
-    if (scene.phase === current.phase && scene.group === current.group)
+    const sameLight = scene.phase === current.phase || (daylight(scene) && daylight(current));
+    if (
+      (scene.phase === current.phase && scene.group === current.group) ||
+      (sameLight && fair(scene) && fair(current))
+    )
       return { scene, light: 'transparent', dark: 'transparent' };
 
     // The daylight palette keeps snow icy even with low sun. At dusk only fair skies pick
     // up a strong warm tone. Rain and thunder keep the deeper colour of their clouds.
-    const fair = scene.group === 'clear' || scene.group === 'partly';
-    const dusk = scene.phase === 'twilight' && fair;
-    const dark = dusk ? '#975f77' : scene.top;
-    // The light surface keeps dark labels across midnight. Use a cool, muted indigo
+    const dusk = scene.phase === 'twilight' && fair(scene);
+    const dark = dusk ? DUSK.dark : scene.top;
+    // The light surface keeps dark labels across midnight. Use a clear, muted night blue
     // instead of putting the unmodified night palette behind that ink.
     const light = dusk
-      ? '#ffb483'
-      : (scene.light?.top ?? `color-mix(in srgb,${scene.top} 51%,#97b1ff)`);
+      ? DUSK.light
+      : (scene.light?.top ?? `color-mix(in srgb,${scene.top} 40%,#6f8fe6)`);
     return { scene, light, dark };
+  });
+  return stops.map((stop, i) => {
+    if (isCurrentHour(Date.parse(hours[i]!.t), now)) return stop;
+    if (stop.scene.phase === 'twilight' && fair(stop.scene)) return stop;
+    const glow = [stops[i - 1], stops[i + 1]].some(
+      (n) => n?.scene.phase === 'twilight' && fair(n.scene),
+    );
+    if (!glow) return stop;
+    const warm = (palette: 'light' | 'dark') =>
+      `color-mix(in srgb,${stop[palette]},${DUSK[palette]} 45%)`;
+    return { ...stop, light: warm('light'), dark: warm('dark') };
   });
 }
 

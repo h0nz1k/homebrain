@@ -98,7 +98,7 @@ describe('lightDaySkyPhoto', () => {
   });
 
   it('limits the scrim to content and defaults to solid without blur support', () => {
-    const surface = ' :is(.wx-hero-summary,.wx-hw,.wx-ch,.wx-hour-detail,.wx-day,.wx-empty)';
+    const surface = ' :is(.wx-hero-summary,.wx-hw,.wx-ch,.wx-hour-card,.wx-day,.wx-empty)';
     const summary = ' .wx-hero-summary';
     const paint = weatherStyles.split(`${surface}{`)[1]?.split('}')[0];
     const layout = weatherStyles.split(`${summary}{`)[1]?.split('}')[0];

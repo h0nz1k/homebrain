@@ -300,7 +300,8 @@ test('Teď a dál: souvislá obloha a kontrast každého řádku', async ({ page
       const colors = await block.evaluate((root) => {
         const style = (selector: string) => getComputedStyle(root.querySelector(selector)!);
         return {
-          glass: ['.wx-hero-summary', '.wx-hour-card .wx-ch', '.wx-hour-detail', '.wx-day'].map(
+          // Header, hours and detail share the hourly card's pane of glass.
+          glass: ['.wx-hero-summary', '.wx-hour-card', '.wx-daily > .wx-ch', '.wx-day'].map(
             (sel) => style(sel).backgroundColor,
           ),
           temperature: [

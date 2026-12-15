@@ -197,13 +197,14 @@ export const weatherStyles = `
   --wx-pill:rgb(255 255 255 / .12);--wx-sun:#ffda76;--wx-drop:#a1e4ff;--wx-moon:#e8eeff;
   --wx-ok:#4ade99;--wx-snow-ink:#d5dcff;--wx-cloud:#e4edfc;--wx-cloud-night:#bfd1ef;
   --wx-accent:#d1f4ff;--wx-temp:var(--wx-ink);--wx-selected:rgb(10 27 52 / .38);
+  --wx-ring:color-mix(in srgb,var(--wx-ink) 62%,transparent);
   position:relative;isolation:isolate;overflow:hidden;border-radius:var(--hb-radius-card,20px) var(--hb-radius-card,20px) 0 0;
   color:var(--wx-ink);padding-bottom:32px;margin-bottom:8px
 }
 .wx-sky{
   position:absolute;inset:0;z-index:-1;pointer-events:none;
   background:linear-gradient(rgb(4 14 34 / .25),rgb(4 14 34 / .25)),radial-gradient(ellipse at var(--sky-x) var(--sky-y),var(--sky-glow),transparent 52%),linear-gradient(165deg,var(--sky-a),var(--sky-b));
-  --wx-end:linear-gradient(#000 calc(100% - 264px),transparent);
+  --wx-end:linear-gradient(#000 calc(100% - 200px),transparent);
   -webkit-mask-image:var(--wx-end);mask-image:var(--wx-end)
 }
 /* One glass recipe, including a solid fallback for reduced transparency and older browsers. */
@@ -212,7 +213,7 @@ export const weatherStyles = `
     .wx-forecast{--wx-scrim-alpha:var(--wx-opacity);--wx-scrim-blur:blur(12px)}
   }
 }
-.wx-forecast :is(.wx-hero-summary,.wx-hw,.wx-ch,.wx-hour-detail,.wx-day,.wx-empty){
+.wx-forecast :is(.wx-hero-summary,.wx-hw,.wx-ch,.wx-hour-card,.wx-day,.wx-empty){
   background:var(--wx-glass);border-radius:16px;box-shadow:inset 0 0 0 1px var(--wx-glass-edge);
   -webkit-backdrop-filter:var(--wx-scrim-blur);backdrop-filter:var(--wx-scrim-blur)
 }
@@ -313,10 +314,10 @@ ${bright}:not([data-sky='day-rain'],[data-sky='day-storm']){
   --wx-ink:#031326;--wx-ink2:#0a1d36;--wx-ink3:#223952;--wx-line:rgb(12 38 68 / .18);
   --wx-scrim-rgb:246,251,255;--wx-opacity:.48;--wx-glass-edge:rgb(255 255 255 / .42);
   --wx-pill:rgb(22 64 105 / .09);--wx-sun:#d57a00;--wx-drop:#003d73;--wx-moon:#273e70;
-  --wx-ok:#00865a;--wx-snow-ink:#375c9f;--wx-cloud:#425d7e;--wx-cloud-night:#2d4669;
-  --wx-accent:#031831;--wx-selected:rgb(244 251 255 / .36)
+  --wx-ok:#00865a;--wx-snow-ink:#4a7fbf;--wx-cloud:#425d7e;--wx-cloud-night:#2d4669;
+  --wx-accent:#031831;--wx-selected:rgb(250 253 255 / .5)
 }
-${bright}:not([data-sky='day-rain'],[data-sky='day-storm']) .wx-hour-sky{background:var(--wx-hours-light);opacity:.46}
+${bright}:not([data-sky='day-rain'],[data-sky='day-storm']) .wx-hour-sky{background:var(--wx-hours-light);opacity:.62}
 ${theme === 'system' ? '}' : ''}
 `;
   })
@@ -398,11 +399,17 @@ ${theme === 'system' ? '}' : ''}
 .wx-ic-snow{stroke:currentColor}
 .wx-hour-card{
   position:relative;container-type:inline-size;display:flex;flex-direction:column;
-  --wx-hour-inset:16px;--wx-hour-tile:90px;--wx-hour-plot:112px;
+  --wx-hour-gutter:16px;--wx-hour-inset:6px;--wx-hour-tile:90px;--wx-hour-plot:112px;
   --wx-hour-above:176px;--wx-hour-below:176px;
   --wx-hour-hairline:color-mix(in srgb,var(--wx-accent) 55%,transparent)
 }
-.wx-hour-card>.wx-ch,.wx-hour-card>.wx-empty,.wx-hour-detail{position:relative;z-index:1;margin-inline:var(--wx-hour-inset)}
+.wx-hour-card>.wx-ch,.wx-hour-card>.wx-empty,.wx-hour-detail{position:relative;z-index:1}
+/* Header, hours, chart and detail share one pane of the hero's glass. The hourly wash is
+   clipped to that pane, so weather changes only along the time axis, never above the card. */
+.wx-forecast .wx-hour-card{margin-inline:var(--wx-hour-gutter);overflow:clip;border-radius:20px}
+.wx-forecast .wx-hour-card :is(.wx-ch,.wx-hour-detail,.wx-empty){background:none;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;border-radius:0}
+.wx-forecast .wx-hour-card>.wx-ch{margin-bottom:0}
+.wx-forecast .wx-hour-detail{margin-top:0;box-shadow:inset 0 1px 0 var(--wx-line)}
 .wx-forecast .wx-ch,.wx-forecast .wx-empty{align-items:center;padding:10px 14px;margin-bottom:10px;min-height:40px}
 .wx-forecast :is(.wx-cs,.wx-t2,.wx-t3,.wx-empty){color:var(--wx-ink2)}
 .wx-forecast .wx-ct{font-size:11px;font-weight:650;letter-spacing:.12em;text-transform:uppercase;color:var(--wx-ink)}
@@ -433,13 +440,13 @@ ${theme === 'system' ? '}' : ''}
   position:relative;display:grid;grid-template-columns:repeat(var(--wx-hour-count),minmax(var(--wx-hour-step),1fr));
   width:max-content;min-width:100%;padding:var(--wx-hour-above) var(--wx-hour-inset) var(--wx-hour-below)
 }
-/* The wash changes only along the time axis. Feather it over 256px both ways, well
-   beyond the scroll controls, with no photo or colour stop at the hero boundary. */
+/* The wash changes only along the time axis. It fades in under the header, runs through the
+   detail row to the card edge, and the transparent Teď stop leaves exactly the hero's glass. */
 .wx-hour-sky{
   --wx-column-width:calc((100% - 2 * var(--wx-hour-inset)) / var(--wx-hour-count));
   position:absolute;pointer-events:none;inset:0;background:var(--wx-hours-dark);
-  --wx-vertical:linear-gradient(transparent,#000 256px,#000 calc(100% - 256px),transparent);
-  -webkit-mask-image:var(--wx-vertical);mask-image:var(--wx-vertical);opacity:.66
+  --wx-vertical:linear-gradient(transparent calc(var(--wx-hour-above) - 60px),#000 calc(var(--wx-hour-above) + 12px));
+  -webkit-mask-image:var(--wx-vertical);mask-image:var(--wx-vertical);opacity:.78
 }
 .wx-hour-column{position:relative;display:flex;justify-content:center;align-items:flex-start;height:calc(var(--wx-hour-tile) + var(--wx-hour-plot));min-width:0;padding:0 2px;border:0;background:none;color:var(--wx-ink);font:inherit;cursor:pointer;scroll-snap-align:start}
 .wx-hour-column:last-child{scroll-snap-align:end}
@@ -460,7 +467,7 @@ ${theme === 'system' ? '}' : ''}
 .wx-hour-column[data-clipped] :is(.wx-hour-time,.wx-hour-pop,b),.wx-hour-chart [data-clipped]{visibility:hidden}
 .wx-hour-column[data-now] .wx-hour-time{color:var(--wx-ink);font-weight:750;text-decoration:underline 2px var(--wx-accent);text-underline-offset:3px}
 .wx-hour-column[data-now] .wx-hour-tile{box-shadow:inset 0 0 0 1px var(--wx-hour-hairline)}
-.wx-hour-column[aria-pressed='true'] .wx-hour-tile{background:var(--wx-selected);box-shadow:inset 0 0 0 2px var(--wx-accent),0 2px 10px rgb(5 15 50 / .18)}
+.wx-hour-column[aria-pressed='true'] .wx-hour-tile{background:var(--wx-selected);box-shadow:inset 0 0 0 1.5px var(--wx-ring),0 2px 8px rgb(5 15 50 / .12)}
 .wx-hour-column[aria-pressed='true'] .wx-hour-time{color:var(--wx-ink);font-weight:600}
 .wx-hour-column:focus-visible{outline:0}
 .wx-hour-column:focus-visible .wx-hour-tile{outline:2px solid var(--wx-ink);outline-offset:-4px}
@@ -515,12 +522,12 @@ ${theme === 'system' ? '}' : ''}
 .wx-range-c{background:linear-gradient(90deg,var(--wx-drop),var(--wx-sun))}
 .wx-day-button{font:inherit;font-weight:700;color:var(--wx-ink);padding:0;background:none;border:0;cursor:pointer;text-decoration:underline;text-underline-offset:4px;text-decoration-color:var(--wx-accent)}
 .wx-day-button::after{content:"";position:absolute;inset:0;border-radius:16px;z-index:1}
-.wx-forecast .wx-day:has(.wx-day-button:hover),.wx-forecast .wx-day:has([aria-pressed='true']){box-shadow:inset 0 0 0 2px var(--wx-accent)}
+.wx-forecast .wx-day:has(.wx-day-button:hover),.wx-forecast .wx-day:has([aria-pressed='true']){box-shadow:inset 0 0 0 1.5px var(--wx-ring)}
 @media (min-width:1200px){
   .wx-hour-track{--wx-hour-step:max(44px,calc((100cqi - 2 * var(--wx-hour-inset)) / var(--wx-hour-count)))}
 }
 @media (max-width:760px){
-  .wx-hour-card{--wx-hour-inset:12px}
+  .wx-hour-card{--wx-hour-gutter:12px;--wx-hour-inset:4px}
   .wx-hour-viewport{--wx-hour-step:min(62px,calc((100cqi - var(--wx-hour-inset)) / 6.53));--wx-hour-fade-right:16px}
   .wx-hour-viewport[data-start='false']{--wx-hour-fade-left:12px}
   .wx-hour-card>.wx-ch{display:grid;gap:2px}
