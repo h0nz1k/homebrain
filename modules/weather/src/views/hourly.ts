@@ -1,13 +1,8 @@
 import type { BlendPoint } from '../contract.js';
 import { nf } from './parts.js';
-import { pragueDate, WX_TZ } from './sky.js';
+import { hourNumber, pragueDate, WX_TZ } from './sky.js';
 
 const HOUR = 3_600_000;
-const hourFormat = new Intl.DateTimeFormat('cs-CZ', {
-  timeZone: WX_TZ,
-  hour: 'numeric',
-  hourCycle: 'h23',
-});
 const shortDay = new Intl.DateTimeFormat('cs-CZ', { timeZone: WX_TZ, weekday: 'short' });
 const longDay = new Intl.DateTimeFormat('cs-CZ', {
   timeZone: WX_TZ,
@@ -78,11 +73,6 @@ export const plottedTemperature = (value: number) => Number(value.toFixed(0)) + 
 /** Use the timestamp, rather than a column index, to identify the current hour. */
 export function isCurrentHour(time: number, now: number) {
   return Math.floor(time / HOUR) === Math.floor(now / HOUR);
-}
-
-/** Prague hour of a sample without a unit, e.g. "20". */
-function hourNumber(time: number) {
-  return String(Number(hourFormat.formatToParts(time).find((part) => part.type === 'hour')!.value));
 }
 
 /**

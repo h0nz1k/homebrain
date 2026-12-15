@@ -51,34 +51,48 @@ type Preview = keyof typeof clocks;
 const HOUR = 3_600_000;
 const round = (n: number) => Math.round(n * 10) / 10;
 
-/** One synthetic local day, shared by observation, models and forecast. No location data. */
+/** Changes after the front. Hours and daily ranges use the same local-day offsets. */
+const outlook = [
+  { shift: 0, wind: 3, sky: 'partly' },
+  { shift: -2, wind: 4, sky: 'partly' },
+  { shift: -1, wind: 2, sky: 'clear' },
+  { shift: 1, wind: 3, sky: 'clear' },
+  { shift: 2, wind: 4, sky: 'partly' },
+  { shift: 0, wind: 5, sky: 'cloudy' },
+  { shift: -3, wind: 6, sky: 'overcast' },
+  { shift: -4, wind: 3, sky: 'cloudy' },
+  { shift: -2, wind: 2, sky: 'clear' },
+  { shift: 1, wind: 4, sky: 'partly' },
+] as const;
+
+/** A synthetic hour shared by observation, models and forecast. The storm clears before dusk. */
 function sample(localHour: number, snow: boolean) {
   const hour = (localHour + 24) % 24;
-  const t2m = round((snow ? -6 : 21) + (snow ? 3 : 6) * Math.cos(((hour - 15) * Math.PI) / 12));
-  const precip = snow
-    ? ([0.2, 0.6, 1.2, 0.8, 0.3][hour - 10] ?? 0)
-    : ([0.4, 1.2, 6.8][hour - 17] ?? 0);
-  const condition: Condition = snow
-    ? precip
-      ? 'snow'
-      : hour < 17
-        ? 'overcast'
-        : 'partly'
-    : hour >= 5 && hour <= 8
-      ? 'fog'
-      : hour === 15 || hour === 20
-        ? 'partly'
-        : hour === 16
-          ? 'cloudy'
-          : hour === 19
-            ? 'thunder'
-            : precip
-              ? 'rain'
-              : 'clear';
+  const day = Math.max(0, Math.floor(localHour / 24));
+  const forecast = outlook[day]!;
+  const t2m = round(
+    (snow ? -6 : 21) + forecast.shift + (snow ? 3 : 6) * Math.cos(((hour - 15) * Math.PI) / 12),
+  );
+  const precip =
+    day === 6
+      ? ([0.3, 1.1, 0.6][hour - 13] ?? 0)
+      : day !== 0
+        ? 0
+        : snow
+          ? ([0.2, 0.6, 1.2, 0.8, 0.3][hour - 10] ?? 0)
+          : ([0.4, 1.2, 6.8][hour - 17] ?? 0);
+  let condition: Condition = forecast.sky;
+  if (precip) condition = snow ? 'snow' : day === 0 && hour === 19 ? 'thunder' : 'rain';
+  else if (snow && day === 0) condition = hour < 17 ? 'overcast' : 'partly';
+  else if (!snow && day <= 1) {
+    if (hour >= 5 && hour <= 8) condition = 'fog';
+    else if (hour === 16 && !day) condition = 'cloudy';
+    else if (hour !== 15 && hour !== 20) condition = 'clear';
+  }
   const cloud =
     condition === 'clear' ? 5 : condition === 'partly' ? 35 : condition === 'rain' ? 65 : 95;
   const pop = precip ? (precip > 2 ? 0.95 : precip > 0.5 ? 0.75 : 0.45) : 0.05;
-  const wind = condition === 'thunder' ? 8 : condition === 'fog' ? 1 : 3;
+  const wind = condition === 'thunder' ? 8 : condition === 'fog' ? 1 : forecast.wind;
   const td2m = round(t2m - (condition === 'fog' ? 0.2 : precip ? 2 : 8));
   const feels_like = round(
     t2m + 0.33 * 6.105 * Math.exp((17.27 * td2m) / (237.7 + td2m)) - 0.7 * wind - 4,
@@ -93,13 +107,10 @@ function previewAdapter(preview: Preview): WeatherAdapter {
   const snow = preview === 'snow';
   const start = new Date(now).getUTCHours() + (snow ? 1 : 2);
   const midnight = now - (now % HOUR) - start * HOUR;
-  const day = Array.from({ length: 24 }, (_, hour) => sample(hour, snow));
-  // The front clears overnight. Tomorrow retains the morning fog, without a repeated storm.
-  const tomorrow = day.map((h) =>
-    h.precip
-      ? { ...h, condition: 'partly' as const, precip: 0, pop: 0.05, cloud: 35, wind: 3, gust: 6 }
-      : h,
+  const days = outlook.map((_, i) =>
+    Array.from({ length: 24 }, (_, hour) => sample(24 * i + hour, snow)),
   );
+  const day = days[0]!;
   const seen = day.slice(0, start + 1);
   const total = (hours: typeof day) => round(hours.reduce((sum, h) => sum + h.precip, 0));
   const extreme = (fn: typeof Math.min) => {
@@ -141,7 +152,7 @@ function previewAdapter(preview: Preview): WeatherAdapter {
         point.t2m = sample(start + i - d.observed.length, snow).t2m;
       });
       d.hourly.forEach((h, i) => {
-        const hour = (start + i < 24 ? day : tomorrow)[(start + i) % 24]!;
+        const hour = days[Math.floor((start + i) / 24)]![(start + i) % 24]!;
         Object.assign(h, hour, { p10: hour.t2m - 1, p90: hour.t2m + 1 });
       });
       d.models.forEach((model, index) => {
@@ -152,24 +163,45 @@ function previewAdapter(preview: Preview): WeatherAdapter {
         });
       });
       d.daily.forEach((daily, i) => {
-        const delta = i < 3 ? 0 : Math.round(3 * Math.sin(i));
-        const tmin = day[3]!.t2m + delta;
-        const tmax = day[15]!.t2m + delta;
-        const wet = i === 0 || i === 6;
+        const hours = days[i]!;
+        const temperatures = hours.map((h) => h.t2m);
+        const tmin = Math.min(...temperatures);
+        const tmax = Math.max(...temperatures);
+        const spread = round(0.7 + i * 0.3);
+        const wettest = hours.reduce((max, h) => (h.precip > max.precip ? h : max));
         Object.assign(daily, {
           tmin,
           tmax,
-          tmin_lo: tmin - 1,
-          tmin_hi: tmin + 1,
-          tmax_lo: tmax - 1,
-          tmax_hi: tmax + 1,
-          condition: wet ? (snow ? 'snow' : 'thunder') : i % 2 ? 'partly' : 'clear',
-          precip: wet ? total(day) : 0,
-          pop: wet ? Math.max(...day.map((h) => h.pop)) : 0.05,
-          wind: 3,
-          gust: wet && !snow ? 16 : 6,
+          tmin_lo: tmin - spread,
+          tmin_hi: tmin + spread,
+          tmax_lo: tmax - spread,
+          tmax_hi: tmax + spread,
+          condition: wettest.precip ? wettest.condition : outlook[i]!.sky,
+          precip: total(hours),
+          pop: wettest.pop,
+          wind: outlook[i]!.wind,
+          gust: Math.max(...hours.map((h) => h.gust)),
         });
       });
+      // A fixture of a CAP bulletin, independent of how live forecasts are interpreted.
+      if (preview === 'unified')
+        d.warnings = [
+          {
+            id: 'synthetic-summer-storm',
+            category: 'thunderstorm',
+            event: 'Bouřky',
+            level: 1,
+            level_label: 'Žlutá',
+            headline: 'Večerní bouřky',
+            description: '',
+            instruction: '',
+            onset: new Date(midnight + 17 * HOUR).toISOString(),
+            expires: new Date(midnight + 20 * HOUR).toISOString(),
+            region_filtered: true,
+            area: d.location.area?.name,
+            source: 'chmi:cap',
+          },
+        ];
       // The short-term radar describes rain, not frozen precipitation.
       if (snow) d.nowcast = { status: 'unknown', source: null, slots: [], eta_min: null };
       return d;

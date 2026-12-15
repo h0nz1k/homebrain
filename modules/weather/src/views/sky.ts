@@ -226,14 +226,22 @@ export function conditionSentence(d: WeatherSnapshot, night: boolean): string {
     parts.push(`Déšť ustane za ~${n.end_min} min`);
   else if (n.status === 'raining' && c.condition !== 'rain' && c.condition !== 'heavy_rain')
     parts.push('Prší');
+  const now = Date.parse(d.generated_at);
+  const today = pragueDate(now);
+  const thunder = d.hourly.find(
+    (p) =>
+      p.condition === 'thunder' && Date.parse(p.t) > now && pragueDate(Date.parse(p.t)) === today,
+  );
   const t = c.t2m;
   const r = dayRange(d);
-  if (r.restMax != null && r.restMin != null && t != null) {
-    const hour = new Date(Date.parse(d.generated_at)).getHours();
+  if (thunder && c.condition !== 'thunder') {
+    parts.push(`Kolem ${hourNumber(Date.parse(thunder.t))} h bouřky`);
+  } else if (r.restMax != null && r.restMin != null && t != null) {
+    const hour = Number(hourNumber(now));
     if (r.restMax >= t + 1)
       parts.push(`${hour < 12 ? 'Odpoledne' : 'Později'} až ${fmt0(r.restMax)}°`);
     else if (r.restMin <= t - 1)
-      parts.push(`${hour >= 15 ? 'Večer' : 'Během dne'} kolem ${fmt0(r.restMin)}°`);
+      parts.push(`${hour >= 18 ? 'Do noci' : 'K večeru'} ochlazení na ${fmt0(r.restMin)}°`);
   }
   return parts.filter(Boolean).join('. ') + '.';
 }
@@ -247,6 +255,16 @@ const INTENSITY_CS: Record<string, string> = {
 
 /** HomeBrain targets Czechia: day boundaries are always Prague's, never the browser's. */
 export const WX_TZ = 'Europe/Prague';
+const hourFormat = new Intl.DateTimeFormat('cs-CZ', {
+  timeZone: WX_TZ,
+  hour: 'numeric',
+  hourCycle: 'h23',
+});
+/** Prague hour of a sample without a unit, e.g. "20". */
+export function hourNumber(time: number) {
+  return String(Number(hourFormat.formatToParts(time).find((part) => part.type === 'hour')!.value));
+}
+
 const pragueDay = new Intl.DateTimeFormat('en-CA', {
   timeZone: WX_TZ,
   year: 'numeric',

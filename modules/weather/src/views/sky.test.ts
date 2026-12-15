@@ -139,6 +139,16 @@ describe('conditionSentence', () => {
     expect(s.endsWith('.')).toBe(true);
     expect(s).not.toContain('..');
   });
+  it('names the upcoming Prague storm hour, never a past storm or the late-night low as daytime', () => {
+    const d = buildMockSnapshot('calm', '2026-07-15T12:05:00Z');
+    d.current = { ...d.current, condition: 'clear', t2m: 26.8, wind: 3, gust: 6 };
+    d.hourly = d.hourly
+      .slice(0, 10)
+      .map((p, i) => ({ ...p, condition: i === 5 ? 'thunder' : 'clear', t2m: 27 - i }));
+    expect(conditionSentence(d, false)).toBe('Jasno. Kolem 19 h bouřky.');
+    d.generated_at = '2026-07-15T18:05:00Z';
+    expect(conditionSentence(d, false)).toBe('Jasno. Do noci ochlazení na 18°.');
+  });
   it('says “Jasná noc” for a clear night', () => {
     const d = buildMockSnapshot('calm');
     d.current = { ...d.current, condition: 'clear', gust: 2, wind: 1 };
