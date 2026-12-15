@@ -189,6 +189,7 @@ describe('hodinový pás', () => {
     expect(hourlyFeelsLike({ t2m: 25, td2m: 14.6, wind: 3.3 })).toBeCloseTo(24.2, 0);
     expect(hourlyFeelsLike({ t2m: 25, td2m: null, wind: 3 })).toBeNull();
     expect(hourlyFeelsLike({ t2m: null, td2m: 3, wind: 3 })).toBeNull();
+    expect(hourlyDegrees(-4.5)).toBe('−5\u00a0°C');
     expect(hourlyDegrees(-4.6)).toBe('−5\u00a0°C');
     expect(hourlyDegrees(-0.4)).toBe('0\u00a0°C');
     expect(hourlyDegrees(24.7)).toBe('25\u00a0°C');

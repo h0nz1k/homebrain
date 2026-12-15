@@ -72,8 +72,8 @@ export function temperatureAxis(values: (number | null)[]) {
   return { low, high, min, max, position: (value: number) => (high - value) / (high - low) };
 }
 
-/** The whole degree a tile prints; the curve plots the same value (never a negative zero). */
-export const plottedTemperature = (value: number) => Math.round(value) + 0;
+/** Match the tile formatter at negative half degrees and suppress negative zero on the plot. */
+export const plottedTemperature = (value: number) => Number(value.toFixed(0)) + 0;
 
 /** Use the timestamp, rather than a column index, to identify the current hour. */
 export function isCurrentHour(time: number, now: number) {
