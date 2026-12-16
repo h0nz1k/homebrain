@@ -536,10 +536,22 @@ function SkyMoonDisc({ moon }: { moon: SkyMoon | null }) {
   );
 }
 
-/** "Obloha: zítra 14:00" with a way back whenever the header sky is not now (#228). */
-function SkyMomentBadge({ label, onNow }: { label: string; onNow: () => void }) {
+/**
+ * "Obloha: zítra 14:00" with a way back whenever the header sky is not now (#228). At now the
+ * same row says "Obloha: teď" without a button, so picking or leaving a moment never moves the
+ * page under the finger.
+ */
+function SkyMomentBadge({ label, onNow }: { label: string | null; onNow: () => void }) {
+  if (!label)
+    return (
+      <p className="wx-sky-moment" data-moment="now">
+        <span>
+          Obloha: <b>teď</b>
+        </span>
+      </p>
+    );
   return (
-    <p className="wx-sky-moment" data-testid="weather-sky-moment">
+    <p className="wx-sky-moment" data-moment="picked" data-testid="weather-sky-moment">
       <span>
         Obloha: <b>{label}</b>
       </span>
@@ -2052,9 +2064,11 @@ export default function WeatherView({ connection }: Partial<ModuleViewProps>) {
           scene={scene}
           observed={observed}
           moment={
-            moment && (
-              <SkyMomentBadge label={skyMomentLabel(moment.time, now)} onNow={returnToNow} />
-            )
+            <SkyMomentBadge
+              key={moment ? 'picked' : 'now'}
+              label={moment && skyMomentLabel(moment.time, now)}
+              onNow={returnToNow}
+            />
           }
         />
         <MeteogramCard

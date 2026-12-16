@@ -286,6 +286,9 @@ test('Teď a dál: souvislá obloha a kontrast každého řádku', async ({ page
           await expect.poll(() => scroll.evaluate((el) => el.scrollLeft)).toBeGreaterThan(180);
         else expect(await scroll.evaluate((el) => el.scrollLeft)).toBe(0);
         await expect(columns.nth(5)).toHaveAttribute('aria-pressed', 'true');
+        // The header sky follows the picked storm hour (#228) and says so.
+        await expect(block.getByTestId('weather-sky-moment')).toHaveText('Obloha: dnes 19:00Teď');
+        await expect(block).toHaveAttribute('data-sky', /-storm$/);
         expect(first!.x - (await sky.boundingBox())!.x).toBeCloseTo(
           await scroll.evaluate((el) => el.scrollLeft),
           0,
@@ -580,7 +583,11 @@ async function measure(
   expect(bitmap).not.toBeNull();
   const { w, h, data } = bitmap!;
   expect(probes.length).toBeGreaterThan(0);
-  if (full && width === 390 && SCENARIOS.includes(group)) {
+  // The seam check is about the sky gradient behind the strip. A picked storm hour (#228) puts
+  // the storm photo behind the block, whose cloud texture is not a seam.
+  const now =
+    (await page.getByTestId('weather-forecast').getAttribute('data-wx-moment')) !== 'picked';
+  if (full && width === 390 && SCENARIOS.includes(group) && now) {
     // At x=6 the phone gutter has neither glass nor labels. A full-range linear
     // fade over 250px changes a channel by about 10 per 10px, plus raster rounding.
     const from = Math.max(...probes.filter((p) => p.part === 'výstrahy').map((p) => p.rect.top));

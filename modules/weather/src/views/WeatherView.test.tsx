@@ -77,6 +77,9 @@ describe('WeatherView', () => {
     const sentence = screen.getByTestId('weather-hero-sentence').textContent;
     const nowSky = forecast.getAttribute('data-sky');
     expect(screen.queryByTestId('weather-sky-moment')).toBeNull();
+    expect(forecast.querySelector('.wx-sky-moment[data-moment="now"]')!.textContent).toBe(
+      'Obloha: teď',
+    );
     expect(screen.getByTestId('weather-moon-phase').textContent).toMatch(/ \d+\u00a0%/);
     // 10:40 in Prague; column 10 is 20:00, after dark.
     fireEvent.click(screen.getByTestId('weather-hourly').querySelectorAll('.wx-hour-column')[10]!);

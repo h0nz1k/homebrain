@@ -668,12 +668,13 @@ ${['a', 'b', 'la', 'lb', 'glow', 'lglow']
 .wx-forecast .wx-sky::before{animation:wx-fade 400ms var(--hb-ease-out,ease-out) both}
 .wx-sky-moment{
   display:inline-flex;align-items:center;gap:10px;align-self:flex-start;max-inline-size:100%;
-  margin:10px 0 0;padding:4px 4px 4px 14px;border-radius:999px;font-size:14px;color:var(--wx-ink);
+  margin:10px 0 0;padding:4px 4px 4px 14px;box-sizing:border-box;min-block-size:52px;border-radius:999px;font-size:14px;color:var(--wx-ink);
   background:var(--wx-glass);box-shadow:inset 0 0 0 1px var(--wx-glass-edge);
   -webkit-backdrop-filter:var(--wx-scrim-blur);backdrop-filter:var(--wx-scrim-blur);
   animation:wx-fade 200ms var(--hb-ease-out,ease-out) both
 }
 .wx-sky-moment b{font-weight:650;white-space:nowrap}
+.wx-sky-moment[data-moment='now']{padding-right:14px;color:var(--wx-ink2)}
 .wx-sky-moment button{
   min-block-size:44px;min-inline-size:44px;padding:0 16px;border-radius:999px;cursor:pointer;
   border:1px solid var(--wx-line);background:var(--wx-pill);color:var(--wx-ink);font:inherit;font-weight:650
