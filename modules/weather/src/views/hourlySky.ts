@@ -28,9 +28,10 @@ const daylight = (scene: SkyScene) => scene.phase === 'day' || scene.phase === '
  * entirely between two samples. Give the nearest forecast hour its colour in that case.
  * The clock marker stays at the exact crossing, independent of the width of the colour ramp.
  *
- * Hours that look like the observation stay transparent, so the hero's own sky and glass
- * continue unchanged: same scene, or fair weather (clear/partly) in the same light (day/low
- * sun, or night). Only a real change of weather or light tints the strip. A warm dusk spills
+ * Hours that look like the header sky stay transparent, so its own sky and glass continue
+ * unchanged. That sky is the observation (`current`) unless a picked moment is `shown` (#228);
+ * the current-hour column always keeps the observed scene. Transparent means the same scene,
+ * or fair weather (clear/partly) in the same light (day/low sun, or night). Only a real change of weather or light tints the strip. A warm dusk spills
  * a weaker glow into both neighbours, so sunset spreads over about two columns. On the light
  * page night, twilight and storm stay translucent (≤ 30 % coverage); a picked later day opens on glass.
  * Colours only: the vertical fade and the opacity per theme live in weatherStyles.
@@ -40,6 +41,7 @@ export function hourlySky(
   now: number,
   current: SkyScene,
   sun: SunEvent[],
+  shown: SkyScene = current,
 ): SkyStop[] {
   // A picked later day starts at midnight. Its leading night hours keep the hero's glass, so the
   // first visible columns match the hero; night only shows from the evening on (or after scrolling).
@@ -47,7 +49,8 @@ export function hourlySky(
     hours.length > 0 &&
     Date.parse(hours[0]!.t) > now &&
     !isCurrentHour(Date.parse(hours[0]!.t), now);
-  let opening = leadingNight;
+  // Only while the header shows now: a picked moment already paints that day's own sky.
+  let opening = leadingNight && shown === current;
   const stops = hours.map(({ t, condition }) => {
     const time = Date.parse(t);
     const crossing = sun.find(
@@ -58,10 +61,10 @@ export function hourlySky(
       : skyScene(condition, new Date(crossing?.time ?? time));
     opening &&= scene.phase === 'night';
     const sameLight =
-      opening || scene.phase === current.phase || (daylight(scene) && daylight(current));
+      opening || scene.phase === shown.phase || (daylight(scene) && daylight(shown));
     if (
-      (scene.phase === current.phase && scene.group === current.group) ||
-      (sameLight && fair(scene) && fair(current))
+      (scene.phase === shown.phase && scene.group === shown.group) ||
+      (sameLight && fair(scene) && fair(shown))
     )
       return { scene, light: 'transparent', dark: 'transparent' };
 

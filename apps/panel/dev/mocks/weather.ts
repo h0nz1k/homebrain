@@ -221,13 +221,29 @@ function previewAdapter(preview: Preview): WeatherAdapter {
   };
 }
 
+/**
+ * `?weatherat=` (#227/#228): the calm fixture built around another clock, so the observation, the
+ * hourly strip and the 10 days all move together (moon nights, twilight, picking a later hour).
+ */
+function clockAdapter(clock: string): WeatherAdapter {
+  return {
+    ...createMockWeatherAdapter('calm'),
+    fetch: () => Promise.resolve(buildMockSnapshot('calm', clock)),
+    history: (days) => Promise.resolve(buildMockHistory('calm', days, clock)),
+  };
+}
+
 /** Resolve URL fixtures once for both the Počasí view and the synthetic Dnes feed. */
 function adapter(): WeatherAdapter {
-  const raw = new URLSearchParams(location.search).get('weather');
+  const params = new URLSearchParams(location.search);
+  const raw = params.get('weather');
+  const at = params.get('weatherat');
   const base =
     raw === 'unified' || raw === 'evening' || raw === 'snow'
       ? previewAdapter(raw)
-      : createMockWeatherAdapter(scenarioFromUrl(location.search));
+      : at && !Number.isNaN(Date.parse(at))
+        ? clockAdapter(new Date(at).toISOString())
+        : createMockWeatherAdapter(scenarioFromUrl(location.search));
   return { ...base, fetch: () => base.fetch().then(withSkyOverride) };
 }
 

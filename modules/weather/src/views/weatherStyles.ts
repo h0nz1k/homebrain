@@ -656,4 +656,45 @@ ${theme === 'system' ? '}' : ''}
 .hb-shell[data-narrow='true'] .wx,.hb-shell[data-layout-mobile='true'] .wx{padding-bottom:calc(var(--hb-tabbar-height,72px) + env(safe-area-inset-bottom,0px) + 24px)}
 /* Sticky bottom tab bar: keep scrolled-to controls (radar scrubber + time labels) above it. */
 .hb-shell[data-narrow='true'] .wx *,.hb-shell[data-layout-mobile='true'] .wx *{scroll-margin-bottom:calc(var(--hb-tabbar-height,72px) + env(safe-area-inset-bottom,0px) + 24px)}
+/* ---- #228: the header sky follows the picked moment and cross-fades (≤ 400 ms) ---- */
+${['a', 'b', 'la', 'lb', 'glow', 'lglow']
+  .map(
+    (name) => `@property --sky-${name}{syntax:'<color>';inherits:true;initial-value:transparent}`,
+  )
+  .join('\n')}
+@property --sky-x{syntax:'<length-percentage>';inherits:true;initial-value:50%}
+@property --sky-y{syntax:'<length-percentage>';inherits:true;initial-value:50%}
+.wx{transition:--sky-a 400ms ease-out,--sky-b 400ms ease-out,--sky-la 400ms ease-out,--sky-lb 400ms ease-out,--sky-glow 400ms ease-out,--sky-lglow 400ms ease-out,--sky-x 400ms ease-out,--sky-y 400ms ease-out}
+.wx-forecast .wx-sky::before{animation:wx-fade 400ms var(--hb-ease-out,ease-out) both}
+.wx-sky-moment{
+  display:inline-flex;align-items:center;gap:10px;align-self:flex-start;max-inline-size:100%;
+  margin:10px 0 0;padding:4px 4px 4px 14px;border-radius:999px;font-size:14px;color:var(--wx-ink);
+  background:var(--wx-glass);box-shadow:inset 0 0 0 1px var(--wx-glass-edge);
+  -webkit-backdrop-filter:var(--wx-scrim-blur);backdrop-filter:var(--wx-scrim-blur);
+  animation:wx-fade 200ms var(--hb-ease-out,ease-out) both
+}
+.wx-sky-moment b{font-weight:650;white-space:nowrap}
+.wx-sky-moment button{
+  min-block-size:44px;min-inline-size:44px;padding:0 16px;border-radius:999px;cursor:pointer;
+  border:1px solid var(--wx-line);background:var(--wx-pill);color:var(--wx-ink);font:inherit;font-weight:650
+}
+@media (hover:hover){.wx-sky-moment button:hover{background:var(--wx-selected)}}
+.wx-sky-moment button:focus-visible{outline:2px solid var(--wx-accent);outline-offset:2px}
+/* #227: the Moon by azimuth (east left, west right) and altitude, inside the top of the header. */
+.wx-moon{
+  --wx-moon-size:44px;--wx-moon-top:14px;--wx-moon-range:110px;
+  position:absolute;z-index:-1;pointer-events:none;overflow:visible;
+  left:clamp(var(--wx-moon-size),var(--wx-moon-x),calc(100% - var(--wx-moon-size)));
+  top:calc(var(--wx-moon-top) + var(--wx-moon-depth) * var(--wx-moon-range));
+  width:var(--wx-moon-size);height:var(--wx-moon-size);translate:-50% 0;
+  filter:drop-shadow(0 0 12px rgb(214 226 255 / .45));
+  transition:left 400ms ease-out,top 400ms ease-out,opacity 400ms ease-out
+}
+.wx-moon-dark{fill:rgb(196 212 240 / .13)}
+.wx-moon-lit{fill:#f4f1e4}
+@media (max-width:760px){.wx-moon{--wx-moon-size:30px;--wx-moon-top:6px;--wx-moon-range:14px}}
+@media (prefers-reduced-motion:reduce){
+  .wx,.wx-moon{transition:none}
+  .wx-forecast .wx-sky::before,.wx-sky-moment{animation:none}
+}
 ${lightSkyPhotoCss}`;

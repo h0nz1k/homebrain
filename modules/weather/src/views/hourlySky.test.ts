@@ -137,3 +137,19 @@ describe('obloha hodinového pásu', () => {
     expect(dusk[2]!.dark).toMatch(/#975f77 45%\)$/);
   });
 });
+
+describe('pás při zvolené chvíli (#228)', () => {
+  it('nechá průhledné hodiny shodné se zobrazenou oblohou, Teď drží pozorování', () => {
+    const at = Date.parse('2026-12-18T19:05:00Z');
+    const observed = skyScene('clear', new Date(at));
+    const hours = [sample(at), sample(at + 18 * hour, 'rain'), sample(at + 19 * hour, 'clear')];
+    const shown = skyScene('rain', new Date(at + 18 * hour));
+    const plain = hourlySky(hours, at, observed, []);
+    expect(plain[1]!.light).not.toBe('transparent');
+    const picked = hourlySky(hours, at, observed, [], shown);
+    expect(picked[0]!.scene).toBe(observed);
+    expect(picked[0]!.light).not.toBe('transparent');
+    expect(picked[1]).toMatchObject({ light: 'transparent', dark: 'transparent' });
+    expect(picked[2]!.light).not.toBe('transparent');
+  });
+});
