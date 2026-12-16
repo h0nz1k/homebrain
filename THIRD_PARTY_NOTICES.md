@@ -34,3 +34,13 @@ Vatra is licensed under the MIT License, Copyright (c) 2026 Razvan (RazvanR1):
 The 3D scene setup draws inspiration from the MIT-licensed
 [T90 Map Card](https://github.com/gdelagardelle/t90-map-card),
 Copyright (c) 2026 Germain Delagardelle. The scene uses HomeBrain's own map geometry and rendering code.
+
+## cielo-weather-card (Počasí, #227 a #228)
+
+Showing the real Moon (position and phase) in the weather header and letting the sky follow a
+picked hour were inspired by the MIT-licensed
+[cielo-weather-card](https://github.com/fabioscarparo/cielo-weather-card) (`src/30-astro.js`),
+Copyright (c) 2026 Fabio Scarparo. No source code was copied: HomeBrain's lunar position and
+phase (`modules/weather/src/views/sky.ts`) are written independently from Jean Meeus,
+_Astronomical Algorithms_ (2nd ed.), chapters 47 and 48, and the header keeps HomeBrain's static
+skies without WebGL or animated layers.
