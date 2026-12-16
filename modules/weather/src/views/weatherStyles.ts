@@ -692,7 +692,11 @@ ${['a', 'b', 'la', 'lb', 'glow', 'lglow']
 }
 .wx-moon-dark{fill:rgb(196 212 240 / .13)}
 .wx-moon-lit{fill:#f4f1e4}
-@media (max-width:760px){.wx-moon{--wx-moon-size:30px;--wx-moon-top:6px;--wx-moon-range:14px}}
+/* The phone summary spans the full width: open a band of sky above it while a Moon is drawn. */
+@media (max-width:760px){
+  .wx-moon{--wx-moon-size:30px;--wx-moon-top:10px;--wx-moon-range:14px}
+  .wx-forecast[data-wx-moon] .wx-hero{padding-top:56px}
+}
 @media (prefers-reduced-motion:reduce){
   .wx,.wx-moon{transition:none}
   .wx-forecast .wx-sky::before,.wx-sky-moment{animation:none}

@@ -2040,6 +2040,7 @@ export default function WeatherView({ connection }: Partial<ModuleViewProps>) {
         data-sky={`${scene.phase}-${scene.group}`}
         data-wx-bright={scene.light ? 'true' : undefined}
         data-wx-moment={moment ? 'picked' : 'now'}
+        data-wx-moon={scene.moon ? 'true' : undefined}
         data-testid="weather-forecast"
         aria-label="Teď a dál"
       >
