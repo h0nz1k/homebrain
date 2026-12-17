@@ -153,6 +153,13 @@ const priorities: Record<RibbonItem['kind'], number> = {
   sun: 0,
 };
 const temperatures = new Intl.NumberFormat('cs-CZ', { maximumFractionDigits: 1 });
+/**
+ * The day as one axis: sun gradient, markers and bands with their labels, the bold „now“ label,
+ * fixed hour labels and (unless `slim`) a forecast slot under each of them. Adapts to its measured
+ * width: hour labels thin out (3 → 6 → 9… h), a label colliding with „now“ is hidden, and a
+ * forecast slot is shown only while an hour label (or „now“ within an hour) says when it is.
+ * It only draws what it is given: no data fetching, no scrolling, no interaction.
+ */
 export function DayRibbon({
   start,
   end,
@@ -263,6 +270,11 @@ export function DayRibbon({
   const px = (h: number) => (position(h) / 100) * width;
   // A fixed hour label too close to the bold „now“ label is hidden (measured, else 48 px).
   const nowClearance = sizes.tick && sizes.now ? (sizes.tick + sizes.now) / 2 + 8 : 48;
+  const tickHidden = (h: number) => Math.abs(px(h) - px(now)) < nowClearance;
+  // A forecast slot is read by the hour label above it. Without that label it stays only within
+  // an hour of „now“, where the bold „now“ label stands in for it; on a narrow ribbon the hidden
+  // label may be hours away and the slot would pass for the current weather.
+  const slotLabelled = (h: number) => !tickHidden(h) || Math.abs(h - now) <= 1;
   const labelRows = Math.max(1, ...labels.map((label) => label.row + 1));
   const isPoint = (item: RibbonItem) => item.kind === 'event' || item.to === undefined;
   // Point markers and hairline bands (e.g. a 15-min waste reminder) are spread apart when they
@@ -361,7 +373,7 @@ export function DayRibbon({
             style={{
               left: `${position(h)}%`,
               transform: 'translateX(-50%)',
-              visibility: Math.abs(px(h) - px(now)) < nowClearance ? 'hidden' : undefined,
+              visibility: tickHidden(h) ? 'hidden' : undefined,
             }}
           >
             {h}:00
@@ -369,7 +381,7 @@ export function DayRibbon({
         ))}
         {!slim &&
           hourly
-            .filter((hour) => ticks.includes(hour.h))
+            .filter((hour) => ticks.includes(hour.h) && slotLabelled(hour.h))
             .map((hour) => (
               <span
                 key={hour.h}

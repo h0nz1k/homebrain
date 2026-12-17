@@ -289,6 +289,27 @@ it('hides a fixed hour label that would touch the measured „now“ label', () 
   rect.mockRestore();
   vi.unstubAllGlobals();
 });
+it('drops a forecast slot whose hour label is hidden far from „now“', () => {
+  const rect = stubRibbonSize(320, 40);
+  const hourly = [9, 12, 15].map((h) => ({ h, tempC: h }));
+  const slots = (now: number) => {
+    const { container, unmount } = render(
+      <DayRibbon {...ribbonProps} start={6} end={22} now={now} hourly={hourly} />,
+    );
+    const hours = Array.from(container.querySelectorAll<HTMLElement>('.hb-ribbon-hourly')).map(
+      (el) => el.dataset.hour,
+    );
+    unmount();
+    return hours;
+  };
+  // 20 px per hour, labels closer than 48 px collide: 12:00 is hidden next to 10:00 (40 px) and
+  // 11:30 (10 px). Two hours from „now“ its slot would read as the current weather; half an hour
+  // away it stays, as does 9:00 an hour before 10:00.
+  expect(slots(10)).toEqual(['9', '15']);
+  expect(slots(11.5)).toEqual(['9', '12', '15']);
+  rect.mockRestore();
+  vi.unstubAllGlobals();
+});
 it('stacks labels into a second row before dropping one', () => {
   const items: RibbonLabelInput[] = [
     {

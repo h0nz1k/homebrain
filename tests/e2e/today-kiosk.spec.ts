@@ -182,6 +182,8 @@ test.describe('Dnes – nástěnný kiosk', () => {
 /**
  * Kiosk responsiveness (narrow phone → wide wall screen): geometry only, at times when the bold
  * „now“ label sits next to a fixed hour (8:55, 11:40, 17:55) and at the fixture time (10:40).
+ * Portrait screens under 800 px also hold the whole page without scrolling, in the calm (a),
+ * busy (b) and critical (c) state.
  */
 test.describe('Dnes – kiosk na úzkých i širokých displejích', () => {
   // eslint-disable-next-line no-empty-pattern -- Playwright vyžaduje destrukturaci fixtures
@@ -269,6 +271,23 @@ test.describe('Dnes – kiosk na úzkých i širokých displejích', () => {
     return {
       viewport,
       scrollW: document.documentElement.scrollWidth,
+      scrollH: document.documentElement.scrollHeight,
+      // A forecast slot needs its hour label: visible, or hidden right next to „now“ (≤ 1 h).
+      slotsWithoutLabel: Array.from(
+        document.querySelectorAll<HTMLElement>('[data-testid="ribbon-hourly"]'),
+      )
+        .filter(visible)
+        .filter((slot) => {
+          const tick = document.querySelector<HTMLElement>(
+            `[data-testid="ribbon-tick"][data-hour="${slot.dataset.hour}"]`,
+          );
+          const [hours, minutes] = (document.querySelector('.hb-ribbon-current')?.textContent ?? '')
+            .split(':')
+            .map(Number);
+          const now = (hours ?? NaN) + (minutes ?? NaN) / 60;
+          return (!tick || !visible(tick)) && !(Math.abs(Number(slot.dataset.hour) - now) <= 1);
+        })
+        .map((slot) => slot.dataset.hour),
       clock: { left: clock.left, right: clock.right, top: clock.top, bottom: clock.bottom },
       clockUnderHeader: !header || clock.top >= header.bottom - 1,
       textOverlaps,
@@ -309,9 +328,12 @@ test.describe('Dnes – kiosk na úzkých i širokých displejích', () => {
             clipped: [],
             outside: [],
             clockUnderHeader: true,
+            slotsWithoutLabel: [],
           });
         const result = await page.evaluate(inspect);
         expect(result.scrollW, `${at}: vodorovný posuvník`).toBe(viewport.width);
+        if (viewport.width < 800)
+          expect(result.scrollH, `${at}: svislý posuvník`).toBeLessThanOrEqual(viewport.height);
         expect(result.clock.left, `${at}: hodiny vlevo`).toBeGreaterThanOrEqual(8);
         expect(result.clock.right, `${at}: hodiny vpravo`).toBeLessThanOrEqual(viewport.width - 8);
         // The hour labels thin out but never vanish.
@@ -319,6 +341,43 @@ test.describe('Dnes – kiosk na úzkých i širokých displejích', () => {
         await expect(page.getByTestId('ribbon-hourly').first()).toBeVisible();
       }
     });
+  }
+
+  // Busy (b) and critical (c) day on the narrow portrait screens.
+  for (const viewport of viewports.filter(({ width }) => width < 800)) {
+    for (const state of ['b', 'c'] as const) {
+      test(`${viewport.width}×${viewport.height} – stav ${state} bez kolizí a bez posuvníku`, async ({
+        page,
+      }) => {
+        await page.setViewportSize(viewport);
+        await page.goto(`/homebrain-dnes?kiosk=1&state=${state}`);
+        await expect(page.getByTestId('today')).toHaveAttribute('data-orientation', 'portrait');
+        await expect(page.getByTestId('hero-signal')).toBeVisible();
+        await page.evaluate(() => document.fonts.ready);
+        await expect
+          .poll(() => page.evaluate(inspect), { message: `${state}: ${viewport.width} px` })
+          .toMatchObject({
+            textOverlaps: [] as Overlap[],
+            blockOverlaps: [] as Overlap[],
+            clipped: [],
+            outside: [],
+            clockUnderHeader: true,
+            slotsWithoutLabel: [],
+          });
+        const result = await page.evaluate(inspect);
+        expect(result.scrollW, 'vodorovný posuvník').toBe(viewport.width);
+        expect(result.scrollH, 'svislý posuvník').toBeLessThanOrEqual(viewport.height);
+        expect(result.clock.left, 'hodiny vlevo').toBeGreaterThanOrEqual(8);
+        expect(result.clock.right, 'hodiny vpravo').toBeLessThanOrEqual(viewport.width - 8);
+        // Next to „now“ a 320 px ribbon keeps a single fixed hour label.
+        expect(result.ticks.length, 'popisky osy').toBeGreaterThanOrEqual(1);
+        // The alert and the ribbon are on the screen, not under its bottom edge.
+        for (const id of ['hero-signal', 'ribbon-card']) {
+          const box = (await page.getByTestId(id).boundingBox())!;
+          expect(box.y + box.height, id).toBeLessThanOrEqual(viewport.height);
+        }
+      });
+    }
   }
 });
 
