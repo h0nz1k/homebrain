@@ -344,16 +344,21 @@ ${bright}:not([data-sky='day-rain'],[data-sky='day-storm']){--wx-scrim-rgb:246,2
 /* The pale fog card keeps the night a tint of the card: at most 0.12 of relative luminance
    under it. It also thins the whole wash, so a brighter hour ahead never reads darker than
    the night. Other light cards keep the 48 % cap. */
-${bright}[data-sky$='-fog']{--wx-night-alpha:21%}
+${bright}[data-sky$='-fog']{--wx-night-alpha:19%}
 ${bright}[data-sky$='-fog'] .wx-hour-sky{opacity:calc(.34 * var(--wx-wash,1))}
 /* Light fog: a cool pale pane under a white veil that thins out over the top third, behind the
    hero rather than in an empty strip above it. A 1px edge and a soft shadow lift the pale card
-   off the page. The veil stays under the text, so the ink keeps its full contrast. */
-${bright}[data-sky$='-fog']{box-shadow:0 1px 4px rgb(0 0 0 / .08)}
+   off the page. The veil stays under the text, so the ink keeps its full contrast. It starts
+   above half white, holds a quarter through the top tenth of the card and is gone below the
+   hero; it is a variable of its own so a capture can drop it and measure it. */
+${bright}[data-sky$='-fog']{
+  box-shadow:0 1px 4px rgb(0 0 0 / .08);
+  --wx-veil:linear-gradient(rgb(255 255 255 / .64),rgb(255 255 255 / .52) 10%,rgb(255 255 255 / .3) 20%,rgb(255 255 255 / .1) 29%,transparent 38%)
+}
 ${bright}[data-sky$='-fog'] .wx-sky{border-radius:inherit}
 ${bright}[data-sky$='-fog'] .wx-glass{
   border-radius:inherit;box-shadow:inset 0 0 0 1px rgb(44 70 96 / .26);
-  background-image:linear-gradient(rgb(255 255 255 / .5),rgb(255 255 255 / .26) 13%,rgb(255 255 255 / .08) 26%,transparent 36%),
+  background-image:var(--wx-veil),
     linear-gradient(color-mix(in srgb,var(--sky-la) 88%,transparent),color-mix(in srgb,var(--sky-la) 88%,transparent))
 }
 ${bright}[data-sky$='-fog'] .wx-glass::after{

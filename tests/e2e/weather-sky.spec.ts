@@ -209,10 +209,11 @@ const FOG_RUN = process.env.HB_WEATHER_FOG_RUN ?? 'after';
 const FOG_AT = '2026-12-17T13:00:00Z';
 
 /**
- * The light fog card on a phone: a light night wash with soft edges, a veil over the top quarter
- * of the card instead of an empty strip, and an edge that separates the card from the page.
- * Every value is read from rendered pixels; the wash is isolated by diffing against a capture
- * without it.
+ * The light fog card on a phone: a light night wash with soft edges, a veil over the top third
+ * of the card instead of an empty strip, an edge that separates the card from the page, and a
+ * pane clearly paler than the overcast card. Every value is read from rendered pixels; the wash
+ * and the veil are each isolated by diffing against a capture without them. It does not compare
+ * rain or storm: the order of all four palettes is a unit test (sky.test.ts).
  */
 test('Mlha: lehký noční pás, opar přes horní čtvrtinu a okraj karty', async ({
   page,
@@ -224,7 +225,7 @@ test('Mlha: lehký noční pás, opar přes horní čtvrtinu a okraj karty', asy
   await page.setViewportSize({ width: 390, height: 844 });
   const block = page.getByTestId('weather-forecast');
   /** Backgrounds only: the sky, its glass and (optionally) the hourly wash. */
-  const backdrop = async (wash: boolean) => {
+  const backdrop = async (wash: boolean, extra = '') => {
     const png = await block.screenshot({
       scale: 'css',
       animations: 'disabled',
@@ -232,7 +233,8 @@ test('Mlha: lehký noční pás, opar přes horní čtvrtinu a okraj karty', asy
         staticShell +
         '.wx-forecast *{visibility:hidden!important}.wx-sky,.wx-sky *' +
         (wash ? ',.wx-hour-sky' : '') +
-        '{visibility:visible!important}',
+        '{visibility:visible!important}' +
+        extra,
     });
     const { w, h, data } = decodePng(png)!;
     const lum = new Float64Array(w * h);
@@ -243,6 +245,8 @@ test('Mlha: lehký noční pás, opar přes horní čtvrtinu a okraj karty', asy
   const band: Record<string, Record<string, number>> = {};
   let haze: Record<string, number> = {};
   let edge: Record<string, number> = {};
+  let veil: Record<string, number> = {};
+  let fogVsGrey: Record<string, number> = {};
   for (const theme of ['light', 'dark'] as const) {
     await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: theme });
     await page.goto(`/homebrain-pocasi?weatherat=${FOG_AT}&sky=fog&theme=${theme}`);
@@ -329,14 +333,39 @@ test('Mlha: lehký noční pás, opar přes horní čtvrtinu a okraj karty', asy
     if (theme === 'dark') continue;
 
     // The veil: mean luminance of the top quarter against the middle fifth, without the wash.
-    const mean = (y0: number, y1: number) => {
+    const mean = (y0: number, y1: number, from = plain) => {
       let sum = 0;
       for (let y = Math.round(y0); y < Math.round(y1); y++)
-        for (let x = 24; x < w - 24; x++) sum += plain.lum[y * w + x]!;
+        for (let x = 24; x < w - 24; x++) sum += from.lum[y * w + x]!;
       return sum / ((Math.round(y1) - Math.round(y0)) * (w - 48));
     };
     const top = mean(0, plain.h * 0.25);
     const centre = mean(plain.h * 0.4, plain.h * 0.6);
+    // The veil alone: the share of white it adds to each pixel row of the pane under it.
+    const bare = await backdrop(
+      false,
+      '.wx-forecast{--wx-veil:none!important}.wx-glass::after{display:none!important}',
+    );
+    // Rows 0 and 1 carry the card edge.
+    const white: number[] = [];
+    for (let y = 2; y < plain.h * 0.45; y++) {
+      const under = mean(y, y + 1, bare);
+      white.push((mean(y, y + 1) - under) / (1 - under));
+    }
+    const tenth = white.slice(0, Math.round(plain.h * 0.1) - 2);
+    // The blurred photo under the pane moves single rows by a few percent: judge the fade on
+    // a 9 px running mean, where a hard seam of a fifth still shows as 0.022 per row.
+    const smooth = white
+      .slice(8)
+      .map((_, i) => white.slice(i, i + 9).reduce((sum, v) => sum + v, 0) / 9);
+    veil = {
+      top: +white[0]!.toFixed(3),
+      top10Min: +Math.min(...tenth).toFixed(3),
+      top10Mean: +(tenth.reduce((sum, v) => sum + v, 0) / tenth.length).toFixed(3),
+      at25: +white[Math.round(plain.h * 0.25) - 2]!.toFixed(3),
+      end: +white.at(-1)!.toFixed(3),
+      maxStepY: +Math.max(...smooth.slice(1).map((v, i) => Math.abs(v - smooth[i]!))).toFixed(4),
+    };
     const hero = (await measure(page, 'light-low-fog', 390)).filter((r) => r.part === 'souhrn');
     haze = {
       cardHeight: plain.h,
@@ -381,15 +410,37 @@ test('Mlha: lehký noční pás, opar přes horní čtvrtinu a okraj karty', asy
       // Outside the card: how far its shadow darkens the page.
       shadowBelowPage: +(1 - darkest / pageLuminance).toFixed(4),
     };
+
+    // Fog against overcast without the icon: the top 60 % of each card, backgrounds only.
+    await page.goto(`/homebrain-pocasi?weatherat=${FOG_AT}&sky=overcast&theme=light`);
+    await expect(block).toHaveAttribute('data-sky', 'low-grey');
+    await page.evaluate(() => document.fonts.ready);
+    expect(await naturalWidth(page, await beforeImage(page))).toBeGreaterThan(0);
+    const grey = await backdrop(false);
+    const fogTop = mean(0, plain.h * 0.6);
+    const greyTop = mean(0, grey.h * 0.6, grey);
+    fogVsGrey = {
+      fogTop60Luminance: +fogTop.toFixed(4),
+      greyTop60Luminance: +greyTop.toFixed(4),
+      fogOverGrey: +(fogTop / greyTop - 1).toFixed(4),
+    };
   }
 
   if (FOG_OUT) {
     mkdirSync(FOG_OUT, { recursive: true });
     const file = `${FOG_OUT}/metrics.json`;
     const all = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {};
-    all[FOG_RUN] = { viewport: '390x844', at: FOG_AT, nightBand: band, haze, cardEdge: edge };
+    all[FOG_RUN] = {
+      viewport: '390x844',
+      at: FOG_AT,
+      nightBand: band,
+      haze,
+      veil,
+      fogVsGrey,
+      cardEdge: edge,
+    };
     writeFileSync(file, JSON.stringify(all, null, 2) + '\n');
-    await fogShots(browser, baseURL!, FOG_RUN === 'after' ? FOG_OUT : `${FOG_OUT}/${FOG_RUN}`);
+    await fogShots(browser, baseURL!, FOG_RUN === 'before' ? `${FOG_OUT}/before` : FOG_OUT);
   }
 
   const light = band.light!;
@@ -409,6 +460,12 @@ test('Mlha: lehký noční pás, opar přes horní čtvrtinu a okraj karty', asy
   expect(haze.gain).toBeGreaterThanOrEqual(0.08);
   expect(haze.gain).toBeLessThanOrEqual(0.12);
   expect(haze.heroTextContrastMin).toBeGreaterThanOrEqual(7);
+  // At least half white at the top, a quarter through the top tenth, gone below the hero.
+  expect(veil.top, 'závoj nahoře').toBeGreaterThanOrEqual(0.5);
+  expect(veil.top10Min, 'závoj v horní desetině').toBeGreaterThanOrEqual(0.25);
+  expect(veil.end, 'závoj končí').toBeLessThanOrEqual(0.01);
+  expect(veil.maxStepY, 'plynulý závoj').toBeLessThanOrEqual(0.02);
+  expect(fogVsGrey.fogOverGrey, 'mlha světlejší než zataženo').toBeGreaterThanOrEqual(0.1);
   // No empty strip above the summary: the same 18 px inset as a card without a photo.
   expect(haze.heroTopOffset).toBeLessThanOrEqual(24);
   expect(edge.edgeContrastMin).toBeGreaterThanOrEqual(1.25);

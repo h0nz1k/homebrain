@@ -168,6 +168,15 @@ describe('diffuse daylight', () => {
     }
   });
 
+  it('keeps the light fog pane a tenth paler than overcast under a half-white veil', () => {
+    const [fog, grey] = (['fog', 'overcast'] as const).map((c) => skyScene(c, winter).light!);
+    for (const stop of ['top', 'bottom'] as const)
+      expect(luminance(fog![stop]) / luminance(grey![stop]), stop).toBeGreaterThanOrEqual(1.1);
+    const veil = weatherStyles.match(/--wx-veil:linear-gradient\(rgb\(255 255 255 \/ (\.\d+)\)/);
+    expect(Number(veil?.[1])).toBeGreaterThanOrEqual(0.5);
+    expect(weatherStyles).toContain('background-image:var(--wx-veil),');
+  });
+
   it.each(['fog', 'cloudy', 'overcast'] as const)(
     'keeps %s cool and diffuse at 14:00 in winter',
     (condition) => {
