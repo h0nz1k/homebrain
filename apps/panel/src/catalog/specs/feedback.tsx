@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { SaveState, ToastCard, useSaveState } from '@homebrain/ui';
+import { Banner, Notification, SaveState, ToastCard, useSaveState } from '@homebrain/ui';
 import type { Spec } from '../types';
 
 function SaveDemo() {
@@ -26,19 +26,69 @@ function SaveDemo() {
   );
 }
 
+// Separate examples, never three announcements for one operation.
+const samples = [
+  ['info', 'info', 'Import dokončen', 'Použijte krátký název', 'Údržba začne v 18 h'],
+  ['ok', 'success', 'Připomínka zapnuta', 'Název uložen', 'Všechny služby běží'],
+  ['warn', 'warn', 'Import je neúplný', 'Slabé heslo', 'Signál sítě je slabý'],
+  ['crit', 'error', 'Uložení selhalo', 'Vyplňte název', 'Připojení vypadlo'],
+] as const;
+
 /** Oznámení a stav ukládání. */
 export const feedbackSpecs: Spec[] = [
+  {
+    id: 'notifications',
+    name: 'Oznámení',
+    summary:
+      'Po akci zobrazte toast, ve formuláři zprávu u pole. Aktivní závada potřebuje banner až do nápravy.',
+    importName: 'notify, Notification, Banner, FieldMessage',
+    states: ['info · Informace', 'ok · V pořádku', 'warn · Upozornění', 'crit · Kritické'],
+    doText:
+      'Vyberte jedno umístění pro každou událost. Opakované výsledky téže akce spojte přes dedupeKey.',
+    dontText:
+      'Nezavírejte banner časovačem. Chybu načtení řeší ErrorState, prázdná data EmptyState.',
+    notes:
+      'Čtečka hlásí kritické změny přednostně. Úvodní banner má vlastní název a čtení nepřeruší.',
+    render: () => (
+      <div className="cat-notifications">
+        <div>
+          <h3>Toast po akci</h3>
+          {samples.map(([severity, kind, message]) => (
+            <ToastCard key={severity} kind={kind} message={message} preview />
+          ))}
+        </div>
+        <div>
+          <h3>U pole</h3>
+          {samples.map(([severity, , , title]) => (
+            <Notification
+              key={severity}
+              placement="inline"
+              severity={severity}
+              title={title}
+              announce={false}
+            />
+          ))}
+        </div>
+        <div>
+          <h3>Trvalý banner</h3>
+          {samples.map(([severity, , , , title]) => (
+            <Banner key={severity} severity={severity} title={title} announce={false} />
+          ))}
+        </div>
+      </div>
+    ),
+  },
   {
     id: 'toast',
     name: 'Toast',
     summary:
-      'Jednotné oznámení o výsledku akce. toast.success | error | info | undo – jediný <Toaster /> v shellu.',
+      'Výsledek akce přes notify.show nebo notify.undo. Původní toast používá stejný zásobník.',
     importName: 'toast, useToast, Toaster, ToastCard',
     states: [
       'success (4 s)',
       'error (6 s, aria-live assertive)',
-      'info (4 s)',
-      'undo (6 s, ukazatel průběhu)',
+      'info a warn (4 s)',
+      'Vrátit (6 s, ukazatel průběhu)',
       'max 3 nad sebou',
       'pauza při najetí / fokusu',
       'stejné id = nahrazení',
@@ -46,7 +96,7 @@ export const feedbackSpecs: Spec[] = [
     doText: '„Uloženo“, „Nepodařilo se uložit“ + akce „Zkusit znovu“. Sloveso/výsledek první.',
     dontText: 'Vlastní .x-toast v modulu, vykřičníky, technické chyby („Error 500“).',
     notes:
-      'Mobil: dole uprostřed nad tab barem a safe-area. Desktop: vpravo dole. Reduced motion: bez animací.',
+      'Vrátit spustí akci jen po stisku. onClose ohlásí důvod ukončení právě jednou. Omezení pohybu vypne animaci a zachová čas na akci.',
     render: () => (
       <div className="cat-col">
         <ToastCard kind="success" message="Uloženo" preview />
@@ -78,9 +128,9 @@ export const feedbackSpecs: Spec[] = [
     notes: '„Uloženo“ zmizí po 2 s; chyba zůstává, dokud uživatel nezačne znovu.',
     render: () => (
       <div className="cat-col">
-        <SaveState status="saving" />
-        <SaveState status="saved" />
-        <SaveState status="error" onRetry={() => undefined} />
+        <SaveState announce={false} status="saving" />
+        <SaveState announce={false} status="saved" />
+        <SaveState announce={false} status="error" onRetry={() => undefined} />
         <SaveDemo />
       </div>
     ),

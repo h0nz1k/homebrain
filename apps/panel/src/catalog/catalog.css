@@ -309,3 +309,33 @@ body {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--hb-sp-2);
 }
+
+#notifications .cat-pane {
+  container-type: inline-size;
+}
+.cat-notifications {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--hb-sp-4);
+}
+.cat-notifications > div {
+  display: grid;
+  gap: var(--hb-sp-2);
+  align-items: center;
+  min-width: 0;
+}
+.cat-notifications h3 {
+  margin: 0;
+  font-size: 15px;
+}
+
+@container (min-width: 840px) {
+  .cat-notifications {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    row-gap: var(--hb-sp-2);
+  }
+  .cat-notifications > div {
+    grid-row: span 5;
+    grid-template-rows: subgrid;
+  }
+}
