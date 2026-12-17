@@ -177,6 +177,15 @@ describe('diffuse daylight', () => {
     expect(weatherStyles).toContain('background-image:var(--wx-veil),');
   });
 
+  it('draws the light fog strata on the glass and the edge on the card, outside the sky mask', () => {
+    const fog = "[data-theme='light'] .wx-forecast[data-wx-bright][data-sky$='-fog']";
+    const rule = (selector: string) => weatherStyles.split(`${fog}${selector}{`)[1]?.split('}')[0];
+    expect(rule(' .wx-glass::before')).toMatch(/repeating-linear-gradient\(.+mask-image:/s);
+    expect(rule('::after')).toContain('box-shadow:inset 0 0 0 1px');
+    expect(rule(' .wx-glass')).not.toContain('box-shadow');
+    expect(weatherStyles).not.toMatch(/-fog'\] \.wx-sky::before\{[^}]*repeating/);
+  });
+
   it.each(['fog', 'cloudy', 'overcast'] as const)(
     'keeps %s cool and diffuse at 14:00 in winter',
     (condition) => {

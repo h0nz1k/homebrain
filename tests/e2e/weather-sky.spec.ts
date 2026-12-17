@@ -210,10 +210,11 @@ const FOG_AT = '2026-12-17T13:00:00Z';
 
 /**
  * The light fog card on a phone: a light night wash with soft edges, a veil over the top third
- * of the card instead of an empty strip, an edge that separates the card from the page, and a
- * pane clearly paler than the overcast card. Every value is read from rendered pixels; the wash
- * and the veil are each isolated by diffing against a capture without them. It does not compare
- * rain or storm: the order of all four palettes is a unit test (sky.test.ts).
+ * of the card instead of an empty strip, an edge that separates the card from the page on every
+ * side (the bottom one below the faded tail of the sky), and a pane clearly paler than the
+ * overcast card. Every value is read from rendered pixels; the wash and the veil with its strata
+ * are each isolated by diffing against a capture without them. It does not compare rain or
+ * storm: the order of all four palettes is a unit test (sky.test.ts).
  */
 test('Mlha: lehký noční pás, opar přes horní čtvrtinu a okraj karty', async ({
   page,
@@ -344,7 +345,7 @@ test('Mlha: lehký noční pás, opar přes horní čtvrtinu a okraj karty', asy
     // The veil alone: the share of white it adds to each pixel row of the pane under it.
     const bare = await backdrop(
       false,
-      '.wx-forecast{--wx-veil:none!important}.wx-glass::after{display:none!important}',
+      '.wx-forecast{--wx-veil:none!important}.wx-glass::before,.wx-glass::after{display:none!important}',
     );
     // Rows 0 and 1 carry the card edge.
     const white: number[] = [];
@@ -403,9 +404,30 @@ test('Mlha: lehký noční pás, opar přes horní čtvrtinu a okraj karty', asy
         at(x, origin.y - 2),
       ]);
     ratios.sort((a, b) => a - b);
+    // The bottom edge lies below the fold and below the tail of the sky: its last four rows.
+    const foot = decodePng(
+      await page.screenshot({
+        scale: 'css',
+        animations: 'disabled',
+        fullPage: true,
+        style: staticShell,
+        clip: { x: origin.x, y: origin.y + origin.height - 4, width: origin.width, height: 4 },
+      }),
+    )!;
+    let bottom = Infinity;
+    for (let x = 40; x < foot.w - 40; x += 12) {
+      const line = Math.min(
+        ...[2, 3].map((y) => {
+          const i = (y * foot.w + x) * 4;
+          return luminance({ r: foot.data[i]!, g: foot.data[i + 1]!, b: foot.data[i + 2]! });
+        }),
+      );
+      bottom = Math.min(bottom, (pageLuminance + 0.05) / (line + 0.05));
+    }
     edge = {
       pageLuminance: +pageLuminance.toFixed(4),
       edgeContrastMin: +ratios[0]!.toFixed(3),
+      bottomContrastMin: +bottom.toFixed(3),
       edgeContrastMedian: +ratios[ratios.length >> 1]!.toFixed(3),
       // Outside the card: how far its shadow darkens the page.
       shadowBelowPage: +(1 - darkest / pageLuminance).toFixed(4),
@@ -469,6 +491,7 @@ test('Mlha: lehký noční pás, opar přes horní čtvrtinu a okraj karty', asy
   // No empty strip above the summary: the same 18 px inset as a card without a photo.
   expect(haze.heroTopOffset).toBeLessThanOrEqual(24);
   expect(edge.edgeContrastMin).toBeGreaterThanOrEqual(1.25);
+  expect(edge.bottomContrastMin, 'okraj karty dole').toBeGreaterThanOrEqual(1.25);
 });
 
 /** Review PNGs at 2× : the fog card per theme and width, fog beside grey and storm, the hourly strip. */

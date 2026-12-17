@@ -342,24 +342,43 @@ ${bright} .wx-sky{background:radial-gradient(ellipse at var(--sky-x) var(--sky-y
 ${darkInk(`${bright}:not([data-sky='day-rain'],[data-sky='day-storm'])`)}
 ${bright}:not([data-sky='day-rain'],[data-sky='day-storm']){--wx-scrim-rgb:246,251,255;--wx-opacity:.48}
 /* The pale fog card keeps the night a tint of the card: at most 0.12 of relative luminance
-   under it. It also thins the whole wash, so a brighter hour ahead never reads darker than
-   the night. Other light cards keep the 48 % cap. */
-${bright}[data-sky$='-fog']{--wx-night-alpha:19%}
+   under it, and as close to that as the cap allows, so the band still reads as a tone of its
+   own. It also thins the whole wash, so a brighter hour ahead never reads darker than the
+   night. Other light cards keep the 48 % cap. */
+${bright}[data-sky$='-fog']{--wx-night-alpha:21%}
 ${bright}[data-sky$='-fog'] .wx-hour-sky{opacity:calc(.34 * var(--wx-wash,1))}
 /* Light fog: a cool pale pane under a white veil that thins out over the top third, behind the
-   hero rather than in an empty strip above it. A 1px edge and a soft shadow lift the pale card
-   off the page. The veil stays under the text, so the ink keeps its full contrast. It starts
-   above half white, holds a quarter through the top tenth of the card and is gone below the
-   hero; it is a variable of its own so a capture can drop it and measure it. */
+   hero rather than in an empty strip above it. The veil stays under the text, so the ink keeps
+   its full contrast. It starts above half white, holds a quarter through the top tenth of the
+   card and is gone below the hero; it is a variable of its own so a capture can drop it and
+   measure it. */
 ${bright}[data-sky$='-fog']{
-  box-shadow:0 1px 4px rgb(0 0 0 / .08);
+  border-radius:var(--hb-radius-card,20px);box-shadow:0 1px 4px rgb(0 0 0 / .08);
   --wx-veil:linear-gradient(rgb(255 255 255 / .64),rgb(255 255 255 / .52) 10%,rgb(255 255 255 / .3) 20%,rgb(255 255 255 / .1) 29%,transparent 38%)
+}
+/* A 1px edge and a soft shadow lift the pale card off the page. The edge is drawn on the card,
+   not on the glass: the sky and its glass fade out over the tail, and an edge inside them would
+   fade with them and leave the card open at the bottom. */
+${bright}[data-sky$='-fog']::after{
+  content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;pointer-events:none;
+  box-shadow:inset 0 0 0 1px rgb(44 70 96 / .3)
 }
 ${bright}[data-sky$='-fog'] .wx-sky{border-radius:inherit}
 ${bright}[data-sky$='-fog'] .wx-glass{
-  border-radius:inherit;box-shadow:inset 0 0 0 1px rgb(44 70 96 / .3);
+  border-radius:inherit;
   background-image:var(--wx-veil),
     linear-gradient(color-mix(in srgb,var(--sky-la) 88%,transparent),color-mix(in srgb,var(--sky-la) 88%,transparent))
+}
+/* Strata in the veil: two sets of soft white bands, tilted a degree either way so they thicken
+   and thin across the card instead of ruling it. They lie on the glass, because its blur would
+   erase them on the photo below, and end with the veil. 1px lines at 2.5 % white do not show on
+   a pane this pale; the bands are wider than the 9px mean the veil's smoothness is judged on. */
+${bright}[data-sky$='-fog'] .wx-glass::before{
+  content:"";position:absolute;inset:0 0 58%;
+  background:repeating-linear-gradient(178.6deg,transparent,rgb(255 255 255 / .11) 7px,transparent 15px,transparent 23px),
+    repeating-linear-gradient(181.2deg,transparent,rgb(255 255 255 / .08) 14px,transparent 30px,transparent 41px);
+  --wx-strata-end:linear-gradient(#000 40%,transparent);
+  -webkit-mask-image:var(--wx-strata-end);mask-image:var(--wx-strata-end)
 }
 ${bright}[data-sky$='-fog'] .wx-glass::after{
   content:"";position:absolute;inset:0;
