@@ -98,6 +98,30 @@ describe('WeatherView', () => {
     expect(label.textContent).toBe('Obloha: teď');
   });
 
+  it('shows observed winter fog in the header and current tile even if the forecast differs', async () => {
+    const data = buildMockSnapshot('calm', '2026-12-17T13:00:00Z');
+    Object.assign(data.current, { condition: 'fog', rh: 100, t2m: 1.3 });
+    Object.assign(data.hourly[0]!, { condition: 'rain', cloud: 40, wmo: 80 });
+    Object.assign(data.hourly[1]!, { condition: 'fog', cloud: 100 });
+    setWeatherAdapterFactory(() => ({
+      ...createMockWeatherAdapter('calm'),
+      fetch: async () => data,
+    }));
+    render(<WeatherView />);
+    const block = await screen.findByTestId('weather-forecast');
+    const hero = screen.getByTestId('weather-hero');
+    expect(block.getAttribute('data-sky')).toBe('low-fog');
+    expect(hero.getAttribute('data-sky')).toBe('low-fog');
+    expect(screen.getByTestId('weather-hero-sentence').textContent).toMatch(/^Mlha/);
+    const hours = block.querySelectorAll('.wx-hour-column');
+    for (const tile of [hours[0]!, hours[1]!]) {
+      expect(tile.getAttribute('data-sky')).toBe('low-fog');
+      expect(tile.getAttribute('aria-label')).toContain('Mlha');
+      expect(tile.querySelector('.wx-hi-fog')).not.toBeNull();
+      expect(tile.querySelector('.wx-hi-sun')).toBeNull();
+    }
+  });
+
   it('bez připojení nezobrazí fixture, ale stav nedostupnosti', async () => {
     render(<WeatherView />);
     const alert = await screen.findByTestId('weather-error');

@@ -31,8 +31,8 @@ const daylight = (scene: SkyScene) => scene.phase === 'day' || scene.phase === '
  * Hours that look like the header sky stay transparent, so its own sky and glass continue
  * unchanged. That sky is the observation (`current`) unless a picked moment is `shown` (#228);
  * the current-hour column always keeps the observed scene. Transparent means the same scene,
- * or fair weather (clear/partly) in the same light (day/low sun, or night). Only a real change of weather or light tints the strip. A warm dusk spills
- * a weaker glow into both neighbours, so sunset spreads over about two columns. On the light
+ * the same fog or overcast across daylight phases, or fair weather in the same light.
+ * Only fair neighbours pick up the warm edges of a sunrise or sunset. On the light
  * page night, twilight and storm stay translucent (≤ 30 % coverage); a picked later day opens on glass.
  * Colours only: the vertical fade and the opacity per theme live in weatherStyles.
  */
@@ -62,8 +62,10 @@ export function hourlySky(
     opening &&= scene.phase === 'night';
     const sameLight =
       opening || scene.phase === shown.phase || (daylight(scene) && daylight(shown));
+    const continuousCover =
+      (scene.group === 'fog' || scene.group === 'grey') && daylight(scene) && daylight(shown);
     if (
-      (scene.phase === shown.phase && scene.group === shown.group) ||
+      (scene.group === shown.group && (scene.phase === shown.phase || continuousCover)) ||
       (sameLight && fair(scene) && fair(shown))
     )
       return { scene, light: 'transparent', dark: 'transparent' };
@@ -71,7 +73,14 @@ export function hourlySky(
     // The daylight palette keeps snow icy even with low sun. At dusk only fair skies pick
     // up a strong warm tone. Rain and thunder keep the deeper colour of their clouds.
     const dusk = scene.phase === 'twilight' && fair(scene);
-    const dark = dusk ? DUSK.dark : scene.group === 'storm' ? STORM_DARK : scene.top;
+    // A dark surface uses white labels. Limit the silver tint when fog is only in the forecast.
+    const dark = dusk
+      ? DUSK.dark
+      : scene.group === 'storm'
+        ? STORM_DARK
+        : scene.group === 'fog' && daylight(scene)
+          ? `color-mix(in srgb,${scene.top} 55%,transparent)`
+          : scene.top;
     // The light surface keeps dark labels across midnight. Use a deep, clear night blue
     // instead of putting the unmodified night palette behind that ink.
     const base = dusk
@@ -84,7 +93,7 @@ export function hourlySky(
   });
   return stops.map((stop, i) => {
     if (isCurrentHour(Date.parse(hours[i]!.t), now)) return stop;
-    if (stop.scene.phase === 'twilight' && fair(stop.scene)) return stop;
+    if (!fair(stop.scene) || stop.scene.phase === 'twilight') return stop;
     const glow = [stops[i - 1], stops[i + 1]].some(
       (n) => n?.scene.phase === 'twilight' && fair(n.scene),
     );

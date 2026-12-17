@@ -34,6 +34,7 @@ describe('denní přeháňky', () => {
     expect(isDaytimeShower({ ...hour, condition: 'heavy_rain', cloud: 40 }, false)).toBe(false);
     expect(isDaytimeShower({ condition: 'heavy_rain', cloud: 90, wmo: 82 }, false)).toBe(true);
     expect(isDaytimeShower({ condition: 'rain', cloud: 90, wmo: 80 }, false)).toBe(true);
+    expect(isDaytimeShower({ condition: 'fog', cloud: 100, wmo: 80 }, false)).toBe(false);
     expect(isDaytimeShower({ condition: 'snow', cloud: 20, wmo: 80 }, false)).toBe(false);
     expect(isDaytimeShower(hour, true)).toBe(false);
     expect(isDaytimeShower({ ...hour, wmo: 81 }, true)).toBe(false);

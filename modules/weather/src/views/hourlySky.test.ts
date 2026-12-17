@@ -23,6 +23,39 @@ describe('obloha hodinového pásu', () => {
     expect(skyGradient(stops.slice(0, 1), 'dark')).toBe('transparent');
   });
 
+  it('keeps low and daytime fog transparent even beside a clear sunset', () => {
+    const start = Date.parse('2026-12-17T12:00:00Z');
+    const fog = skyScene('fog', new Date(start));
+    const hours = [
+      sample(start),
+      sample(start + hour, 'fog'),
+      sample(start + 2 * hour, 'fog'),
+      sample(start + 3 * hour),
+    ];
+    const stops = hourlySky(hours, start, fog, sunEvents(start, start + 4 * hour));
+    expect(stops.map(({ scene }) => scene.phase)).toEqual(['day', 'low', 'low', 'twilight']);
+    for (const stop of stops.slice(0, 3)) {
+      expect(stop).toMatchObject({
+        scene: { group: 'fog' },
+        light: 'transparent',
+        dark: 'transparent',
+      });
+    }
+    expect(stops[3]).toMatchObject({ light: '#ffb483', dark: '#975f77' });
+  });
+
+  it('tints approaching fog silver and leaves it clear when picked', () => {
+    const hours = [sample(now), sample(now + hour, 'fog'), sample(now + 2 * hour, 'overcast')];
+    const stops = hourlySky(hours, now, current, []);
+    const fog = stops[1]!;
+    expect(fog.light).toBe(fog.scene.light!.top);
+    expect(fog.dark).toBe(`color-mix(in srgb,${fog.scene.top} 55%,transparent)`);
+    const picked = hourlySky(hours, now, current, [], fog.scene);
+    expect(picked[1]).toMatchObject({ light: 'transparent', dark: 'transparent' });
+    expect(picked[2]!.light).not.toBe('transparent');
+    expect(picked[2]!.dark).not.toBe('transparent');
+  });
+
   it.each(['light', 'dark'] as const)('odliší zataženo, déšť, bouřku a sníh (%s)', (palette) => {
     const conditions: Condition[] = ['clear', 'clear', 'overcast', 'rain', 'thunder', 'snow'];
     const stops = hourlySky(

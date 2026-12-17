@@ -31,14 +31,20 @@ export const wet = (hour: Pick<BlendPoint, 'precip' | 'pop'>) =>
  * Daytime shower glyph: a sun behind the cloud and the drops.
  * WMO 80–82 are rain showers. The blend usually drops the code and only sends `condition`,
  * so light rain (`rain`, not a downpour) with cloud cover under 70 % is the same picture.
- * Night stays on the moon or star. Snow and thunder never grow a sun, and a missing cloud
+ * Night stays on the moon or star. Fog, snow and thunder never grow a sun, and a missing cloud
  * cover is not treated as a shower. It does not change the accessible name or the summary.
  */
 export function isDaytimeShower(
   hour: Pick<BlendPoint, 'condition' | 'cloud' | 'wmo'>,
   night: boolean,
 ): boolean {
-  if (night || hour.condition === 'snow' || hour.condition === 'thunder') return false;
+  if (
+    night ||
+    hour.condition === 'fog' ||
+    hour.condition === 'snow' ||
+    hour.condition === 'thunder'
+  )
+    return false;
   if (typeof hour.wmo === 'number' && hour.wmo >= 80 && hour.wmo <= 82) return true;
   return hour.condition === 'rain' && hour.cloud != null && hour.cloud < 70;
 }

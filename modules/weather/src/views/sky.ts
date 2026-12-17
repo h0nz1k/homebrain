@@ -426,6 +426,8 @@ const LIGHT_PALETTE: Partial<Record<SkyPhase, Palette>> = {
 };
 
 export interface SkyScene {
+  /** The observation or forecast that supplies both the sky and its condition glyph. */
+  condition: Condition;
   phase: SkyPhase;
   group: SkyGroup;
   top: string;
@@ -510,6 +512,7 @@ export function skyScene(condition: Condition, at: Date): SkyScene {
   const l = LIGHT_PALETTE[phase]?.[group];
   const light = l ? { top: l[0], bottom: l[1], glow: l[2] } : null;
   return {
+    condition,
     phase,
     group,
     top,
