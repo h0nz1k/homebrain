@@ -188,33 +188,35 @@ export const weatherStyles = `
   .wx-src li{grid-template-columns:10px 1fr auto}
   .wx-src-d{display:none}
 }
-/* One sky for all three sections. Fade the sky only, leaving the last cards on the actual page surface. */
+/* Reserve the entire fade below the day row, even when warnings wrap or the strip is empty.
+   Sky, photo and glass share this mask. All content (including the Moon) stays sharp above it. */
 .wx{--sky-mid:color-mix(in srgb,var(--sky-a),var(--sky-b))}
 .wx-forecast{
   --wx-ink:#fff;--wx-ink2:#f6faff;--wx-ink3:#e3edfb;--wx-line:rgb(255 255 255 / .2);
   --wx-scrim-rgb:10,20,36;--wx-scrim-alpha:1;--wx-scrim-blur:none;--wx-opacity:.66;
-  --wx-glass:rgba(var(--wx-scrim-rgb),var(--wx-scrim-alpha));--wx-glass-edge:rgb(232 244 255 / .2);
+  --wx-glass:rgba(var(--wx-scrim-rgb),var(--wx-scrim-alpha));--wx-tail:104px;
+  --wx-divider:color-mix(in srgb,var(--wx-ink) 6%,transparent);
   --wx-pill:rgb(255 255 255 / .12);--wx-sun:#ffda76;--wx-drop:#a1e4ff;--wx-moon:#e8eeff;
   --wx-ok:#4ade99;--wx-snow-ink:#d5dcff;--wx-cloud:#e4edfc;--wx-cloud-night:#bfd1ef;
   --wx-accent:#d1f4ff;--wx-temp:var(--wx-ink);--wx-selected:rgb(10 27 52 / .38);
   --wx-ring:color-mix(in srgb,var(--wx-ink) 62%,transparent);
   position:relative;isolation:isolate;overflow:hidden;border-radius:var(--hb-radius-card,20px) var(--hb-radius-card,20px) 0 0;
-  color:var(--wx-ink);padding-bottom:32px;margin-bottom:8px
+  color:var(--wx-ink);padding-bottom:calc(var(--wx-tail) + 12px);margin-bottom:8px
 }
 .wx-sky{
   position:absolute;inset:0;z-index:-1;pointer-events:none;
   background:linear-gradient(rgb(4 14 34 / .25),rgb(4 14 34 / .25)),radial-gradient(ellipse at var(--sky-x) var(--sky-y),var(--sky-glow),transparent 52%),linear-gradient(165deg,var(--sky-a),var(--sky-b));
-  --wx-end:linear-gradient(#000 calc(100% - 200px),transparent);
+  --wx-end:linear-gradient(#000 calc(100% - var(--wx-tail)),transparent);
   -webkit-mask-image:var(--wx-end);mask-image:var(--wx-end)
 }
 /* One glass recipe, including a solid fallback for reduced transparency and older browsers. */
 @supports (backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px)){
   @media (prefers-reduced-transparency:no-preference){
-    .wx-forecast{--wx-scrim-alpha:var(--wx-opacity);--wx-scrim-blur:blur(12px)}
+    .wx-forecast{--wx-scrim-alpha:var(--wx-opacity);--wx-scrim-blur:blur(5px)}
   }
 }
-.wx-forecast :is(.wx-hero-summary,.wx-hw,.wx-ch,.wx-hour-card,.wx-day,.wx-empty){
-  background:var(--wx-glass);border-radius:16px;box-shadow:inset 0 0 0 1px var(--wx-glass-edge);
+.wx-glass{
+  position:absolute;inset:0;background:var(--wx-glass);
   -webkit-backdrop-filter:var(--wx-scrim-blur);backdrop-filter:var(--wx-scrim-blur)
 }
 .wx-hero{
@@ -224,7 +226,7 @@ export const weatherStyles = `
 .wx-hero-main,.wx-hw{position:relative;z-index:1}
 .wx-hero-main{display:flex;flex-direction:column;min-width:0}
 .wx-forecast .wx-hero-summary{
-  inline-size:fit-content;max-inline-size:100%;padding:12px 16px;border-radius:22px
+  inline-size:fit-content;max-inline-size:100%;padding:8px 14px
 }
 .wx-hero-k{margin:0;display:flex;align-items:center;flex-wrap:wrap;gap:3px 6px;font-size:14px;font-weight:550;color:var(--wx-ink)}
 .wx-hero-now{display:flex;align-items:center;gap:16px;margin:4px 0 0}
@@ -235,10 +237,12 @@ export const weatherStyles = `
 .wx-hero-s{margin:2px 0 0;font-size:21px;font-weight:500;line-height:1.35;letter-spacing:-.012em;max-width:46ch;text-wrap:pretty}
 .wx-hero-meta{list-style:none;margin:12px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:6px 20px;font-size:15px;color:var(--wx-ink2)}
 .wx-hero-meta b{color:var(--wx-ink);font-weight:600}
-.wx-hero-src{margin:10px 0 0;font-size:12px;color:var(--wx-ink3)}
+.wx-hero-src{display:flex;flex-wrap:wrap;gap:4px 16px;margin:10px 0 0;font-size:12px;color:var(--wx-ink3)}
+.wx-sky-moment{white-space:nowrap;color:var(--wx-ink2)}
+.wx-sky-moment b{font-weight:600}
 .wx-hero .wx-dot--ok{background:var(--wx-ok)}.wx-hero .wx-dot--warn{background:var(--wx-sun)}.wx-hero .wx-dot--crit{background:#f87171}
 .wx-hw{align-self:start;display:flex;flex-direction:column;gap:8px;padding:12px 14px;color:var(--wx-ink);font-size:14px;min-width:0}
-.wx-forecast .wx-hw[data-level]{--wx-sev:245,165,36;box-shadow:inset 0 0 0 1px rgba(var(--wx-sev),.65)}
+.wx-hw[data-level]{--wx-sev:245,165,36;border-radius:16px;background:rgba(var(--wx-sev),.08);box-shadow:inset 0 0 0 1px rgba(var(--wx-sev),.55)}
 .wx-hw[data-level='2']{--wx-sev:251,140,60}.wx-hw[data-level='3'],.wx-hw[data-level='4']{--wx-sev:242,85,90}
 .wx-hw--ok{flex-direction:row;align-items:center;flex-wrap:wrap;gap:8px 10px;align-self:start;justify-self:end;padding:10px 14px;border-radius:999px}
 .wx-hw .hb-pill[data-variant='soft']{background:var(--wx-pill);color:var(--wx-ink)}.wx-hw .hb-pill[data-tone='ok'] .hb-dot{background:var(--wx-ok)}
@@ -301,7 +305,7 @@ export const weatherStyles = `
 .wx-lg-btn:focus-visible,.wx-lg-all:focus-visible{outline:2px solid var(--hb-ac);outline-offset:1px}
 .wx-sw{display:inline-block;width:14px;height:3px;border-radius:2px;background:currentColor}
 .wx-sw--blend{background:var(--hb-ac);height:4px}.wx-sw--obs{background:var(--hb-weather-measured)}.wx-sw--band{background:color-mix(in srgb,var(--hb-ac) 28%,transparent);height:10px}
-/* Resolve ink once from the observation. Scrolling across midnight cannot flip it. */
+/* Resolve ink from the displayed scene. Scrolling across midnight cannot flip it. */
 ${(['light', 'system'] as const)
   .map((theme) => {
     const scope = `[data-theme='${theme}']`;
@@ -312,13 +316,13 @@ ${scope} .wx{--sky-mid:color-mix(in srgb,var(--sky-la,var(--sky-a)),var(--sky-lb
 ${bright} .wx-sky{background:radial-gradient(ellipse at var(--sky-x) var(--sky-y),var(--sky-lglow),transparent 52%),linear-gradient(165deg,var(--sky-la),var(--sky-lb))}
 ${bright}:not([data-sky='day-rain'],[data-sky='day-storm']){
   --wx-ink:#031326;--wx-ink2:#0a1d36;--wx-ink3:#223952;--wx-line:rgb(12 38 68 / .18);
-  --wx-scrim-rgb:246,251,255;--wx-opacity:.48;--wx-glass-edge:rgb(255 255 255 / .42);
+  --wx-scrim-rgb:246,251,255;--wx-opacity:.48;
   --wx-pill:rgb(22 64 105 / .09);--wx-sun:#d57a00;--wx-drop:#003d73;--wx-moon:#273e70;
   --wx-ok:#00865a;--wx-snow-ink:#4a7fbf;--wx-cloud:#425d7e;--wx-cloud-night:#2d4669;
   --wx-accent:#031831;--wx-selected:rgb(250 253 255 / .5);
   --wx-bolt:var(--wx-sun);--wx-bolt-scale:1;--wx-bolt-glow:drop-shadow(0 1px 1px rgb(5 15 50 / .16))
 }
-${bright}:not([data-sky='day-rain'],[data-sky='day-storm']) .wx-hour-sky{background:var(--wx-hours-light);opacity:.62}
+${bright}:not([data-sky='day-rain'],[data-sky='day-storm']) .wx-hour-sky{background:var(--wx-hours-light);opacity:calc(.62 * var(--wx-wash,1))}
 ${theme === 'system' ? '}' : ''}
 `;
   })
@@ -401,27 +405,23 @@ ${theme === 'system' ? '}' : ''}
 .wx-hour-card{
   position:relative;container-type:inline-size;display:flex;flex-direction:column;
   --wx-hour-gutter:16px;--wx-hour-inset:14px;--wx-hour-tile:90px;--wx-hour-plot:112px;
-  --wx-hour-above:176px;--wx-hour-below:176px;
+  --wx-hour-above:176px;--wx-hour-below:176px;--wx-detail-height:48px;
   --wx-hour-hairline:color-mix(in srgb,var(--wx-accent) 55%,transparent)
 }
 .wx-hour-card>.wx-ch,.wx-hour-card>.wx-empty,.wx-hour-detail{position:relative;z-index:1}
-/* Header, hours, chart and detail share one pane of the hero's glass. The hourly wash is
-   clipped to that pane, so weather changes only along the time axis, never above the card.
-   The inset equals the header padding: the first tile lines up with the title text. */
-.wx-forecast .wx-hour-card{margin-inline:var(--wx-hour-gutter);overflow:clip;border-radius:20px}
-.wx-forecast .wx-hour-card :is(.wx-ch,.wx-hour-detail,.wx-empty){background:none;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;border-radius:0}
-.wx-forecast .wx-hour-card>.wx-ch{margin-bottom:0}
-.wx-forecast .wx-hour-detail{margin-top:0;box-shadow:inset 0 1px 0 var(--wx-line)}
-.wx-forecast .wx-ch,.wx-forecast .wx-empty{align-items:center;padding:10px 14px;margin-bottom:10px;min-height:40px}
+/* Only the data scrolls. Inset rules and aligned headings divide the shared surface. */
+.wx-forecast .wx-hour-card{margin-inline:var(--wx-hour-gutter);overflow:clip}
+.wx-forecast .wx-ch,.wx-forecast .wx-empty{align-items:center;padding:12px 14px;margin-bottom:0;min-height:40px}
+.wx-forecast .wx-ch{box-shadow:inset 0 1px 0 var(--wx-divider)}
 .wx-forecast :is(.wx-cs,.wx-t2,.wx-t3,.wx-empty){color:var(--wx-ink2)}
 .wx-forecast .wx-ct{font-size:11px;font-weight:650;letter-spacing:.12em;text-transform:uppercase;color:var(--wx-ink)}
 .wx-hour-actions,.wx-hour-nav{display:flex;align-items:center;gap:6px}
-.wx-hour-actions{flex-wrap:wrap;gap:4px 12px}
+.wx-hour-actions{min-height:44px;flex-wrap:wrap;gap:4px 12px}
 .wx-hour-actions button{border:1px solid var(--wx-hour-hairline);background:var(--wx-pill);color:var(--wx-ink);border-radius:999px;cursor:pointer;font:inherit;min-height:30px}
 @media (hover:hover){.wx-hour-actions button:hover:not(:disabled){background:var(--wx-selected)}}
 .wx-hour-actions button:focus-visible,.wx-day-button:focus-visible{outline:2px solid var(--wx-accent);outline-offset:2px}
 .wx-hour-actions button:disabled{opacity:.35;cursor:default}
-.wx-hour-actions .wx-hour-now-button{padding:0 12px;font-size:12px;font-weight:650}
+.wx-hour-actions .wx-hour-now-button{min-width:44px;min-height:44px;padding:0 12px;font-size:12px;font-weight:650}
 .wx-hour-nav button{width:30px;height:30px;font-size:19px;line-height:1;display:grid;place-items:center;padding:0 0 2px}
 /* One alpha ramp on the fixed viewport fades every scrolling layer alike; no overlay, no per-column fade. */
 .wx-hour-viewport{
@@ -442,13 +442,18 @@ ${theme === 'system' ? '}' : ''}
   position:relative;display:grid;grid-template-columns:repeat(var(--wx-hour-count),minmax(var(--wx-hour-step),1fr));
   width:max-content;min-width:100%;padding:var(--wx-hour-above) var(--wx-hour-inset) var(--wx-hour-below)
 }
-/* The wash changes only along the time axis. It fades in under the header, runs through the
-   detail row to the card edge, and the transparent Teď stop leaves exactly the hero's glass. */
+/* Keep the picked scene dominant even when the visible hours start at midnight. */
+.wx-forecast[data-wx-moment='picked']{--wx-wash:.68}
+/* Ramp from the hero's glass to the hourly colours, then back to the same glass by the
+   bottom of the detail. Soften the track ends, including when all hours fit the viewport. */
 .wx-hour-sky{
   --wx-column-width:calc((100% - 2 * var(--wx-hour-inset)) / var(--wx-hour-count));
   position:absolute;pointer-events:none;inset:0;background:var(--wx-hours-dark);
-  --wx-vertical:linear-gradient(transparent calc(var(--wx-hour-above) - 60px),#000 calc(var(--wx-hour-above) + 12px));
-  -webkit-mask-image:var(--wx-vertical);mask-image:var(--wx-vertical);opacity:.78
+  --wx-vertical:linear-gradient(transparent calc(var(--wx-hour-above) - 24px),#000 calc(var(--wx-hour-above) + 72px),
+    #000 calc(100% - var(--wx-hour-below) - 18px),transparent calc(100% - var(--wx-hour-below) + var(--wx-detail-height)));
+  --wx-ends:linear-gradient(90deg,transparent,#000 24px,#000 calc(100% - 24px),transparent);
+  -webkit-mask-image:var(--wx-vertical),var(--wx-ends);-webkit-mask-composite:source-in;
+  mask-image:var(--wx-vertical),var(--wx-ends);mask-composite:intersect;opacity:calc(.78 * var(--wx-wash,1))
 }
 .wx-hour-column{position:relative;display:flex;justify-content:center;align-items:flex-start;height:calc(var(--wx-hour-tile) + var(--wx-hour-plot));min-width:0;padding:0 2px;border:0;background:none;color:var(--wx-ink);font:inherit;cursor:pointer;scroll-snap-align:start}
 .wx-hour-column:last-child{scroll-snap-align:end}
@@ -496,7 +501,7 @@ ${theme === 'system' ? '}' : ''}
 .wx-hour-zero-level{position:absolute;inset-inline:0;transform:translateY(calc(-100% - 1px));display:flow-root}
 .wx-hour-zero-label{position:sticky;left:max(2px,var(--wx-hour-fade-left));display:table;margin-left:2px;color:#fff}
 /* Detail row: time, then three fixed slots with a glyph each (temperature, wind, precipitation). */
-.wx-hour-detail{display:flex;align-items:center;flex-wrap:wrap;gap:3px 18px;min-height:26px;margin-top:4px;font-size:13px;line-height:1.4;font-variant-numeric:tabular-nums}
+.wx-hour-detail{display:flex;align-items:center;flex-wrap:wrap;gap:3px 18px;min-height:var(--wx-detail-height);font-size:13px;line-height:1.4;font-variant-numeric:tabular-nums}
 .wx-hour-detail>strong{font-weight:650}
 .wx-hour-slot{display:inline-flex;align-items:center;gap:5px;min-width:0;white-space:nowrap}
 .wx-hour-slot svg{width:16px;height:16px;flex:none;fill:none;stroke:var(--wx-ink2);stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
@@ -504,12 +509,13 @@ ${theme === 'system' ? '}' : ''}
 .wx-hour-slot .wx-t2{font-size:12px}
 
 .wx-hour-detail{padding:10px 14px;pointer-events:none}
-.wx-daily{position:relative;padding:0 16px;margin-top:18px}
+.wx-daily{position:relative;padding:0 16px;margin-top:6px}
 .wx-days{list-style:none;margin:0;padding:0;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(99px,1fr);gap:6px;overflow-x:auto;scrollbar-width:none;scroll-snap-type:x proximity}
 .wx-day{
   position:relative;display:grid;grid-template-columns:1fr 1fr;grid-template-areas:'name date' 'icon chance' 'min max' 'range range' 'wind wind' 'certainty certainty';
   place-items:center;gap:6px 2px;padding:9px 6px;font-size:13px;scroll-snap-align:start;border-radius:16px;white-space:nowrap
 }
+.wx-day + .wx-day::before{content:"";position:absolute;inset:10px auto 10px -3px;width:1px;background:var(--wx-divider)}
 .wx-day-n{grid-area:name;font-size:14px;justify-self:start}
 .wx-day-d{grid-area:date;font-size:12px;justify-self:end}
 .wx-day .wx-ic{grid-area:icon;color:var(--wx-ink);width:24px;height:24px}
@@ -537,9 +543,11 @@ ${theme === 'system' ? '}' : ''}
   .wx-hour-viewport[data-start='false']{--wx-hour-fade-left:12px}
   .wx-hour-card>.wx-ch{display:grid;gap:2px}
   .wx-hour-nav{display:none}
-  .wx-hour-actions,.wx-hour-actions .wx-hour-now-button{min-height:36px}
   .wx-daily{padding-inline:12px 0}
-  .wx-days{padding-right:12px}
+  .wx-days{
+    --wx-edge:linear-gradient(90deg,#000 calc(100% - 24px),transparent);
+    padding-right:24px;-webkit-mask-image:var(--wx-edge);mask-image:var(--wx-edge)
+  }
   .wx-daily>.wx-ch{margin-right:12px}
   .wx-daily .wx-ch-r{font-size:12px}
   .wx-hour-detail{display:grid;grid-template-columns:max-content minmax(0,1fr);grid-auto-rows:20px;gap:1px 14px;font-size:12px}
@@ -555,6 +563,7 @@ ${theme === 'system' ? '}' : ''}
   .wx-hw--ok{padding:8px 10px;gap:6px;border-radius:16px}.wx-hw--ok .wx-hw-sub{font-size:12px}
   .wx-hero{padding:18px 12px;gap:10px}
   .wx-forecast .wx-hero-summary{inline-size:100%;padding-inline:12px}
+  .wx-hero-src{flex-direction:column}
   .wx-hero .wx-hero-now{gap:12px}
   .wx-forecast .wx-ch{padding:9px 12px}
   .wx-hero .wx-ic--hero{flex-shrink:1;min-inline-size:32px}
@@ -656,31 +665,8 @@ ${theme === 'system' ? '}' : ''}
 .hb-shell[data-narrow='true'] .wx,.hb-shell[data-layout-mobile='true'] .wx{padding-bottom:calc(var(--hb-tabbar-height,72px) + env(safe-area-inset-bottom,0px) + 24px)}
 /* Sticky bottom tab bar: keep scrolled-to controls (radar scrubber + time labels) above it. */
 .hb-shell[data-narrow='true'] .wx *,.hb-shell[data-layout-mobile='true'] .wx *{scroll-margin-bottom:calc(var(--hb-tabbar-height,72px) + env(safe-area-inset-bottom,0px) + 24px)}
-/* ---- #228: the header sky follows the picked moment and cross-fades (≤ 400 ms) ---- */
-${['a', 'b', 'la', 'lb', 'glow', 'lglow']
-  .map(
-    (name) => `@property --sky-${name}{syntax:'<color>';inherits:true;initial-value:transparent}`,
-  )
-  .join('\n')}
-@property --sky-x{syntax:'<length-percentage>';inherits:true;initial-value:50%}
-@property --sky-y{syntax:'<length-percentage>';inherits:true;initial-value:50%}
-.wx{transition:--sky-a 400ms ease-out,--sky-b 400ms ease-out,--sky-la 400ms ease-out,--sky-lb 400ms ease-out,--sky-glow 400ms ease-out,--sky-lglow 400ms ease-out,--sky-x 400ms ease-out,--sky-y 400ms ease-out}
+/* #228: the new photo fades over its own fallback gradient. No animated paint properties. */
 .wx-forecast .wx-sky::before{animation:wx-fade 400ms var(--hb-ease-out,ease-out) both}
-.wx-sky-moment{
-  display:inline-flex;align-items:center;gap:10px;align-self:flex-start;max-inline-size:100%;
-  margin:10px 0 0;padding:4px 4px 4px 14px;box-sizing:border-box;min-block-size:52px;border-radius:999px;font-size:14px;color:var(--wx-ink);
-  background:var(--wx-glass);box-shadow:inset 0 0 0 1px var(--wx-glass-edge);
-  -webkit-backdrop-filter:var(--wx-scrim-blur);backdrop-filter:var(--wx-scrim-blur);
-  animation:wx-fade 200ms var(--hb-ease-out,ease-out) both
-}
-.wx-sky-moment b{font-weight:650;white-space:nowrap}
-.wx-sky-moment[data-moment='now']{padding-right:14px;color:var(--wx-ink2)}
-.wx-sky-moment button{
-  min-block-size:44px;min-inline-size:44px;padding:0 16px;border-radius:999px;cursor:pointer;
-  border:1px solid var(--wx-line);background:var(--wx-pill);color:var(--wx-ink);font:inherit;font-weight:650
-}
-@media (hover:hover){.wx-sky-moment button:hover{background:var(--wx-selected)}}
-.wx-sky-moment button:focus-visible{outline:2px solid var(--wx-accent);outline-offset:2px}
 /* #227: the Moon by azimuth (east left, west right) and altitude. On a wide header it lives in the
    open sky right of the summary and below the alert pill, so no glass ever covers the disc; the
    halo (--wx-moon-glow) grows with the lit fraction. The sky's moonlight (.wx-moon-halo) shares
@@ -690,7 +676,7 @@ ${['a', 'b', 'la', 'lb', 'glow', 'lglow']
   position:absolute;z-index:-1;pointer-events:none;
   left:calc(62% + var(--wx-moon-x) * .3);
   top:calc(var(--wx-moon-top) + var(--wx-moon-depth) * var(--wx-moon-range));
-  transition:left 400ms ease-out,top 400ms ease-out,opacity 400ms ease-out,filter 400ms ease-out
+  transition:opacity 400ms ease-out
 }
 .wx-moon{
   overflow:visible;width:var(--wx-moon-size);height:var(--wx-moon-size);translate:-50% 0;
@@ -713,7 +699,7 @@ ${['a', 'b', 'la', 'lb', 'glow', 'lglow']
   .wx-forecast[data-wx-moon] .wx-hero{padding-top:90px}
 }
 @media (prefers-reduced-motion:reduce){
-  .wx,.wx-moon,.wx-moon-halo{transition:none}
-  .wx-forecast .wx-sky::before,.wx-sky-moment{animation:none}
+  .wx-moon,.wx-moon-halo,.wx-hw-more summary::after{transition:none}
+  .wx-forecast .wx-sky::before{animation:none}
 }
 ${lightSkyPhotoCss}`;

@@ -3,7 +3,6 @@ import type {
   CSSProperties,
   KeyboardEvent as RKeyboardEvent,
   PointerEvent as RPointerEvent,
-  ReactNode,
 } from 'react';
 import type { ModuleViewProps } from '@homebrain/ha-client';
 import { ErrorState, Pill, Skeleton } from '@homebrain/ui';
@@ -382,7 +381,7 @@ function untilLabel(onset: string | null | undefined, expires: string, now: stri
   return end.toDateString() === start.toDateString() ? hm.format(end) : cap(fullDate.format(end));
 }
 
-/** The one place a ČHMÚ warning is shown (#64): inside the hero, glass panel on the sky. */
+/** The one place a ČHMÚ warning is shown (#64): inside the hero on the shared glass. */
 function WarningsPanel({ d }: { d: WeatherSnapshot }) {
   const ws = d.warnings;
   const regional = ws.every((w) => w.region_filtered) && d.location.region;
@@ -487,7 +486,7 @@ function WarningsPanel({ d }: { d: WeatherSnapshot }) {
 
 /**
  * Base colours for the single sky behind all three forecast sections. The light variants fall
- * back to the dark palette explicitly, so every colour is always set and can cross-fade (#228).
+ * back to the dark palette, including when a picked hour changes the scene (#228).
  */
 function skyVars(scene: SkyScene): CSSProperties {
   return {
@@ -552,32 +551,6 @@ function SkyMoonDisc({ moon }: { moon: SkyMoon | null }) {
   );
 }
 
-/**
- * "Obloha: zítra 14:00" with a way back whenever the header sky is not now (#228). At now the
- * same row says "Obloha: teď" without a button, so picking or leaving a moment never moves the
- * page under the finger.
- */
-function SkyMomentBadge({ label, onNow }: { label: string | null; onNow: () => void }) {
-  if (!label)
-    return (
-      <p className="wx-sky-moment" data-moment="now">
-        <span>
-          Obloha: <b>teď</b>
-        </span>
-      </p>
-    );
-  return (
-    <p className="wx-sky-moment" data-moment="picked" data-testid="weather-sky-moment">
-      <span>
-        Obloha: <b>{label}</b>
-      </span>
-      <button type="button" onClick={onNow} aria-label="Obloha zpět na Teď">
-        Teď
-      </button>
-    </p>
-  );
-}
-
 /** Today's moon phase and its next rise or set, for the hero meta line. */
 function moonMeta(now: number): string {
   const text = moonPhaseText(moonIllumination(new Date(now)));
@@ -598,7 +571,8 @@ function WeatherHero({
   scene: SkyScene;
   /** The sky now: measured values, the icon and the sentence always belong to it. */
   observed: SkyScene;
-  moment: ReactNode;
+  /** Only the sky follows this label. The reset action belongs to the hourly header. */
+  moment: string | null;
 }) {
   const t = d.current.t2m;
   const trend = d.station.derived.temp_trend_c_h;
@@ -667,10 +641,14 @@ function WeatherHero({
             <li data-testid="weather-moon-phase">{moonMeta(Date.parse(d.generated_at))}</li>
           </ul>
           <p className="wx-hero-src">
-            Mix {nModels} modelů · aktualizace {age(fc?.age_s)}
+            <span>
+              Mix {nModels} modelů · aktualizace {age(fc?.age_s)}
+            </span>
+            <span className="wx-sky-moment" data-testid="weather-sky-moment">
+              Obloha: <b>{moment ?? 'teď'}</b>
+            </span>
           </p>
         </div>
-        {moment}
       </div>
       <WarningsPanel d={d} />
     </section>
@@ -1578,16 +1556,6 @@ function MeteogramCard({
     const el = scroller.current;
     if (el) el.scrollBy({ left: direction * el.clientWidth * 0.8 });
   };
-  const reset = () => {
-    const focusTarget = scroller.current?.querySelector<HTMLButtonElement>('button');
-    if (date) {
-      onNow();
-    } else {
-      focusTarget?.focus({ preventScroll: true });
-      scroller.current?.scrollTo({ left: 0 });
-      setPicked(undefined);
-    }
-  };
   const keyboard = (event: RKeyboardEvent<HTMLButtonElement>, i: number) => {
     const indexes: Record<string, number> = {
       ArrowLeft: Math.max(0, i - 1),
@@ -1619,12 +1587,11 @@ function MeteogramCard({
                 {precipSummary}
               </span>
             )}
-            {/* A picked hour already offers "Obloha zpět na Teď" in the header badge (#227). */}
-            {(date || (!edges.start && selected === 0)) && (
+            {(date || selected > 0 || !edges.start) && (
               <button
                 type="button"
                 className="wx-hour-now-button"
-                onClick={reset}
+                onClick={onNow}
                 aria-label="Zpět na Teď"
               >
                 Teď
@@ -2074,19 +2041,15 @@ export default function WeatherView({ connection }: Partial<ModuleViewProps>) {
         aria-label="Teď a dál"
       >
         {/* Remounted per scene so a changed photo fades in instead of snapping (#228). */}
-        <div key={`${scene.phase}-${scene.group}`} className="wx-sky" aria-hidden="true" />
+        <div key={`${scene.phase}-${scene.group}`} className="wx-sky" aria-hidden="true">
+          <div className="wx-glass" />
+        </div>
         <SkyMoonDisc moon={scene.moon} />
         <WeatherHero
           d={d}
           scene={scene}
           observed={observed}
-          moment={
-            <SkyMomentBadge
-              key={moment ? 'picked' : 'now'}
-              label={moment && skyMomentLabel(moment.time, now)}
-              onNow={returnToNow}
-            />
-          }
+          moment={moment && skyMomentLabel(moment.time, now)}
         />
         <MeteogramCard
           key={date ?? 'now'}
