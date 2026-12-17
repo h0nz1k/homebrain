@@ -94,7 +94,7 @@ export function LightSwitch({
   state: CoolerControlState;
 }) {
   return (
-    <>
+    <span className="wine-light-ctl">
       <button
         type="button"
         className="wine-switch"
@@ -110,7 +110,7 @@ export function LightSwitch({
         </span>
       </button>
       <Note state={state} keys={['light']} testId="wine-cooler-light-note" />
-    </>
+    </span>
   );
 }
 
