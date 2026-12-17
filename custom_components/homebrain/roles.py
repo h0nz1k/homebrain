@@ -163,6 +163,10 @@ FRYER_CONTROL_WS_COMMANDS: Final = frozenset(
     }
 )
 FRYER_CONTROL_ROLES: Final = frozenset({"owner", "adult"})
+# Chladnička na víno (light, zone target, zone preset): a physical command like the fryer –
+# HA admins and adults; never the kiosk, children or unmapped (guest) users.
+WINE_COOLER_WS_COMMANDS: Final = frozenset({"homebrain/wine/cooler_command"})
+WINE_COOLER_ROLES: Final = frozenset({"owner", "adult"})
 
 
 # Síť: adults and the kitchen kiosk get the summary (status + headline, no device list); the
@@ -252,6 +256,8 @@ def role_ws_commands(role: str) -> frozenset[str]:
         extra |= FAMILY_PARENT_COMMANDS
     if role in FRYER_CONTROL_ROLES:
         extra |= FRYER_CONTROL_WS_COMMANDS
+    if role in WINE_COOLER_ROLES:
+        extra |= WINE_COOLER_WS_COMMANDS
     if role in HEATING_GET_ROLES:
         extra |= {"homebrain/heating/get"}
     if role in HEATING_DETAIL_ROLES:

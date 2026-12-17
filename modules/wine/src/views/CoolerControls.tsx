@@ -1,0 +1,263 @@
+/**
+ * Controls of the cooler card (WIN-028): light switch, zone target −/+ with an optional
+ * preset, and the warning when zone targets moved after a light command.
+ *
+ * Presentation only – what is sent and when a control is released is decided by
+ * `createCoolerController` (`../cooler.ts`). Values shown are the ones HA reports, never
+ * the requested ones. Not used on the kiosk / Dnes.
+ */
+import { useEffect, useMemo, useSyncExternalStore } from 'react';
+import type { ConnectionLike } from '@homebrain/ha-client';
+import {
+  IDLE_CONTROLS,
+  celsius,
+  createCoolerController,
+  limitReason,
+  presetLabel,
+  stepTarget,
+} from '../cooler.js';
+import type {
+  ControlKey,
+  CoolerControlState,
+  CoolerController,
+  CoolerZone,
+  Observed,
+  ZoneClimate,
+  ZoneReset,
+  ZoneTargets,
+} from '../cooler.js';
+
+const SENDING = 'Odesílám…';
+const noop = () => () => {};
+const idle = () => IDLE_CONTROLS;
+
+/** Controller bound to the HA connection; null (read-only card) without a connection. */
+export function useCoolerControls(
+  connection: ConnectionLike | undefined,
+  observed: Observed,
+  targets: ZoneTargets,
+): { controller: CoolerController | null; state: CoolerControlState } {
+  const controller = useMemo(
+    () => (connection ? createCoolerController(connection) : null),
+    [connection],
+  );
+  useEffect(() => () => controller?.dispose(), [controller]);
+  const state = useSyncExternalStore(
+    controller?.subscribe ?? noop,
+    controller?.getState ?? idle,
+    controller?.getState ?? idle,
+  );
+  const seen = JSON.stringify([observed, targets]);
+  useEffect(() => {
+    const [nextObserved, nextTargets] = JSON.parse(seen) as [Observed, ZoneTargets];
+    controller?.observe(nextObserved, nextTargets);
+  }, [controller, seen]);
+  return { controller, state };
+}
+
+/** Status line under a control: sending → error / not confirmed → reason for a disabled ±. */
+function Note({
+  state,
+  keys,
+  reason,
+  testId,
+}: {
+  state: CoolerControlState;
+  keys: ControlKey[];
+  reason?: string | null;
+  testId: string;
+}) {
+  const sending = state.pending !== null && keys.includes(state.pending);
+  const note = keys.map((key) => state.notes[key]).find(Boolean);
+  const text = sending ? SENDING : (note?.text ?? reason ?? '');
+  return (
+    <span
+      className="wine-ctl-note"
+      data-kind={sending ? 'sending' : (note?.kind ?? (reason ? 'limit' : 'none'))}
+      role={!sending && note?.kind === 'error' ? 'alert' : 'status'}
+      data-testid={testId}
+    >
+      {text}
+    </span>
+  );
+}
+
+export function LightSwitch({
+  on,
+  available,
+  controller,
+  state,
+}: {
+  on: boolean;
+  available: boolean;
+  controller: CoolerController;
+  state: CoolerControlState;
+}) {
+  return (
+    <>
+      <button
+        type="button"
+        className="wine-switch"
+        role="switch"
+        aria-checked={on}
+        aria-label="Světlo"
+        disabled={!available || state.pending !== null}
+        onClick={() => void controller.run('light', { action: 'light', on: !on })}
+        data-testid="wine-cooler-light-switch"
+      >
+        <span className="wine-switch-track" aria-hidden="true">
+          <span className="wine-switch-thumb" />
+        </span>
+      </button>
+      <Note state={state} keys={['light']} testId="wine-cooler-light-note" />
+    </>
+  );
+}
+
+export function ZoneControls({
+  zone,
+  label,
+  climate,
+  controller,
+  state,
+}: {
+  zone: CoolerZone;
+  label: string;
+  climate: ZoneClimate;
+  controller: CoolerController;
+  state: CoolerControlState;
+}) {
+  const busy = state.pending !== null || !climate.available;
+  const down = stepTarget(climate, -1);
+  const up = stepTarget(climate, 1);
+  const tempKey = `temp-${zone}` as const;
+  const presetKey = `preset-${zone}` as const;
+  const known = climate.preset !== null && climate.presets.includes(climate.preset);
+  const set = (temperature: number) =>
+    void controller.run(tempKey, { action: 'set_temperature', zone, temperature });
+  return (
+    <div className="wine-zone-ctl" data-testid={`wine-zone-${zone}-controls`}>
+      <div className="wine-stepper2" role="group" aria-label={`Cílová teplota – ${label}`}>
+        <button
+          type="button"
+          className="wine-step"
+          aria-label={down === null ? 'Snížit cíl' : `Snížit cíl na ${celsius(down)}`}
+          disabled={busy || down === null}
+          onClick={() => down !== null && set(down)}
+          data-testid={`wine-zone-${zone}-minus`}
+        >
+          <span aria-hidden="true">−</span>
+        </button>
+        <span className="wine-zone-target" data-testid={`wine-zone-${zone}-target`}>
+          Cíl {climate.target === null ? '–\u00a0°C' : celsius(climate.target)}
+        </span>
+        <button
+          type="button"
+          className="wine-step"
+          aria-label={up === null ? 'Zvýšit cíl' : `Zvýšit cíl na ${celsius(up)}`}
+          disabled={busy || up === null}
+          onClick={() => up !== null && set(up)}
+          data-testid={`wine-zone-${zone}-plus`}
+        >
+          <span aria-hidden="true">+</span>
+        </button>
+      </div>
+      {climate.presets.length > 0 && (
+        <label className="wine-preset">
+          <span>Předvolba</span>
+          <select
+            value={known ? (climate.preset ?? '') : ''}
+            disabled={busy}
+            onChange={(event) => {
+              const preset = event.target.value;
+              if (preset && preset !== climate.preset && climate.presets.includes(preset))
+                void controller.run(presetKey, { action: 'set_preset', zone, preset });
+            }}
+            data-testid={`wine-zone-${zone}-preset`}
+          >
+            {!known && (
+              <option value="" disabled>
+                {climate.preset ? presetLabel(climate.preset) : 'nezvolena'}
+              </option>
+            )}
+            {climate.presets.map((preset) => (
+              <option key={preset} value={preset}>
+                {presetLabel(preset)}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <Note
+        state={state}
+        keys={[tempKey, presetKey]}
+        reason={climate.available ? limitReason(climate) : 'chladnička není dostupná'}
+        testId={`wine-zone-${zone}-note`}
+      />
+    </div>
+  );
+}
+
+/** „Po přepnutí světla se změnila cílová teplota zóny N (z X na Y °C)“ + Vrátit / Ponechat. */
+export function ResetWarnings({
+  resets,
+  restorable,
+  controller,
+  state,
+}: {
+  resets: ZoneReset[];
+  restorable: (zone: CoolerZone) => boolean;
+  controller: CoolerController;
+  state: CoolerControlState;
+}) {
+  if (!resets.length) return null;
+  return (
+    <ul className="wine-resets" data-testid="wine-cooler-resets">
+      {resets.map((reset) => {
+        const key = `temp-${reset.zone}` as const;
+        const note = state.notes[key];
+        return (
+          <li key={reset.zone} role="alert" data-testid={`wine-cooler-reset-${reset.zone}`}>
+            <span className="wine-resets-text">
+              Po přepnutí světla se změnila cílová teplota zóny {reset.zone} (z{' '}
+              {celsius(reset.from).replace('\u00a0°C', '')} na {celsius(reset.to)})
+            </span>
+            <span className="wine-resets-actions">
+              {restorable(reset.zone) && (
+                <button
+                  type="button"
+                  className="wine-ctl-btn"
+                  disabled={state.pending !== null}
+                  onClick={() =>
+                    void controller.run(key, {
+                      action: 'set_temperature',
+                      zone: reset.zone,
+                      temperature: reset.from,
+                    })
+                  }
+                  data-testid={`wine-cooler-restore-${reset.zone}`}
+                >
+                  {state.pending === key ? SENDING : `Vrátit ${celsius(reset.from)}`}
+                </button>
+              )}
+              <button
+                type="button"
+                className="wine-ctl-btn wine-ctl-btn--quiet"
+                disabled={state.pending !== null}
+                onClick={() => controller.keepReset(reset.zone)}
+                data-testid={`wine-cooler-keep-${reset.zone}`}
+              >
+                Ponechat {celsius(reset.to)}
+              </button>
+            </span>
+            {note && state.pending !== key && (
+              <span className="wine-ctl-note" data-kind={note.kind}>
+                {note.text}
+              </span>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}

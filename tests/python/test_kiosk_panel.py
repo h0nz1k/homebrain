@@ -80,6 +80,12 @@ PAYLOADS: dict[str, dict] = {
         "source_operation_id": "op-kiosk-0003",
     },
     "homebrain/wine/import": {"format": "csv", "content": ""},
+    # No cooler bound: allowed roles get COOLER_NOT_BOUND, nothing is ever sent.
+    "homebrain/wine/cooler_command": {
+        "action": "light",
+        "on": True,
+        "client_request_id": "req-kiosk-0001",
+    },
     "homebrain/wine/enrich": {"wine_id": "x"},
     "homebrain/wine/enrich_batch": {"wine_ids": ["x"]},
     "homebrain/wine/enrich_status": {},

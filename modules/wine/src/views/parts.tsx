@@ -1,12 +1,15 @@
 import { useEffect, useId, useState } from 'react';
 import type { ReactNode } from 'react';
-import type { ModuleViewProps } from '@homebrain/ha-client';
+import type { ConnectionLike, ModuleViewProps } from '@homebrain/ha-client';
 import { deriveQuality, useEntity } from '@homebrain/ha-client';
+import { readClimate } from '../cooler.js';
+import type { CoolerZone, Observed, ZoneClimate, ZoneTargets } from '../cooler.js';
 import type { WineRecord } from '../domain/index.js';
 import type { deriveWineSignals } from '../signals.js';
 import { humidityRange, temperatureRange } from '../signals.js';
 
 type WineSignal = ReturnType<typeof deriveWineSignals>[number];
+import { LightSwitch, ResetWarnings, ZoneControls, useCoolerControls } from './CoolerControls.js';
 import { num1 } from './labels.js';
 
 /* ---------- Icons (own 24px stroke set, currentColor) ---------- */
@@ -298,23 +301,26 @@ export function MetricsRow({ wines }: { wines: readonly WineRecord[] }) {
 
 /* ---------- Cooler zones (WIN-018) ---------- */
 type Reading = { value: number | null; quality: string; updatedAt: string } | null;
-export const ZONE_KEYS = [1, 2].map((n) => ({
+export const ZONE_KEYS = ([1, 2] as const).map((n) => ({
   n,
   temperature: `wine_zone_${n}_temperature`,
   target: `wine_zone_${n}_target`,
   humidity: `wine_zone_${n}_humidity`,
+  climate: `wine_zone_${n}_climate`,
 }));
 
 export function useCooler({ store, bindings }: Pick<ModuleViewProps, 'store' | 'bindings'>) {
   const b = (key: string) => bindings[key] ?? '';
-  // Fixed hook order: 2 zones × (temperature, target, humidity) + legacy cellar sensors.
+  // Fixed hook order: 2 zones × (temperature, target, humidity, thermostat) + cellar sensors.
   const raw = {
     z1t: useEntity(store, b('wine_zone_1_temperature')),
     z1s: useEntity(store, b('wine_zone_1_target')),
     z1h: useEntity(store, b('wine_zone_1_humidity')),
+    z1c: useEntity(store, b('wine_zone_1_climate')),
     z2t: useEntity(store, b('wine_zone_2_temperature')),
     z2s: useEntity(store, b('wine_zone_2_target')),
     z2h: useEntity(store, b('wine_zone_2_humidity')),
+    z2c: useEntity(store, b('wine_zone_2_climate')),
     temp: useEntity(store, b('wine_cellar_temperature')),
     hum: useEntity(store, b('wine_cellar_humidity')),
     light: useEntity(store, b('wine_light')),
@@ -337,36 +343,54 @@ export function useCooler({ store, bindings }: Pick<ModuleViewProps, 'store' | '
   };
   const zones: Array<{
     key: string;
+    /** Cooler zone number; null for the legacy cellar sensor. */
+    n: CoolerZone | null;
     label: string;
     reading: Reading;
     target: Reading;
     humidity: Reading;
+    /** Bound zone thermostat (`wine_zone_<n>_climate`); null = the zone is read-only. */
+    climate: ZoneClimate | null;
   }> = [];
   const per = [
-    [raw.z1t, raw.z1s, raw.z1h],
-    [raw.z2t, raw.z2s, raw.z2h],
+    [raw.z1t, raw.z1s, raw.z1h, raw.z1c],
+    [raw.z2t, raw.z2s, raw.z2h, raw.z2c],
   ] as const;
+  /** A thermostat attribute as a reading (same freshness rules as the sensors). */
+  const fromClimate = (state: typeof raw.temp, value: number | null | undefined): Reading =>
+    state ? { ...read(state)!, value: value ?? null } : null;
   ZONE_KEYS.forEach((k, i) => {
-    if (!bindings[k.temperature]) return;
-    const [t, s, h] = per[i]!;
+    const [t, s, h, c] = per[i]!;
+    const bound = /^climate\./.test(b(k.climate));
+    if (!bindings[k.temperature] && !bound) return;
+    const climate = bound ? readClimate(c) : null;
+    const usable = climate?.available ? climate : null;
     zones.push({
       key: `z${k.n}`,
+      n: k.n,
       label: k.n === 1 ? 'Zóna 1 · horní' : 'Zóna 2 · dolní',
-      reading: read(t),
-      target: read(s),
+      reading: bindings[k.temperature] ? read(t) : fromClimate(c, usable?.current),
+      // With a thermostat the target is its `temperature`; the target sensor is the fallback.
+      target: usable && usable.target !== null ? fromClimate(c, usable.target) : read(s),
       humidity: read(h),
+      climate,
     });
   });
   if (bindings.wine_cellar_temperature)
     zones.push({
       key: 'cellar',
+      n: null,
       label: 'Sklep',
       reading: read(raw.temp),
       target: null,
       humidity: null,
+      climate: null,
     });
-  // Read-only by design: the cooler integration resets both zones when the light is toggled.
+  // Writable only through bindings: the light needs `wine_light` on a `light.*` entity, a zone
+  // its `wine_zone_<n>_climate`. Anything else on the card stays read-only (see ../cooler.ts).
   const lightOn = raw.light ? ['on', 'true', '1'].includes(raw.light.state.toLowerCase()) : null;
+  const lightAvailable =
+    raw.light !== undefined && !['unavailable', 'unknown'].includes(raw.light.state);
   const errState = raw.error?.state ?? null;
   const error =
     errState &&
@@ -377,6 +401,8 @@ export function useCooler({ store, bindings }: Pick<ModuleViewProps, 'store' | '
       : null;
   return {
     lightOn,
+    lightControllable: /^light\./.test(b('wine_light')) && raw.light !== undefined,
+    lightAvailable,
     error,
     configured: zones.length > 0 || Boolean(bindings.wine_cellar_humidity),
     zones,
@@ -399,7 +425,32 @@ function zoneTone(z: Cooler['zones'][number]): 'ok' | 'warn' | 'crit' | 'neutral
 }
 const RANK = { neutral: 0, ok: 1, warn: 2, crit: 3 } as const;
 
-export function CoolerCard({ cooler, signals }: { cooler: Cooler; signals: WineSignal[] }) {
+/**
+ * Cooler card. With a `connection` the bound light and zone thermostats get controls
+ * (WIN-028); without it, or without those bindings, it only shows what HA reports.
+ */
+export function CoolerCard({
+  cooler,
+  signals,
+  connection,
+}: {
+  cooler: Cooler;
+  signals: WineSignal[];
+  connection?: ConnectionLike;
+}) {
+  const observed: Observed = {};
+  const targets: ZoneTargets = {};
+  if (cooler.lightOn !== null) observed.light = cooler.lightOn ? 'on' : 'off';
+  for (const z of cooler.zones) {
+    if (z.n === null) continue;
+    targets[z.n] = z.target?.value ?? null;
+    observed[`temp-${z.n}`] = String(z.target?.value ?? '');
+    observed[`preset-${z.n}`] = z.climate?.preset ?? '';
+  }
+  const { controller, state } = useCoolerControls(connection, observed, targets);
+  const controlled =
+    controller !== null &&
+    (cooler.lightControllable || cooler.zones.some((z) => z.n !== null && z.climate));
   const h = cooler.humidity;
   let tone = cooler.zones.reduce<keyof typeof RANK>(
     (acc, z) => (RANK[zoneTone(z)] > RANK[acc] ? zoneTone(z) : acc),
@@ -415,6 +466,7 @@ export function CoolerCard({ cooler, signals }: { cooler: Cooler; signals: WineS
       className="wine-cooler"
       data-testid="wine-cellar-chip"
       data-tone={cooler.configured ? tone : 'neutral'}
+      data-controls={controlled ? '' : undefined}
       aria-label="Chladnička na víno"
     >
       <header className="wine-cooler-head">
@@ -438,21 +490,47 @@ export function CoolerCard({ cooler, signals }: { cooler: Cooler; signals: WineS
       </header>
       {cooler.configured ? (
         <ul className="wine-zones">
-          {cooler.zones.map((z) => (
-            <li key={z.key} data-tone={zoneTone(z)}>
-              <span className="wine-zone-l">{z.label}</span>
-              <strong>{t(z.reading, '°C')}</strong>
-              <span className="wine-zone-m">
-                {z.target ? `cíl ${t(z.target, '°C')}` : null}
-                {z.target && z.humidity ? ' · ' : null}
-                {z.humidity ? `vlhkost ${t(z.humidity, '%')}` : null}
-              </span>
-            </li>
-          ))}
+          {cooler.zones.map((z) => {
+            const controls = controller && z.n !== null && z.climate ? z.climate : null;
+            const showTarget = z.target && !controls;
+            return (
+              <li key={z.key} data-tone={zoneTone(z)} data-controls={controls ? '' : undefined}>
+                <span className="wine-zone-l">{z.label}</span>
+                <strong>{t(z.reading, '°C')}</strong>
+                <span className="wine-zone-m">
+                  {showTarget ? `cíl ${t(z.target, '°C')}` : null}
+                  {showTarget && z.humidity ? ' · ' : null}
+                  {z.humidity ? `vlhkost ${t(z.humidity, '%')}` : null}
+                </span>
+                {controls && controller && z.n !== null && (
+                  <ZoneControls
+                    zone={z.n}
+                    label={z.label}
+                    climate={controls}
+                    controller={controller}
+                    state={state}
+                  />
+                )}
+              </li>
+            );
+          })}
           {cooler.lightOn !== null && (
-            <li data-testid="wine-cooler-light">
-              <span className="wine-zone-l">Osvětlení</span>
-              <strong>{cooler.lightOn ? 'zapnuto' : 'vypnuto'}</strong>
+            <li
+              data-testid="wine-cooler-light"
+              data-controls={controller && cooler.lightControllable ? '' : undefined}
+            >
+              <span className="wine-zone-l">Světlo</span>
+              <strong>
+                {!cooler.lightAvailable ? 'nedostupné' : cooler.lightOn ? 'zapnuto' : 'vypnuto'}
+              </strong>
+              {controller && cooler.lightControllable && (
+                <LightSwitch
+                  on={cooler.lightOn}
+                  available={cooler.lightAvailable}
+                  controller={controller}
+                  state={state}
+                />
+              )}
             </li>
           )}
           {h && (
@@ -467,9 +545,18 @@ export function CoolerCard({ cooler, signals }: { cooler: Cooler; signals: WineS
           <p>Chladnička zatím není připojená k Home Assistantu, proto tu nejsou žádné teploty.</p>
           <p className="wine-muted">
             Po integraci (Haier) přiřaďte v nastavení HomeBrain senzory zón (horní a dolní):
-            teplotu, cílovou teplotu a vlhkost; volitelně osvětlení a chybový stav. Jen ke čtení.
+            teplotu, cílovou teplotu a vlhkost; volitelně osvětlení a chybový stav. K ovládání
+            přiřaďte světlo a termostaty zón; bez nich je karta jen ke čtení.
           </p>
         </div>
+      )}
+      {controller && (
+        <ResetWarnings
+          resets={state.resets}
+          restorable={(zone) => cooler.zones.some((z) => z.n === zone && z.climate?.available)}
+          controller={controller}
+          state={state}
+        />
       )}
       {signals.length > 0 && (
         <ul className="wine-signals" aria-label="Upozornění vinotéky" data-testid="wine-signals">
