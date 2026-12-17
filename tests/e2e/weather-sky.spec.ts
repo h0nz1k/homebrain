@@ -286,6 +286,9 @@ test('Teď a dál: souvislá obloha a kontrast každého řádku', async ({ page
           await expect.poll(() => scroll.evaluate((el) => el.scrollLeft)).toBeGreaterThan(180);
         else expect(await scroll.evaluate((el) => el.scrollLeft)).toBe(0);
         await expect(columns.nth(5)).toHaveAttribute('aria-pressed', 'true');
+        // The header sky follows the picked storm hour (#228) and says so.
+        await expect(block.getByTestId('weather-sky-moment')).toHaveText('Obloha: dnes 19:00Teď');
+        await expect(block).toHaveAttribute('data-sky', /-storm$/);
         expect(first!.x - (await sky.boundingBox())!.x).toBeCloseTo(
           await scroll.evaluate((el) => el.scrollLeft),
           0,
@@ -355,6 +358,141 @@ test('Teď a dál: souvislá obloha a kontrast každého řádku', async ({ page
   if (OUT) writeFileSync(`${OUT}/contrast.json`, JSON.stringify(results, null, 2) + '\n');
   const failed = results.filter((r) => r.ratio < r.min);
   expect(failed, JSON.stringify(failed.slice(0, 12))).toEqual([]);
+});
+
+/** Opt-in evidence for the Moon and the picked-moment sky (#227, #228). */
+const MOON_OUT = process.env.HB_WEATHER_MOON_DIR;
+/** Synthetic clocks (UTC) for the calm fixture; phases checked against the USNO table. */
+const MOON_STATES = [
+  { state: 'noc-dorusta', at: '2026-12-14T17:00:00Z', sky: 'night-clear', fraction: 0.26 },
+  { state: 'noc-uplnek', at: '2026-12-23T22:00:00Z', sky: 'night-clear', fraction: 1 },
+  { state: 'noc-nov', at: '2026-12-08T21:00:00Z', sky: 'night-clear', fraction: null },
+  { state: 'soumrak-mesic', at: '2026-12-17T15:20:00Z', sky: 'twilight-clear', fraction: 0.54 },
+  { state: 'vyber-hodina', at: '2026-12-18T19:05:00Z', sky: 'night-clear', fraction: 0.66 },
+  { state: 'vyber-den', at: '2026-12-18T19:05:00Z', sky: 'night-clear', fraction: 0.66 },
+  { state: 'zpet-ted', at: '2026-12-18T19:05:00Z', sky: 'night-clear', fraction: 0.66 },
+] as const;
+
+test('Počasí: Měsíc v noci a obloha podle zvolené hodiny a dne', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop', 'viewport se nastavuje v testu');
+  test.setTimeout(480_000);
+  if (MOON_OUT) mkdirSync(MOON_OUT, { recursive: true });
+  const results: (ProbeResult & { theme: string })[] = [];
+  for (const [width, height] of [
+    [390, 844],
+    [1440, 900],
+    [1280, 800],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    for (const theme of ['light', 'dark'] as const) {
+      for (const { state, at, sky, fraction } of MOON_STATES) {
+        await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: theme });
+        const q = new URLSearchParams({ weatherat: at, sky: 'clear', theme });
+        if (width === 1280) q.set('kiosk', '1');
+        await page.goto(`/homebrain-pocasi?${q}`);
+        const block = page.getByTestId('weather-forecast');
+        const hero = block.getByTestId('weather-hero');
+        const moon = block.getByTestId('weather-moon');
+        const badge = block.getByTestId('weather-sky-moment');
+        const temp = await page.getByTestId('weather-now-temp').textContent();
+        await expect(block).toHaveAttribute('data-sky', sky);
+        await expect(badge).toHaveCount(0);
+        if (fraction == null) await expect(moon).toHaveCount(0);
+        else {
+          await expect(moon).toBeVisible();
+          await expect(moon).not.toHaveAttribute('data-hidden');
+          await expect(moon).toHaveAttribute('data-moon-waxing', 'true');
+          const lit = Number(await moon.getAttribute('data-moon-fraction'));
+          expect(Math.abs(lit - fraction), state).toBeLessThan(0.03);
+          // The disc stays in the header, above the hourly strip.
+          const disc = (await moon.boundingBox())!;
+          const strip = (await block.getByTestId('weather-hourly').boundingBox())!;
+          expect(disc.y + disc.height).toBeLessThan(strip.y);
+          // No glass panel covers the disc (r1: the full moon hid behind the summary).
+          for (const glass of await block.locator('.wx-hero-summary,.wx-hw').all()) {
+            const g = (await glass.boundingBox())!;
+            const apart =
+              disc.x + disc.width <= g.x ||
+              g.x + g.width <= disc.x ||
+              disc.y + disc.height <= g.y ||
+              g.y + g.height <= disc.y;
+            expect(apart, `${state} ${width}: Měsíc pod sklem`).toBe(true);
+          }
+          // The sky's moonlight is centred on the disc at every width (r2: it aimed elsewhere).
+          const halo = (await block.getByTestId('weather-moon-halo').boundingBox())!;
+          expect(Math.abs(halo.x + halo.width / 2 - (disc.x + disc.width / 2))).toBeLessThan(2);
+          expect(Math.abs(halo.y + halo.height / 2 - (disc.y + disc.height / 2))).toBeLessThan(2);
+          // The halo grows with the lit fraction.
+          expect(await moon.evaluate((el) => el.style.getPropertyValue('--wx-moon-glow'))).toBe(
+            `${Math.round(10 + lit * 30)}px`,
+          );
+        }
+        await expect(hero.getByTestId('weather-moon-phase')).toContainText('%');
+        if (state === 'vyber-hodina' || state === 'zpet-ted') {
+          const column = block.locator('.wx-hour-column[aria-label^="zítra 14:00"]');
+          await column.click();
+          await expect(column).toHaveAttribute('aria-pressed', 'true');
+          await expect(badge).toHaveText('Obloha: zítra 14:00Teď');
+          await expect(block).toHaveAttribute('data-sky', /^(day|low)-/);
+          await expect(block).toHaveAttribute('data-wx-moment', 'picked');
+          await expect(moon).toHaveAttribute('data-hidden', 'true');
+          await expect(column).toHaveAttribute('data-sky', (await block.getAttribute('data-sky'))!);
+          const now = (await badge
+            .getByRole('button', { name: 'Obloha zpět na Teď' })
+            .boundingBox())!;
+          expect(Math.min(now.width, now.height)).toBeGreaterThanOrEqual(44);
+          // Measured values stay "now": same temperature, still the night icon and sentence.
+          await expect(page.getByTestId('weather-now-temp')).toHaveText(temp!);
+          await expect(hero.getByTestId('weather-hero-sentence')).toHaveText(/^Jasná noc/);
+        }
+        if (state === 'vyber-den') {
+          await block.getByTestId('weather-10d').getByRole('button').nth(2).click();
+          await expect(badge).toHaveText('Obloha: ne 12:00Teď');
+          await expect(block).toHaveAttribute('data-sky', /^(day|low)-/);
+        }
+        if (state === 'zpet-ted') {
+          await badge.getByRole('button', { name: 'Obloha zpět na Teď' }).click();
+          await expect(badge).toHaveCount(0);
+          await expect(block).toHaveAttribute('data-sky', sky);
+          await expect(block).toHaveAttribute('data-wx-moment', 'now');
+          await expect(moon).not.toHaveAttribute('data-hidden');
+          await expect(block.locator('.wx-hour-column').first()).toHaveAttribute(
+            'aria-pressed',
+            'true',
+          );
+        }
+        // Reduced motion swaps the sky at once.
+        expect(
+          await page.locator('.wx').evaluate((el) => getComputedStyle(el).transitionDuration),
+        ).toMatch(/^0s/);
+        if (width === 390)
+          expect(
+            await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
+            `${state} přetéká`,
+          ).toBeLessThanOrEqual(0);
+        await page.mouse.move(0, 0);
+        await page.evaluate(() => document.fonts.ready);
+        for (const r of await measure(page, state, width)) results.push({ ...r, theme });
+        if (MOON_OUT)
+          await block.screenshot({
+            path: `${MOON_OUT}/${state}-${theme === 'dark' ? 'tmavy-' : ''}${width}.png`,
+            animations: 'disabled',
+            style: staticShell,
+          });
+      }
+    }
+  }
+  // Without reduced motion the sky cross-fades in at most 400 ms.
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.reload();
+  const durations = await page
+    .locator('.wx')
+    .evaluate((el) => getComputedStyle(el).transitionDuration.split(/,\s*/).map(parseFloat));
+  expect(Math.max(...durations)).toBeGreaterThan(0);
+  expect(Math.max(...durations)).toBeLessThanOrEqual(0.4);
+  if (MOON_OUT) writeFileSync(`${MOON_OUT}/contrast.json`, JSON.stringify(results, null, 2) + '\n');
+  const failed = results.filter((r) => r.ratio < r.min);
+  expect(failed, JSON.stringify(failed, null, 2)).toEqual([]);
 });
 
 /**
@@ -463,7 +601,11 @@ async function measure(
   expect(bitmap).not.toBeNull();
   const { w, h, data } = bitmap!;
   expect(probes.length).toBeGreaterThan(0);
-  if (full && width === 390 && SCENARIOS.includes(group)) {
+  // The seam check is about the sky gradient behind the strip. A picked storm hour (#228) puts
+  // the storm photo behind the block, whose cloud texture is not a seam.
+  const now =
+    (await page.getByTestId('weather-forecast').getAttribute('data-wx-moment')) !== 'picked';
+  if (full && width === 390 && SCENARIOS.includes(group) && now) {
     // At x=6 the phone gutter has neither glass nor labels. A full-range linear
     // fade over 250px changes a channel by about 10 per 10px, plus raster rounding.
     const from = Math.max(...probes.filter((p) => p.part === 'výstrahy').map((p) => p.rect.top));

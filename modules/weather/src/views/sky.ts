@@ -64,6 +64,253 @@ export function sunEvents(from: number, to: number): SunEvent[] {
   return events;
 }
 
+// ---------- Moon (#227) ----------
+// Meeus, Astronomical Algorithms (2nd ed.), ch. 47 with the largest periodic terms of tables 47.A
+// and 47.B, and the low-precision phase angle (48.4). Good to about ±0.05° in longitude, ±0.5°
+// in altitude and ±1 % in illumination – plenty for a moon drawn in a header. The idea to show
+// the moon this way comes from cielo-weather-card (MIT, see THIRD_PARTY_NOTICES.md).
+const DEG = Math.PI / 180;
+const sinD = (x: number) => Math.sin(x * DEG);
+const cosD = (x: number) => Math.cos(x * DEG);
+const norm360 = (x: number) => ((x % 360) + 360) % 360;
+/** Julian centuries since J2000.0. Terrestrial time is taken as UTC (ΔT ≈ 69 s ≈ 0.01° of moon). */
+const centuries = (date: Date) => (date.getTime() / 86400000 - 10957.5) / 36525;
+
+function moonArguments(T: number) {
+  const T2 = T * T;
+  const T3 = T2 * T;
+  const T4 = T3 * T;
+  return {
+    Lp: norm360(218.3164477 + 481267.88123421 * T - 0.0015786 * T2 + T3 / 538841 - T4 / 65194000),
+    D: norm360(297.8501921 + 445267.1114034 * T - 0.0018819 * T2 + T3 / 545868 - T4 / 113065000),
+    M: norm360(357.5291092 + 35999.0502909 * T - 0.0001536 * T2 + T3 / 24490000),
+    Mp: norm360(134.9633964 + 477198.8675055 * T + 0.0087414 * T2 + T3 / 69699 - T4 / 14712000),
+    F: norm360(93.272095 + 483202.0175233 * T - 0.0036539 * T2 - T3 / 3526000 + T4 / 863310000),
+    E: 1 - 0.002516 * T - 0.0000074 * T2,
+  };
+}
+
+// [D, M, M', F, Σl (1e-6°), Σr (m)] – table 47.A, every term above 0.002° in longitude.
+const LR: readonly (readonly [number, number, number, number, number, number])[] = [
+  [0, 0, 1, 0, 6288774, -20905355],
+  [2, 0, -1, 0, 1274027, -3699111],
+  [2, 0, 0, 0, 658314, -2955968],
+  [0, 0, 2, 0, 213618, -569925],
+  [0, 1, 0, 0, -185116, 48888],
+  [0, 0, 0, 2, -114332, -3149],
+  [2, 0, -2, 0, 58793, 246158],
+  [2, -1, -1, 0, 57066, -152138],
+  [2, 0, 1, 0, 53322, -170733],
+  [2, -1, 0, 0, 45758, -204586],
+  [0, 1, -1, 0, -40923, -129620],
+  [1, 0, 0, 0, -34720, 108743],
+  [0, 1, 1, 0, -30383, 104755],
+  [2, 0, 0, -2, 15327, 10321],
+  [0, 0, 1, 2, -12528, 0],
+  [0, 0, 1, -2, 10980, 79661],
+  [4, 0, -1, 0, 10675, -34782],
+  [0, 0, 3, 0, 10034, -23210],
+  [4, 0, -2, 0, 8548, -21636],
+  [2, 1, -1, 0, -7888, 24208],
+  [2, 1, 0, 0, -6766, 30824],
+  [1, 0, -1, 0, -5163, -8379],
+  [1, 1, 0, 0, 4987, -16675],
+  [2, -1, 1, 0, 4036, -12831],
+  [2, 0, 2, 0, 3994, -10445],
+  [4, 0, 0, 0, 3861, -11650],
+  [2, 0, -3, 0, 3665, 14403],
+  [0, 1, -2, 0, -2689, -7003],
+  [2, 0, -1, 2, -2602, 0],
+  [2, -1, -2, 0, 2390, 10056],
+  [1, 0, 1, 0, -2348, 6322],
+  [2, -2, 0, 0, 2236, -9884],
+  [0, 1, 2, 0, -2120, 5751],
+  [0, 2, 0, 0, -2069, 0],
+];
+// [D, M, M', F, Σb (1e-6°)] – table 47.B, every term above 0.002°.
+const B: readonly (readonly [number, number, number, number, number])[] = [
+  [0, 0, 0, 1, 5128122],
+  [0, 0, 1, 1, 280602],
+  [0, 0, 1, -1, 277693],
+  [2, 0, 0, -1, 173237],
+  [2, 0, -1, 1, 55413],
+  [2, 0, -1, -1, 46271],
+  [2, 0, 0, 1, 32573],
+  [0, 0, 2, 1, 17198],
+  [2, 0, 1, -1, 9266],
+  [0, 0, 2, -1, 8822],
+  [2, -1, 0, -1, 8216],
+  [2, 0, -2, -1, 4324],
+  [2, 0, 1, 1, 4200],
+  [2, 1, 0, -1, -3359],
+  [2, -1, -1, 1, 2463],
+  [2, -1, 0, 1, 2211],
+  [2, -1, -1, -1, 2065],
+];
+
+/**
+ * Geocentric ecliptic longitude λ and latitude β (degrees) and distance (km) of the Moon.
+ * Exported for the reference tests; the view only needs {@link moonPosition}.
+ */
+export function moonEcliptic(date: Date): { lambda: number; beta: number; distanceKm: number } {
+  const T = centuries(date);
+  const { Lp, D, M, Mp, F, E } = moonArguments(T);
+  const eccentricity = (m: number) => (m === 0 ? 1 : Math.abs(m) === 1 ? E : E * E);
+  let sl = 0;
+  let sr = 0;
+  let sb = 0;
+  for (const [d, m, mp, f, l, r] of LR) {
+    const arg = d * D + m * M + mp * Mp + f * F;
+    sl += l * eccentricity(m) * sinD(arg);
+    sr += r * eccentricity(m) * cosD(arg);
+  }
+  for (const [d, m, mp, f, b] of B)
+    sb += b * eccentricity(m) * sinD(d * D + m * M + mp * Mp + f * F);
+  const A1 = 119.75 + 131.849 * T;
+  const A2 = 53.09 + 479264.29 * T;
+  const A3 = 313.45 + 481266.484 * T;
+  sl += 3958 * sinD(A1) + 1962 * sinD(Lp - F) + 318 * sinD(A2);
+  sb +=
+    -2235 * sinD(Lp) +
+    382 * sinD(A3) +
+    175 * sinD(A1 - F) +
+    175 * sinD(A1 + F) +
+    127 * sinD(Lp - Mp) -
+    115 * sinD(Lp + Mp);
+  return { lambda: norm360(Lp + sl / 1e6), beta: sb / 1e6, distanceKm: 385000.56 + sr / 1000 };
+}
+
+/**
+ * Topocentric altitude (with parallax, without refraction) and azimuth of the Moon in degrees.
+ * Azimuth counts from north through east (90° = east, 180° = south, 270° = west). Like the sun it
+ * defaults to the centre of Czechia, because the snapshot carries no coordinates.
+ */
+export function moonPosition(
+  date: Date,
+  lat = CZ_LAT,
+  lon = CZ_LON,
+): { altitude: number; azimuth: number } {
+  const { lambda, beta, distanceKm } = moonEcliptic(date);
+  const T = centuries(date);
+  const eps = 23.4392911 - 0.0130042 * T;
+  const ra = Math.atan2(
+    sinD(lambda) * cosD(eps) - (sinD(beta) / cosD(beta)) * sinD(eps),
+    cosD(lambda),
+  );
+  const dec = Math.asin(sinD(beta) * cosD(eps) + cosD(beta) * sinD(eps) * sinD(lambda));
+  const d = date.getTime() / 86400000 - 10957.5;
+  const gmst = norm360(280.46061837 + 360.98564736629 * d);
+  const ha = (gmst + lon) * DEG - ra;
+  const phi = lat * DEG;
+  const alt = Math.asin(
+    Math.sin(phi) * Math.sin(dec) + Math.cos(phi) * Math.cos(dec) * Math.cos(ha),
+  );
+  const az = Math.atan2(
+    -Math.cos(dec) * Math.sin(ha),
+    Math.sin(dec) * Math.cos(phi) - Math.cos(dec) * Math.sin(phi) * Math.cos(ha),
+  );
+  // Horizontal parallax lowers the Moon by up to ~1° near the horizon.
+  const parallax = Math.asin(6378.14 / distanceKm);
+  const altitude = (alt - parallax * Math.cos(alt)) / DEG;
+  return { altitude, azimuth: norm360(az / DEG) };
+}
+
+export type MoonPhaseName =
+  | 'nov'
+  | 'dorůstající srpek'
+  | 'první čtvrť'
+  | 'dorůstající Měsíc'
+  | 'úplněk'
+  | 'ubývající Měsíc'
+  | 'poslední čtvrť'
+  | 'ubývající srpek';
+
+export interface MoonIllumination {
+  /** Illuminated fraction of the disc, 0–1. */
+  fraction: number;
+  /** Phase angle Sun–Moon–Earth in degrees (0 = full, 180 = new). */
+  phaseAngle: number;
+  /** Position in the synodic month, 0–1 (0 new, 0.25 first quarter, 0.5 full, 0.75 last quarter). */
+  cycle: number;
+  waxing: boolean;
+  name: MoonPhaseName;
+}
+
+// Each named phase is centred on its angle; the four principal phases span ±12° (≈ ±1 day).
+const PHASES: readonly [number, MoonPhaseName][] = [
+  [12, 'nov'],
+  [78, 'dorůstající srpek'],
+  [102, 'první čtvrť'],
+  [168, 'dorůstající Měsíc'],
+  [192, 'úplněk'],
+  [258, 'ubývající Měsíc'],
+  [282, 'poslední čtvrť'],
+  [348, 'ubývající srpek'],
+];
+
+/** Illuminated fraction, phase angle and the Czech phase name (Meeus 48.4, low precision). */
+export function moonIllumination(date: Date): MoonIllumination {
+  const { D, M, Mp } = moonArguments(centuries(date));
+  const phaseAngle = norm360(
+    180 -
+      D -
+      6.289 * sinD(Mp) +
+      2.1 * sinD(M) -
+      1.274 * sinD(2 * D - Mp) -
+      0.658 * sinD(2 * D) -
+      0.214 * sinD(2 * Mp) -
+      0.11 * sinD(D),
+  );
+  // i runs 0–360 here; 180 − i is the elongation along the synodic month (0 new → 180 full).
+  const elongation = norm360(180 - phaseAngle);
+  const i = phaseAngle > 180 ? 360 - phaseAngle : phaseAngle;
+  const name = PHASES.find(([edge]) => elongation < edge)?.[1] ?? 'nov';
+  return {
+    fraction: (1 + cosD(i)) / 2,
+    phaseAngle: i,
+    cycle: elongation / 360,
+    waxing: elongation < 180,
+    name,
+  };
+}
+
+/** Moonrise and moonset: the Moon's upper limb at the horizon with standard refraction. */
+export const MOON_HORIZON_DEG = -0.833;
+const isMoonDown = (time: number) => moonPosition(new Date(time)).altitude < MOON_HORIZON_DEG;
+
+/**
+ * Moonrises and moonsets between two instants, in order, bisected to the second like
+ * {@link sunEvents}. The Moon rises about 50 min later every day, so some days have only one.
+ */
+export function moonEvents(from: number, to: number): SunEvent[] {
+  const STEP = 600_000;
+  const events: SunEvent[] = [];
+  let before = from;
+  let down = isMoonDown(from);
+  while (before < to) {
+    const after = Math.min(before + STEP, to);
+    if (isMoonDown(after) !== down) {
+      let lo = before;
+      let hi = after;
+      while (hi - lo > 1000) {
+        const mid = (lo + hi) / 2;
+        if (isMoonDown(mid) === down) lo = mid;
+        else hi = mid;
+      }
+      down = !down;
+      events.push({ time: hi, type: down ? 'set' : 'rise' });
+    }
+    before = after;
+  }
+  return events;
+}
+
+/** "Dorůstající Měsíc, 63 %" – the phase with its illuminated share as one Czech phrase. */
+export function moonPhaseText(m: MoonIllumination): string {
+  const name = m.name.charAt(0).toUpperCase() + m.name.slice(1);
+  return `${name}, ${Math.round(m.fraction * 100)}\u00a0%`;
+}
+
 export type SkyPhase = 'night' | 'twilight' | 'low' | 'day';
 export type SkyGroup = 'clear' | 'partly' | 'grey' | 'rain' | 'snow' | 'storm';
 
@@ -177,6 +424,61 @@ export interface SkyScene {
   night: boolean;
   /** Bright light-theme variant, or null when the sky stays dark (twilight, night). */
   light: { top: string; bottom: string; glow: string } | null;
+  /** The Moon drawn in the header, or null (day, below the horizon, new moon, overcast). */
+  moon: SkyMoon | null;
+}
+
+/**
+ * Where and how the header draws the Moon. `x` is % of the forecast width from its azimuth
+ * (east left, south centre, west right); `depth` is 0 at 60° altitude or higher and 1 on the
+ * horizon, scaled by the view to a few header pixels so the disc never hides behind the cards.
+ */
+export interface SkyMoon {
+  x: number;
+  depth: number;
+  fraction: number;
+  waxing: boolean;
+  /** Clear sky shows the full disc; partly cloudy dims it. */
+  opacity: number;
+}
+
+/**
+ * SVG path of the lit part of a moon disc of radius `r` centred on 0,0: a semicircle on the lit
+ * limb closed by the elliptic terminator. Waxing is lit on the right (northern hemisphere);
+ * the bright-limb tilt is ignored. Returns '' for a disc with nothing lit.
+ */
+export function moonLitPath(fraction: number, waxing: boolean, r: number): string {
+  if (fraction <= 0.005) return '';
+  const k = Math.min(1, fraction);
+  const side = waxing ? 1 : -1;
+  const rx = Math.abs(1 - 2 * k) * r;
+  // From the top through the lit limb to the bottom, then back along the terminator.
+  const limb = side > 0 ? 1 : 0;
+  const terminator = k > 0.5 === side > 0 ? 1 : 0;
+  const f = (v: number) => Number(v.toFixed(2));
+  return `M0 ${-r}A${r} ${r} 0 0 ${limb} 0 ${r}A${f(rx)} ${r} 0 0 ${terminator} 0 ${-r}Z`;
+}
+
+/** Same colour with its alpha multiplied by `k` (palette glows are `rgba(r,g,b,a)`). */
+const scaleAlpha = (rgba: string, k: number) =>
+  rgba.replace(/,\s*([\d.]+)\)$/, (_, a: string) => `,${Number((Number(a) * k).toFixed(3))})`);
+
+function sceneMoon(at: Date, phase: SkyPhase, group: SkyGroup): SkyMoon | null {
+  if ((phase !== 'night' && phase !== 'twilight') || (group !== 'clear' && group !== 'partly'))
+    return null;
+  const { altitude, azimuth } = moonPosition(at);
+  if (altitude < MOON_HORIZON_DEG) return null;
+  const lit = moonIllumination(at);
+  if (lit.name === 'nov') return null;
+  const x = 50 + Math.max(-42, Math.min(42, ((azimuth - 180) / 90) * 40));
+  const depth = Math.max(0, Math.min(1, 1 - altitude / 60));
+  return {
+    x: Number(x.toFixed(1)),
+    depth: Number(depth.toFixed(3)),
+    fraction: lit.fraction,
+    waxing: lit.waxing,
+    opacity: group === 'clear' ? 1 : 0.7,
+  };
 }
 
 /** Resolve the same palette for the current observation and each forecast hour, without loading assets. */
@@ -186,12 +488,26 @@ export function skyScene(condition: Condition, at: Date): SkyScene {
   const group = skyGroup(condition);
   const [top, bottom, glow] = PALETTE[phase][group];
   const h = at.getHours() + at.getMinutes() / 60;
-  // Sun travels left → right through the day; the moon simply sits upper right at night.
+  const moon = sceneMoon(at, phase, group);
+  // Sun travels left → right through the day. At night the Moon's light is drawn by the disc's
+  // own halo layer (it shares the disc's geometry), so the sky-wide glow fades to nothing.
   const glowX = phase === 'night' ? 82 : Math.min(92, Math.max(48, 48 + ((h - 5) / 16) * 44));
   const glowY = phase === 'night' ? 18 : Math.min(96, Math.max(8, 88 - elevation * 1.3));
+  const nightGlow = phase === 'night' ? scaleAlpha(glow, 0) : glow;
   const l = LIGHT_PALETTE[phase]?.[group];
   const light = l ? { top: l[0], bottom: l[1], glow: l[2] } : null;
-  return { phase, group, top, bottom, glow, glowX, glowY, night: phase === 'night', light };
+  return {
+    phase,
+    group,
+    top,
+    bottom,
+    glow: nightGlow,
+    glowX,
+    glowY,
+    night: phase === 'night',
+    light,
+    moon,
+  };
 }
 
 const CONDITION_PHRASE: Record<Condition, string> = {

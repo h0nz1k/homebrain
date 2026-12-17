@@ -69,6 +69,35 @@ describe('WeatherView', () => {
     expect(screen.getByRole('tab', { name: 'Srážky' }).getAttribute('aria-selected')).toBe('true');
   });
 
+  it('obloha sleduje zvolenou hodinu a den, naměřené hodnoty zůstávají (#228)', async () => {
+    setWeatherAdapterFactory(() => createMockWeatherAdapter('default'));
+    render(<WeatherView />);
+    const temp = (await screen.findByTestId('weather-now-temp')).textContent;
+    const forecast = screen.getByTestId('weather-forecast');
+    const sentence = screen.getByTestId('weather-hero-sentence').textContent;
+    const nowSky = forecast.getAttribute('data-sky');
+    expect(screen.queryByTestId('weather-sky-moment')).toBeNull();
+    expect(forecast.querySelector('.wx-sky-moment[data-moment="now"]')!.textContent).toBe(
+      'Obloha: teď',
+    );
+    expect(screen.getByTestId('weather-moon-phase').textContent).toMatch(/ \d+\u00a0%/);
+    // 10:40 in Prague; column 10 is 20:00, after dark.
+    fireEvent.click(screen.getByTestId('weather-hourly').querySelectorAll('.wx-hour-column')[10]!);
+    expect(screen.getByTestId('weather-sky-moment').textContent).toBe('Obloha: dnes 20:00Teď');
+    expect(forecast.getAttribute('data-sky')).toMatch(/^night-/);
+    expect(forecast.getAttribute('data-wx-moment')).toBe('picked');
+    expect(screen.getByTestId('weather-now-temp').textContent).toBe(temp);
+    expect(screen.getByTestId('weather-hero-sentence').textContent).toBe(sentence);
+    fireEvent.click(screen.getByRole('button', { name: 'Obloha zpět na Teď' }));
+    expect(screen.queryByTestId('weather-sky-moment')).toBeNull();
+    expect(forecast.getAttribute('data-sky')).toBe(nowSky);
+    // A later day without a picked hour shows its noon.
+    fireEvent.click(screen.getByTestId('weather-10d').querySelectorAll('button')[1]!);
+    expect(screen.getByTestId('weather-sky-moment').textContent).toBe('Obloha: zítra 12:00Teď');
+    fireEvent.click(screen.getByRole('button', { name: 'Obloha zpět na Teď' }));
+    expect(screen.queryByTestId('weather-sky-moment')).toBeNull();
+  });
+
   it('bez připojení nezobrazí fixture, ale stav nedostupnosti', async () => {
     render(<WeatherView />);
     const alert = await screen.findByTestId('weather-error');

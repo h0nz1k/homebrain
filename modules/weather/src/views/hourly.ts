@@ -127,6 +127,48 @@ const clockFormat = new Intl.DateTimeFormat('cs-CZ', {
 /** Prague clock time of a sunrise or sunset marker, e.g. "21:07" or "5:10". */
 export const hourlyClock = (time: number) => clockFormat.format(time);
 
+/**
+ * Caption of the header sky when it shows another moment than now (#228): "dnes 22:00",
+ * "zítra 14:00" or "pá 12:00" (Prague day and clock). It never says "Teď"; the caller hides the
+ * caption for the current moment.
+ */
+export function skyMomentLabel(time: number, now: number) {
+  const date = pragueDate(time);
+  const today = pragueDate(now);
+  const tomorrow = new Date(`${today}T12:00:00Z`);
+  tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
+  const day =
+    date === today
+      ? 'dnes'
+      : date === pragueDate(+tomorrow)
+        ? 'zítra'
+        : shortDay.format(time).replace(/\.$/, '');
+  return `${day} ${clockFormat.format(time)}`;
+}
+
+/**
+ * The moment the header sky shows (#228), or null for now. A picked hour wins (unless it is the
+ * current one); a picked later day without a picked hour shows its 12:00. It only chooses among
+ * samples already in the snapshot and never invents a condition for a missing hour.
+ */
+export function skyMoment(
+  hourly: Pick<BlendPoint, 't' | 'condition'>[],
+  now: number,
+  date: string | null,
+  picked: string | undefined,
+): { time: number; condition: BlendPoint['condition'] } | null {
+  const hour = picked ? hourly.find(({ t }) => t === picked) : undefined;
+  if (hour) {
+    const time = Date.parse(hour.t);
+    return isCurrentHour(time, now) ? null : { time, condition: hour.condition };
+  }
+  if (!date || date === pragueDate(now)) return null;
+  const noon = hourly.find(
+    ({ t }) => pragueDate(Date.parse(t)) === date && hourNumber(Date.parse(t)) === '12',
+  );
+  return noon ? { time: Date.parse(noon.t), condition: noon.condition } : null;
+}
+
 /** Format a Prague calendar date for the selected hourly forecast heading. */
 export function hourlyDayTitle(date: string) {
   return longDay.format(new Date(`${date}T12:00:00Z`));
