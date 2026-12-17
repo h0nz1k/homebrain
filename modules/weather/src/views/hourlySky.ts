@@ -1,5 +1,5 @@
 import type { BlendPoint } from '../contract.js';
-import { isCurrentHour } from './hourly.js';
+import { hourPosition, isCurrentHour } from './hourly.js';
 import { skyScene, type SkyScene, type SunEvent } from './sky.js';
 
 /** One stop per column. A transparent stop leaves the actual sky (including its texture) intact. */
@@ -7,6 +7,7 @@ interface SkyStop {
   scene: SkyScene;
   light: string;
   dark: string;
+  edge?: { type: SunEvent['type']; x: number };
 }
 
 const DUSK = { light: '#ffb483', dark: '#975f77' };
@@ -26,7 +27,7 @@ const daylight = (scene: SkyScene) => scene.phase === 'day' || scene.phase === '
 /**
  * Sample the shared sky at the centre of each hour. At a steep crossing, twilight can fall
  * entirely between two samples. Give the nearest forecast hour its colour in that case.
- * The clock marker stays at the exact crossing, independent of the width of the colour ramp.
+ * The night edge and the clock marker share the exact crossing within that column.
  *
  * Hours that look like the header sky stay transparent, so its own sky and glass continue
  * unchanged. That sky is the observation (`current`) unless a picked moment is `shown` (#228);
@@ -91,7 +92,7 @@ export function hourlySky(
     const light = heavy ? `color-mix(in srgb,${base} ${HEAVY_LIGHT_ALPHA}%,transparent)` : base;
     return { scene, light, dark };
   });
-  return stops.map((stop, i) => {
+  const wash: SkyStop[] = stops.map((stop, i) => {
     if (isCurrentHour(Date.parse(hours[i]!.t), now)) return stop;
     if (!fair(stop.scene) || stop.scene.phase === 'twilight') return stop;
     const glow = [stops[i - 1], stops[i + 1]].some(
@@ -102,17 +103,31 @@ export function hourlySky(
       `color-mix(in srgb,${stop[palette]},${DUSK[palette]} 45%)`;
     return { ...stop, light: warm('light'), dark: warm('dark') };
   });
+  for (const { time, type } of sun) {
+    const x = hourPosition(hours, time);
+    const stop = wash[Math.floor(x)];
+    if (stop) stop.edge = { type, x };
+  }
+  return wash;
 }
 
 /**
- * One continuous horizontal wash, with no extra photos or edges between hours. Interpolate
- * from centre to centre (a full column on each side of sunset), extending into the gutters.
+ * Blend weather between column centres. At the sun marker, keep warm twilight on the
+ * day side and clouded twilight on the night side. Feather the edge 3px into the night.
  */
 export function skyGradient(stops: SkyStop[], palette: 'light' | 'dark'): string {
   if (stops.length < 2) return stops[0]?.[palette] ?? 'transparent';
-  const colors = stops.map(
-    (stop, i) =>
-      `${stop[palette]} calc(var(--wx-hour-inset) + ${i + 0.5} * var(--wx-column-width))`,
-  );
+  const colors = stops.map((stop, i) => {
+    if (!stop.edge) return `${stop[palette]} calc(${i + 0.5} * var(--wx-column-width))`;
+    const { type, x } = stop.edge;
+    const direction = type === 'set' ? 1 : -1;
+    const onDaySide = daylight(stop.scene) || (stop.scene.phase === 'twilight' && fair(stop.scene));
+    const day = onDaySide ? stop : (stops[i - direction] ?? stop);
+    const night = onDaySide ? (stops[i + direction] ?? stop) : stop;
+    const at = `${x} * var(--wx-column-width)`;
+    return type === 'set'
+      ? `${day[palette]} calc(${at}), ${night[palette]} calc(${at} + 3px)`
+      : `${night[palette]} calc(${at} - 3px), ${day[palette]} calc(${at})`;
+  });
   return `linear-gradient(90deg, ${colors.join(', ')})`;
 }

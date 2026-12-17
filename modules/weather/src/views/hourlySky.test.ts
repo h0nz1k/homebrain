@@ -56,6 +56,19 @@ describe('obloha hodinového pásu', () => {
     expect(picked[2]!.dark).not.toBe('transparent');
   });
 
+  it('keeps the fog clear up to sunset even when the nearest sample precedes it', () => {
+    const start = Date.parse('2026-12-17T13:00:00Z');
+    const fog = skyScene('fog', new Date(start));
+    const hours = [0, 1, 2, 3].map((i) => sample(start + i * hour, 'fog'));
+    const sun = [{ type: 'set' as const, time: start + 2.25 * hour }];
+    const stops = hourlySky(hours, start, fog, sun);
+    for (const theme of ['light', 'dark'] as const) {
+      expect(skyGradient(stops, theme)).toContain(
+        `transparent calc(2.75 * var(--wx-column-width)), ${stops[2]![theme]} calc(2.75 * var(--wx-column-width) + 3px)`,
+      );
+    }
+  });
+
   it.each(['light', 'dark'] as const)('odliší zataženo, déšť, bouřku a sníh (%s)', (palette) => {
     const conditions: Condition[] = ['clear', 'clear', 'overcast', 'rain', 'thunder', 'snow'];
     const stops = hourlySky(
@@ -124,7 +137,7 @@ describe('obloha hodinového pásu', () => {
   });
 
   it.each(['2026-06-21', '2026-12-21', '2026-03-20'])(
-    'východ a západ %s prolnou barvy alespoň přes jeden celý sloupec',
+    'východ a západ %s ukotví třípixelový přechod uvnitř noci na čase značky',
     (date) => {
       const start = Date.parse(date + 'T00:00:00Z');
       const sun = sunEvents(start, start + 24 * hour);
@@ -132,18 +145,18 @@ describe('obloha hodinového pásu', () => {
       const stops = hourlySky(hours, start - hour, current, sun);
       expect(stops).toHaveLength(hours.length);
       expect(sun).toHaveLength(2);
-      for (const { time } of sun) {
+      for (const { time, type } of sun) {
         const i = Math.round((time - start) / hour);
         expect(stops[i]!.scene.phase).toBe('twilight');
+        const x = stops[i]!.edge!.x;
+        expect(x).toBeCloseTo((time - start) / hour + 0.5, 6);
         for (const theme of ['light', 'dark'] as const) {
           const gradient = skyGradient(stops, theme);
-          const positions = [...gradient.matchAll(/([\d.]+) \* var\(--wx-column-width\)/g)].map(
-            (m) => Number(m[1]),
-          );
-          expect(positions.slice(i - 1, i + 2)).toEqual([i - 0.5, i + 0.5, i + 1.5]);
-          expect(gradient).toContain(
-            `${stops[i]![theme]} calc(var(--wx-hour-inset) + ${i + 0.5} *`,
-          );
+          const at = `${x} * var(--wx-column-width)`;
+          const day = `${stops[i]![theme]} calc(${at})`;
+          if (type === 'set')
+            expect(gradient).toContain(`${day}, ${stops[i + 1]![theme]} calc(${at} + 3px)`);
+          else expect(gradient).toContain(`${stops[i - 1]![theme]} calc(${at} - 3px), ${day}`);
         }
       }
     },

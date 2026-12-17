@@ -11,6 +11,10 @@ ${selector}{
   --wx-bolt:var(--wx-sun);--wx-bolt-scale:1;--wx-bolt-glow:drop-shadow(0 1px 1px rgb(5 15 50 / .16))
 }
 ${selector} .wx-hour-sky{background:var(--wx-hours-light);opacity:calc(${hourlyOpacity} * var(--wx-wash,1))}
+${selector} .wx-hi--night{
+  --wx-moon:#122e56;--wx-cloud-night:#203552;--wx-cloud:var(--wx-cloud-night);
+  --wx-drop:#002f53;--wx-snow-ink:var(--wx-ink2);--wx-bolt:#552c00
+}
 `;
 }
 
@@ -337,9 +341,19 @@ ${scope} .wx{--sky-mid:color-mix(in srgb,var(--sky-la,var(--sky-a)),var(--sky-lb
 ${bright} .wx-sky{background:radial-gradient(ellipse at var(--sky-x) var(--sky-y),var(--sky-lglow),transparent 52%),linear-gradient(165deg,var(--sky-la),var(--sky-lb))}
 ${darkInk(`${bright}:not([data-sky='day-rain'],[data-sky='day-storm'])`)}
 ${bright}:not([data-sky='day-rain'],[data-sky='day-storm']){--wx-scrim-rgb:246,251,255;--wx-opacity:.48}
-/* Diffuse overhead light across the glass above the cloud photo, fading out within the hero. */
+/* The photo fallback runs from silver to white. Reverse the stops on the glass
+   so the light comes from above, even on a phone where the forecast is tall. */
+${bright}[data-sky$='-fog']{box-shadow:0 1px 4px rgb(0 0 0 / .08)}
+${bright}[data-sky$='-fog'] .wx-sky{border-radius:inherit}
 ${bright}[data-sky$='-fog'] .wx-glass{
-  background-image:linear-gradient(rgb(255 255 255 / .7),rgb(255 255 255 / .18) 120px,transparent 240px)
+  border-radius:inherit;box-shadow:inset 0 0 0 1px rgb(0 0 0 / .05);
+  background-image:linear-gradient(color-mix(in srgb,var(--sky-lb) 88%,transparent),
+    color-mix(in srgb,var(--sky-la) 88%,transparent) 204px)
+}
+${bright}[data-sky$='-fog'] .wx-glass::after{
+  content:"";position:absolute;inset:0;
+  background:radial-gradient(ellipse 75% 20% at 45% 28%,rgb(255 255 255 / .14),transparent),
+    radial-gradient(ellipse 80% 16% at 58% 65%,rgb(255 255 255 / .07),transparent)
 }
 ${theme === 'system' ? '}' : ''}
 `;
@@ -423,7 +437,6 @@ ${theme === 'system' ? '}' : ''}
 .wx-hour-card{
   position:relative;container-type:inline-size;display:flex;flex-direction:column;
   --wx-hour-gutter:16px;--wx-hour-inset:14px;--wx-hour-tile:90px;--wx-hour-plot:112px;
-  --wx-hour-above:176px;
   --wx-hour-hairline:color-mix(in srgb,var(--wx-accent) 55%,transparent)
 }
 .wx-hour-card>.wx-ch,.wx-hour-card>.wx-empty,.wx-hour-detail{position:relative;z-index:1}
@@ -453,23 +466,20 @@ ${theme === 'system' ? '}' : ''}
 .wx-hour-scroll{overflow-x:auto;overflow-y:hidden;scrollbar-width:none;overscroll-behavior-x:contain;scroll-snap-type:x mandatory}
 .wx-hour-scroll::-webkit-scrollbar{display:none}
 
-/* Extend the sky behind the header only. The scroll clip ends at the plot, above the detail. */
-.wx-hour-viewport{margin-block-start:calc(-1 * var(--wx-hour-above))}
+/* The scroll clip ends at the plot, above the detail. */
 .wx-hour-scroll{scroll-padding-inline:var(--wx-hour-inset)}
 .wx-hour-track{
   position:relative;display:grid;grid-template-columns:repeat(var(--wx-hour-count),minmax(var(--wx-hour-step),1fr));
-  width:max-content;min-width:100%;padding:var(--wx-hour-above) var(--wx-hour-inset) 0
+  width:max-content;min-width:100%;padding-inline:var(--wx-hour-inset)
 }
 /* Keep the picked scene dominant even when the visible hours start at midnight. */
 .wx-forecast[data-wx-moment='picked']{--wx-wash:.68}
-/* Fade back to the shared glass within the final 8px of the plot. Keep the horizontal
-   ends soft even when all hours fit the viewport. */
+/* Confine the wash to the columns and plot, with a 3px transition inside each edge. */
 .wx-hour-sky{
-  --wx-column-width:calc((100% - 2 * var(--wx-hour-inset)) / var(--wx-hour-count));
-  position:absolute;pointer-events:none;inset:0;background:var(--wx-hours-dark);
-  --wx-vertical:linear-gradient(transparent calc(var(--wx-hour-above) - 24px),#000 calc(var(--wx-hour-above) + 72px),
-    #000 calc(100% - 8px),transparent);
-  --wx-ends:linear-gradient(90deg,transparent,#000 24px,#000 calc(100% - 24px),transparent);
+  --wx-column-width:calc(100% / var(--wx-hour-count));
+  position:absolute;pointer-events:none;inset:0 var(--wx-hour-inset);background:var(--wx-hours-dark);
+  --wx-vertical:linear-gradient(transparent,#000 3px,#000 calc(100% - 3px),transparent);
+  --wx-ends:linear-gradient(90deg,transparent,#000 3px,#000 calc(100% - 3px),transparent);
   -webkit-mask-image:var(--wx-vertical),var(--wx-ends);-webkit-mask-composite:source-in;
   mask-image:var(--wx-vertical),var(--wx-ends);mask-composite:intersect;opacity:calc(.78 * var(--wx-wash,1))
 }

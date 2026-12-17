@@ -20,6 +20,15 @@ export function hourlyWindow(hourly: BlendPoint[], now: number, date: string | n
   });
 }
 
+/** Position a sun event in column widths for both the sky and its marker, including data gaps. */
+export function hourPosition(hours: Pick<BlendPoint, 't'>[], time: number): number {
+  const next = hours.findIndex((h) => Date.parse(h.t) >= time);
+  const i = Math.max(0, next < 0 ? hours.length - 1 : next - 1);
+  const t = Date.parse(hours[i]!.t);
+  const step = hours[i + 1] ? Date.parse(hours[i + 1]!.t) - t : HOUR;
+  return i + 0.5 + (time - t) / step;
+}
+
 /**
  * Hours that show a precipitation percentage in the strip. The probability area follows the same
  * rule, so it never spreads into dry hours; it says nothing about how much falls.

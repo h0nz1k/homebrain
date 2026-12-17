@@ -179,6 +179,10 @@ test('Fog stays readable through winter afternoons and daylight', async ({ page 
         expect(bg).toBe('none');
       }
       const label = `${theme}-${scene}`;
+      if (OUT && group === 'fog') {
+        mkdirSync(OUT, { recursive: true });
+        await page.screenshot({ path: `${OUT}/${label}-${width}.png`, animations: 'disabled' });
+      }
       results.push(...(await measure(page, label, width)));
       const rows = await measure(page, label, width, true);
       for (const part of ['souhrn', 'hodiny', 'teploty', 'detail', 'dny'])
@@ -186,6 +190,7 @@ test('Fog stays readable through winter afternoons and daylight', async ({ page 
           rows.some((r) => r.part === part),
           `${label} ${part}`,
         ).toBe(true);
+      if (scene === 'low-fog') expect(rows.some((r) => r.part === 'noční ikona')).toBe(true);
       results.push(...rows);
     }
   }
@@ -195,6 +200,41 @@ test('Fog stays readable through winter afternoons and daylight', async ({ page 
   }
   const failed = results.filter((r) => r.ratio < r.min);
   expect(failed, JSON.stringify(failed.slice(0, 12))).toEqual([]);
+});
+
+test('Světlá mlha má na mobilu zřetelně světlejší horní okraj', async ({ page }, info) => {
+  test.skip(info.project.name !== 'mobile-s21', 'měření na šířce 390 px');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/homebrain-pocasi?weatherat=2026-12-17T13:00:00Z&sky=fog&theme=light');
+  const block = page.getByTestId('weather-forecast');
+  await expect(block).toHaveAttribute('data-sky', 'low-fog');
+  expect(await naturalWidth(page, await beforeImage(page))).toBeGreaterThan(0);
+  if (OUT) {
+    mkdirSync(OUT, { recursive: true });
+    await page.screenshot({ path: `${OUT}/light-low-fog-390.png`, animations: 'disabled' });
+  }
+  const png = await block.screenshot({
+    scale: 'css',
+    animations: 'disabled',
+    style: staticShell + '.wx-forecast > :not(.wx-sky){visibility:hidden!important}',
+  });
+  const { w, data } = decodePng(png)!;
+  // Sample two 16px strips inside the hero, clear of the rounded corners and the card edge.
+  const band = (y: number) => {
+    let sum = 0;
+    for (let row = y; row < y + 16; row++)
+      for (let x = 24; x < w - 24; x++) {
+        const i = (row * w + x) * 4;
+        sum += luminance({ r: data[i]!, g: data[i + 1]!, b: data[i + 2]! });
+      }
+    return sum / (16 * (w - 48));
+  };
+  const top = band(4);
+  const bottom = band(174);
+  const gain = top / bottom - 1;
+  if (OUT) writeFileSync(`${OUT}/fog-gradient-390.json`, JSON.stringify({ top, bottom, gain }));
+  expect(gain).toBeGreaterThanOrEqual(0.25);
+  expect(gain).toBeLessThanOrEqual(0.3);
 });
 
 async function openSky(
@@ -650,6 +690,25 @@ async function measure(
     const plot = root.querySelector('.wx-hour-chart');
     if (plot) {
       const clip = root.querySelector('.wx-hour-scroll')!.getBoundingClientRect();
+      if (root.matches('[data-sky$="-fog"]')) {
+        const nightIcons = root.querySelectorAll(
+          '.wx-hour-column:not([data-clipped]) .wx-hi--night :is(path,circle)',
+        );
+        for (const el of Array.from(nightIcons)) {
+          const rect = relative(el.getBoundingClientRect(), clip);
+          if (rect.right - rect.left < 1 || rect.bottom - rect.top < 1) continue;
+          const { fill, stroke } = getComputedStyle(el);
+          runs.push({
+            text: el.getAttribute('class') ?? '',
+            part: 'noční ikona',
+            line: 0,
+            large: false,
+            graphic: true,
+            rect,
+            color: fill === 'none' ? stroke : fill,
+          });
+        }
+      }
       const curve = plot.querySelector('.wx-hour-curve')!;
       for (const [line, el] of Array.from(
         plot.querySelectorAll('.wx-hour-dot,.wx-hour-bar'),
@@ -677,7 +736,7 @@ async function measure(
       staticShell +
       `
       .wx-forecast *{-webkit-text-fill-color:transparent!important;text-shadow:none!important;text-decoration-color:transparent!important}
-      .wx-hour-curve,.wx-hour-bar,.wx-hour-dot,.wx-hour-guide,.wx-hour-sun{visibility:hidden!important}
+      .wx-hour-curve,.wx-hour-bar,.wx-hour-dot,.wx-hour-guide,.wx-hour-sun,.wx-hi--night{visibility:hidden!important}
     `,
   });
   const bitmap = decodePng(png);
@@ -733,7 +792,7 @@ async function measure(
       p10: +low.lum.toFixed(5),
       p90: +high.lum.toFixed(5),
       ratio: Math.floor(ratio * 100) / 100,
-      min: large || graphic ? 3 : 4.5,
+      min: graphic || (large && !group.includes('fog')) ? 3 : 4.5,
     };
   });
 }
