@@ -489,23 +489,11 @@ export function skyScene(condition: Condition, at: Date): SkyScene {
   const [top, bottom, glow] = PALETTE[phase][group];
   const h = at.getHours() + at.getMinutes() / 60;
   const moon = sceneMoon(at, phase, group);
-  // Sun travels left → right through the day. At night the glow is the Moon's halo: it follows
-  // the disc, grows with the lit fraction and vanishes when there is no Moon to draw.
-  const nightMoon = phase === 'night' ? moon : null;
-  const glowX = nightMoon
-    ? nightMoon.x
-    : phase === 'night'
-      ? 82
-      : Math.min(92, Math.max(48, 48 + ((h - 5) / 16) * 44));
-  const glowY = nightMoon
-    ? 4 + nightMoon.depth * 10
-    : phase === 'night'
-      ? 18
-      : Math.min(96, Math.max(8, 88 - elevation * 1.3));
-  const nightGlow =
-    phase !== 'night'
-      ? glow
-      : scaleAlpha(glow, nightMoon ? (0.35 + 0.65 * nightMoon.fraction) * nightMoon.opacity : 0);
+  // Sun travels left → right through the day. At night the Moon's light is drawn by the disc's
+  // own halo layer (it shares the disc's geometry), so the sky-wide glow fades to nothing.
+  const glowX = phase === 'night' ? 82 : Math.min(92, Math.max(48, 48 + ((h - 5) / 16) * 44));
+  const glowY = phase === 'night' ? 18 : Math.min(96, Math.max(8, 88 - elevation * 1.3));
+  const nightGlow = phase === 'night' ? scaleAlpha(glow, 0) : glow;
   const l = LIGHT_PALETTE[phase]?.[group];
   const light = l ? { top: l[0], bottom: l[1], glow: l[2] } : null;
   return {

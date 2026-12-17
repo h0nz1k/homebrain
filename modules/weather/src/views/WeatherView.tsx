@@ -504,7 +504,8 @@ function skyVars(scene: SkyScene): CSSProperties {
 
 /**
  * The Moon in the header sky (#227): lit part over a faint earthshine disc, placed by azimuth
- * and altitude. It stays mounted while hidden, so it fades out where it last stood.
+ * and altitude, with a soft moonlight halo on the sky behind it. Both stay mounted while hidden,
+ * so they fade out where they last stood.
  */
 function SkyMoonDisc({ moon }: { moon: SkyMoon | null }) {
   const [last, setLast] = useState(moon);
@@ -513,28 +514,41 @@ function SkyMoonDisc({ moon }: { moon: SkyMoon | null }) {
   const shown = moon ?? last;
   if (!shown) return null;
   const path = moonLitPath(shown.fraction, shown.waxing, 20);
+  const place = {
+    '--wx-moon-x': `${shown.x}%`,
+    '--wx-moon-depth': shown.depth,
+  } as CSSProperties;
+  const opacity = moon ? moon.opacity : 0;
   return (
-    <svg
-      className="wx-moon"
-      viewBox="-24 -24 48 48"
-      aria-hidden="true"
-      data-testid="weather-moon"
-      data-hidden={moon ? undefined : 'true'}
-      data-moon-fraction={shown.fraction.toFixed(2)}
-      data-moon-waxing={shown.waxing}
-      style={
-        {
-          '--wx-moon-x': `${shown.x}%`,
-          '--wx-moon-depth': shown.depth,
-          // Halo radius by lit fraction: about 12 px for a thin crescent, 40 px at full moon.
-          '--wx-moon-glow': `${Math.round(10 + shown.fraction * 30)}px`,
-          opacity: moon ? moon.opacity : 0,
-        } as CSSProperties
-      }
-    >
-      <circle r="20" className="wx-moon-dark" />
-      {path && <path d={path} className="wx-moon-lit" />}
-    </svg>
+    <>
+      {/* Moonlight on the sky: brighter with the lit fraction, always centred on the disc. */}
+      <div
+        className="wx-moon-halo"
+        aria-hidden="true"
+        data-testid="weather-moon-halo"
+        style={{ ...place, opacity: opacity * (0.35 + 0.65 * shown.fraction) }}
+      />
+      <svg
+        className="wx-moon"
+        viewBox="-24 -24 48 48"
+        aria-hidden="true"
+        data-testid="weather-moon"
+        data-hidden={moon ? undefined : 'true'}
+        data-moon-fraction={shown.fraction.toFixed(2)}
+        data-moon-waxing={shown.waxing}
+        style={
+          {
+            ...place,
+            // Halo radius by lit fraction: about 12 px for a thin crescent, 40 px at full moon.
+            '--wx-moon-glow': `${Math.round(10 + shown.fraction * 30)}px`,
+            opacity,
+          } as CSSProperties
+        }
+      >
+        <circle r="20" className="wx-moon-dark" />
+        {path && <path d={path} className="wx-moon-lit" />}
+      </svg>
+    </>
   );
 }
 

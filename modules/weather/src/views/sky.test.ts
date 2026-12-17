@@ -325,7 +325,8 @@ describe('Měsíc (#227)', () => {
     expect(evening.phase).toBe('night');
     expect(evening.moon).toMatchObject({ waxing: true });
     expect(evening.moon!.x).toBeGreaterThan(60);
-    expect(evening.glowX).toBe(evening.moon!.x);
+    // Moonlight comes from the disc's own halo layer, not the sky-wide glow.
+    expect(evening.glow).toMatch(/,0\)$/);
     // The same night after moonset (≈ 22:35 UTC): nothing drawn, no halo.
     const late = skyScene('clear', new Date('2026-12-17T01:00:00Z'));
     expect(moonPosition(new Date('2026-12-17T01:00:00Z')).altitude).toBeLessThan(0);

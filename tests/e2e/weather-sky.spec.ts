@@ -418,6 +418,10 @@ test('Počasí: Měsíc v noci a obloha podle zvolené hodiny a dne', async ({ p
               g.y + g.height <= disc.y;
             expect(apart, `${state} ${width}: Měsíc pod sklem`).toBe(true);
           }
+          // The sky's moonlight is centred on the disc at every width (r2: it aimed elsewhere).
+          const halo = (await block.getByTestId('weather-moon-halo').boundingBox())!;
+          expect(Math.abs(halo.x + halo.width / 2 - (disc.x + disc.width / 2))).toBeLessThan(2);
+          expect(Math.abs(halo.y + halo.height / 2 - (disc.y + disc.height / 2))).toBeLessThan(2);
           // The halo grows with the lit fraction.
           expect(await moon.evaluate((el) => el.style.getPropertyValue('--wx-moon-glow'))).toBe(
             `${Math.round(10 + lit * 30)}px`,

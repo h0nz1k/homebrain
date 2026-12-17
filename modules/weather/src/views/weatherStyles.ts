@@ -683,28 +683,37 @@ ${['a', 'b', 'la', 'lb', 'glow', 'lglow']
 .wx-sky-moment button:focus-visible{outline:2px solid var(--wx-accent);outline-offset:2px}
 /* #227: the Moon by azimuth (east left, west right) and altitude. On a wide header it lives in the
    open sky right of the summary and below the alert pill, so no glass ever covers the disc; the
-   halo (--wx-moon-glow) grows with the lit fraction. */
-.wx-moon{
+   halo (--wx-moon-glow) grows with the lit fraction. The sky's moonlight (.wx-moon-halo) shares
+   the disc's geometry, so it always sits on the disc, whatever the breakpoint. */
+.wx-moon,.wx-moon-halo{
   --wx-moon-size:60px;--wx-moon-top:88px;--wx-moon-range:170px;
-  position:absolute;z-index:-1;pointer-events:none;overflow:visible;
+  position:absolute;z-index:-1;pointer-events:none;
   left:calc(62% + var(--wx-moon-x) * .3);
   top:calc(var(--wx-moon-top) + var(--wx-moon-depth) * var(--wx-moon-range));
-  width:var(--wx-moon-size);height:var(--wx-moon-size);translate:-50% 0;
-  filter:drop-shadow(0 0 var(--wx-moon-glow,12px) rgb(214 226 255 / .5));
   transition:left 400ms ease-out,top 400ms ease-out,opacity 400ms ease-out,filter 400ms ease-out
+}
+.wx-moon{
+  overflow:visible;width:var(--wx-moon-size);height:var(--wx-moon-size);translate:-50% 0;
+  filter:drop-shadow(0 0 var(--wx-moon-glow,12px) rgb(214 226 255 / .5))
+}
+.wx-moon-halo{
+  --wx-halo-w:620px;--wx-halo-h:420px;
+  width:var(--wx-halo-w);height:var(--wx-halo-h);margin-top:calc(var(--wx-moon-size) / 2);translate:-50% -50%;
+  background:radial-gradient(closest-side,rgb(214 226 255 / .28),rgb(214 226 255 / .09) 45%,transparent)
 }
 .wx-moon-dark{fill:rgb(196 212 240 / .13)}
 .wx-moon-lit{fill:#f4f1e4}
 /* Once the summary spans the full width (single column), open a band of sky above it instead. */
 @media (max-width:900px){
-  .wx-moon{
-    --wx-moon-size:40px;--wx-moon-top:8px;--wx-moon-range:22px;
+  .wx-moon,.wx-moon-halo{
+    --wx-moon-size:40px;--wx-moon-top:16px;--wx-moon-range:20px;
     left:clamp(var(--wx-moon-size),var(--wx-moon-x),calc(100% - var(--wx-moon-size)))
   }
-  .wx-forecast[data-wx-moon] .wx-hero{padding-top:70px}
+  .wx-moon-halo{--wx-halo-w:320px;--wx-halo-h:200px}
+  .wx-forecast[data-wx-moon] .wx-hero{padding-top:90px}
 }
 @media (prefers-reduced-motion:reduce){
-  .wx,.wx-moon{transition:none}
+  .wx,.wx-moon,.wx-moon-halo{transition:none}
   .wx-forecast .wx-sky::before,.wx-sky-moment{animation:none}
 }
 ${lightSkyPhotoCss}`;
