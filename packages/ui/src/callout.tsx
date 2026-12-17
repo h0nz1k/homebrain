@@ -1,7 +1,12 @@
 import type { ReactNode } from 'react';
 import { Icon, type IconName } from './icons.js';
 
-/** In-flow surface for a note or named persistent region. Does not announce or auto-dismiss. */
+const defaultIcon = { info: 'info', ok: 'check', warn: 'alert', critical: 'critical' } as const;
+
+/**
+ * In-flow surface for a note or named persistent region. Does not announce or auto-dismiss.
+ * The default icon follows the tone and differs by shape: critical never reuses the warning triangle.
+ */
 export function Callout({
   id,
   regionLabel,
@@ -28,10 +33,7 @@ export function Callout({
       aria-label={regionLabel}
     >
       <span className="hb-callout-icon">
-        <Icon
-          name={icon ?? (tone === 'ok' ? 'check' : tone === 'info' ? 'info' : 'alert')}
-          size={20}
-        />
+        <Icon name={icon ?? defaultIcon[tone]} size={20} />
       </span>
       <div className="hb-callout-body">
         {title && <strong>{title}</strong>}

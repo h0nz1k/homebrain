@@ -1,4 +1,7 @@
-/** Shared Czech vocabulary and content. Lifetime and announcements belong to the host. */
+/**
+ * Shared Czech vocabulary and content. Lifetime and announcements belong to the host.
+ * Every severity has its own icon shape (WCAG 1.4.1): colour is never the only difference.
+ */
 import { Callout } from './callout.js';
 import { Icon } from './icons.js';
 
@@ -6,7 +9,7 @@ export const tones = {
   info: { label: 'Informace', icon: 'info', tone: 'accent', kind: 'info' },
   ok: { label: 'V pořádku', icon: 'check', tone: 'ok', kind: 'success' },
   warn: { label: 'Upozornění', icon: 'alert', tone: 'warn', kind: 'warn' },
-  crit: { label: 'Kritické', icon: 'alert', tone: 'crit', kind: 'error' },
+  crit: { label: 'Kritické', icon: 'critical', tone: 'crit', kind: 'error' },
 } as const;
 
 export type NotificationSeverity = keyof typeof tones;
