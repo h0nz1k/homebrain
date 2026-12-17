@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Condition } from '../contract.js';
-import { hourlySky, skyGradient } from './hourlySky.js';
+import { duskGlow, hourlySky, skyGradient } from './hourlySky.js';
 import { skyScene, sunEvents } from './sky.js';
 
 const hour = 3_600_000;
@@ -41,7 +41,51 @@ describe('obloha hodinového pásu', () => {
         dark: 'transparent',
       });
     }
-    expect(stops[3]).toMatchObject({ light: '#ffb483', dark: '#975f77' });
+    // The sunset beyond the fog is a diffused glow, not the saturated orange of a clear evening.
+    expect(stops[3]).toMatchObject(duskGlow(fog));
+  });
+
+  it('mutes the sunset glow under fog and overcast and keeps it under a clear sky', () => {
+    /** HSL saturation and alpha of the first `#rrggbb` in a CSS colour. */
+    const read = (color: string) => {
+      const rgb = color
+        .match(/#[\da-f]{6}/i)![0]
+        .slice(1)
+        .match(/../g)!
+        .map((x) => parseInt(x, 16) / 255);
+      const [max, min] = [Math.max(...rgb), Math.min(...rgb)];
+      const alpha = Number(/ (\d+)%,transparent\)$/.exec(color)?.[1] ?? 100) / 100;
+      return { saturation: (max - min) / (1 - Math.abs(max + min - 1)), sum: max + min, alpha };
+    };
+    const start = Date.parse('2026-12-17T12:00:00Z');
+    const hours = [0, 1, 2, 3].map((i) => sample(start + i * hour));
+    const sun = sunEvents(start, start + 4 * hour);
+    const glowOf = (condition: Condition) => {
+      const hero = skyScene(condition, new Date(start));
+      const stops = hourlySky(hours, start, hero, sun);
+      expect(stops[3]!.scene).toMatchObject({ phase: 'twilight', group: 'clear' });
+      expect(stops[3]).toMatchObject(duskGlow(hero));
+      return stops[3]!;
+    };
+    const clear = glowOf('clear');
+    expect(clear).toMatchObject({ light: '#ffb483', dark: '#975f77' });
+    expect(glowOf('partly')).toMatchObject(clear);
+    for (const condition of ['fog', 'overcast'] as const) {
+      const veiled = glowOf(condition);
+      for (const palette of ['light', 'dark'] as const) {
+        const [full, muted] = [read(clear[palette]), read(veiled[palette])];
+        // About 60 % less saturation at the same lightness, in a thinner layer.
+        expect(muted.saturation / full.saturation).toBeGreaterThan(0.36);
+        expect(muted.saturation / full.saturation).toBeLessThan(0.44);
+        expect(muted.sum).toBeCloseTo(full.sum, 1);
+        expect(full.alpha).toBe(1);
+        expect(muted.alpha).toBe(0.6);
+      }
+    }
+    // The daylight hour before the sunset picks up the same muted glow.
+    const fog = skyScene('fog', new Date(start));
+    const before = hourlySky(hours, start, fog, sun)[2]!;
+    expect(before.light).toContain(`,${duskGlow(fog).light} 45%)`);
   });
 
   it('tints approaching fog silver and leaves it clear when picked', () => {
@@ -64,7 +108,7 @@ describe('obloha hodinového pásu', () => {
     const stops = hourlySky(hours, start, fog, sun);
     for (const theme of ['light', 'dark'] as const) {
       expect(skyGradient(stops, theme)).toContain(
-        `transparent calc(2.75 * var(--wx-column-width)), ${stops[2]![theme]} calc(2.75 * var(--wx-column-width) + 3px)`,
+        `transparent calc(2.75 * var(--wx-column-width) - 5px), ${stops[2]![theme]} calc(2.75 * var(--wx-column-width) + 5px)`,
       );
     }
   });
@@ -112,7 +156,10 @@ describe('obloha hodinového pásu', () => {
     const at = Date.parse('2026-07-15T23:30:00Z');
     const stops = hourlySky([sample(now), sample(at)], now, current, []);
     expect(stops[1]!.scene.phase).toBe('night');
-    expect(stops[1]!.light).toMatch(/^color-mix\(in srgb,color-mix\(.+\) 48%,transparent\)$/);
+    // The stylesheet may lower the alpha on a pale card; 48 % is the cap.
+    expect(stops[1]!.light).toMatch(
+      /^color-mix\(in srgb,color-mix\(.+\) var\(--wx-night-alpha,48%\),transparent\)$/,
+    );
     expect(stops[1]!.dark).toBe(stops[1]!.scene.top);
   });
 
@@ -123,11 +170,14 @@ describe('obloha hodinového pásu', () => {
     const stops = hourlySky(hours, now, current, sun);
     expect(stops.slice(0, 5).every((s) => s.scene.phase === 'night')).toBe(true);
     // The first visible columns (≥ 5, ≈ 250 px) carry no night tone at all: glass, then only
-    // the warm glow spilling ahead of sunrise.
-    for (const stop of stops.slice(0, 4)) {
+    // the warm glow that the sunrise ramp spills ahead of itself.
+    for (const stop of stops.slice(0, 5)) {
       expect(stop).toMatchObject({ light: 'transparent', dark: 'transparent' });
     }
-    expect(stops[4]!.light).toBe('color-mix(in srgb,transparent,#ffb483 45%)');
+    expect(stops[5]!.edge).toMatchObject({ type: 'rise' });
+    expect(skyGradient(stops, 'light')).toContain(
+      'color-mix(in srgb,transparent,#ffb483 40%) calc(',
+    );
     // The following evening is night again and tinted as usual.
     expect(stops.at(-1)!.scene.phase).toBe('night');
     expect(stops.at(-1)!.light).not.toBe('transparent');
@@ -137,7 +187,7 @@ describe('obloha hodinového pásu', () => {
   });
 
   it.each(['2026-06-21', '2026-12-21', '2026-03-20'])(
-    'východ a západ %s ukotví třípixelový přechod uvnitř noci na čase značky',
+    'východ a západ %s vystředí desetipixelový náběh noci na čas značky',
     (date) => {
       const start = Date.parse(date + 'T00:00:00Z');
       const sun = sunEvents(start, start + 24 * hour);
@@ -153,10 +203,17 @@ describe('obloha hodinového pásu', () => {
         for (const theme of ['light', 'dark'] as const) {
           const gradient = skyGradient(stops, theme);
           const at = `${x} * var(--wx-column-width)`;
-          const day = `${stops[i]![theme]} calc(${at})`;
+          const day = stops[i]![theme];
+          // The night side carries 40 % of the glow, so orange never meets blue at a line.
+          const dusk = (night: string) => `color-mix(in srgb,${night},${day} 40%)`;
           if (type === 'set')
-            expect(gradient).toContain(`${day}, ${stops[i + 1]![theme]} calc(${at} + 3px)`);
-          else expect(gradient).toContain(`${stops[i - 1]![theme]} calc(${at} - 3px), ${day}`);
+            expect(gradient).toContain(
+              `${day} calc(${at} - 5px), ${dusk(stops[i + 1]![theme])} calc(${at} + 5px)`,
+            );
+          else
+            expect(gradient).toContain(
+              `${dusk(stops[i - 1]![theme])} calc(${at} - 5px), ${day} calc(${at} + 5px)`,
+            );
         }
       }
     },
@@ -179,8 +236,11 @@ describe('obloha hodinového pásu', () => {
     const dusk = hourlySky(hours, at, skyScene('clear', new Date(at)), sun);
     expect(dusk[1]!.scene.phase).toBe('twilight');
     expect(dusk[0]).toMatchObject({ light: 'transparent', dark: 'transparent' });
-    expect(dusk[2]!.light).toMatch(/^color-mix\(in srgb,.+,#ffb483 45%\)$/);
-    expect(dusk[2]!.dark).toMatch(/#975f77 45%\)$/);
+    // The hour after dusk is plain night; the glow reaches it only through the sunset ramp.
+    expect(dusk[2]!.scene.phase).toBe('night');
+    expect(dusk[2]!.light).not.toContain('#ffb483');
+    expect(dusk[2]!.dark).toBe(dusk[2]!.scene.top);
+    expect(skyGradient(dusk, 'dark')).toContain(`color-mix(in srgb,${dusk[2]!.dark},#975f77 40%)`);
   });
 });
 

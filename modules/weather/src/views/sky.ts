@@ -409,7 +409,7 @@ const PALETTE: Record<SkyPhase, Palette> = {
 const LIGHT_DAY: Palette = {
   clear: ['#6fb3f0', '#cde5fa', 'rgba(255,226,140,.7)'],
   partly: ['#95cbf7', '#d4e7f9', 'rgba(255,232,170,.55)'],
-  fog: ['#c8d4da', '#f4f8fa', 'transparent'],
+  fog: ['#d0deea', '#f5fafd', 'transparent'],
   grey: ['#9cb6cf', '#d9e8f8', 'transparent'],
   rain: ['#6499c7', '#d6e3f2', 'rgba(205,225,250,.5)'],
   snow: ['#cddff2', '#eef3f8', 'rgba(255,255,255,.6)'],

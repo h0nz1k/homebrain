@@ -341,19 +341,26 @@ ${scope} .wx{--sky-mid:color-mix(in srgb,var(--sky-la,var(--sky-a)),var(--sky-lb
 ${bright} .wx-sky{background:radial-gradient(ellipse at var(--sky-x) var(--sky-y),var(--sky-lglow),transparent 52%),linear-gradient(165deg,var(--sky-la),var(--sky-lb))}
 ${darkInk(`${bright}:not([data-sky='day-rain'],[data-sky='day-storm'])`)}
 ${bright}:not([data-sky='day-rain'],[data-sky='day-storm']){--wx-scrim-rgb:246,251,255;--wx-opacity:.48}
-/* The photo fallback runs from silver to white. Reverse the stops on the glass
-   so the light comes from above, even on a phone where the forecast is tall. */
+/* Pale cards keep the night a tint of the card: at most 0.12 of relative luminance under it.
+   Fog also thins the whole wash, so a brighter hour ahead never reads darker than the night. */
+${bright}[data-sky$='-fog']{--wx-night-alpha:21%}
+${bright}[data-sky$='-fog'] .wx-hour-sky{opacity:calc(.34 * var(--wx-wash,1))}
+${bright}[data-sky$='-grey']{--wx-night-alpha:11%}
+/* Light fog: a cool pale pane under a white veil that thins out over the top third, behind the
+   hero rather than in an empty strip above it. A 1px edge and a soft shadow lift the pale card
+   off the page. The veil stays under the text, so the ink keeps its full contrast. */
 ${bright}[data-sky$='-fog']{box-shadow:0 1px 4px rgb(0 0 0 / .08)}
 ${bright}[data-sky$='-fog'] .wx-sky{border-radius:inherit}
 ${bright}[data-sky$='-fog'] .wx-glass{
-  border-radius:inherit;box-shadow:inset 0 0 0 1px rgb(0 0 0 / .05);
-  background-image:linear-gradient(color-mix(in srgb,var(--sky-lb) 88%,transparent),
-    color-mix(in srgb,var(--sky-la) 88%,transparent) 204px)
+  border-radius:inherit;box-shadow:inset 0 0 0 1px rgb(44 70 96 / .26);
+  background-image:linear-gradient(rgb(255 255 255 / .5),rgb(255 255 255 / .26) 13%,rgb(255 255 255 / .08) 26%,transparent 36%),
+    linear-gradient(color-mix(in srgb,var(--sky-la) 88%,transparent),color-mix(in srgb,var(--sky-la) 88%,transparent))
 }
 ${bright}[data-sky$='-fog'] .wx-glass::after{
   content:"";position:absolute;inset:0;
-  background:radial-gradient(ellipse 75% 20% at 45% 28%,rgb(255 255 255 / .14),transparent),
-    radial-gradient(ellipse 80% 16% at 58% 65%,rgb(255 255 255 / .07),transparent)
+  background:radial-gradient(ellipse 70% 7% at 38% 10%,rgb(255 255 255 / .2),transparent),
+    radial-gradient(ellipse 85% 6% at 64% 23%,rgb(255 255 255 / .12),transparent),
+    radial-gradient(ellipse 80% 12% at 55% 66%,rgb(255 255 255 / .06),transparent)
 }
 ${theme === 'system' ? '}' : ''}
 `;
@@ -474,11 +481,12 @@ ${theme === 'system' ? '}' : ''}
 }
 /* Keep the picked scene dominant even when the visible hours start at midnight. */
 .wx-forecast[data-wx-moment='picked']{--wx-wash:.68}
-/* Confine the wash to the columns and plot, with a 3px transition inside each edge. */
+/* Confine the wash to the columns and plot. It rises over 16px through the hour labels, so no
+   edge crosses that row, and ends on the plot boundary with a 10px ramp. */
 .wx-hour-sky{
   --wx-column-width:calc(100% / var(--wx-hour-count));
   position:absolute;pointer-events:none;inset:0 var(--wx-hour-inset);background:var(--wx-hours-dark);
-  --wx-vertical:linear-gradient(transparent,#000 3px,#000 calc(100% - 3px),transparent);
+  --wx-vertical:linear-gradient(transparent,#000 16px,#000 calc(100% - 10px),transparent);
   --wx-ends:linear-gradient(90deg,transparent,#000 3px,#000 calc(100% - 3px),transparent);
   -webkit-mask-image:var(--wx-vertical),var(--wx-ends);-webkit-mask-composite:source-in;
   mask-image:var(--wx-vertical),var(--wx-ends);mask-composite:intersect;opacity:calc(.78 * var(--wx-wash,1))

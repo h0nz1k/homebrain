@@ -11,6 +11,30 @@ interface SkyStop {
 }
 
 const DUSK = { light: '#ffb483', dark: '#975f77' };
+
+/** Scale the HSL saturation of a `#rrggbb` colour by `keep`; hue and lightness stay. */
+function desaturate(hex: string, keep: number): string {
+  const rgb = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  const middle = (Math.max(...rgb) + Math.min(...rgb)) / 2;
+  return `#${rgb
+    .map((channel) =>
+      Math.round(middle + (channel - middle) * keep)
+        .toString(16)
+        .padStart(2, '0'),
+    )
+    .join('')}`;
+}
+
+/**
+ * The glow of a sunrise or sunset as the strip paints it. Under fog or overcast the low sun only
+ * reaches the ground diffused: 60 % less saturation and a thinner layer. Any other sky keeps the
+ * full colour. Colours only; where the glow appears is decided in `hourlySky`.
+ */
+export function duskGlow(shown: Pick<SkyScene, 'group'>): { light: string; dark: string } {
+  if (shown.group !== 'fog' && shown.group !== 'grey') return DUSK;
+  const veiled = (color: string) => `color-mix(in srgb,${desaturate(color, 0.4)} 60%,transparent)`;
+  return { light: veiled(DUSK.light), dark: veiled(DUSK.dark) };
+}
 /**
  * Storm on the dark surface: violet cloud lit by an amber flash, so a thunder hour no longer
  * reads as one more dark rain column.
@@ -20,7 +44,12 @@ const STORM_DARK = 'color-mix(in srgb,#6b55a8 72%,#d9962e)';
  * The light page lays its wash at 62 % opacity. Night, twilight and storm are dark, so cap their
  * alpha at 48 %: 0.48 × 0.62 ≈ 30 % coverage. Night stays recognisably blue, not a dark slab.
  */
-const HEAVY_LIGHT_ALPHA = 48;
+const HEAVY_LIGHT_ALPHA = '48%';
+/**
+ * Night and twilight take their alpha from the stylesheet, which knows the surface under the
+ * strip: pale fog and overcast cards lower it so the band stays a tint of the card.
+ */
+const NIGHT_LIGHT_ALPHA = `var(--wx-night-alpha,${HEAVY_LIGHT_ALPHA})`;
 const fair = (scene: SkyScene) => scene.group === 'clear' || scene.group === 'partly';
 const daylight = (scene: SkyScene) => scene.phase === 'day' || scene.phase === 'low';
 
@@ -33,8 +62,9 @@ const daylight = (scene: SkyScene) => scene.phase === 'day' || scene.phase === '
  * unchanged. That sky is the observation (`current`) unless a picked moment is `shown` (#228);
  * the current-hour column always keeps the observed scene. Transparent means the same scene,
  * the same fog or overcast across daylight phases, or fair weather in the same light.
- * Only fair neighbours pick up the warm edges of a sunrise or sunset. On the light
- * page night, twilight and storm stay translucent (≤ 30 % coverage); a picked later day opens on glass.
+ * Only fair neighbours pick up the warm edges of a sunrise or sunset, muted while the shown sky
+ * is fog or overcast (`duskGlow`). On the light page night, twilight and storm stay translucent
+ * (≤ 30 % coverage, less through `--wx-night-alpha`); a picked later day opens on glass.
  * Colours only: the vertical fade and the opacity per theme live in weatherStyles.
  */
 export function hourlySky(
@@ -52,6 +82,7 @@ export function hourlySky(
     !isCurrentHour(Date.parse(hours[0]!.t), now);
   // Only while the header shows now: a picked moment already paints that day's own sky.
   let opening = leadingNight && shown === current;
+  const glow = duskGlow(shown);
   const stops = hours.map(({ t, condition }) => {
     const time = Date.parse(t);
     const crossing = sun.find(
@@ -76,7 +107,7 @@ export function hourlySky(
     const dusk = scene.phase === 'twilight' && fair(scene);
     // A dark surface uses white labels. Limit the silver tint when fog is only in the forecast.
     const dark = dusk
-      ? DUSK.dark
+      ? glow.dark
       : scene.group === 'storm'
         ? STORM_DARK
         : scene.group === 'fog' && daylight(scene)
@@ -85,22 +116,25 @@ export function hourlySky(
     // The light surface keeps dark labels across midnight. Use a deep, clear night blue
     // instead of putting the unmodified night palette behind that ink.
     const base = dusk
-      ? DUSK.light
+      ? glow.light
       : (scene.light?.top ?? `color-mix(in srgb,${scene.top} 62%,#4a6cd0)`);
     // Night, twilight and storm come from the dark palette. Cap them so they never form a slab.
     const heavy = !dusk && (!scene.light || scene.group === 'storm');
-    const light = heavy ? `color-mix(in srgb,${base} ${HEAVY_LIGHT_ALPHA}%,transparent)` : base;
+    const alpha = scene.light ? HEAVY_LIGHT_ALPHA : NIGHT_LIGHT_ALPHA;
+    const light = heavy ? `color-mix(in srgb,${base} ${alpha},transparent)` : base;
     return { scene, light, dark };
   });
   const wash: SkyStop[] = stops.map((stop, i) => {
     if (isCurrentHour(Date.parse(hours[i]!.t), now)) return stop;
-    if (!fair(stop.scene) || stop.scene.phase === 'twilight') return stop;
-    const glow = [stops[i - 1], stops[i + 1]].some(
+    // Only daylight warms towards the sun. The night side takes its share of the glow from the
+    // ramp in `skyGradient` and is plain night again by its own column centre.
+    if (!fair(stop.scene) || !daylight(stop.scene)) return stop;
+    const lit = [stops[i - 1], stops[i + 1]].some(
       (n) => n?.scene.phase === 'twilight' && fair(n.scene),
     );
-    if (!glow) return stop;
+    if (!lit) return stop;
     const warm = (palette: 'light' | 'dark') =>
-      `color-mix(in srgb,${stop[palette]},${DUSK[palette]} 45%)`;
+      `color-mix(in srgb,${stop[palette]},${glow[palette]} 45%)`;
     return { ...stop, light: warm('light'), dark: warm('dark') };
   });
   for (const { time, type } of sun) {
@@ -111,9 +145,15 @@ export function hourlySky(
   return wash;
 }
 
+/** Half of the 10 px ramp that brings the night in, centred on the sunrise or sunset. */
+const EDGE = 5;
+
 /**
- * Blend weather between column centres. At the sun marker, keep warm twilight on the
- * day side and clouded twilight on the night side. Feather the edge 3px into the night.
+ * Blend weather between column centres. At the sun marker the night comes in over a 10 px ramp
+ * centred on the marker: no hard seam, and no blur that starts before the sunset. A warm
+ * day side carries 40 % of its glow across the ramp and lets it fade into the night by the next
+ * column centre, so orange never meets night blue at a vertical line. Horizontal only; the
+ * vertical ends of the wash are a mask in weatherStyles.
  */
 export function skyGradient(stops: SkyStop[], palette: 'light' | 'dark'): string {
   if (stops.length < 2) return stops[0]?.[palette] ?? 'transparent';
@@ -124,10 +164,12 @@ export function skyGradient(stops: SkyStop[], palette: 'light' | 'dark'): string
     const onDaySide = daylight(stop.scene) || (stop.scene.phase === 'twilight' && fair(stop.scene));
     const day = onDaySide ? stop : (stops[i - direction] ?? stop);
     const night = onDaySide ? (stops[i + direction] ?? stop) : stop;
+    const lit = day[palette] !== 'transparent' && fair(day.scene);
+    const dusk = lit ? `color-mix(in srgb,${night[palette]},${day[palette]} 40%)` : night[palette];
     const at = `${x} * var(--wx-column-width)`;
     return type === 'set'
-      ? `${day[palette]} calc(${at}), ${night[palette]} calc(${at} + 3px)`
-      : `${night[palette]} calc(${at} - 3px), ${day[palette]} calc(${at})`;
+      ? `${day[palette]} calc(${at} - ${EDGE}px), ${dusk} calc(${at} + ${EDGE}px)`
+      : `${dusk} calc(${at} - ${EDGE}px), ${day[palette]} calc(${at} + ${EDGE}px)`;
   });
   return `linear-gradient(90deg, ${colors.join(', ')})`;
 }

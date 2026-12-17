@@ -371,8 +371,9 @@ for (const theme of ['light', 'dark']) {
           nights: cols.map((col) => col.hasAttribute('data-wx-night')),
           firstMoon: cols.findIndex((col) => col.querySelector('.wx-hi--night')),
           firstAfterDusk: cols.findIndex((col) => center(col) >= edges[0]!),
-          day: { x: center(cols[4]!), y: plot.bottom - 6 },
-          night: { x: center(cols[10]!), y: plot.bottom - 6 },
+          // Above the 10 px ramp that ends the wash on the plot boundary.
+          day: { x: center(cols[4]!), y: plot.bottom - 16 },
+          night: { x: center(cols[10]!), y: plot.bottom - 16 },
         };
       });
       expect(night.covers).toBe(true);

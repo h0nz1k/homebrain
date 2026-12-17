@@ -38,9 +38,10 @@ ${scope}[data-sky$='-fog'] .wx-sky::before{opacity:.22}
    over its entire extent, including the observation and the Teď column. */
 ${scope}[data-sky='day-rain'] .wx-sky::before{background-color:#8594a8;background-blend-mode:multiply}
 ${scope}[data-sky='day-storm'] .wx-sky::before{background-color:#c3cfe0;background-blend-mode:multiply}
-/* Reserve a little unobstructed sky above the reading surface. */
+/* Reserve a little unobstructed sky above the reading surface. Fog has no sky to show: its
+   veil lies behind the hero, which keeps the inset of a card without a photo. */
 @media (max-width:900px){
-  ${photo} .wx-hero{padding-top:clamp(64px,18vw,124px)}
+  ${photo}:not([data-sky$='-fog']) .wx-hero{padding-top:clamp(64px,18vw,124px)}
   ${scope}[data-sky$='-grey'] .wx-sky{--wx-sky-position:right center}
   ${scope}[data-sky='day-rain'] .wx-sky{--wx-sky-position:center}
   ${scope}[data-sky='day-storm'] .wx-sky{--wx-sky-position:80% center}
