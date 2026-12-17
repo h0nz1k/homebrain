@@ -357,7 +357,7 @@ ${bright}[data-sky$='-fog']{
 }
 ${bright}[data-sky$='-fog'] .wx-sky{border-radius:inherit}
 ${bright}[data-sky$='-fog'] .wx-glass{
-  border-radius:inherit;box-shadow:inset 0 0 0 1px rgb(44 70 96 / .26);
+  border-radius:inherit;box-shadow:inset 0 0 0 1px rgb(44 70 96 / .3);
   background-image:var(--wx-veil),
     linear-gradient(color-mix(in srgb,var(--sky-la) 88%,transparent),color-mix(in srgb,var(--sky-la) 88%,transparent))
 }
