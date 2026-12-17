@@ -1,10 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Notification } from './notification.js';
 
 /** Stav inline ukládání formuláře: „Ukládám…“ → „Uloženo ✓“ (nebo chyba s „Zkusit znovu“). */
 export type SaveStatus = 'idle' | 'saving' | 'saved' | 'error';
 
+const saveSeverity = { saving: 'info', saved: 'ok', error: 'crit' } as const;
+
 export interface SaveStateProps {
   status: SaveStatus;
+  announce?: boolean;
   onRetry?: () => void;
   savingLabel?: string;
   savedLabel?: string;
@@ -12,8 +16,10 @@ export interface SaveStateProps {
   className?: string;
 }
 
+/** Form-owned feedback. Only the shared host announces status changes. */
 export function SaveState({
   status,
+  announce,
   onRetry,
   savingLabel = 'Ukládám…',
   savedLabel = 'Uloženo',
@@ -21,42 +27,17 @@ export function SaveState({
   className = '',
 }: SaveStateProps) {
   return (
-    <span
-      className={`hb-save ${className}`}
-      data-status={status}
-      data-testid="hb-save-state"
-      role="status"
-      aria-live="polite"
-    >
-      {status === 'saving' && (
-        <>
-          <span className="hb-save-spinner" aria-hidden="true" />
-          {savingLabel}
-        </>
-      )}
-      {status === 'saved' && (
-        <>
-          <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" focusable="false">
-            <path d="M5 12.5l4.2 4.2L19 7" />
-          </svg>
-          {savedLabel}
-        </>
-      )}
-      {status === 'error' && (
-        <>
-          <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" focusable="false">
-            <path d="M12 7.5v5.5M12 16.6v.1" />
-          </svg>
-          {errorLabel}
-          {onRetry && (
-            <>
-              {' – '}
-              <button type="button" className="hb-save-retry" onClick={onRetry}>
-                zkusit znovu
-              </button>
-            </>
-          )}
-        </>
+    <span className={`hb-save ${className}`} data-status={status} data-testid="hb-save-state">
+      {status !== 'idle' && (
+        <Notification
+          placement="inline"
+          announce={announce}
+          severity={saveSeverity[status]}
+          title={{ saving: savingLabel, saved: savedLabel, error: errorLabel }[status]}
+          action={
+            status === 'error' && onRetry ? { label: 'zkusit znovu', onAction: onRetry } : undefined
+          }
+        />
       )}
     </span>
   );
