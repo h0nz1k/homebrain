@@ -7,8 +7,8 @@ const STAR = 'M19.5 2.4l.5 1.1 1.1.5-1.1.5-.5 1.1-.5-1.1-1.1-.5 1.1-.5z';
 const DROP = 'M9.2 16.6l-1.6 2.9 1.3.7 1.6-2.9z';
 
 /**
- * Filled, coloured weather glyph of an hour tile: yellow sun, light cloud, pale moon and a cooler
- * cloud at night, blue drops, violet snow. Colours come from `--wx-hi-*` so both themes keep them
+ * Filled, coloured weather glyph of an hour tile: sun, cloud, moon and a cooler
+ * cloud at night, blue drops, snow. Shared forecast accents keep them
  * legible. It is decoration only (the tile's accessible name carries the condition) and covers
  * the hourly strip; the hero and the other cards keep their outline `CondIcon`. `shower` adds
  * the daytime sun behind the cloud (see `isDaytimeShower`); at night the flag is ignored.
