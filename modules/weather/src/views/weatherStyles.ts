@@ -341,11 +341,11 @@ ${scope} .wx{--sky-mid:color-mix(in srgb,var(--sky-la,var(--sky-a)),var(--sky-lb
 ${bright} .wx-sky{background:radial-gradient(ellipse at var(--sky-x) var(--sky-y),var(--sky-lglow),transparent 52%),linear-gradient(165deg,var(--sky-la),var(--sky-lb))}
 ${darkInk(`${bright}:not([data-sky='day-rain'],[data-sky='day-storm'])`)}
 ${bright}:not([data-sky='day-rain'],[data-sky='day-storm']){--wx-scrim-rgb:246,251,255;--wx-opacity:.48}
-/* Pale cards keep the night a tint of the card: at most 0.12 of relative luminance under it.
-   Fog also thins the whole wash, so a brighter hour ahead never reads darker than the night. */
+/* The pale fog card keeps the night a tint of the card: at most 0.12 of relative luminance
+   under it. It also thins the whole wash, so a brighter hour ahead never reads darker than
+   the night. Other light cards keep the 48 % cap. */
 ${bright}[data-sky$='-fog']{--wx-night-alpha:21%}
 ${bright}[data-sky$='-fog'] .wx-hour-sky{opacity:calc(.34 * var(--wx-wash,1))}
-${bright}[data-sky$='-grey']{--wx-night-alpha:11%}
 /* Light fog: a cool pale pane under a white veil that thins out over the top third, behind the
    hero rather than in an empty strip above it. A 1px edge and a soft shadow lift the pale card
    off the page. The veil stays under the text, so the ink keeps its full contrast. */

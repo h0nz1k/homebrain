@@ -47,7 +47,7 @@ const STORM_DARK = 'color-mix(in srgb,#6b55a8 72%,#d9962e)';
 const HEAVY_LIGHT_ALPHA = '48%';
 /**
  * Night and twilight take their alpha from the stylesheet, which knows the surface under the
- * strip: pale fog and overcast cards lower it so the band stays a tint of the card.
+ * strip: the pale fog card lowers it so the band stays a tint of the card.
  */
 const NIGHT_LIGHT_ALPHA = `var(--wx-night-alpha,${HEAVY_LIGHT_ALPHA})`;
 const fair = (scene: SkyScene) => scene.group === 'clear' || scene.group === 'partly';
