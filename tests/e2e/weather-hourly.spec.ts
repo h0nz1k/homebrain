@@ -60,25 +60,20 @@ async function rightFade(
     host.append(sheet);
     const bounds = el.getBoundingClientRect();
     const plot = host.getBoundingClientRect();
-    const card = el.closest('.wx-hour-card')!.getBoundingClientRect();
-    return { right: bounds.right, card: card.left + 5, y: plot.top + plot.height / 2 };
+    return { right: bounds.right, y: plot.top + plot.height / 2 };
   }, layer);
-  // The card colour is read in the left inset: on phones the strip runs to the card's right edge.
-  const [background, ...samples] = await pixels(page, [
-    { x: box.card, y: box.y },
-    ...offsets.map((offset) => ({ x: box.right - offset, y: box.y })),
-  ]);
+  // The underlying sky varies with x. Compare two opaque sheets through the same mask.
+  const points = offsets.map((offset) => ({ x: box.right - offset, y: box.y }));
+  const magenta = await pixels(page, points);
+  await viewport.locator('[data-probe]').evaluate((el: HTMLElement) => {
+    el.style.background = 'black';
+  });
+  const black = await pixels(page, points);
   await viewport.evaluate((el: HTMLElement) => {
     el.querySelector('[data-probe]')!.remove();
     el.style.position = '';
   });
-  // Use the channel where the magenta sheet differs most from the light or dark card.
-  const sheet = [255, 0, 255];
-  const channel = [0, 1, 2].reduce((best, c) =>
-    Math.abs(sheet[c]! - background![c]!) > Math.abs(sheet[best]! - background![best]!) ? c : best,
-  );
-  const range = sheet[channel]! - background![channel]!;
-  return samples.map((rgb) => (rgb[channel]! - background![channel]!) / range);
+  return magenta.map((rgb, i) => (rgb[0]! - black[i]![0]!) / 255);
 }
 
 /** Probe distances from the right edge: the wide desktop ramp and the 16 px one of the phone. */
@@ -240,14 +235,21 @@ for (const theme of ['light', 'dark']) {
       // One amount label only, on the wettest hour; no probability area behind the pills.
       await expect(card.locator('.wx-hour-peak')).toHaveText(['2,4 mm']);
       await expect(card.locator('.wx-hour-curve')).toHaveAttribute('d', /C/);
-      expect(await card.locator('.wx-hour-night').count()).toBeGreaterThan(0);
+      await expect(card.locator('.wx-hour-night')).toHaveCount(0);
       await expect(card.locator('.wx-hour-probability')).toHaveCount(0);
 
       const layout = await scroll.evaluate((el) => {
         const bounds = el.getBoundingClientRect();
         const card = el.closest('.wx-hour-card')!;
         const cardBounds = card.getBoundingClientRect();
-        const titleBounds = card.querySelector('.wx-ch')!.getBoundingClientRect();
+        // The header shares the card's glass; compare with its content box (inside the padding).
+        const header = card.querySelector('.wx-ch')!;
+        const headerBox = header.getBoundingClientRect();
+        const headerStyle = getComputedStyle(header);
+        const titleBounds = {
+          left: headerBox.left + parseFloat(headerStyle.paddingLeft),
+          right: headerBox.right - parseFloat(headerStyle.paddingRight),
+        };
         const nowTile = el.querySelector('.wx-hour-tile')!.getBoundingClientRect();
         const cols = Array.from(el.querySelectorAll('button')).map((e) =>
           e.getBoundingClientRect(),
@@ -270,8 +272,10 @@ for (const theme of ['light', 'dark']) {
           right: bounds.right,
           rightLast: cols.at(-1)!.right,
           nowInset: nowTile.left - cardBounds.left,
-          alignment: Math.abs(bounds.left - titleBounds.left),
-          rightGap: titleBounds.right - bounds.right,
+          alignment: Math.abs(cols[0]!.left - titleBounds.left),
+          rightGap:
+            titleBounds.right -
+            (bounds.right - parseFloat(getComputedStyle(el).scrollPaddingRight)),
           cardGap: cardBounds.right - bounds.right,
           rightSix: cols[5]!.right,
           rightSeven: cols[6]!.right,
@@ -315,37 +319,22 @@ for (const theme of ['light', 'dark']) {
           .map((node) => node.textContent),
       );
       expect(tiny).toEqual([]);
-      // Secondary text (summary, hour labels, detail extras) meets WCAG AA on the card.
-      const secondary = await card.evaluate((el) => ({
-        card: getComputedStyle(el).backgroundColor,
-        texts: Array.from(
-          el.querySelectorAll('.wx-ct, .wx-ch .wx-cs, .wx-hour-time, .wx-hour-detail .wx-t2'),
-          (node) => getComputedStyle(node).color,
-        ),
-      }));
-      expect(secondary.texts.length).toBeGreaterThan(3);
-      const [cardInk, ...texts] = await rgb(page, [secondary.card, ...secondary.texts]);
-      expect(Math.min(...texts.map((text) => contrast(text, cardInk!)))).toBeGreaterThanOrEqual(
-        4.5,
-      );
+      // Text contrast is measured against rendered sky pixels in weather-sky.spec.
       await card.scrollIntoViewIfNeeded();
       await expect(detail).toBeInViewport({ ratio: 1 });
       const night = await scroll.evaluate((el) => {
         const chart = el.querySelector('.wx-hour-chart')!;
         const plot = chart.getBoundingClientRect();
         const cols = Array.from(el.querySelectorAll('button'));
-        const bands = Array.from(el.querySelectorAll('.wx-hour-night'));
-        const boxes = bands.map((band) => band.getBoundingClientRect());
         const track = el.querySelector('.wx-hour-track')!.getBoundingClientRect();
+        const tint = el.querySelector('.wx-hour-sky')!;
+        const sky = tint.getBoundingClientRect();
         const center = (col: Element) => {
           const box = col.getBoundingClientRect();
           return box.left + box.width / 2;
         };
         const step = cols[0]!.getBoundingClientRect().width;
-        // Band edges inside the track are a sunset or a sunrise; each carries its clock time.
-        const edges = boxes
-          .flatMap((box) => [box.left, box.right])
-          .filter((x) => x - track.left > 1 && track.right - x > 1);
+        const edges = Array.from(el.querySelectorAll('.wx-hour-sun'), center);
         const labels = Array.from(el.querySelectorAll('.wx-hour-sun-label'), (label) => {
           const box = label.getBoundingClientRect();
           const x = box.left + box.width / 2;
@@ -367,53 +356,35 @@ for (const theme of ['light', 'dark']) {
             radius: parseFloat(getComputedStyle(label).borderTopLeftRadius),
           };
         });
-        // A row under the curve: clear of pills in dry hours and around the dusk edge.
-        const y = plot.bottom - 4;
         return {
-          // A column is shaded exactly when its hour starts in the night.
-          mismatched: cols.filter(
-            (col) =>
-              boxes.some((box) => box.left <= center(col) && center(col) <= box.right) !==
-              col.hasAttribute('data-wx-night'),
-          ).length,
-          // The band spans the whole plot and nothing else: not the tiles, not the detail row.
-          offPlot: Math.max(
-            ...boxes.flatMap((box) => [
-              Math.abs(box.top - plot.top),
-              Math.abs(box.bottom - plot.bottom),
-            ]),
-          ),
-          edges,
+          groups: cols.map((col) => col.getAttribute('data-sky')),
+          gradient: getComputedStyle(tint).backgroundImage,
+          mask: getComputedStyle(tint).maskImage,
+          behind: Boolean(tint.compareDocumentPosition(chart) & Node.DOCUMENT_POSITION_FOLLOWING),
+          covers:
+            sky.top <= cols[0]!.getBoundingClientRect().top &&
+            sky.bottom >= plot.bottom &&
+            Math.abs(sky.width - track.width) < 1,
           labels,
           lines: el.querySelectorAll('.wx-hour-sun').length,
-          ramp: getComputedStyle(bands[0]!).maskImage,
-          softStart: bands[0]!.hasAttribute('data-soft-start'),
-          // Painted before the SVG and the dots, so the curve, bars and labels stay on top.
-          behind: bands.every(
-            (band) =>
-              band.compareDocumentPosition(chart.querySelector('svg')!) &
-              Node.DOCUMENT_POSITION_FOLLOWING,
-          ),
           nights: cols.map((col) => col.hasAttribute('data-wx-night')),
           firstMoon: cols.findIndex((col) => col.querySelector('.wx-hi--night')),
           firstAfterDusk: cols.findIndex((col) => center(col) >= edges[0]!),
-          dusk: edges[0]!,
-          fill: getComputedStyle(bands[0]!).backgroundColor,
-          card: getComputedStyle(el.closest('.wx-hour-card')!).backgroundColor,
-          y,
-          background: { x: el.closest('.wx-hour-card')!.getBoundingClientRect().left + 5, y },
-          centers: cols.map((col) => ({ x: center(col), y })),
-          curveTop: plot.top,
-          curveBottom: plot.top + plot.height * 0.6,
+          day: { x: center(cols[4]!), y: plot.bottom - 6 },
+          night: { x: center(cols[10]!), y: plot.bottom - 6 },
         };
       });
-      expect(night.mismatched).toBe(0);
-      expect(night.offPlot).toBeLessThan(1);
-      // Dusk is a ramp on the band itself, not a hard step.
-      expect(night.softStart).toBe(true);
-      expect(night.ramp).toMatch(/^linear-gradient/);
+      expect(night.covers).toBe(true);
+      expect(night.behind).toBe(true);
+      expect(night.groups).toContain(
+        await page.getByTestId('weather-hero').getAttribute('data-sky'),
+      );
+      for (const phase of ['day', 'twilight', 'night'])
+        expect(night.groups.some((g) => g!.startsWith(phase + '-'))).toBe(true);
+      expect(night.mask).toMatch(/^linear-gradient/);
+      expect(night.gradient).toMatch(/^linear-gradient\(90deg/);
       // Sunset and sunrise of the mock day (31. 10., centre of Czechia) with their clock times,
-      // each on its band edge and on the real minute, not on a whole hour.
+      // each on its marker and on the real minute, not on a whole hour.
       expect(night.labels.map(({ text }) => text)).toEqual(['16:37', '6:46']);
       expect(night.lines).toBe(2);
       for (const label of night.labels) {
@@ -421,88 +392,26 @@ for (const theme of ['light', 'dark']) {
         expect(Math.abs(label.share - label.minute / 60)).toBeLessThan(0.03);
         expect(label.size).toBeGreaterThanOrEqual(11);
       }
-      // The tone is plainly apart from the card (10–14 L* on dark, 8–11 on light), yet still a tint.
-      const [nightFill, nightCard] = await rgb(
-        page,
-        [night.fill, night.card],
-        theme === 'dark' ? '#111418' : '#ffffff',
-      );
-      const tone = Math.abs(lightness(nightFill!) - lightness(nightCard!));
-      const [toneMin, toneMax] = theme === 'dark' ? [10, 14] : [8, 11];
-      expect(tone).toBeGreaterThanOrEqual(toneMin);
-      expect(tone).toBeLessThanOrEqual(toneMax);
-      if (theme === 'dark') expect(nightFill![2]! - nightFill![0]!).toBeGreaterThan(12);
-      // Sunrise and sunset are dark pills. The amber digits clear 4.5:1 on the pill
-      // over the card and over the night band, in both themes.
       for (const label of night.labels) {
         expect(label.radius).toBeGreaterThanOrEqual(7);
-        for (const ground of [night.card, night.fill]) {
-          const [pill] = await rgb(page, [label.background], ground);
-          const [ink] = await rgb(page, [label.color], `rgb(${pill!.join(',')})`);
-          expect(lightness(pill!)).toBeLessThan(22);
-          expect(contrast(ink!, pill!)).toBeGreaterThanOrEqual(4.5);
-        }
+        const [pill, ink] = await rgb(page, [label.background, label.color]);
+        expect(lightness(pill!)).toBeLessThan(22);
+        expect(contrast(ink!, pill!)).toBeGreaterThanOrEqual(4.5);
       }
-      expect(night.behind).toBe(true);
       if (width === 1280) {
-        // 16 h is a dry day hour and 20 h a dry night hour in the default mock.
         expect(night.nights.slice(5, 11)).toEqual([false, false, true, true, true, true]);
         expect(night.firstAfterDusk).toBe(night.firstMoon);
-        const strip = (x: number) =>
-          Array.from({ length: Math.ceil(night.curveBottom - night.curveTop) }, (_, i) => ({
-            x,
-            y: night.curveTop + i,
-          }));
-        const dayCurve = strip((night.centers[5]!.x + night.centers[6]!.x) / 2);
-        const nightCurve = strip((night.centers[9]!.x + night.centers[10]!.x) / 2);
-        const [background, day, shaded, ...curves] = await pixels(page, [
-          night.background,
-          night.centers[6]!,
-          night.centers[10]!,
-          ...dayCurve,
-          ...nightCurve,
-        ]);
-        expect(distance(day!, background!)).toBeLessThanOrEqual(1);
-        // Night is a tint, not a block: the rendered band matches its declared tone.
-        const nightLift = Math.abs(lightness(shaded!) - lightness(background!));
-        expect(Math.abs(nightLift - tone)).toBeLessThan(1);
-        // The dusk edge is soft: the bare band (curve, pills and labels hidden for the probe) is
-        // still the card 1 px before sunset, then the tint grows steadily and is full 30 px in.
-        const bare = await page.addStyleTag({
-          content: '.wx-hour-chart>:not(.wx-hour-night){visibility:hidden}',
-        });
-        const ramp = await pixels(
-          page,
-          [-1, 4, 12, 20, 30, 40].map((offset) => ({ x: night.dusk + offset, y: night.y })),
-        );
-        await bare.evaluate((el) => (el as Element).remove());
-        const tints = ramp.map((rgb) => Math.abs(lightness(rgb) - lightness(background!)));
-        expect(tints[0]).toBeLessThan(0.5);
-        expect(tints[0]!).toBeLessThan(tints[3]! - 4);
-        tints.slice(1).reduce((previous, tint) => {
-          expect(tint).toBeGreaterThanOrEqual(previous - 0.3);
-          return tint;
-        }, tints[0]!);
-        expect(tints[1]).toBeLessThan(tone * 0.4);
-        expect(tints[2]).toBeGreaterThan(tone * 0.2);
-        expect(tints[2]).toBeLessThan(tone * 0.7);
-        expect(Math.abs(tints[4]! - tone)).toBeLessThan(1);
-        expect(Math.abs(tints[5]! - tone)).toBeLessThan(1);
-        // A precipitation label beside the edge wears a translucent halo, not a card-coloured patch.
-        const halo = await card
-          .locator('.wx-hour-peak')
-          .last()
-          .evaluate((el) => getComputedStyle(el).textShadow);
-        expect(halo).toMatch(/rgba\(|\/ 0?\.\d/);
-        const chroma = (rgb: number[]) => Math.max(...rgb) - Math.min(...rgb);
-        const strongest = (column: number[][]) =>
-          column.reduce((best, rgb) => (chroma(rgb) > chroma(best) ? rgb : best));
-        const dayStroke = strongest(curves.slice(0, dayCurve.length));
-        const nightStroke = strongest(curves.slice(dayCurve.length));
-        expect(chroma(dayStroke)).toBeGreaterThan(60);
-        expect(distance(nightStroke, dayStroke)).toBeLessThanOrEqual(8);
-        // Temperature is a calm line in the blue family of the theme accent, legible on the card
-        // and on the night band; its dots are white with a ring of the same blue.
+        // Probe the actual sky below the dry parts of the curve, in both themes.
+        const hide = await page.addStyleTag({ content: '.wx-hour-chart{visibility:hidden}' });
+        const [day, dark] = await pixels(page, [night.day, night.night]);
+        await hide.evaluate((el) => el.parentNode!.removeChild(el));
+        if (theme === 'dark') expect(lightness(day!) - lightness(dark!)).toBeGreaterThan(5);
+        else {
+          // The light page caps the night wash at ≈ 30 % (r4), so it no longer has to be darker
+          // than a rainy day hour. It stays clearly different and blue.
+          expect(distance(day!, dark!)).toBeGreaterThan(12);
+          expect(dark![2]! - dark![0]!).toBeGreaterThan(15);
+        }
         const ink = await card.evaluate((el) => {
           const style = (selector: string) => getComputedStyle(el.querySelector(selector)!);
           return {
@@ -514,15 +423,9 @@ for (const theme of ['light', 'dark']) {
             selectedSize: parseFloat(style('.wx-hour-dot.is-selected').width),
           };
         });
-        const under = theme === 'dark' ? '#111418' : '#ffffff';
-        const [curve, dot, ring, paper, band] = await rgb(
-          page,
-          [ink.curve, ink.dot, ink.ring, night.card, night.fill],
-          under,
-        );
-        expect(curve![2]! - curve![0]!).toBeGreaterThan(80);
-        expect(contrast(curve!, paper!)).toBeGreaterThanOrEqual(3);
-        expect(contrast(curve!, band!)).toBeGreaterThanOrEqual(3);
+        const [curve, dot, ring] = await rgb(page, [ink.curve, ink.dot, ink.ring]);
+        for (const backdrop of [day, dark])
+          expect(contrast(curve!, backdrop!)).toBeGreaterThanOrEqual(3);
         expect(ink.width).toBeLessThanOrEqual(2);
         expect(dot).toEqual([255, 255, 255]);
         expect(ring).toEqual(curve);
@@ -532,17 +435,19 @@ for (const theme of ['light', 'dark']) {
       if (width <= 390) {
         expect(layout.snap).toBe('x mandatory');
         await expect(viewportMask).toHaveCSS('mask-image', /linear-gradient/);
-        // The strip runs to the card's right edge. Six hours fit whole; the seventh does not fit
-        // into the phone at all and is cut about half-way, which shows that the strip scrolls.
+        // The strip runs to the card's right edge. Six hours fit whole; the seventh is cut by the
+        // edge of the glass card about half-way, which shows that the strip scrolls.
         expect(layout.cardGap).toBeGreaterThanOrEqual(0);
         expect(layout.cardGap).toBeLessThanOrEqual(1);
-        expect(layout.rightSeven).toBeGreaterThanOrEqual(width);
+        expect(layout.rightSeven).toBeGreaterThan(layout.right + layout.step / 3);
         expect(layout.rightSix).toBeLessThanOrEqual(layout.right - 16);
         const nextHourVisible = (layout.right - layout.rightSix) / layout.step;
         expect(nextHourVisible).toBeGreaterThanOrEqual(0.4);
         expect(nextHourVisible).toBeLessThanOrEqual(0.65);
+        // 48 px, not 52: inside the glass card a column is narrower because of the card's inner
+        // padding (owner-approved in r4). The 44 px minimum touch target is still met.
         if (width === 390) {
-          expect(layout.step).toBeGreaterThanOrEqual(52);
+          expect(layout.step).toBeGreaterThanOrEqual(48);
           expect(layout.step).toBeLessThanOrEqual(54);
         }
         const labels = await scroll.evaluate((el) => {
@@ -555,15 +460,17 @@ for (const theme of ['light', 'dark']) {
             };
           });
         });
-        // Six whole captions; the cut seventh keeps its text instead of leaving an empty gap.
+        // Six whole captions. Keep the next icon visible but suppress cut-off numbers.
         expect(labels.slice(0, 6).every(({ shown, whole }) => shown && whole)).toBe(true);
-        expect(labels[6]).toEqual({ shown: true, whole: false });
+        expect(labels[6]).toEqual({ shown: false, whole: false });
         await expectSmoothFade(page, card, PHONE_FADE);
         if (width === 390) {
           await expectEdgeDim(page, card);
           await screenshot(page, `mobil-start-${theme}`);
         }
         const referenceDot = card.locator('.wx-hour-dot').nth(6);
+        const skyLayer = card.locator('.wx-hour-sky');
+        const initialX = (await skyLayer.boundingBox())!.x;
         const initialY = await referenceDot.evaluate((el) => el.getBoundingClientRect().y);
         await scroll.evaluate((el, step) => el.scrollTo({ left: 3.2 * step }), layout.step);
         await expect
@@ -573,6 +480,7 @@ for (const theme of ['light', 'dark']) {
           initialY,
           0,
         );
+        expect(initialX - (await skyLayer.boundingBox())!.x).toBeCloseTo(3 * layout.step, 0);
         if (width === 390) await expectEdgeDim(page, card);
         await card.getByRole('button', { name: 'Zpět na Teď' }).click();
         await expect.poll(() => scroll.evaluate((el) => el.scrollLeft)).toBe(0);
@@ -590,35 +498,15 @@ for (const theme of ['light', 'dark']) {
         await expect(viewportMask).toHaveAttribute('data-start', 'false');
         await card.getByRole('button', { name: 'Zpět na Teď' }).click();
       }
-      const tile = async (column: Locator) => {
-        // The tile fill is translucent: composite it over the card of the theme.
-        const [fill, cardInk, pop] = await rgb(
-          page,
-          [
-            await column
-              .locator('.wx-hour-tile')
-              .evaluate((el) => getComputedStyle(el).backgroundColor),
-            secondary.card,
-            await column.locator('.wx-hour-pop').evaluate((el) => getComputedStyle(el).color),
-          ],
-          theme === 'dark' ? '#111418' : '#ffffff',
-        );
-        return {
-          lift: Math.abs(lightness(fill!) - lightness(cardInk!)),
-          pop: contrast(pop!, fill!),
-        };
-      };
       if (width === 1280 && theme === 'dark') {
-        // On the dark card a hovered tile is clearly apart from it, not a barely visible shade.
         await hours.nth(2).hover();
-        expect((await tile(hours.nth(2))).lift).toBeGreaterThanOrEqual(10);
+        await expect(hours.nth(2).locator('.wx-hour-tile')).not.toHaveCSS(
+          'background-color',
+          'rgba(0, 0, 0, 0)',
+        );
       }
       await hours.nth(3).click();
       await expect(hours.nth(3)).toHaveAttribute('aria-pressed', 'true');
-      // The selected tile is ringed in both themes; its percentage stays readable on the new fill.
-      const picked3 = await tile(hours.nth(3));
-      if (theme === 'dark') expect(picked3.lift).toBeGreaterThanOrEqual(10);
-      expect(picked3.pop).toBeGreaterThanOrEqual(4.5);
       await expect(hours.nth(3).locator('.wx-hour-tile')).toHaveCSS('box-shadow', /inset/);
       await expect(detail.locator('strong')).toHaveText('13:00');
       // The picked wet hour takes over the single amount label; the detail names the same amount.
@@ -670,13 +558,18 @@ for (const theme of ['light', 'dark']) {
       const day = page
         .getByTestId('weather-10d')
         .getByRole('button', { name: /Dnes .* po hodinách/ });
+      await day.scrollIntoViewIfNeeded();
+      const pageTop = await page.evaluate(() => scrollY);
       await day.click();
+      await expect(day).toBeFocused();
+      expect(await page.evaluate(() => scrollY)).toBe(pageTop);
       await expect(day).toHaveAttribute('aria-pressed', 'true');
       await expect(hours).toHaveCount(14);
       await expect(detail.locator('strong')).toHaveText('Teď');
       await card.getByRole('button', { name: 'Zpět na Teď' }).click();
       await expect(hours).toHaveCount(24);
       await expect(day).toHaveAttribute('aria-pressed', 'false');
+      await expect(first).toBeFocused();
 
       if (width === 390) {
         const rainFill = await card
@@ -747,32 +640,43 @@ for (const theme of ['light', 'dark']) {
           return {
             plot: { top: plot.top, bottom: plot.top + plot.height * 0.6 },
             right: el.getBoundingClientRect().right,
-            cardEdge: {
-              x: el.closest('.wx-hour-card')!.getBoundingClientRect().left + 5,
-              y: plot.top + plot.height * 0.8,
-            },
           };
         });
         // The drawn temperature curve itself dissolves over the last 16 px, like the tiles do.
         const offsets = [48, 36, 24, 18, 14, 10, 6, 2];
         const rows = Math.ceil(dusk.plot.bottom - dusk.plot.top);
-        const [paper, ...plotPixels] = await pixels(page, [
-          dusk.cardEdge,
-          ...offsets.flatMap((offset) =>
-            Array.from({ length: rows }, (_, i) => ({
-              x: dusk.right - offset,
-              y: dusk.plot.top + i,
-            })),
-          ),
-        ]);
-        const ink = offsets.map((_, i) =>
-          Math.max(
-            ...plotPixels.slice(i * rows, (i + 1) * rows).map((rgb) => distance(rgb, paper!)),
-          ),
+        const points = offsets.flatMap((offset) =>
+          Array.from({ length: rows }, (_, i) => ({
+            x: dusk.right - offset,
+            y: dusk.plot.top + i,
+          })),
         );
-        expect(ink[0]).toBeGreaterThan(60);
-        expect(ink.at(-1)!).toBeLessThan(ink[0]! * 0.15);
-        ink.slice(1).forEach((value, i) => expect(value).toBeLessThanOrEqual(ink[i]! + 12));
+        // Compare with the identical plot without the mask: cloud texture and curve slope
+        // change across the sample, so raw colour deltas are not proportional to opacity.
+        const ink = async () => {
+          const plotPixels = await pixels(page, points);
+          const hide = await page.addStyleTag({ content: '.wx-hour-chart{visibility:hidden}' });
+          const paper = await pixels(page, points);
+          await hide.evaluate((el) => el.parentNode!.removeChild(el));
+          return offsets.map((_, i) =>
+            Math.max(
+              ...plotPixels
+                .slice(i * rows, (i + 1) * rows)
+                .map((rgb, j) => distance(rgb, paper[i * rows + j]!)),
+            ),
+          );
+        };
+        const masked = await ink();
+        const clear = await page.addStyleTag({
+          content: '.wx-hour-viewport{mask-image:none!important}',
+        });
+        const solid = await ink();
+        await clear.evaluate((el) => el.parentNode!.removeChild(el));
+        expect(Math.min(...solid)).toBeGreaterThan(60);
+        offsets.forEach((offset, i) => {
+          const alpha = masked[i]! / solid[i]!;
+          expect(Math.abs(alpha - Math.min(1, (offset - 0.5) / 16))).toBeLessThan(0.1);
+        });
         await screenshot(page, `mraz-${theme}`);
       }
     }

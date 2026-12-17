@@ -115,9 +115,12 @@ function stripHour(scenario: StripScenario, h: number): Partial<BlendPoint> {
   };
 }
 
-/** Synthetic snapshot for the mock adapter, including a frost and snow forecast. */
-export function buildMockSnapshot(scenario: WeatherScenario = 'default'): WeatherSnapshot {
-  const now = Date.parse(mockNow(scenario));
+/** Synthetic snapshot for the mock adapter. Dev previews may supply a shared fixture clock. */
+export function buildMockSnapshot(
+  scenario: WeatherScenario = 'default',
+  clock: string = mockNow(scenario),
+): WeatherSnapshot {
+  const now = Date.parse(clock);
   const start = now - (now % 3600000);
   const unavailable = scenario === 'unavailable';
   const calm = scenario === 'calm';
@@ -322,7 +325,7 @@ export function buildMockSnapshot(scenario: WeatherScenario = 'default'): Weathe
   ];
   return {
     schema_version: 1,
-    generated_at: mockNow(scenario),
+    generated_at: clock,
     location: {
       elevation_m: 480,
       elevation_source: 'option',
@@ -837,19 +840,23 @@ const noise = (i: number) => {
 };
 
 /**
- * Synthetic station history ending today (MOCK_NOW, partial day). The "station" exists for
+ * Synthetic station history ending at the fixture clock (partial day). The "station" exists for
  * 400 days; one day 12 days ago is a recorder gap (no values, never invented); yesterday and
  * the day before are dry so the dry streak is 2 days.
  */
-export function buildMockHistory(scenario: WeatherScenario = 'default', days = 7): WeatherHistory {
-  const now = Date.parse(mockNow(scenario));
+export function buildMockHistory(
+  scenario: WeatherScenario = 'default',
+  days = 7,
+  clock: string = mockNow(scenario),
+): WeatherHistory {
+  const now = Date.parse(clock);
   const today = pragueDay.format(new Date(now));
   const base: WeatherHistory = {
     status: scenario === 'unavailable' ? 'unconfigured' : 'ok',
     period: 'day',
     first: today,
     last: today,
-    generated_at: mockNow(scenario),
+    generated_at: clock,
     elevation_m: 480,
     elevation_source: 'option',
     vars: ['gust', 'p_abs', 'rain', 'rain_rate', 'rh', 't2m'],

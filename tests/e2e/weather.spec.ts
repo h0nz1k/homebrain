@@ -399,6 +399,16 @@ test('Počasí #131: kontrast ve světlém motivu (šedý text ≥ 4,5 : 1, dne�
   await page.goto('/homebrain-pocasi?theme=light');
   await expect(page.getByTestId('weather-history-chart')).toBeVisible();
   await page.getByTestId('weather-score-tab-rain').click();
+  // The deselected tab drops its text colour at once but fades its blue background for
+  // 200 ms; reading computed styles mid-fade measured grey text on half-blue (flaky 1,5 : 1).
+  await page.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter((a) => a instanceof CSSTransition)
+        .map((a) => a.finished.catch(() => undefined)),
+    ),
+  );
   const res = await page.evaluate(() => {
     type C = [number, number, number, number];
     const parse = (s: string): C => {

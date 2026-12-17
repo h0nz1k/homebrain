@@ -1,0 +1,155 @@
+import { describe, expect, it } from 'vitest';
+import type { Condition } from '../contract.js';
+import { hourlySky, skyGradient } from './hourlySky.js';
+import { skyScene, sunEvents } from './sky.js';
+
+const hour = 3_600_000;
+const now = Date.parse('2026-07-15T11:05:00Z');
+const current = skyScene('clear', new Date(now));
+const sample = (time: number, condition: Condition = 'clear') => ({
+  t: new Date(time).toISOString(),
+  condition,
+});
+
+describe('obloha hodinového pásu', () => {
+  it('pro Teď ponechá barvy i texturu hera, i když se během hodiny změnilo počasí', () => {
+    const at = Date.parse('2026-07-15T19:55:00Z');
+    const hero = skyScene('thunder', new Date(at));
+    const stops = hourlySky([sample(at - 55 * 60_000), sample(at + 5 * 60_000)], at, hero, []);
+    expect(stops[0]!.scene).toBe(hero);
+    expect(stops[0]).toMatchObject({ light: 'transparent', dark: 'transparent' });
+    expect(stops[1]!.scene).toEqual(skyScene('clear', new Date(at + 5 * 60_000)));
+    expect(skyGradient([], 'light')).toBe('transparent');
+    expect(skyGradient(stops.slice(0, 1), 'dark')).toBe('transparent');
+  });
+
+  it.each(['light', 'dark'] as const)('odliší zataženo, déšť, bouřku a sníh (%s)', (palette) => {
+    const conditions: Condition[] = ['clear', 'clear', 'overcast', 'rain', 'thunder', 'snow'];
+    const stops = hourlySky(
+      conditions.map((c, i) => sample(now + i * hour, c)),
+      now,
+      current,
+      [],
+    );
+    expect(stops.map(({ scene }) => scene.group)).toEqual([
+      'clear',
+      'clear',
+      'grey',
+      'rain',
+      'storm',
+      'snow',
+    ]);
+    const colors = stops.map((s) => s[palette]);
+    expect(colors.slice(0, 2)).toEqual(['transparent', 'transparent']);
+    expect(new Set(colors.slice(2)).size).toBe(4);
+    const brightness = (color: string) => {
+      const [r, g, b] = color
+        .match(/#[\da-f]{6}/i)![0]
+        .slice(1)
+        .match(/../g)!
+        .map((x) => parseInt(x, 16));
+      return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+    };
+    expect(brightness(colors[3]!)).toBeLessThan(brightness(colors[2]!));
+    expect(brightness(colors[5]!)).toBeGreaterThan(brightness(colors[2]!));
+    if (palette === 'light') {
+      // Darker violet than rain, but translucent: 48 % × 62 % layer opacity ≈ 30 % coverage.
+      expect(brightness(colors[4]!)).toBeLessThan(brightness(colors[3]!));
+      expect(colors[4]).toMatch(/ 48%,transparent\)$/);
+    } else {
+      // The dark surface lights the storm with amber, so it never looks like more rain.
+      expect(colors[4]).toContain('#d9962e');
+    }
+  });
+
+  it('noc ve světlém motivu je průsvitná, v tmavém plná', () => {
+    const at = Date.parse('2026-07-15T23:30:00Z');
+    const stops = hourlySky([sample(now), sample(at)], now, current, []);
+    expect(stops[1]!.scene.phase).toBe('night');
+    expect(stops[1]!.light).toMatch(/^color-mix\(in srgb,color-mix\(.+\) 48%,transparent\)$/);
+    expect(stops[1]!.dark).toBe(stops[1]!.scene.top);
+  });
+
+  it('vybraný den začínající o půlnoci otevře sklem hera, noc až od večera', () => {
+    const start = Date.parse('2026-07-15T22:00:00Z'); // 0:00 Prague, the next day
+    const sun = sunEvents(start, start + 24 * hour);
+    const hours = Array.from({ length: 24 }, (_, i) => sample(start + i * hour));
+    const stops = hourlySky(hours, now, current, sun);
+    expect(stops.slice(0, 5).every((s) => s.scene.phase === 'night')).toBe(true);
+    // The first visible columns (≥ 5, ≈ 250 px) carry no night tone at all: glass, then only
+    // the warm glow spilling ahead of sunrise.
+    for (const stop of stops.slice(0, 4)) {
+      expect(stop).toMatchObject({ light: 'transparent', dark: 'transparent' });
+    }
+    expect(stops[4]!.light).toBe('color-mix(in srgb,transparent,#ffb483 45%)');
+    // The following evening is night again and tinted as usual.
+    expect(stops.at(-1)!.scene.phase).toBe('night');
+    expect(stops.at(-1)!.light).not.toBe('transparent');
+    // Leading night rain still shows the rain.
+    const wet = hourlySky([sample(start, 'rain'), ...hours.slice(1)], now, current, sun);
+    expect(wet[0]!.light).not.toBe('transparent');
+  });
+
+  it.each(['2026-06-21', '2026-12-21', '2026-03-20'])(
+    'východ a západ %s prolnou barvy alespoň přes jeden celý sloupec',
+    (date) => {
+      const start = Date.parse(date + 'T00:00:00Z');
+      const sun = sunEvents(start, start + 24 * hour);
+      const hours = Array.from({ length: 24 }, (_, i) => sample(start + i * hour));
+      const stops = hourlySky(hours, start - hour, current, sun);
+      expect(stops).toHaveLength(hours.length);
+      expect(sun).toHaveLength(2);
+      for (const { time } of sun) {
+        const i = Math.round((time - start) / hour);
+        expect(stops[i]!.scene.phase).toBe('twilight');
+        for (const theme of ['light', 'dark'] as const) {
+          const gradient = skyGradient(stops, theme);
+          const positions = [...gradient.matchAll(/([\d.]+) \* var\(--wx-column-width\)/g)].map(
+            (m) => Number(m[1]),
+          );
+          expect(positions.slice(i - 1, i + 2)).toEqual([i - 0.5, i + 0.5, i + 1.5]);
+          expect(gradient).toContain(
+            `${stops[i]![theme]} calc(var(--wx-hour-inset) + ${i + 0.5} *`,
+          );
+        }
+      }
+    },
+  );
+
+  it('jasno a polojasno ve dne nechají sklo hera beze změny, Teď ani vedle soumraku', () => {
+    const stops = hourlySky(
+      [sample(now), sample(now + hour, 'partly'), sample(now + 2 * hour, 'clear')],
+      now,
+      current,
+      [],
+    );
+    expect(stops.map((s) => s.light)).toEqual(['transparent', 'transparent', 'transparent']);
+    const start = Date.parse('2026-07-15T00:00:00Z');
+    const sun = sunEvents(start, start + 24 * hour);
+    const sunset = sun.at(-1)!.time;
+    const i = Math.round((sunset - start) / hour);
+    const at = start + (i - 1) * hour + 300_000;
+    const hours = Array.from({ length: 4 }, (_, k) => sample(start + (i - 1 + k) * hour));
+    const dusk = hourlySky(hours, at, skyScene('clear', new Date(at)), sun);
+    expect(dusk[1]!.scene.phase).toBe('twilight');
+    expect(dusk[0]).toMatchObject({ light: 'transparent', dark: 'transparent' });
+    expect(dusk[2]!.light).toMatch(/^color-mix\(in srgb,.+,#ffb483 45%\)$/);
+    expect(dusk[2]!.dark).toMatch(/#975f77 45%\)$/);
+  });
+});
+
+describe('pás při zvolené chvíli (#228)', () => {
+  it('nechá průhledné hodiny shodné se zobrazenou oblohou, Teď drží pozorování', () => {
+    const at = Date.parse('2026-12-18T19:05:00Z');
+    const observed = skyScene('clear', new Date(at));
+    const hours = [sample(at), sample(at + 18 * hour, 'rain'), sample(at + 19 * hour, 'clear')];
+    const shown = skyScene('rain', new Date(at + 18 * hour));
+    const plain = hourlySky(hours, at, observed, []);
+    expect(plain[1]!.light).not.toBe('transparent');
+    const picked = hourlySky(hours, at, observed, [], shown);
+    expect(picked[0]!.scene).toBe(observed);
+    expect(picked[0]!.light).not.toBe('transparent');
+    expect(picked[1]).toMatchObject({ light: 'transparent', dark: 'transparent' });
+    expect(picked[2]!.light).not.toBe('transparent');
+  });
+});

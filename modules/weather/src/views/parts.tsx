@@ -16,7 +16,9 @@ export const signed = (v: number, d = 1) =>
   `${v > 0 ? '+' : v < 0 ? '−' : '±'}${nf(Math.abs(v), d)}`;
 export const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1).replace(/\.$/, '');
 
+/** Keep consistent section headings when forecast sections share one surface. */
 export function Card({
+  embedded = false,
   id,
   title,
   sub,
@@ -25,6 +27,7 @@ export function Card({
   children,
   testId,
 }: {
+  embedded?: boolean;
   id?: string;
   title: string;
   sub?: ReactNode;
@@ -34,7 +37,12 @@ export function Card({
   testId?: string;
 }) {
   return (
-    <section id={id} className={`wx-card ${className}`} aria-label={title} data-testid={testId}>
+    <section
+      id={id}
+      className={embedded ? className : `wx-card ${className}`}
+      aria-label={title}
+      data-testid={testId}
+    >
       <header className="wx-ch">
         <div className="wx-ch-l">
           <h2 className="wx-ct">{title}</h2>
