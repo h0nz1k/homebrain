@@ -1,8 +1,11 @@
 /** Wine cooler controls (WIN-028) against the synthetic cooler of the dev mock (`?cooler=`). */
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect as baseExpect, test, type Locator, type Page } from '@playwright/test';
 import { PANEL_PATHS_BY_MODULE } from '../../packages/ha-client/src/panels.generated.js';
 
 /** The wine panel route, exactly as the integration registers it. */
+/** Mock state lands asynchronously (command → HA state); slow Chromium needs more than 5 s. */
+const expect = baseExpect.configure({ timeout: 10_000 });
+test.describe.configure({ timeout: 60_000 });
 const URL = `/${PANEL_PATHS_BY_MODULE.wine}`;
 const card = (page: Page) => page.getByTestId('wine-cellar-chip');
 /** Open the wine page in a mock scenario and wait for the cooler card (cold dev server is slow). */
@@ -11,24 +14,35 @@ async function openCooler(page: Page, query = '') {
   await expect(card(page)).toBeVisible({ timeout: 20_000 });
 }
 
-/** Text contrast of an element against its nearest solid surface. */
+/**
+ * Text contrast of an element against its nearest solid surface, as seen: the text colour is
+ * blended with the surface by the element's effective opacity (dimmed disabled controls).
+ */
 async function contrast(element: Locator) {
   return element.evaluate((node) => {
-    const luminance = (color: string) => {
-      const channels = color
-        .match(/\d+/g)!
+    const rgb = (color: string) =>
+      color
+        .match(/[\d.]+/g)!
         .slice(0, 3)
-        .map((value) => {
-          const channel = Number(value) / 255;
-          return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
-        });
+        .map(Number);
+    const luminance = (color: number[]) => {
+      const channels = color.map((value) => {
+        const channel = value / 255;
+        return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+      });
       return 0.2126 * channels[0]! + 0.7152 * channels[1]! + 0.0722 * channels[2]!;
     };
-    const foreground = getComputedStyle(node).color;
+    const foreground = rgb(getComputedStyle(node).color);
+    let opacity = 1;
     for (let surface: Element | null = node; surface; surface = surface.parentElement) {
-      const background = getComputedStyle(surface).backgroundColor;
-      if (!background.startsWith('rgb(')) continue;
-      const [a, b] = [luminance(foreground), luminance(background)];
+      const style = getComputedStyle(surface);
+      if (!style.backgroundColor.startsWith('rgb(')) {
+        opacity *= Number(style.opacity);
+        continue;
+      }
+      const background = rgb(style.backgroundColor);
+      const seen = foreground.map((value, i) => value * opacity + background[i]! * (1 - opacity));
+      const [a, b] = [luminance(seen), luminance(background)];
       return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
     }
     throw new Error('Expected a solid background behind the control.');
@@ -42,6 +56,7 @@ test('Chladnička: cíl zóny, předvolba a světlo se mění až podle stavu HA
   await expect(target).toHaveText('Cíl 12 °C');
   // Touch targets: at least 48 px, inside the card, no horizontal overflow.
   const box = (await cooler.boundingBox())!;
+  await expect(cooler.getByTestId('wine-zone-1-readonly')).toHaveCount(0);
   for (const id of ['wine-zone-1-minus', 'wine-zone-1-plus', 'wine-zone-2-plus']) {
     const b = (await cooler.getByTestId(id).boundingBox())!;
     expect(b.width, id).toBeGreaterThanOrEqual(48);
@@ -50,6 +65,13 @@ test('Chladnička: cíl zóny, předvolba a světlo se mění až podle stavu HA
   }
   const light = cooler.getByRole('switch', { name: 'Světlo' });
   expect((await light.boundingBox())!.height).toBeGreaterThanOrEqual(48);
+  // The switch is bare (no boxed button around it) and the whole „Světlo“ row toggles it.
+  expect(
+    await light.evaluate((node) => {
+      const style = getComputedStyle(node);
+      return [style.borderTopWidth, style.backgroundColor];
+    }),
+  ).toEqual(['0px', 'rgba(0, 0, 0, 0)']);
   expect(
     (await cooler.getByTestId('wine-zone-1-preset').boundingBox())!.height,
   ).toBeGreaterThanOrEqual(48);
@@ -63,7 +85,7 @@ test('Chladnička: cíl zóny, předvolba a světlo se mění až podle stavu HA
   await expect(cooler.getByTestId('wine-zone-2-preset')).toHaveValue('iot_champagne');
 
   await expect(light).toHaveAttribute('aria-checked', 'false');
-  await light.click();
+  await cooler.getByTestId('wine-cooler-light').getByText('vypnuto').click();
   await expect(light).toHaveAttribute('aria-checked', 'true');
   await expect(cooler.getByTestId('wine-cooler-light')).toContainText('zapnuto');
   await expect(cooler.getByTestId('wine-cooler-resets')).toHaveCount(0);
@@ -104,9 +126,12 @@ test('Chladnička: po světle změněný cíl → varování a „Vrátit“', a
 });
 
 test('Chladnička: bez termostatů jen čtení, chyba služby u prvku', async ({ page }) => {
+  test.setTimeout(90_000); // Two cold panel loads (up to 20 s each) in one test.
   await openCooler(page, '?cooler=readonly');
   await expect(card(page)).toContainText('cíl 12 °C');
   await expect(card(page).getByTestId('wine-zone-1-controls')).toHaveCount(0);
+  for (const zone of [1, 2])
+    await expect(card(page).getByTestId(`wine-zone-${zone}-readonly`)).toHaveText('Jen čtení');
   await expect(card(page).getByRole('switch', { name: 'Světlo' })).toBeEnabled();
 
   await openCooler(page, '?cooler=error');
@@ -183,6 +208,7 @@ for (const theme of ['light', 'dark']) {
       await open('readonly');
       await expect(cooler.getByTestId('wine-cooler-light')).toBeVisible();
       await expect(cooler.getByTestId('wine-zone-1-controls')).toHaveCount(0);
+      await expect(cooler.getByTestId('wine-zone-1-readonly')).toBeVisible();
       await shot('jen-cteni');
     });
   }
