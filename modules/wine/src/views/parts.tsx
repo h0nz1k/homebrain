@@ -9,7 +9,13 @@ import type { deriveWineSignals } from '../signals.js';
 import { humidityRange, temperatureRange } from '../signals.js';
 
 type WineSignal = ReturnType<typeof deriveWineSignals>[number];
-import { LightSwitch, ResetWarnings, ZoneControls, useCoolerControls } from './CoolerControls.js';
+import {
+  LightSwitch,
+  ResetWarnings,
+  ZoneControls,
+  ZoneReadOnly,
+  useCoolerControls,
+} from './CoolerControls.js';
 import { num1 } from './labels.js';
 
 /* ---------- Icons (own 24px stroke set, currentColor) ---------- */
@@ -511,6 +517,7 @@ export function CoolerCard({
                     state={state}
                   />
                 )}
+                {z.n !== null && !z.climate && <ZoneReadOnly zone={z.n} />}
               </li>
             );
           })}
@@ -519,17 +526,20 @@ export function CoolerCard({
               data-testid="wine-cooler-light"
               data-controls={controller && cooler.lightControllable ? '' : undefined}
             >
-              <span className="wine-zone-l">Světlo</span>
-              <strong>
-                {!cooler.lightAvailable ? 'nedostupné' : cooler.lightOn ? 'zapnuto' : 'vypnuto'}
-              </strong>
-              {controller && cooler.lightControllable && (
+              {controller && cooler.lightControllable ? (
                 <LightSwitch
                   on={cooler.lightOn}
                   available={cooler.lightAvailable}
                   controller={controller}
                   state={state}
                 />
+              ) : (
+                <>
+                  <span className="wine-zone-l">Světlo</span>
+                  <strong>
+                    {!cooler.lightAvailable ? 'nedostupné' : cooler.lightOn ? 'zapnuto' : 'vypnuto'}
+                  </strong>
+                </>
               )}
             </li>
           )}

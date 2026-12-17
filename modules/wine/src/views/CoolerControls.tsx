@@ -1,6 +1,7 @@
 /**
  * Controls of the cooler card (WIN-028): light switch, zone target −/+ with an optional
- * preset, and the warning when zone targets moved after a light command.
+ * preset, the „Jen čtení“ hint of an unbound zone, and the warning when zone targets moved
+ * after a light command.
  *
  * Presentation only – what is sent and when a control is released is decided by
  * `createCoolerController` (`../cooler.ts`). Values shown are the ones HA reports, never
@@ -82,6 +83,10 @@ function Note({
   );
 }
 
+/**
+ * Light row „Světlo vypnuto [přepínač]“: one `<label>`, so a tap anywhere on the row flips
+ * the switch (no boxed button around it). The text is the state HA reports.
+ */
 export function LightSwitch({
   on,
   available,
@@ -94,22 +99,52 @@ export function LightSwitch({
   state: CoolerControlState;
 }) {
   return (
-    <span className="wine-light-ctl">
-      <button
-        type="button"
-        className="wine-switch"
-        role="switch"
-        aria-checked={on}
-        aria-label="Světlo"
-        disabled={!available || state.pending !== null}
-        onClick={() => void controller.run('light', { action: 'light', on: !on })}
-        data-testid="wine-cooler-light-switch"
-      >
-        <span className="wine-switch-track" aria-hidden="true">
-          <span className="wine-switch-thumb" />
-        </span>
-      </button>
+    <>
+      <label className="wine-light-row">
+        <span className="wine-zone-l">Světlo</span>
+        <strong>{!available ? 'nedostupné' : on ? 'zapnuto' : 'vypnuto'}</strong>
+        <button
+          type="button"
+          className="wine-switch"
+          role="switch"
+          aria-checked={on}
+          aria-label="Světlo"
+          disabled={!available || state.pending !== null}
+          onClick={() => void controller.run('light', { action: 'light', on: !on })}
+          data-testid="wine-cooler-light-switch"
+        >
+          <span className="wine-switch-track" aria-hidden="true">
+            <span className="wine-switch-thumb" />
+          </span>
+        </button>
+      </label>
       <Note state={state} keys={['light']} testId="wine-cooler-light-note" />
+    </>
+  );
+}
+
+/**
+ * Hint under a zone without a thermostat binding (`wine_zone_<n>_climate`): says why the
+ * zone has no −/+ instead of the controls silently missing. Shown to every role.
+ */
+export function ZoneReadOnly({ zone }: { zone: CoolerZone }) {
+  return (
+    <span
+      className="wine-zone-ro"
+      title={`Termostat zóny není přiřazen (wine_zone_${zone}_climate)`}
+      data-testid={`wine-zone-${zone}-readonly`}
+    >
+      <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true">
+        <path
+          d="M6 11h12v9H6Zm2 0V8a4 4 0 0 1 8 0v3"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+      Jen čtení
     </span>
   );
 }

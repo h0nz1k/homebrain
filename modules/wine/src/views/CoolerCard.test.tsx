@@ -97,6 +97,9 @@ it('s bindingy: přepínač světla, cíl s −/+ a česká předvolba', () => {
   const light = el('wine-cooler-light-switch');
   expect(light.getAttribute('role')).toBe('switch');
   expect(light.getAttribute('aria-checked')).toBe('false');
+  // The whole „Světlo vypnuto“ row is the switch's label, not a button around a button.
+  expect(light.closest('label')?.textContent).toBe('Světlovypnuto');
+  expect(screen.queryByTestId('wine-zone-1-readonly')).toBeNull();
   expect(el('wine-zone-1-plus').getAttribute('aria-label')).toBe('Zvýšit cíl na 13 °C');
   const preset = screen.getByTestId('wine-zone-1-preset') as HTMLSelectElement;
   expect(preset.value).toBe('white');
@@ -117,6 +120,7 @@ it('bez bindingu termostatu je zóna jen pro čtení, bez světla jen stav', () 
   expect(screen.queryByTestId('wine-zone-2-minus')).toBeNull();
   expect(text('wine-cellar-chip')).toContain('cíl 12 °C');
   expect(screen.getByTestId('wine-cooler-light-switch')).toBeTruthy();
+  for (const zone of [1, 2]) expect(text(`wine-zone-${zone}-readonly`)).toBe('Jen čtení');
   cleanup();
   // The light bound to a non-light entity, or no connection at all: nothing to press.
   mount(

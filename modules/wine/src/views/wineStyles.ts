@@ -92,32 +92,35 @@ export const wineStyles =
 .wine-zones li[data-tone=warn] strong{color:var(--hb-warn)}.wine-zones li[data-tone=crit] strong{color:var(--hb-crit)}
 .wine-cooler-empty{display:flex;flex-direction:column;gap:2px;font-size:var(--hb-font-sm);color:var(--hb-t2)}
 .wine-cooler-empty p{margin:0}
-/* cooler controls (WIN-028): 48px targets, accent outline so they do not read as info chips */
+/* cooler controls (WIN-028): 48px (3rem) targets, accent outline so they do not read as info chips */
 .wine-cooler[data-controls]{grid-template-columns:1fr}
 .wine-cooler[data-controls] .wine-zones{gap:var(--hb-sp-3) var(--hb-sp-6,32px);align-items:flex-start}
 .wine-zones li[data-controls]{grid-template-columns:auto 1fr;justify-items:start;flex:0 1 250px;min-width:0}
 .wine-zone-ctl{grid-column:1/-1;display:flex;flex-direction:column;gap:6px;margin-top:6px;min-width:0;max-width:100%}
 .wine-stepper2{display:inline-flex;align-items:center;gap:var(--hb-sp-2)}
-.wine-cooler .wine-step,.wine-cooler .wine-ctl-btn,.wine-cooler .wine-preset select{min-height:48px;border-radius:var(--hb-radius-chip,10px);border:1px solid var(--hb-ac);background:var(--hb-ac-s);color:var(--hb-t1);font:inherit;font-weight:600;cursor:pointer}
-.wine-cooler .wine-step{flex:none;width:48px;padding:0;font-size:26px;font-weight:500;line-height:1}
+.wine-cooler .wine-step,.wine-cooler .wine-ctl-btn,.wine-cooler .wine-preset select{box-sizing:border-box;min-height:max(48px,3rem);min-width:max(48px,3rem);border-radius:var(--hb-radius-chip,10px);border:1px solid var(--hb-ac);background:var(--hb-ac-s);color:var(--hb-t1);font:inherit;font-weight:600;cursor:pointer}
+.wine-cooler .wine-step{flex:none;width:max(48px,3rem);padding:0;font-size:26px;font-weight:500;line-height:1}
 .wine-zone-target{min-width:9ch;text-align:center;font-weight:600;font-variant-numeric:tabular-nums;color:var(--hb-t1);white-space:nowrap}
 .wine-cooler .wine-ctl-btn{padding:0 var(--hb-sp-4);font-size:var(--hb-font-sm)}
 .wine-cooler .wine-ctl-btn--quiet{background:none;border-color:var(--hb-b2,var(--hb-b1))}
-.wine-cooler .wine-step:disabled,.wine-cooler .wine-ctl-btn:disabled,.wine-cooler .wine-preset select:disabled{cursor:not-allowed;background:none;border:1px dashed var(--hb-b2,var(--hb-b1));color:var(--hb-t2);opacity:1}
+.wine-cooler .wine-step:disabled,.wine-cooler .wine-ctl-btn:disabled,.wine-cooler .wine-preset select:disabled{cursor:not-allowed;background:none;border:1px dashed var(--hb-b2,var(--hb-b1));color:var(--hb-t1);opacity:.55}
 .wine-preset{display:flex;align-items:center;gap:var(--hb-sp-2);font-size:var(--hb-font-sm);color:var(--hb-t2);min-width:0}
 .wine-cooler .wine-preset select{flex:1;min-width:0;max-width:200px;padding:0 var(--hb-sp-3);font-size:var(--hb-font-sm)}
-.wine-ctl-note{grid-column:1/-1;min-height:1.45em;font-size:var(--hb-font-sm);color:var(--hb-t2)}
+.wine-ctl-note{grid-column:1/-1;font-size:var(--hb-font-sm);color:var(--hb-t2)}
 .wine-ctl-note[data-kind=error]{color:var(--hb-crit)}
 .wine-ctl-note[data-kind=unconfirmed]{color:var(--hb-warn)}
-.wine-light-ctl{grid-column:1/-1;display:flex;align-items:center;gap:var(--hb-sp-3);margin-top:6px;min-width:0}
-.wine-light-ctl .wine-ctl-note{min-height:0}
-.wine-switch{flex:none;display:inline-flex;align-items:center;justify-content:center;width:72px;min-height:48px;padding:0;border:1px solid var(--hb-ac);border-radius:var(--hb-radius-chip,10px);background:var(--hb-ac-s);cursor:pointer}
+.wine-zone-ctl .wine-ctl-note:empty{margin-top:-6px}
+.wine-zone-ro{grid-column:1/-1;display:inline-flex;align-items:center;gap:4px;color:var(--hb-t2);font-size:var(--hb-font-sm)}
+.wine-light-row{grid-column:1/-1;display:inline-flex;align-items:baseline;gap:var(--hb-sp-2);min-width:0;cursor:pointer}
+.wine-light-row:has(:disabled){cursor:not-allowed}
+.wine-switch{flex:none;align-self:center;display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;min-width:max(48px,3rem);min-height:max(48px,3rem);margin-block:-10px;padding:0;border:0;background:none;cursor:inherit}
 .wine-switch-track{position:relative;width:48px;height:26px;border-radius:13px;background:var(--hb-t3);transition:background .15s}
 .wine-switch-thumb{position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:transform .15s}
 .wine-switch[aria-checked=true] .wine-switch-track{background:var(--hb-ac-solid,var(--hb-ac))}
 .wine-switch[aria-checked=true] .wine-switch-thumb{transform:translateX(22px)}
-.wine-switch:disabled{cursor:not-allowed;background:none;border:1px dashed var(--hb-b2,var(--hb-b1))}
-.wine-switch:disabled .wine-switch-track{opacity:.55}
+.wine-root .wine-switch:focus-visible{outline:none}
+.wine-switch:focus-visible .wine-switch-track{outline:2px solid var(--hb-ac);outline-offset:2px}
+.wine-switch:disabled .wine-switch-track{opacity:.45}
 .wine-resets{grid-column:1/-1;list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:var(--hb-sp-2)}
 .wine-resets li{display:flex;flex-wrap:wrap;align-items:center;gap:var(--hb-sp-2) var(--hb-sp-3);padding:var(--hb-sp-2) var(--hb-sp-3);border:1px solid var(--hb-warn);border-radius:var(--hb-radius-chip,10px);background:var(--hb-warn-s);color:var(--hb-t1);font-size:var(--hb-font-sm)}
 .wine-resets-text{flex:1 1 240px}
