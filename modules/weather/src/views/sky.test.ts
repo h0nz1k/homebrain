@@ -81,13 +81,33 @@ describe('lightDaySkyPhoto', () => {
     expect(lightDaySkyPhoto('light', 'day', skyGroup('unknown'), 2)).toBe('sky-light-grey.webp');
   });
 
+  it.each(['grey', 'fog'] as const)('diffuses the cloud photo through daylight for %s', (group) => {
+    for (const phase of ['day', 'low'] as const) {
+      expect(lightDaySkyPhoto('light', phase, group, 0.6)).toBe('sky-light-grey.webp');
+      expect(lightDaySkyPhoto('system', phase, group, 2, true)).toBe('sky-light-grey.webp');
+      expect(lightDaySkyPhoto('system', phase, group, 2, false)).toBeNull();
+      expect(lightDaySkyPhoto('dark', phase, group, 1)).toBeNull();
+    }
+    for (const phase of ['twilight', 'night'] as const)
+      expect(lightDaySkyPhoto('light', phase, group, 1)).toBeNull();
+  });
+
   it('paints one photo above the fallback gradient for the full forecast', () => {
-    const groups = ['clear', 'partly', 'grey', 'rain', 'storm'];
+    const scenes = [
+      'day-clear',
+      'day-partly',
+      'day-grey',
+      'day-rain',
+      'day-storm',
+      'day-fog',
+      'low-grey',
+      'low-fog',
+    ];
     for (const theme of ['light', 'system']) {
       const scope = `[data-theme='${theme}'] .wx-forecast[data-wx-bright]`;
-      const photoHero = `${scope}:is(${groups.map((group) => `[data-sky='day-${group}']`).join(',')})`;
-      for (const group of groups) {
-        expect(weatherStyles).toContain(`${scope}[data-sky='day-${group}']{--wx-sky-photo:url(`);
+      const photoHero = `${scope}:is(${scenes.map((scene) => `[data-sky='${scene}']`).join(',')})`;
+      for (const scene of scenes) {
+        expect(weatherStyles).toContain(`${scope}[data-sky='${scene}']{--wx-sky-photo:url(`);
       }
       const skyRule = weatherStyles.split(`${photoHero} .wx-sky::before{`)[1]?.split('}')[0];
       expect(skyRule?.trim()).toBe(
@@ -113,6 +133,73 @@ describe('lightDaySkyPhoto', () => {
     expect(weatherStyles).toContain('--wx-scrim-blur:none');
     expect(weatherStyles).toContain('@media (prefers-reduced-transparency:no-preference)');
   });
+});
+
+/** WCAG relative luminance of the actual sRGB palette stops, before the CSS scrim. */
+function luminance(hex: string): number {
+  const linear = (offset: number) => {
+    const channel = parseInt(hex.slice(offset, offset + 2), 16) / 255;
+    return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * linear(1) + 0.7152 * linear(3) + 0.0722 * linear(5);
+}
+
+describe('diffuse daylight', () => {
+  const noon = new Date('2026-06-21T11:00:00Z');
+  const winter = new Date('2026-12-17T14:00:00+01:00');
+
+  it.each([
+    ['day', noon],
+    ['low', winter],
+  ] as const)('keeps fog > grey > rain > storm at both gradient stops (%s)', (phase, at) => {
+    const scenes = (['fog', 'overcast', 'rain', 'thunder'] as const).map((c) => skyScene(c, at));
+    expect(scenes[0]).toMatchObject({ phase, group: 'fog' });
+    for (const theme of ['light', 'dark'] as const) {
+      for (const stop of ['top', 'bottom'] as const) {
+        const [fog, grey, rain, storm] = scenes.map((scene) =>
+          luminance((theme === 'light' ? scene.light! : scene)[stop]),
+        );
+        const label = `${phase} ${theme} ${stop}`;
+        expect(fog, label).toBeGreaterThan(grey!);
+        expect(grey, label).toBeGreaterThan(rain!);
+        expect(rain, label).toBeGreaterThan(storm!);
+        expect(fog! - storm!, label).toBeGreaterThanOrEqual(0.15);
+      }
+    }
+  });
+
+  it.each(['fog', 'cloudy', 'overcast'] as const)(
+    'keeps %s cool and diffuse at 14:00 in winter',
+    (condition) => {
+      expect(sunElevationDeg(winter)).toBeCloseTo(11.68, 1);
+      const day = skyScene(condition, noon);
+      const low = skyScene(condition, winter);
+      expect(low).toMatchObject({
+        phase: 'low',
+        top: day.top,
+        bottom: day.bottom,
+        glow: 'transparent',
+        light: day.light,
+        moon: null,
+      });
+      expect(low.light?.glow).toBe('transparent');
+    },
+  );
+
+  it.each(['2026-12-17T15:00:00Z', '2026-12-17T22:00:00Z'])(
+    'keeps fog dark after sunset at %s',
+    (time) => {
+      const grey = skyScene('overcast', new Date(time));
+      expect(skyScene('fog', new Date(time))).toMatchObject({
+        phase: grey.phase,
+        top: grey.top,
+        bottom: grey.bottom,
+        light: null,
+        glow: 'transparent',
+        moon: null,
+      });
+    },
+  );
 });
 
 describe('skyScene', () => {

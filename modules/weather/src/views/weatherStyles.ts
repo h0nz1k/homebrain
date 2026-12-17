@@ -1,5 +1,19 @@
 import { lightSkyPhotoCss } from './skyPhoto.js';
 
+/** Keep text, icons and hourly tints together whenever the displayed sky needs dark ink. */
+function darkInk(selector: string): string {
+  return `
+${selector}{
+  --wx-ink:#031326;--wx-ink2:#0a1d36;--wx-ink3:#223952;--wx-line:rgb(12 38 68 / .18);
+  --wx-pill:rgb(22 64 105 / .09);--wx-sun:#d57a00;--wx-drop:#003d73;--wx-moon:#273e70;
+  --wx-ok:#00865a;--wx-snow-ink:#4a7fbf;--wx-cloud:#425d7e;--wx-cloud-night:#2d4669;
+  --wx-accent:#031831;--wx-selected:rgb(250 253 255 / .5);
+  --wx-bolt:var(--wx-sun);--wx-bolt-scale:1;--wx-bolt-glow:drop-shadow(0 1px 1px rgb(5 15 50 / .16))
+}
+${selector} .wx-hour-sky{background:var(--wx-hours-light);opacity:calc(.62 * var(--wx-wash,1))}
+`;
+}
+
 /** Weather layout and palette using shared UI tokens. Daytime photo rules are appended below. */
 export const weatherStyles = `
 .wx{--wx-best:#fbbf24;--wx-best-ink:#fbbf24;--wx-rain-ink:var(--hb-weather-rain);--wx-m-arome:#FB923C;--wx-m-icon-eu:#818CF8;--wx-m-ukmo:#94A3B8;--wx-m-aifs:#E879F9;font-family:Inter,system-ui,sans-serif;font-feature-settings:"tnum","cv11","ss03";font-variant-numeric:tabular-nums;color:var(--hb-t1);min-width:0}
@@ -285,7 +299,8 @@ export const weatherStyles = `
 .wx-tip-dot{position:absolute;width:9px;height:9px;margin:-4.5px 0 0 -4.5px;border-radius:50%;box-shadow:0 0 0 2px var(--hb-s1);pointer-events:none}
 .wx-tip{position:absolute;top:6px;z-index:3;margin-left:14px;min-width:160px;padding:10px 12px;border-radius:12px;background:color-mix(in srgb,var(--hb-s1) 90%,transparent);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);box-shadow:var(--hb-elev-2),inset 0 0 0 1px var(--hb-edge,var(--hb-b1));font-size:13px;display:flex;flex-direction:column;gap:4px;pointer-events:none;animation:wx-fade 140ms var(--hb-ease-out,ease-out) both}
 .wx-tip--l{margin-left:0;transform:translateX(calc(-100% - 14px))}
-@keyframes wx-fade{from{opacity:0}to{opacity:1}}
+/* Fade to the element’s own opacity so the fog veil survives the photo animation. */
+@keyframes wx-fade{from{opacity:0}}
 .wx-tip b{font-weight:600;margin-bottom:2px}
 .wx-tip-r{display:flex;align-items:center;gap:8px;color:var(--hb-t2);white-space:nowrap}
 .wx-tip-r i{width:8px;height:8px;border-radius:50%;flex:none}
@@ -305,6 +320,11 @@ export const weatherStyles = `
 .wx-lg-btn:focus-visible,.wx-lg-all:focus-visible{outline:2px solid var(--hb-ac);outline-offset:1px}
 .wx-sw{display:inline-block;width:14px;height:3px;border-radius:2px;background:currentColor}
 .wx-sw--blend{background:var(--hb-ac);height:4px}.wx-sw--obs{background:var(--hb-weather-measured)}.wx-sw--band{background:color-mix(in srgb,var(--hb-ac) 28%,transparent);height:10px}
+/* Daytime fog stays silver even on a dark page. Keep the opaque fallback silver too. */
+${darkInk(".wx-forecast[data-wx-bright][data-sky$='-fog']")}
+.wx-forecast[data-wx-bright][data-sky$='-fog']{--wx-scrim-rgb:164,178,185;--wx-opacity:.2}
+.wx-forecast[data-wx-bright][data-sky$='-fog'] .wx-sky{background:linear-gradient(165deg,var(--sky-a),var(--sky-b))}
+.wx-forecast[data-wx-bright][data-sky$='-grey']{--wx-opacity:.32}
 /* Resolve ink from the displayed scene. Scrolling across midnight cannot flip it. */
 ${(['light', 'system'] as const)
   .map((theme) => {
@@ -314,15 +334,8 @@ ${(['light', 'system'] as const)
 ${theme === 'system' ? '@media (prefers-color-scheme:light){' : ''}
 ${scope} .wx{--sky-mid:color-mix(in srgb,var(--sky-la,var(--sky-a)),var(--sky-lb,var(--sky-b)))}
 ${bright} .wx-sky{background:radial-gradient(ellipse at var(--sky-x) var(--sky-y),var(--sky-lglow),transparent 52%),linear-gradient(165deg,var(--sky-la),var(--sky-lb))}
-${bright}:not([data-sky='day-rain'],[data-sky='day-storm']){
-  --wx-ink:#031326;--wx-ink2:#0a1d36;--wx-ink3:#223952;--wx-line:rgb(12 38 68 / .18);
-  --wx-scrim-rgb:246,251,255;--wx-opacity:.48;
-  --wx-pill:rgb(22 64 105 / .09);--wx-sun:#d57a00;--wx-drop:#003d73;--wx-moon:#273e70;
-  --wx-ok:#00865a;--wx-snow-ink:#4a7fbf;--wx-cloud:#425d7e;--wx-cloud-night:#2d4669;
-  --wx-accent:#031831;--wx-selected:rgb(250 253 255 / .5);
-  --wx-bolt:var(--wx-sun);--wx-bolt-scale:1;--wx-bolt-glow:drop-shadow(0 1px 1px rgb(5 15 50 / .16))
-}
-${bright}:not([data-sky='day-rain'],[data-sky='day-storm']) .wx-hour-sky{background:var(--wx-hours-light);opacity:calc(.62 * var(--wx-wash,1))}
+${darkInk(`${bright}:not([data-sky='day-rain'],[data-sky='day-storm'])`)}
+${bright}:not([data-sky='day-rain'],[data-sky='day-storm']){--wx-scrim-rgb:246,251,255;--wx-opacity:.48}
 ${theme === 'system' ? '}' : ''}
 `;
   })
