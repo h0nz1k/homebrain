@@ -526,6 +526,8 @@ function SkyMoonDisc({ moon }: { moon: SkyMoon | null }) {
         {
           '--wx-moon-x': `${shown.x}%`,
           '--wx-moon-depth': shown.depth,
+          // Halo radius by lit fraction: about 12 px for a thin crescent, 40 px at full moon.
+          '--wx-moon-glow': `${Math.round(10 + shown.fraction * 30)}px`,
           opacity: moon ? moon.opacity : 0,
         } as CSSProperties
       }
@@ -1603,7 +1605,8 @@ function MeteogramCard({
                 {precipSummary}
               </span>
             )}
-            {(date || !edges.start || selected > 0) && (
+            {/* A picked hour already offers "Obloha zpět na Teď" in the header badge (#227). */}
+            {(date || (!edges.start && selected === 0)) && (
               <button
                 type="button"
                 className="wx-hour-now-button"

@@ -408,6 +408,20 @@ test('Počasí: Měsíc v noci a obloha podle zvolené hodiny a dne', async ({ p
           const disc = (await moon.boundingBox())!;
           const strip = (await block.getByTestId('weather-hourly').boundingBox())!;
           expect(disc.y + disc.height).toBeLessThan(strip.y);
+          // No glass panel covers the disc (r1: the full moon hid behind the summary).
+          for (const glass of await block.locator('.wx-hero-summary,.wx-hw').all()) {
+            const g = (await glass.boundingBox())!;
+            const apart =
+              disc.x + disc.width <= g.x ||
+              g.x + g.width <= disc.x ||
+              disc.y + disc.height <= g.y ||
+              g.y + g.height <= disc.y;
+            expect(apart, `${state} ${width}: Měsíc pod sklem`).toBe(true);
+          }
+          // The halo grows with the lit fraction.
+          expect(await moon.evaluate((el) => el.style.getPropertyValue('--wx-moon-glow'))).toBe(
+            `${Math.round(10 + lit * 30)}px`,
+          );
         }
         await expect(hero.getByTestId('weather-moon-phase')).toContainText('%');
         if (state === 'vyber-hodina' || state === 'zpet-ted') {
