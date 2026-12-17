@@ -367,7 +367,7 @@ type Palette = Record<SkyGroup, [top: string, bottom: string, glow: string]>;
 const DAY: Palette = {
   clear: ['#1d5aa8', '#3f7cc4', 'rgba(255,214,120,.55)'],
   partly: ['#28599a', '#557fb4', 'rgba(255,220,150,.36)'],
-  fog: ['#9cabb2', '#b0bec3', 'transparent'],
+  fog: ['#7a8e97', '#919fa6', 'transparent'],
   grey: ['#34506f', '#6a809b', 'transparent'],
   rain: ['#2d3b4f', '#536379', 'rgba(160,190,230,.16)'],
   snow: ['#55698a', '#7d8fa8', 'rgba(255,255,255,.22)'],

@@ -1,7 +1,7 @@
 import { lightSkyPhotoCss } from './skyPhoto.js';
 
 /** Keep text, icons and hourly tints together whenever the displayed sky needs dark ink. */
-function darkInk(selector: string): string {
+function darkInk(selector: string, hourlyOpacity = 0.62): string {
   return `
 ${selector}{
   --wx-ink:#031326;--wx-ink2:#0a1d36;--wx-ink3:#223952;--wx-line:rgb(12 38 68 / .18);
@@ -10,7 +10,7 @@ ${selector}{
   --wx-accent:#031831;--wx-selected:rgb(250 253 255 / .5);
   --wx-bolt:var(--wx-sun);--wx-bolt-scale:1;--wx-bolt-glow:drop-shadow(0 1px 1px rgb(5 15 50 / .16))
 }
-${selector} .wx-hour-sky{background:var(--wx-hours-light);opacity:calc(.62 * var(--wx-wash,1))}
+${selector} .wx-hour-sky{background:var(--wx-hours-light);opacity:calc(${hourlyOpacity} * var(--wx-wash,1))}
 `;
 }
 
@@ -320,9 +320,10 @@ export const weatherStyles = `
 .wx-lg-btn:focus-visible,.wx-lg-all:focus-visible{outline:2px solid var(--hb-ac);outline-offset:1px}
 .wx-sw{display:inline-block;width:14px;height:3px;border-radius:2px;background:currentColor}
 .wx-sw--blend{background:var(--hb-ac);height:4px}.wx-sw--obs{background:var(--hb-weather-measured)}.wx-sw--band{background:color-mix(in srgb,var(--hb-ac) 28%,transparent);height:10px}
-/* Daytime fog stays silver even on a dark page. Keep the opaque fallback silver too. */
-${darkInk(".wx-forecast[data-wx-bright][data-sky$='-fog']")}
-.wx-forecast[data-wx-bright][data-sky$='-fog']{--wx-scrim-rgb:164,178,185;--wx-opacity:.2}
+/* Daytime fog stays silver even on a dark page. Match the solid fallback to the
+   midpoint and soften the night tint so hourly temperatures stay legible. */
+${darkInk(".wx-forecast[data-wx-bright][data-sky$='-fog']", 0.36)}
+.wx-forecast[data-wx-bright][data-sky$='-fog']{--wx-scrim-rgb:134,151,159;--wx-opacity:.2;--wx-ink3:#0f2339}
 .wx-forecast[data-wx-bright][data-sky$='-fog'] .wx-sky{background:linear-gradient(165deg,var(--sky-a),var(--sky-b))}
 .wx-forecast[data-wx-bright][data-sky$='-grey']{--wx-opacity:.32}
 /* Resolve ink from the displayed scene. Scrolling across midnight cannot flip it. */
