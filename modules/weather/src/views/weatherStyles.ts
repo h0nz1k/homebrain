@@ -337,6 +337,10 @@ ${scope} .wx{--sky-mid:color-mix(in srgb,var(--sky-la,var(--sky-a)),var(--sky-lb
 ${bright} .wx-sky{background:radial-gradient(ellipse at var(--sky-x) var(--sky-y),var(--sky-lglow),transparent 52%),linear-gradient(165deg,var(--sky-la),var(--sky-lb))}
 ${darkInk(`${bright}:not([data-sky='day-rain'],[data-sky='day-storm'])`)}
 ${bright}:not([data-sky='day-rain'],[data-sky='day-storm']){--wx-scrim-rgb:246,251,255;--wx-opacity:.48}
+/* Diffuse overhead light across the glass above the cloud photo, fading out within the hero. */
+${bright}[data-sky$='-fog'] .wx-glass{
+  background-image:linear-gradient(rgb(255 255 255 / .7),rgb(255 255 255 / .18) 120px,transparent 240px)
+}
 ${theme === 'system' ? '}' : ''}
 `;
   })
