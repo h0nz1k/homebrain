@@ -179,6 +179,149 @@ test.describe('Dnes – nástěnný kiosk', () => {
   });
 });
 
+/**
+ * Kiosk responsiveness (narrow phone → wide wall screen): geometry only, at times when the bold
+ * „now“ label sits next to a fixed hour (8:55, 11:40, 17:55) and at the fixture time (10:40).
+ */
+test.describe('Dnes – kiosk na úzkých i širokých displejích', () => {
+  // eslint-disable-next-line no-empty-pattern -- Playwright vyžaduje destrukturaci fixtures
+  test.beforeEach(({}, testInfo) => {
+    test.skip(testInfo.project.name !== 'desktop', 'Vlastní velikosti viewportu');
+  });
+
+  type Overlap = { a: string; b: string };
+  /** Layout problems on the page: overlapping text lines, boxes, clipped text, the clock. */
+  function inspect() {
+    const viewport = { w: innerWidth, h: innerHeight };
+    const root = document.querySelector('.today-content')!;
+    type Box = { name: string; r: DOMRect; el?: Element };
+    const name = (el: Element) =>
+      `${el.tagName.toLowerCase()}.${String(el.className).trim().split(/\s+/).join('.')}`;
+    const visible = (el: Element) => {
+      const style = getComputedStyle(el);
+      return el.getClientRects().length > 0 && style.visibility !== 'hidden';
+    };
+    const hits = (a: DOMRect, b: DOMRect, tolerance = 1) =>
+      a.left < b.right - tolerance &&
+      b.left < a.right - tolerance &&
+      a.top < b.bottom - tolerance &&
+      b.top < a.bottom - tolerance;
+    const pairs = (boxes: Box[]) => {
+      const found: { a: string; b: string }[] = [];
+      boxes.forEach((a, i) =>
+        boxes.slice(i + 1).forEach((b) => {
+          // A container and its own child (home row → tile) are nesting, not a collision.
+          const nested = a.el && b.el && (a.el.contains(b.el) || b.el.contains(a.el));
+          if (!nested && hits(a.r, b.r)) found.push({ a: a.name, b: b.name });
+        }),
+      );
+      return found;
+    };
+    // Every rendered text line (per text node, per line box).
+    const lines: Box[] = [];
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const parent = node.parentElement;
+      if (!node.textContent?.trim() || !(parent instanceof HTMLElement) || !visible(parent))
+        continue;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      // Glyphs stay within the em box. The line's content area (~1.2 em of Inter) is taller: for
+      // a 220 px clock it reaches into the temperature below although no glyphs touch.
+      const em = parseFloat(getComputedStyle(parent).fontSize);
+      for (const line of Array.from(range.getClientRects())) {
+        if (line.width <= 0) continue;
+        const inset = Math.max(0, (line.height - em) / 2);
+        const r = new DOMRect(line.x, line.y + inset, line.width, line.height - 2 * inset);
+        lines.push({ name: `${name(parent)} „${node.textContent}“`, r });
+      }
+    }
+    const boxes = (selector: string) =>
+      Array.from(root.querySelectorAll(selector))
+        .filter(visible)
+        .map((el) => ({ name: name(el), r: el.getBoundingClientRect(), el }));
+    // Text nodes of one element touch on the same line („10“ „:“ „40“), they never overlap.
+    const textOverlaps = pairs(lines);
+    const blocks = [
+      ...boxes(':scope > :not(.today-hero)'),
+      ...boxes('.today-hero > :not(.today-sun-band)'),
+      ...boxes('.today-home-tile'),
+      ...boxes('.hb-presence-person'),
+      ...boxes('.today-chips > *'),
+      ...boxes('.today-cards > *'),
+    ];
+    const blockOverlaps = pairs(blocks);
+    const clipped = Array.from(root.querySelectorAll<HTMLElement>('*'))
+      .filter(visible)
+      .filter((el) =>
+        Array.from(el.childNodes).some((n) => n.nodeType === 3 && n.textContent?.trim()),
+      )
+      .filter((el) => getComputedStyle(el).overflowX !== 'visible')
+      .filter((el) => el.scrollWidth > el.clientWidth + 1)
+      .map(name);
+    const outside = lines
+      .filter(({ r }) => r.left < 0 || r.right > viewport.w + 0.5)
+      .map(({ name }) => name);
+    const clockRange = document.createRange();
+    clockRange.selectNodeContents(document.querySelector('[data-testid="today-clock"]')!);
+    const clock = clockRange.getBoundingClientRect();
+    const header = document.querySelector('.today-header')?.getBoundingClientRect();
+    return {
+      viewport,
+      scrollW: document.documentElement.scrollWidth,
+      clock: { left: clock.left, right: clock.right, top: clock.top, bottom: clock.bottom },
+      clockUnderHeader: !header || clock.top >= header.bottom - 1,
+      textOverlaps,
+      blockOverlaps,
+      clipped,
+      outside,
+      ticks: Array.from(document.querySelectorAll<HTMLElement>('[data-testid="ribbon-tick"]'))
+        .filter(visible)
+        .map((el) => el.textContent),
+    };
+  }
+
+  const viewports = [
+    { width: 320, height: 640 },
+    { width: 390, height: 844 },
+    { width: 768, height: 1024 },
+    { width: 1280, height: 800 },
+    { width: 1920, height: 1080 },
+  ];
+  for (const viewport of viewports) {
+    test(`${viewport.width}×${viewport.height} – hodiny, osa, předpověď a karty bez kolizí`, async ({
+      page,
+    }) => {
+      // Four page loads per viewport.
+      test.setTimeout(120_000);
+      await page.setViewportSize(viewport);
+      for (const at of ['08:55', '10:40', '11:40', '17:55']) {
+        await page.goto(`/homebrain-dnes?kiosk=1&state=a&at=${at}`);
+        const clock = page.getByTestId('today-clock');
+        await expect(clock).toHaveText(at);
+        await page.evaluate(() => document.fonts.ready);
+        // The ribbon measures its labels after layout (ResizeObserver, fonts).
+        await expect
+          .poll(() => page.evaluate(inspect), { message: `${at}: ${viewport.width} px` })
+          .toMatchObject({
+            textOverlaps: [] as Overlap[],
+            blockOverlaps: [] as Overlap[],
+            clipped: [],
+            outside: [],
+            clockUnderHeader: true,
+          });
+        const result = await page.evaluate(inspect);
+        expect(result.scrollW, `${at}: vodorovný posuvník`).toBe(viewport.width);
+        expect(result.clock.left, `${at}: hodiny vlevo`).toBeGreaterThanOrEqual(8);
+        expect(result.clock.right, `${at}: hodiny vpravo`).toBeLessThanOrEqual(viewport.width - 8);
+        // The hour labels thin out but never vanish.
+        expect(result.ticks.length, `${at}: popisky osy`).toBeGreaterThanOrEqual(2);
+        await expect(page.getByTestId('ribbon-hourly').first()).toBeVisible();
+      }
+    });
+  }
+});
+
 test.describe('Škola na Dnes, ne na kiosku', () => {
   // eslint-disable-next-line no-empty-pattern -- Playwright vyžaduje destrukturaci fixtures
   test.beforeEach(({}, testInfo) => {

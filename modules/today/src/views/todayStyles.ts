@@ -386,4 +386,37 @@ export const todayStyles = `
 .today-desktop.today-watch-on .today-temperature{gap:12px}
 .today-desktop.today-watch-on .today-condition,.today-desktop.today-watch-on .today-station{position:static;margin:0;font-size:17px}
 .today-desktop.today-watch-on .today-hero>.today-summary{margin-left:auto;align-self:center;font-size:18px;color:var(--hb-t2);text-align:right}
+/* Narrow portrait kiosk (phone, small tablet, < 800 px wide): the 800×1280 composition scaled to
+   the width. Clock and temperature follow the content width (container units), the page scrolls
+   instead of stacking cards over each other, long names wrap. Landscape kiosk is untouched. */
+@media (max-width:799px){
+.today-kiosk.today-portrait{display:flex;flex-direction:column;height:auto;min-height:100dvh}
+.today-kiosk.today-portrait .today-content,.today-kiosk.today-portrait.today-busy .today-content{container:today/inline-size;flex:1 0 auto;height:auto;justify-content:safe center;--today-content-gap:20px;padding:20px clamp(16px,5vw,40px) 32px}
+.today-kiosk.today-portrait .today-header{position:static;flex-wrap:wrap;gap:4px 16px;font-size:clamp(18px,5cqi,22px)}
+.today-kiosk.today-portrait.today-calm .today-hero{margin-top:0}
+.today-kiosk.today-portrait .today-hero{gap:4px}
+.today-kiosk.today-portrait .today-clock{font-size:min(220px,36cqi)}
+.today-kiosk.today-portrait.today-busy .today-clock{font-size:min(132px,36cqi)}
+.today-kiosk.today-portrait[data-state-severity=critical] .today-clock{font-size:min(120px,36cqi)}
+.today-kiosk.today-portrait:is(.today-cooking-on,.today-watch-on) .today-clock{font-size:min(96px,36cqi)}
+.today-kiosk.today-portrait.today-night .today-clock{font-size:min(168px,36cqi)}
+.today-kiosk.today-portrait .today-weather{--temp-size:min(112px,22cqi)}
+.today-kiosk.today-portrait.today-busy .today-weather{--temp-size:min(84px,20cqi)}
+.today-kiosk.today-portrait .today-temperature{gap:min(22px,4cqi)}
+.today-kiosk.today-portrait .today-summary{font-size:clamp(22px,6.5cqi,30px)}
+.today-kiosk.today-portrait .hb-presence[data-size='lg'] .hb-presence-list{flex-wrap:wrap;justify-content:center}
+.today-kiosk.today-portrait .today-ribbon-card{padding:16px clamp(12px,3cqi,24px)}
+.today-kiosk.today-portrait .today-home{grid-template-columns:minmax(0,1fr)}
+.today-kiosk.today-portrait :is(.today-meal-name,.today-meal-link,.today-chore-name){white-space:normal;overflow:visible;overflow-wrap:anywhere}
+.today-kiosk.today-portrait .today-chore-kid{flex-wrap:wrap}
+.today-kiosk.today-portrait .today-chips .hb-chip{width:100%}
+}
+@media (max-width:599px){
+.today-kiosk.today-portrait.today-busy .today-hero{flex-direction:column;align-items:center}
+.today-kiosk.today-portrait.today-busy .today-weather{align-items:center;text-align:center}
+.today-kiosk.today-portrait .today-home-tile{flex-direction:column;gap:8px}
+.today-kiosk.today-portrait .today-home-title{width:auto}
+.today-kiosk.today-portrait .today-meal-list{grid-template-columns:minmax(0,1fr)}
+.today-kiosk.today-portrait .today-chips{grid-template-columns:minmax(0,1fr)}
+}
 `;
