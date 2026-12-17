@@ -12,6 +12,15 @@ describe('createMockAdapter', () => {
     expect(stateFromUrl('?state=unknown')).toBe('a');
   });
 
+  it('moves the fixture clock to `at` and keeps the data fresh', () => {
+    const data = createMockAdapter('a', { at: '17:55' }).get();
+    expect(data.now).toBe('2026-10-31T17:55:00+01:00');
+    expect(Date.parse(data.now) - Date.parse(data.ha.updatedAt)).toBe(40_000);
+    expect(data.station.updatedAt).toBe(data.ha.updatedAt);
+    expect(createMockAdapter('a', { at: '25:00' }).get().now).toBe(FIXTURES.a.now);
+    expect(createMockAdapter('a', { at: null }).get().now).toBe(FIXTURES.a.now);
+  });
+
   it('returns fixture data and notifies subscribers', () => {
     const adapter = createMockAdapter('d');
     expect(adapter.get().tomorrow).toBe('Zítra svoz: papír');

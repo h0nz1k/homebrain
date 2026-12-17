@@ -24,11 +24,18 @@ export interface RibbonLabelInput {
 export interface RibbonLabelOptions {
   /** Max px a label may be pushed away from its anchor; beyond that it is shortened or dropped. */
   maxOffset?: number;
+  /**
+   * Label rows available above the axis (narrow ribbons: 2). One row is tried first, shortened
+   * labels next; a second row is used only when one row cannot hold them.
+   */
+  rows?: number;
 }
 export interface RibbonLabelLayout extends RibbonLabelInput {
   left: number;
   width: number;
   text: string;
+  /** 0 = the row next to the axis, 1 = the row above it. */
+  row: number;
 }
 /** Short form of a label: text before the first comma / dot separator / dash ("Déšť od 8:00, pak…" → "Déšť od 8:00"). */
 export function shortRibbonLabel(label: string): string {
@@ -37,13 +44,14 @@ export function shortRibbonLabel(label: string): string {
 
 /**
  * Higher priority wins; output uses pixels, with an eight-pixel label gap.
- * Never ellipsizes: first shortens labels (lowest priority first), then drops the lowest priority label.
+ * Never ellipsizes: first shortens labels (lowest priority first), then moves labels to a second
+ * row (when `rows` allows), then drops the lowest priority label.
  */
 export function layoutRibbonLabels(
   items: readonly RibbonLabelInput[],
   widthPx: number,
   measure: (text: string) => number,
-  { maxOffset = Infinity }: RibbonLabelOptions = {},
+  { maxOffset = Infinity, rows = 1 }: RibbonLabelOptions = {},
 ): RibbonLabelLayout[] {
   if (!Number.isFinite(widthPx) || widthPx <= 0) return [];
   const gap = 8;
@@ -60,16 +68,22 @@ export function layoutRibbonLabels(
     const byPriority = [...candidates].sort(
       (a, b) => (a.priority ?? 0) - (b.priority ?? 0) || b.order - a.order,
     );
-    const place = () => {
-      let edge = 0;
+    // Left to right; each label takes the row where it lands closest to its anchor.
+    const place = (rowCount: number) => {
+      const edges = Array.from({ length: rowCount }, () => 0);
       return [...candidates]
         .sort((a, b) => a.x - b.x || a.order - b.order)
         .map((item) => {
           const text = texts.get(item.id)!;
           const width = measure(text);
-          const left = Math.max(edge, ideal(item, width));
-          edge = left + width + gap;
-          return { ...item, width, left, text };
+          let row = 0;
+          edges.forEach((edge, index) => {
+            if (Math.max(edge, ideal(item, width)) < Math.max(edges[row]!, ideal(item, width)))
+              row = index;
+          });
+          const left = Math.max(edges[row]!, ideal(item, width));
+          edges[row] = left + width + gap;
+          return { ...item, width, left, text, row };
         });
     };
     const fits = (placed: RibbonLabelLayout[]) =>
@@ -79,14 +93,17 @@ export function layoutRibbonLabels(
           item.left + item.width <= widthPx + 0.5 &&
           item.left - ideal(item, item.width) <= maxOffset + 0.5,
       );
-    let placed = place();
-    if (fits(placed)) return placed;
-    for (const item of byPriority) {
-      const short = shortRibbonLabel(item.label);
-      if (short === item.label || !short) continue;
-      texts.set(item.id, short);
-      placed = place();
+    for (let rowCount = 1; rowCount <= Math.max(1, rows); rowCount++) {
+      for (const item of candidates) texts.set(item.id, item.label);
+      let placed = place(rowCount);
       if (fits(placed)) return placed;
+      for (const item of byPriority) {
+        const short = shortRibbonLabel(item.label);
+        if (short === item.label || !short) continue;
+        texts.set(item.id, short);
+        placed = place(rowCount);
+        if (fits(placed)) return placed;
+      }
     }
     candidates.splice(candidates.indexOf(byPriority[0]!), 1);
   }
@@ -136,6 +153,13 @@ const priorities: Record<RibbonItem['kind'], number> = {
   sun: 0,
 };
 const temperatures = new Intl.NumberFormat('cs-CZ', { maximumFractionDigits: 1 });
+/**
+ * The day as one axis: sun gradient, markers and bands with their labels, the bold „now“ label,
+ * fixed hour labels and (unless `slim`) a forecast slot under each of them. Adapts to its measured
+ * width: hour labels thin out (3 → 6 → 9… h), a label colliding with „now“ is hidden, and a
+ * forecast slot is shown only while an hour label (or „now“ within an hour) says when it is.
+ * It only draws what it is given: no data fetching, no scrolling, no interaction.
+ */
 export function DayRibbon({
   start,
   end,
@@ -150,6 +174,9 @@ export function DayRibbon({
   const [width, setWidth] = useState(640);
   const [letterWidth, setLetterWidth] = useState(8);
   const [hourlyInset, setHourlyInset] = useState(48);
+  // Rendered widths of the hour labels, the bold „now“ label and the widest forecast slot
+  // (0 until measured, e.g. in jsdom: then the ribbon keeps its 3-hour grid).
+  const [sizes, setSizes] = useState({ tick: 0, now: 0, hourly: 0 });
   useEffect(() => {
     const element = ref.current;
     if (!element || typeof ResizeObserver === 'undefined') return;
@@ -157,13 +184,27 @@ export function DayRibbon({
       parseFloat(getComputedStyle(element).getPropertyValue('--ribbon-label-size') || '14') * 0.56,
     );
     const measureHourly = () => {
-      const widest = Math.max(
-        0,
-        ...Array.from(element.querySelectorAll<HTMLElement>('.hb-ribbon-hourly')).map(
-          (item) => item.getBoundingClientRect().width,
-        ),
+      const widest = (selector: string) =>
+        Math.ceil(
+          Math.max(
+            0,
+            ...Array.from(element.querySelectorAll<HTMLElement>(selector)).map(
+              (item) => item.getBoundingClientRect().width,
+            ),
+          ),
+        );
+      const hourly = widest('.hb-ribbon-hourly');
+      setHourlyInset(Math.max(24, Math.ceil(hourly / 2)));
+      const next = {
+        tick: widest('[data-testid="ribbon-tick"]'),
+        now: widest('.hb-ribbon-current'),
+        hourly,
+      };
+      setSizes((prev) =>
+        prev.tick === next.tick && prev.now === next.now && prev.hourly === next.hourly
+          ? prev
+          : next,
       );
-      setHourlyInset(Math.max(24, Math.ceil(widest / 2)));
     };
     measureHourly();
     let active = true;
@@ -203,8 +244,9 @@ export function DayRibbon({
       })),
     width,
     (text) => Array.from(text).length * letterWidth,
-    // Wide ribbons keep labels next to their event; narrow (mobile) ones may slide further.
-    { maxOffset: width >= 600 ? 48 : Infinity },
+    // Wide ribbons keep labels next to their event; narrow (mobile) ones may slide further and
+    // stack into a second row instead of dropping a label.
+    { maxOffset: width >= 600 ? 48 : Infinity, rows: width >= 600 ? 1 : 2 },
   );
   const stops: [number, string][] = [
     [sunrise - 0.7, '#0E1628'],
@@ -218,9 +260,22 @@ export function DayRibbon({
     .sort((a, b) => a[0] - b[0])
     .map(([h, c]) => `${c} ${position(h)}%`)
     .join(', ')})`;
+  // Hour labels (and the forecast slots under them) thin out to every 6, 9… hours when the
+  // ribbon is too narrow for every third hour to stay apart.
+  const hourPx = width / (end - start);
+  const minSpacing = Math.max(sizes.tick, sizes.hourly) + 12;
+  const step = [3, 6, 9, 12, 18].find((hours) => hours * hourPx >= minSpacing) ?? 18;
   const ticks: number[] = [];
-  for (let h = Math.ceil(start / 3) * 3; h <= end; h += 3) ticks.push(h);
+  for (let h = Math.ceil(start / 3) * 3; h <= end; h += step) ticks.push(h);
   const px = (h: number) => (position(h) / 100) * width;
+  // A fixed hour label too close to the bold „now“ label is hidden (measured, else 48 px).
+  const nowClearance = sizes.tick && sizes.now ? (sizes.tick + sizes.now) / 2 + 8 : 48;
+  const tickHidden = (h: number) => Math.abs(px(h) - px(now)) < nowClearance;
+  // A forecast slot is read by the hour label above it. Without that label it stays only within
+  // an hour of „now“, where the bold „now“ label stands in for it; on a narrow ribbon the hidden
+  // label may be hours away and the slot would pass for the current weather.
+  const slotLabelled = (h: number) => !tickHidden(h) || Math.abs(h - now) <= 1;
+  const labelRows = Math.max(1, ...labels.map((label) => label.row + 1));
   const isPoint = (item: RibbonItem) => item.kind === 'event' || item.to === undefined;
   // Point markers and hairline bands (e.g. a 15-min waste reminder) are spread apart when they
   // share a time; wider bands (rain, cheap power) stay where they are.
@@ -237,6 +292,7 @@ export function DayRibbon({
       className={`hb-ribbon${slim ? ' hb-ribbon-slim' : ''}`}
       aria-label="Průběh dne"
       data-testid="day-ribbon"
+      data-label-rows={labelRows > 1 ? labelRows : undefined}
       style={{ paddingInline: hourlyInset }}
     >
       <div className="hb-ribbon-inner" ref={ref}>
@@ -248,6 +304,7 @@ export function DayRibbon({
               data-testid="ribbon-label"
               data-id={label.id}
               data-anchor={label.anchor}
+              data-row={label.row || undefined}
               title={label.label}
               style={{
                 left: `${(label.left / width) * 100}%`,
@@ -316,8 +373,7 @@ export function DayRibbon({
             style={{
               left: `${position(h)}%`,
               transform: 'translateX(-50%)',
-              visibility:
-                (Math.abs(position(h) - position(now)) / 100) * width < 48 ? 'hidden' : undefined,
+              visibility: tickHidden(h) ? 'hidden' : undefined,
             }}
           >
             {h}:00
@@ -325,7 +381,7 @@ export function DayRibbon({
         ))}
         {!slim &&
           hourly
-            .filter((hour) => ticks.includes(hour.h))
+            .filter((hour) => ticks.includes(hour.h) && slotLabelled(hour.h))
             .map((hour) => (
               <span
                 key={hour.h}

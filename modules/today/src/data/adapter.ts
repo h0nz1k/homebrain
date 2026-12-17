@@ -12,7 +12,18 @@ export type MockAdapterOptions = {
   wasteSignals?: Signal[];
   /** Dev/e2e only: pretend the last HA update is this many seconds old (stale indicator). */
   haAgeS?: number;
+  /**
+   * Dev/e2e only: local clock time `HH:MM` on the fixture's day (layout checks at several times,
+   * e.g. the ribbon's „now“ label next to a fixed hour). Invalid values keep the fixture's time.
+   */
+  at?: string | null;
 };
+
+/** Moves an ISO instant to `HH:MM` on the same day, keeping its UTC offset. */
+function atTime(iso: string, at: string | null | undefined): string {
+  const match = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(at ?? '');
+  return match ? iso.replace(/T\d\d:\d\d(:\d\d)?/, `T${match[1]}:${match[2]}:00`) : iso;
+}
 
 const STATE_KEYS: StateKey[] = ['a', 'a-night', 'b', 'c', 'd'];
 
@@ -37,6 +48,17 @@ export function createMockAdapter(state: StateKey, opts: MockAdapterOptions = {}
     ...current,
     signals: mergeSignals(current.signals, opts.wasteSignals),
   };
+  const now = atTime(current.now, opts.at);
+  if (now !== current.now) {
+    // Fresh data at the new instant: station and HA were updated 40 s ago.
+    const updatedAt = new Date(Date.parse(now) - 40_000).toISOString();
+    current = {
+      ...current,
+      now,
+      station: { ...current.station, updatedAt },
+      ha: { ...current.ha, updatedAt },
+    };
+  }
   if (opts.haAgeS !== undefined && Number.isFinite(opts.haAgeS))
     current.ha = {
       ...current.ha,
