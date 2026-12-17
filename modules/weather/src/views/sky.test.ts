@@ -81,7 +81,7 @@ describe('lightDaySkyPhoto', () => {
     expect(lightDaySkyPhoto('light', 'day', skyGroup('unknown'), 2)).toBe('sky-light-grey.webp');
   });
 
-  it('paints every photo above only the fallback gradient and disables the hero-wide veil', () => {
+  it('paints one photo above the fallback gradient for the full forecast', () => {
     const groups = ['clear', 'partly', 'grey', 'rain', 'storm'];
     for (const theme of ['light', 'system']) {
       const scope = `[data-theme='${theme}'] .wx-forecast[data-wx-bright]`;
@@ -103,16 +103,12 @@ describe('lightDaySkyPhoto', () => {
     expect(weatherStyles).toContain('sky-light-partly-mobile');
   });
 
-  it('limits the scrim to content and defaults to solid without blur support', () => {
-    const surface = ' :is(.wx-hero-summary,.wx-hw,.wx-ch,.wx-hour-card,.wx-day,.wx-empty)';
-    const summary = ' .wx-hero-summary';
-    const paint = weatherStyles.split(`${surface}{`)[1]?.split('}')[0];
-    const layout = weatherStyles.split(`${summary}{`)[1]?.split('}')[0];
+  it('uses one glass layer over the whole scene, solid without blur support', () => {
+    const paint = weatherStyles.split('.wx-glass{')[1]?.split('}')[0];
+    expect(paint).toContain('inset:0');
     expect(paint).toContain('background:var(--wx-glass)');
     expect(paint).toContain('backdrop-filter:var(--wx-scrim-blur)');
-    expect(layout).toContain('inline-size:fit-content');
-    expect(layout).toContain('padding:12px 16px');
-    expect(layout).toContain('border-radius:22px');
+    expect(weatherStyles.match(/background:var\(--wx-glass\)/g)).toHaveLength(1);
     expect(weatherStyles).toContain('--wx-scrim-alpha:1');
     expect(weatherStyles).toContain('--wx-scrim-blur:none');
     expect(weatherStyles).toContain('@media (prefers-reduced-transparency:no-preference)');

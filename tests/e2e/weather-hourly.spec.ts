@@ -566,7 +566,13 @@ for (const theme of ['light', 'dark']) {
       await expect(day).toHaveAttribute('aria-pressed', 'true');
       await expect(hours).toHaveCount(14);
       await expect(detail.locator('strong')).toHaveText('Teď');
-      await card.getByRole('button', { name: 'Zpět na Teď' }).click();
+      const reset = card.locator('header').getByRole('button', { name: 'Zpět na Teď' });
+      await expect(page.getByRole('button', { name: /zpět na teď/i })).toHaveCount(1);
+      await reset.click();
+      await expect(title).toHaveText('Po hodinách · příštích 24 h');
+      await expect(first).toHaveAttribute('aria-pressed', 'true');
+      await expect(page.getByTestId('weather-sky-moment')).toHaveText('Obloha: teď');
+      await expect(reset).toHaveCount(0);
       await expect(hours).toHaveCount(24);
       await expect(day).toHaveAttribute('aria-pressed', 'false');
       await expect(first).toBeFocused();

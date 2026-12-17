@@ -135,7 +135,7 @@ test('Počasí: fotka oblohy ve světlém dni, jinak dnešní přechod', async (
   expect(
     await page.evaluate(() => matchMedia('(prefers-reduced-transparency:reduce)').matches),
   ).toBe(true);
-  const scrim = page.locator('.wx-hero-summary');
+  const scrim = page.locator('.wx-sky > .wx-glass');
   await expect(scrim).toHaveCSS('background-color', 'rgb(10, 20, 36)');
   await expect(scrim).toHaveCSS('backdrop-filter', 'none');
   results.push(...(await measure(page, 'storm-omezená-průhlednost', 1440)));
@@ -225,6 +225,28 @@ async function expectPhotoLayers(page: Page, narrow: boolean) {
 /** The block is taller than the phone. Keep the sticky shell out of locator captures only. */
 const staticShell = '.hb-topbar { position: static !important }';
 
+test('Počasí: obloha zůstává plná až pod poslední řádek deseti dnů', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: 'light' });
+  await page.goto('/homebrain-pocasi?weatherat=2026-12-23T22:00:00Z&sky=clear&theme=light');
+  const block = page.getByTestId('weather-forecast');
+  const sky = block.locator('.wx-sky');
+  const days = block.locator('.wx-days');
+  await expect(block).toHaveAttribute('data-sky', 'night-clear');
+  await expect(days.locator('.wx-day')).toHaveCount(10);
+  await page.evaluate(() => document.fonts.ready);
+  const layer = (await sky.boundingBox())!;
+  const row = (await days.boundingBox())!;
+  expect(layer.y).toBeLessThanOrEqual(row.y);
+  expect(layer.y + layer.height).toBeGreaterThanOrEqual(row.y + row.height);
+  // A full-height element can still fade behind the tiles. Check its rendered mask stop too.
+  const mask = await sky.evaluate((el) => getComputedStyle(el).maskImage);
+  const fade = Number(mask.match(/calc\(100% - ([\d.]+)px\)/)?.[1]);
+  expect(fade, mask).toBeGreaterThanOrEqual(80);
+  expect(layer.y + layer.height - fade).toBeGreaterThanOrEqual(row.y + row.height);
+  if (page.viewportSize()!.width <= 760)
+    await expect(days).toHaveCSS('mask-image', /^linear-gradient/);
+});
+
 test('Teď a dál: souvislá obloha a kontrast každého řádku', async ({ page }, info) => {
   test.skip(info.project.name !== 'desktop', 'viewport se nastavuje v testu');
   test.setTimeout(480_000);
@@ -287,7 +309,7 @@ test('Teď a dál: souvislá obloha a kontrast každého řádku', async ({ page
         else expect(await scroll.evaluate((el) => el.scrollLeft)).toBe(0);
         await expect(columns.nth(5)).toHaveAttribute('aria-pressed', 'true');
         // The header sky follows the picked storm hour (#228) and says so.
-        await expect(block.getByTestId('weather-sky-moment')).toHaveText('Obloha: dnes 19:00Teď');
+        await expect(block.getByTestId('weather-sky-moment')).toHaveText('Obloha: dnes 19:00');
         await expect(block).toHaveAttribute('data-sky', /-storm$/);
         expect(first!.x - (await sky.boundingBox())!.x).toBeCloseTo(
           await scroll.evaluate((el) => el.scrollLeft),
@@ -303,8 +325,9 @@ test('Teď a dál: souvislá obloha a kontrast každého řádku', async ({ page
       const colors = await block.evaluate((root) => {
         const style = (selector: string) => getComputedStyle(root.querySelector(selector)!);
         return {
-          // Header, hours and detail share the hourly card's pane of glass.
-          glass: ['.wx-hero-summary', '.wx-hour-card', '.wx-daily > .wx-ch', '.wx-day'].map(
+          // Only the shared pane paints a background, including behind the day tiles.
+          glass: style('.wx-glass').backgroundColor,
+          sections: ['.wx-hero-summary', '.wx-hour-card', '.wx-daily > .wx-ch', '.wx-day'].map(
             (sel) => style(sel).backgroundColor,
           ),
           temperature: [
@@ -314,7 +337,8 @@ test('Teď a dál: souvislá obloha a kontrast každého řádku', async ({ page
           ],
         };
       });
-      expect(new Set(colors.glass).size).toBe(1);
+      expect(colors.glass).not.toBe('rgba(0, 0, 0, 0)');
+      expect([...new Set(colors.sections)]).toEqual(['rgba(0, 0, 0, 0)']);
       expect(new Set(colors.temperature).size).toBe(1);
       expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
       if (OUT) {
@@ -393,10 +417,13 @@ test('Počasí: Měsíc v noci a obloha podle zvolené hodiny a dne', async ({ p
         const block = page.getByTestId('weather-forecast');
         const hero = block.getByTestId('weather-hero');
         const moon = block.getByTestId('weather-moon');
-        const badge = block.getByTestId('weather-sky-moment');
+        const badge = hero.getByTestId('weather-sky-moment');
+        const reset = block
+          .getByTestId('weather-hourly')
+          .getByRole('button', { name: 'Zpět na Teď' });
         const temp = await page.getByTestId('weather-now-temp').textContent();
         await expect(block).toHaveAttribute('data-sky', sky);
-        await expect(badge).toHaveCount(0);
+        await expect(badge).toHaveText('Obloha: teď');
         if (fraction == null) await expect(moon).toHaveCount(0);
         else {
           await expect(moon).toBeVisible();
@@ -432,14 +459,12 @@ test('Počasí: Měsíc v noci a obloha podle zvolené hodiny a dne', async ({ p
           const column = block.locator('.wx-hour-column[aria-label^="zítra 14:00"]');
           await column.click();
           await expect(column).toHaveAttribute('aria-pressed', 'true');
-          await expect(badge).toHaveText('Obloha: zítra 14:00Teď');
+          await expect(badge).toHaveText('Obloha: zítra 14:00');
           await expect(block).toHaveAttribute('data-sky', /^(day|low)-/);
           await expect(block).toHaveAttribute('data-wx-moment', 'picked');
           await expect(moon).toHaveAttribute('data-hidden', 'true');
           await expect(column).toHaveAttribute('data-sky', (await block.getAttribute('data-sky'))!);
-          const now = (await badge
-            .getByRole('button', { name: 'Obloha zpět na Teď' })
-            .boundingBox())!;
+          const now = (await reset.boundingBox())!;
           expect(Math.min(now.width, now.height)).toBeGreaterThanOrEqual(44);
           // Measured values stay "now": same temperature, still the night icon and sentence.
           await expect(page.getByTestId('weather-now-temp')).toHaveText(temp!);
@@ -447,12 +472,14 @@ test('Počasí: Měsíc v noci a obloha podle zvolené hodiny a dne', async ({ p
         }
         if (state === 'vyber-den') {
           await block.getByTestId('weather-10d').getByRole('button').nth(2).click();
-          await expect(badge).toHaveText('Obloha: ne 12:00Teď');
+          await expect(badge).toHaveText('Obloha: ne 12:00');
+          await expect(block.getByRole('button', { name: /zpět na teď/i })).toHaveCount(1);
+          await expect(reset).toBeVisible();
           await expect(block).toHaveAttribute('data-sky', /^(day|low)-/);
         }
         if (state === 'zpet-ted') {
-          await badge.getByRole('button', { name: 'Obloha zpět na Teď' }).click();
-          await expect(badge).toHaveCount(0);
+          await reset.click();
+          await expect(badge).toHaveText('Obloha: teď');
           await expect(block).toHaveAttribute('data-sky', sky);
           await expect(block).toHaveAttribute('data-wx-moment', 'now');
           await expect(moon).not.toHaveAttribute('data-hidden');
@@ -463,8 +490,10 @@ test('Počasí: Měsíc v noci a obloha podle zvolené hodiny a dne', async ({ p
         }
         // Reduced motion swaps the sky at once.
         expect(
-          await page.locator('.wx').evaluate((el) => getComputedStyle(el).transitionDuration),
-        ).toMatch(/^0s/);
+          await block
+            .locator('.wx-sky')
+            .evaluate((el) => getComputedStyle(el, '::before').animationName),
+        ).toBe('none');
         if (width === 390)
           expect(
             await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
@@ -482,14 +511,16 @@ test('Počasí: Měsíc v noci a obloha podle zvolené hodiny a dne', async ({ p
       }
     }
   }
-  // Without reduced motion the sky cross-fades in at most 400 ms.
-  await page.emulateMedia({ reducedMotion: 'no-preference' });
-  await page.reload();
-  const durations = await page
-    .locator('.wx')
-    .evaluate((el) => getComputedStyle(el).transitionDuration.split(/,\s*/).map(parseFloat));
-  expect(Math.max(...durations)).toBeGreaterThan(0);
-  expect(Math.max(...durations)).toBeLessThanOrEqual(0.4);
+  // Check the duration on the animated photo itself, including its composited opacity.
+  await page.emulateMedia({ reducedMotion: 'no-preference', colorScheme: 'light' });
+  await page.goto('/homebrain-pocasi?weather=unified&theme=light');
+  const fade = await page.locator('.wx-sky').evaluate((el) => {
+    const style = getComputedStyle(el, '::before');
+    return { name: style.animationName, duration: parseFloat(style.animationDuration) };
+  });
+  expect(fade.name).toBe('wx-fade');
+  expect(fade.duration).toBeGreaterThan(0);
+  expect(fade.duration).toBeLessThanOrEqual(0.4);
   if (MOON_OUT) writeFileSync(`${MOON_OUT}/contrast.json`, JSON.stringify(results, null, 2) + '\n');
   const failed = results.filter((r) => r.ratio < r.min);
   expect(failed, JSON.stringify(failed, null, 2)).toEqual([]);
@@ -606,7 +637,7 @@ async function measure(
   const now =
     (await page.getByTestId('weather-forecast').getAttribute('data-wx-moment')) !== 'picked';
   if (full && width === 390 && SCENARIOS.includes(group) && now) {
-    // At x=6 the phone gutter has neither glass nor labels. A full-range linear
+    // At x=6 the shared glass has no labels. A full-range linear
     // fade over 250px changes a channel by about 10 per 10px, plus raster rounding.
     const from = Math.max(...probes.filter((p) => p.part === 'výstrahy').map((p) => p.rect.top));
     const to = Math.min(...probes.filter((p) => p.part === 'hodiny').map((p) => p.rect.bottom));

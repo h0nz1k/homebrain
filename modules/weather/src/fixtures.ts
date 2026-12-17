@@ -1,4 +1,5 @@
 import { CHMI_PALETTE } from './views/radarRender.js';
+import { pragueDate } from './views/sky.js';
 import type {
   BlendPoint,
   CategoricalScore,
@@ -127,6 +128,7 @@ export function buildMockSnapshot(
   const storm = scenario === 'storm';
   const frost = scenario === 'frost';
   const frostShift = (h: number) => (frost ? 7 + (h >= 29 ? 3.2 + (h - 29) * 0.35 : 0) : 0);
+  const forecastTemp = (ms: number, h: number) => round(baseTemp(ms, now) + 0.1 - frostShift(h));
   const models: ModelSeries[] = unavailable
     ? []
     : MODELS.map(([id, label, detail, offset, horizon], i) => ({
@@ -157,7 +159,7 @@ export function buildMockSnapshot(
         const ms = start + h * 3600000;
         const temps = models.map((m) => m.points[h]?.t2m).filter((v): v is number => v != null);
         const sorted = [...temps].sort((a, b) => a - b);
-        const t2m = round(baseTemp(ms, now) + 0.1 - frostShift(h));
+        const t2m = forecastTemp(ms, h);
         // Two synthetic snow showers: visible at the start and at Sunday 15:00 in Prague.
         const snow = frost && (h === 2 || h === 29);
         const precip = frost ? (snow ? 0.5 : 0) : calm ? 0 : basePrecip(ms, now);
@@ -206,11 +208,28 @@ export function buildMockSnapshot(
           ...(isStripScenario(scenario) ? stripHour(scenario, h) : null),
         };
       });
+  // The clock preview can end mid-day. Finish that local day on the same synthetic curve
+  // for its daily extremes only, without extending the 49 samples offered to the strip.
+  const dayStart = Date.parse(pragueDate(now));
+  const calmTemps = new Map<string, number[]>();
+  if (calm) {
+    const through = pragueDate(Date.parse(hourly.at(-1)!.t));
+    for (let h = 0; ; h++) {
+      const ms = start + h * 3_600_000;
+      const date = pragueDate(ms);
+      if (date > through) break;
+      const temps = calmTemps.get(date) ?? [];
+      temps.push(forecastTemp(ms, h));
+      calmTemps.set(date, temps);
+    }
+  }
   const daily: DailyPoint[] = unavailable
     ? []
     : Array.from({ length: 10 }, (_, d) => {
-        const tmax = round(11 - d * 0.6 + (d % 3) * 0.8);
-        const tmin = round(3.5 - d * 0.5 + (d % 2) * 1.2);
+        const date = iso(dayStart + d * 86400000).slice(0, 10);
+        const temps = d > 0 && calmTemps.get(date);
+        const tmax = temps ? Math.max(...temps) : round(11 - d * 0.6 + (d % 3) * 0.8);
+        const tmin = temps ? Math.min(...temps) : round(3.5 - d * 0.5 + (d % 2) * 1.2);
         const spread = 0.6 + d * 0.45;
         const pop = calm ? 0.05 : [0.65, 0.85, 0.3, 0.1, 0.05, 0.15, 0.45, 0.6, 0.35, 0.2][d]!;
         const conds: Condition[] = [
@@ -226,7 +245,7 @@ export function buildMockSnapshot(
           'partly',
         ];
         return {
-          date: iso(now + 2 * 3600000 + d * 86400000).slice(0, 10),
+          date,
           tmax,
           tmin,
           tmax_lo: round(tmax - spread),
