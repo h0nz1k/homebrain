@@ -361,6 +361,7 @@ for (const theme of ['light', 'dark']) {
           gradient: getComputedStyle(tint).backgroundImage,
           mask: getComputedStyle(tint).maskImage,
           behind: Boolean(tint.compareDocumentPosition(chart) & Node.DOCUMENT_POSITION_FOLLOWING),
+          skyBottom: sky.bottom,
           covers:
             sky.top <= cols[0]!.getBoundingClientRect().top &&
             sky.bottom >= plot.bottom &&
@@ -375,6 +376,9 @@ for (const theme of ['light', 'dark']) {
         };
       });
       expect(night.covers).toBe(true);
+      // The night tint must cover the plot but stop before the selected hour's detail.
+      expect(night.skyBottom).toBeLessThanOrEqual((await detail.boundingBox())!.y);
+      await expect(scroll).toHaveCSS('overflow-y', 'hidden');
       expect(night.behind).toBe(true);
       expect(night.groups).toContain(
         await page.getByTestId('weather-hero').getAttribute('data-sky'),

@@ -423,7 +423,7 @@ ${theme === 'system' ? '}' : ''}
 .wx-hour-card{
   position:relative;container-type:inline-size;display:flex;flex-direction:column;
   --wx-hour-gutter:16px;--wx-hour-inset:14px;--wx-hour-tile:90px;--wx-hour-plot:112px;
-  --wx-hour-above:176px;--wx-hour-below:176px;--wx-detail-height:48px;
+  --wx-hour-above:176px;
   --wx-hour-hairline:color-mix(in srgb,var(--wx-accent) 55%,transparent)
 }
 .wx-hour-card>.wx-ch,.wx-hour-card>.wx-empty,.wx-hour-detail{position:relative;z-index:1}
@@ -453,22 +453,22 @@ ${theme === 'system' ? '}' : ''}
 .wx-hour-scroll{overflow-x:auto;overflow-y:hidden;scrollbar-width:none;overscroll-behavior-x:contain;scroll-snap-type:x mandatory}
 .wx-hour-scroll::-webkit-scrollbar{display:none}
 
-/* Only the sky extends behind the header and detail. The chart and sky share the tile centres. */
-.wx-hour-viewport{margin-block:calc(-1 * var(--wx-hour-above)) calc(-1 * var(--wx-hour-below))}
+/* Extend the sky behind the header only. The scroll clip ends at the plot, above the detail. */
+.wx-hour-viewport{margin-block-start:calc(-1 * var(--wx-hour-above))}
 .wx-hour-scroll{scroll-padding-inline:var(--wx-hour-inset)}
 .wx-hour-track{
   position:relative;display:grid;grid-template-columns:repeat(var(--wx-hour-count),minmax(var(--wx-hour-step),1fr));
-  width:max-content;min-width:100%;padding:var(--wx-hour-above) var(--wx-hour-inset) var(--wx-hour-below)
+  width:max-content;min-width:100%;padding:var(--wx-hour-above) var(--wx-hour-inset) 0
 }
 /* Keep the picked scene dominant even when the visible hours start at midnight. */
 .wx-forecast[data-wx-moment='picked']{--wx-wash:.68}
-/* Ramp from the hero's glass to the hourly colours, then back to the same glass by the
-   bottom of the detail. Soften the track ends, including when all hours fit the viewport. */
+/* Fade back to the shared glass within the final 8px of the plot. Keep the horizontal
+   ends soft even when all hours fit the viewport. */
 .wx-hour-sky{
   --wx-column-width:calc((100% - 2 * var(--wx-hour-inset)) / var(--wx-hour-count));
   position:absolute;pointer-events:none;inset:0;background:var(--wx-hours-dark);
   --wx-vertical:linear-gradient(transparent calc(var(--wx-hour-above) - 24px),#000 calc(var(--wx-hour-above) + 72px),
-    #000 calc(100% - var(--wx-hour-below) - 18px),transparent calc(100% - var(--wx-hour-below) + var(--wx-detail-height)));
+    #000 calc(100% - 8px),transparent);
   --wx-ends:linear-gradient(90deg,transparent,#000 24px,#000 calc(100% - 24px),transparent);
   -webkit-mask-image:var(--wx-vertical),var(--wx-ends);-webkit-mask-composite:source-in;
   mask-image:var(--wx-vertical),var(--wx-ends);mask-composite:intersect;opacity:calc(.78 * var(--wx-wash,1))
@@ -501,7 +501,7 @@ ${theme === 'system' ? '}' : ''}
 .wx-hour-column:focus-visible .wx-hour-tile{outline:2px solid var(--wx-ink);outline-offset:-4px}
 @media (hover:hover){.wx-hour-column:hover:not([aria-pressed='true']) .wx-hour-tile{background:var(--wx-pill)}}
 /* Labels near either end of the track must never widen the scroll area. */
-.wx-hour-chart{position:absolute;inset:auto var(--wx-hour-inset) var(--wx-hour-below);height:var(--wx-hour-plot);pointer-events:none;overflow-x:clip}
+.wx-hour-chart{position:absolute;inset:auto var(--wx-hour-inset) 0;height:var(--wx-hour-plot);pointer-events:none;overflow-x:clip}
 .wx-hour-chart svg{position:relative;display:block;width:100%;height:100%}
 .wx-hour-sun{fill:none;vector-effect:non-scaling-stroke;stroke:var(--wx-sun);stroke-opacity:.6;stroke-dasharray:2 3}
 .wx-hour-sun-label{position:absolute;z-index:1;transform:translateX(-50%);font-size:11px;line-height:16px;font-weight:650;font-variant-numeric:tabular-nums;white-space:nowrap;color:#ffe7a8;background:#121a2e;border-radius:999px;padding:0 6px}
@@ -519,7 +519,7 @@ ${theme === 'system' ? '}' : ''}
 .wx-hour-zero-level{position:absolute;inset-inline:0;transform:translateY(calc(-100% - 1px));display:flow-root}
 .wx-hour-zero-label{position:sticky;left:max(2px,var(--wx-hour-fade-left));display:table;margin-left:2px;color:#fff}
 /* Detail row: time, then three fixed slots with a glyph each (temperature, wind, precipitation). */
-.wx-hour-detail{display:flex;align-items:center;flex-wrap:wrap;gap:3px 18px;min-height:var(--wx-detail-height);font-size:13px;line-height:1.4;font-variant-numeric:tabular-nums}
+.wx-hour-detail{display:flex;align-items:center;flex-wrap:wrap;gap:3px 18px;min-height:48px;font-size:13px;line-height:1.4;font-variant-numeric:tabular-nums}
 .wx-hour-detail>strong{font-weight:650}
 .wx-hour-slot{display:inline-flex;align-items:center;gap:5px;min-width:0;white-space:nowrap}
 .wx-hour-slot svg{width:16px;height:16px;flex:none;fill:none;stroke:var(--wx-ink2);stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
