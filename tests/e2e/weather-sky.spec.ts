@@ -11,6 +11,7 @@ const LOW = '2026-10-31T14:30:00Z';
 const GROUPS = [
   { sky: 'clear', group: 'clear', file: 'sky-light-clear' },
   { sky: 'partly', group: 'partly', file: 'sky-light-partly' },
+  { sky: 'fog', group: 'fog', file: 'sky-light-grey' },
   { sky: 'cloudy', group: 'grey', file: 'sky-light-grey' },
   { sky: 'rain', group: 'rain', file: 'sky-light-rain' },
   { sky: 'thunder', group: 'storm', file: 'sky-light-storm' },
@@ -143,6 +144,57 @@ test('Počasí: fotka oblohy ve světlém dni, jinak dnešní přechod', async (
 
   const failed = results.filter((r) => r.ratio < r.min);
   expect(failed, JSON.stringify(failed, null, 2)).toEqual([]);
+});
+
+/** Exercise the real composite, including the photo animation, secondary ink and night columns. */
+test('Fog stays readable through winter afternoons and daylight', async ({ page }) => {
+  test.setTimeout(180_000);
+  const width = page.viewportSize()!.width;
+  const results: ProbeResult[] = [];
+  for (const theme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme: theme, reducedMotion: 'no-preference' });
+    for (const [phase, sky, at] of [
+      ['day', 'fog', '2026-06-21T11:00:00Z'],
+      ['low', 'fog', '2026-12-17T13:00:00Z'],
+      ['low', 'overcast', '2026-12-17T13:00:00Z'],
+    ] as const) {
+      const group = sky === 'fog' ? 'fog' : 'grey';
+      const scene = `${phase}-${group}`;
+      const block = page.getByTestId('weather-forecast');
+      await page.goto(`/homebrain-pocasi?weatherat=${at}&sky=${sky}&theme=${theme}`);
+      await expect(block).toHaveAttribute('data-sky', scene);
+      await expect(page.getByTestId('weather-hero')).toHaveAttribute('data-sky', scene);
+      await expect(block.locator('.wx-hour-column').first()).toHaveAttribute('data-sky', scene);
+      await page.evaluate(() => document.fonts.ready);
+      const bg = await beforeImage(page);
+      if (theme === 'light') {
+        expect(bg).toContain('sky-light-grey');
+        expect(await naturalWidth(page, bg)).toBeGreaterThan(0);
+        const opacity = await page.locator('.wx-sky').evaluate(async (el) => {
+          await Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished));
+          return Number(getComputedStyle(el, '::before').opacity);
+        });
+        expect(opacity).toBe(group === 'fog' ? 0.22 : 1);
+      } else {
+        expect(bg).toBe('none');
+      }
+      const label = `${theme}-${scene}`;
+      results.push(...(await measure(page, label, width)));
+      const rows = await measure(page, label, width, true);
+      for (const part of ['souhrn', 'hodiny', 'teploty', 'detail', 'dny'])
+        expect(
+          rows.some((r) => r.part === part),
+          `${label} ${part}`,
+        ).toBe(true);
+      results.push(...rows);
+    }
+  }
+  if (OUT) {
+    mkdirSync(OUT, { recursive: true });
+    writeFileSync(`${OUT}/fog-contrast-${width}.json`, JSON.stringify(results, null, 2) + '\n');
+  }
+  const failed = results.filter((r) => r.ratio < r.min);
+  expect(failed, JSON.stringify(failed.slice(0, 12))).toEqual([]);
 });
 
 async function openSky(
