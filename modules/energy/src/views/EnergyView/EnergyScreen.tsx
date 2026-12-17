@@ -7,7 +7,9 @@ import type { Comparison } from '../../compare.js';
 import type { EnergyHistory, EnergyModel } from '../../contract.js';
 import type { InvoiceList } from '../../invoices.js';
 import { PV_FORECAST_NONE, pvUsable, type PvForecast } from '../../pvForecast.js';
+import type { PvWatch } from '../../pvWatch.js';
 import { energySignals } from '../../signals.js';
+import { PvWatchCard } from '../PvWatchCard.js';
 import { CompareCard } from '../CompareCard.js';
 import { EnergyFlowHero } from '../EnergyFlowHero.js';
 import { AppliancesCard } from './AppliancesCard.js';
@@ -30,6 +32,8 @@ export function EnergyScreen({
   invoices = null,
   invoiceList = null,
   offers = null,
+  pvWatch = null,
+  kiosk = false,
 }: {
   model: EnergyModel;
   /** Energie „Faktury“ card (needs the connection; absent in pure screen tests). */
@@ -38,6 +42,10 @@ export function EnergyScreen({
   invoiceList?: InvoiceList | null;
   /** Energie „Srovnání nabídek“ card (needs the connection). */
   offers?: ReactNode;
+  /** Backend PV-watch panel. Absent or stale input stays out of the signals. */
+  pvWatch?: PvWatch | null;
+  /** Kiosk shows signals only; the status card stays on the full Energie page. */
+  kiosk?: boolean;
   cost?: CostView | null;
   comparison?: Comparison;
   history: EnergyHistory;
@@ -49,14 +57,14 @@ export function EnergyScreen({
   const pvTodayKwh = pvUsable(pv) ? pv.days[localParts(model.now, model.timeZone).day] : undefined;
   const signals = useMemo(
     () => [
-      ...energySignals(model, history),
+      ...energySignals(model, history, {}, pvWatch),
       ...applianceSignals(
         Object.fromEntries(appliances.map((a) => [a.slot, a.cycle])),
         model.now,
         model.timeZone,
       ),
     ],
-    [model, history, appliances],
+    [model, history, appliances, pvWatch],
   );
   const t = model.today;
   const interval = model.price.intervalMinutes;
@@ -96,6 +104,7 @@ export function EnergyScreen({
         phaseHistory={phaseHistory}
         thermalHistory={thermalHistory}
       />
+      {!kiosk && pvWatch && <PvWatchCard watch={pvWatch} />}
       {signals.length > 0 && (
         <ul className="en-signals" aria-label="Postřehy" data-testid="energy-signals">
           {signals.map((s) => (

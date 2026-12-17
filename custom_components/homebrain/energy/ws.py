@@ -7,7 +7,7 @@ from typing import Any
 
 import voluptuous as vol
 from homeassistant.components import websocket_api
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import Unauthorized
 from homeassistant.util import dt as dt_util
 
@@ -17,6 +17,23 @@ from ..roles import ENERGY_DETAIL_ROLES, entry_roles, require_dnes_access, resol
 from .compare import Tariff, compare_periods, parse_hdo_schedule, statistic_ids
 
 COMPARE_CACHE_S = 900
+
+
+@websocket_api.websocket_command({vol.Required("type"): "homebrain/energy/pv_watch"})
+@require_dnes_access
+@callback
+def websocket_pv_watch(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Read-only PV watch panel. Every signed-in HomeBrain role may read it.
+
+    Does not call a service and does not include entity ids.
+    """
+    watcher = hass.data.get(DOMAIN, {}).get("pv_watch")
+    if watcher is None:
+        connection.send_result(msg["id"], {"enabled": False, "rules": [], "updated_at": None})
+        return
+    connection.send_result(msg["id"], watcher.snapshot())
 
 
 @websocket_api.websocket_command({vol.Required("type"): "homebrain/energy/pv_forecast"})

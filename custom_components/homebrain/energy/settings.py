@@ -95,6 +95,108 @@ OPTIONS = {
         1000,
         0.01,
     ),
+    "pv_watch_day_elevation": (
+        "Hlídání výroby",
+        "Výška slunce pro hlídání",
+        "°",
+        (
+            "Od jaké výšky slunce se hlídá, že elektrárna vyrábí.",
+            "Pod touto výškou je tma nebo úsvit a nulový výkon není závada. "
+            "V zimě bývá polední slunce nízko, proto výchozích 10 °.",
+        ),
+        0,
+        40,
+        1,
+    ),
+    "pv_watch_min_power_w": (
+        "Hlídání výroby",
+        "Minimální výkon",
+        "W",
+        (
+            "Výkon, pod kterým se výroba bere jako zastavená.",
+            "Krátký propad se nehlásí. Hláška vznikne, až výkon zůstane pod touto "
+            "hranicí po celou dobu z následujícího řádku.",
+        ),
+        1,
+        500,
+        1,
+    ),
+    "pv_watch_low_minutes": (
+        "Hlídání výroby",
+        "Jak dlouho smí výroba chybět",
+        "min",
+        (
+            "Jak dlouho musí výkon zůstat pod minimem, než vznikne hláška.",
+            "Kratší výpadek, například mrak, se nehlásí. Hláška zmizí, až výkon "
+            "vydrží nad minimem čtvrt hodiny.",
+        ),
+        15,
+        240,
+        5,
+    ),
+    "pv_watch_string_low_w": (
+        "Hlídání výroby",
+        "Tichý řetězec",
+        "W",
+        (
+            "Výkon, pod kterým je jeden řetězec považovaný za tichý.",
+            "Platí jen když jsou navázané oba řetězce. Samo o sobě to hlášku nespustí, "
+            "druhý řetězec musí zároveň vyrábět.",
+        ),
+        0,
+        50,
+        1,
+    ),
+    "pv_watch_string_high_w": (
+        "Hlídání výroby",
+        "Druhý řetězec vyrábí",
+        "W",
+        (
+            "Výkon druhého řetězce, od kterého se tichý řetězec hlásí.",
+            "Nestejné řetězce (stín, jiná orientace) se nehlásí, dokud jeden téměř "
+            "nevyrábí a druhý ano.",
+        ),
+        20,
+        5000,
+        10,
+    ),
+    "pv_watch_string_minutes": (
+        "Hlídání výroby",
+        "Jak dlouho smí řetězec mlčet",
+        "min",
+        (
+            "Jak dlouho musí být jeden řetězec tichý a druhý vyrábět.",
+            "Kratší rozdíl, třeba stín od komína, se nehlásí.",
+        ),
+        10,
+        240,
+        5,
+    ),
+    "pv_watch_stale_minutes": (
+        "Hlídání výroby",
+        "Stáří dat",
+        "min",
+        (
+            "Po jaké době bez nové zprávy se data berou jako chybějící.",
+            "Počítá se jen ve dne. Krátký výpadek po restartu integrace se nehlásí.",
+        ),
+        5,
+        180,
+        5,
+    ),
+    "pv_watch_nodata_minutes": (
+        "Hlídání výroby",
+        "Jak dlouho smí data chybět",
+        "min",
+        (
+            "Jak dlouho musí data chybět, než vznikne hláška.",
+            "V noci se chybějící data nehlásí. Rozsvícená hláška přes noc zůstane, "
+            "dokud data znovu nepřijdou.",
+        ),
+        5,
+        180,
+        5,
+    ),
 }
 # Binding rows: key, section, label, fallback unit, (visible summary, tooltip help).
 BINDINGS = [
@@ -351,6 +453,17 @@ BINDINGS = [
         ),
     ),
 ]
+WATCH_DEFAULTS = {
+    "pv_watch_day_elevation": 10,
+    "pv_watch_min_power_w": 20,
+    "pv_watch_low_minutes": 60,
+    "pv_watch_string_low_w": 5,
+    "pv_watch_string_high_w": 100,
+    "pv_watch_string_minutes": 45,
+    "pv_watch_stale_minutes": 15,
+    "pv_watch_nodata_minutes": 30,
+}
+NOTIFY_RECIPIENT_KEY = "pv_watch_notify_recipient"
 HELPERS = frozenset(
     {
         "energy_main_breaker",
@@ -404,6 +517,8 @@ def snapshot(hass: HomeAssistant, entry: Any, admin: bool) -> dict[str, Any]:
     options = entry.options.get(OPTION_KEY) or {}
     for key, (section, label, unit, (summary, explanation), lo, hi, step) in OPTIONS.items():
         value = finite(options.get(key))
+        if value is None and key in WATCH_DEFAULTS:
+            value = float(WATCH_DEFAULTS[key])
         assumed = value is None and key in {"pv_tilt", "pv_azimuth"}
         if assumed:
             value = DEFAULT_TILT if key == "pv_tilt" else DEFAULT_AZIMUTH
@@ -424,6 +539,27 @@ def snapshot(hass: HomeAssistant, entry: Any, admin: bool) -> dict[str, Any]:
                 **_where(admin, True, "HomeBrain"),
             )
         )
+    recipient = str(options.get(NOTIFY_RECIPIENT_KEY) or "").strip()
+    rows.append(
+        dict(
+            key=NOTIFY_RECIPIENT_KEY,
+            kind="text",
+            section="Hlídání výroby",
+            label="Kam poslat upozornění",
+            unit="",
+            summary="Příjemce upozornění, když elektrárna přestane vyrábět.",
+            explanation=(
+                "Prázdné pole nechá hlášku jen v aplikaci. Vyplňte příjemce, kterého "
+                "zná služba upozornění HomeBrain. Na střídač se nic nezapisuje."
+            ),
+            value=recipient,
+            editable=admin,
+            min=None,
+            max=None,
+            step=None,
+            **_where(admin, True, "HomeBrain"),
+        )
+    )
     rows.append(
         dict(
             key="performance_ratio",
@@ -555,7 +691,7 @@ async def websocket_settings_get(hass, connection, msg):
     {
         vol.Required("type"): "homebrain/energy/settings/set",
         vol.Required("key"): str,
-        vol.Required("value"): vol.Any(int, float),
+        vol.Required("value"): vol.Any(int, float, str),
     }
 )
 @websocket_api.require_admin
@@ -569,6 +705,21 @@ async def websocket_settings_set(hass, connection, msg):
     row = next((r for r in snapshot(hass, entry, True)["rows"] if r["key"] == msg["key"]), None)
     if row is None or not row["editable"]:
         connection.send_error(msg["id"], "not_allowed", "Toto nastavení zde nelze měnit.")
+        return
+    if msg["key"] == NOTIFY_RECIPIENT_KEY:
+        raw = msg["value"]
+        if not isinstance(raw, str) or any(ch in raw for ch in "\n\r\t") or len(raw.strip()) > 80:
+            connection.send_error(msg["id"], "invalid_value", "Příjemce má nejvýše 80 znaků.")
+            return
+        value = raw.strip()
+        hass.config_entries.async_update_entry(
+            entry,
+            options={
+                **entry.options,
+                OPTION_KEY: {**entry.options.get(OPTION_KEY, {}), NOTIFY_RECIPIENT_KEY: value},
+            },
+        )
+        connection.send_result(msg["id"], snapshot(hass, entry, True))
         return
     try:
         value = validate_write(row, msg["value"])

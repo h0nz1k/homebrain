@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { ModuleViewProps } from '@homebrain/ha-client';
+import { parsePvWatch, type PvWatch } from '../../pvWatch.js';
 import { EmptyState, SegmentedControl } from '@homebrain/ui';
 import { adaptEnergyEntities, selectEnergyEntityIds } from '../../adapter.js';
 import { useEnergyInvoiceList } from '../../useEnergyInvoiceList.js';
@@ -28,6 +29,27 @@ export default function EnergyView({
     const timer = setInterval(() => setNow(Date.now()), 30_000);
     return () => clearInterval(timer);
   }, []);
+  const [pvWatch, setPvWatch] = useState<PvWatch | null>(null);
+  useEffect(() => {
+    if (!connection) return;
+    let alive = true;
+    const tick = () => {
+      connection
+        .sendMessagePromise<unknown>({ type: 'homebrain/energy/pv_watch' })
+        .then((payload) => {
+          if (alive) setPvWatch(parsePvWatch(payload));
+        })
+        .catch(() => {
+          if (alive) setPvWatch(null);
+        });
+    };
+    tick();
+    const timer = setInterval(tick, 60_000);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+    };
+  }, [connection]);
   const ids = selectEnergyEntityIds(bindings);
   const entities = useEntities(store, ids);
   const model = useMemo(
@@ -73,6 +95,8 @@ export default function EnergyView({
           cost={cost}
           comparison={comparison}
           invoiceList={invoiceState.list}
+          pvWatch={pvWatch}
+          kiosk={kiosk}
           invoices={
             <InvoicesCard
               connection={connection}

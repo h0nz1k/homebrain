@@ -1,5 +1,6 @@
 import type { Signal, SignalSource } from '@homebrain/signals';
 import type { EnergyHistory, EnergyModel } from './contract.js';
+import { pvWatchSignals, type PvWatch } from './pvWatch.js';
 
 export interface EnergySignalOptions {
   batteryLowPercent?: number;
@@ -40,6 +41,7 @@ export function energySignals(
   model: EnergyModel,
   history?: EnergyHistory,
   options: EnergySignalOptions = {},
+  pvWatch?: PvWatch | null,
 ): Signal[] {
   const {
     batteryLowPercent = 20,
@@ -129,5 +131,6 @@ export function energySignals(
       });
     }
   }
+  signals.push(...pvWatchSignals(pvWatch, now));
   return signals;
 }
