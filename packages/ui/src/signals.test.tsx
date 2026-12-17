@@ -249,6 +249,71 @@ it('observes ribbon width and disconnects on unmount', () => {
   expect(disconnect).toHaveBeenCalledOnce();
 });
 
+function stubRibbonSize(width: number, boxWidth: number) {
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      constructor(callback: (entries: unknown[]) => void) {
+        callback([{ contentRect: { width } }]);
+      }
+      observe = vi.fn();
+      disconnect = vi.fn();
+    },
+  );
+  return vi
+    .spyOn(Element.prototype, 'getBoundingClientRect')
+    .mockReturnValue({ width: boxWidth } as DOMRect);
+}
+it('thins hour labels and forecast slots on a narrow ribbon', () => {
+  const rect = stubRibbonSize(200, 40);
+  const { container } = render(
+    <DayRibbon {...ribbonProps} now={8} hourly={[{ h: 12, tempC: 9 }]} />,
+  );
+  const hours = (selector: string) =>
+    Array.from(container.querySelectorAll<HTMLElement>(selector)).map((el) => el.dataset.hour);
+  // 200 px / 16 h: every third hour would be 37.5 px apart, less than a 40 px label.
+  expect(hours('.hb-ribbon-tick[data-hour]')).toEqual(['6', '12', '18']);
+  expect(hours('.hb-ribbon-hourly')).toEqual(['12']);
+  rect.mockRestore();
+  vi.unstubAllGlobals();
+});
+it('hides a fixed hour label that would touch the measured „now“ label', () => {
+  const rect = stubRibbonSize(1040, 50);
+  const { container } = render(<DayRibbon {...ribbonProps} start={6} end={22} now={11.3} />);
+  const tick = (hour: number) =>
+    container.querySelector<HTMLElement>(`.hb-ribbon-tick[data-hour="${hour}"]`)!;
+  // 65 px per hour: 12:00 is 45.5 px from 11:18, closer than half of both labels plus 8 px.
+  expect(tick(12).style.visibility).toBe('hidden');
+  expect(tick(9).style.visibility).toBe('');
+  expect(tick(15).style.visibility).toBe('');
+  rect.mockRestore();
+  vi.unstubAllGlobals();
+});
+it('stacks labels into a second row before dropping one', () => {
+  const items: RibbonLabelInput[] = [
+    {
+      id: 'cheap',
+      label: 'Levný proud 13–15 h · 0,9 Kč/kWh',
+      x: 0.44,
+      priority: 1,
+      anchor: 'center',
+    },
+    { id: 'dinner', label: '18:00 Večeře u babičky', x: 0.67, priority: 2, anchor: 'center' },
+  ];
+  expect(layoutRibbonLabels(items, 240, measure).map((label) => label.id)).toEqual(['dinner']);
+  const stacked = layoutRibbonLabels(items, 240, measure, { rows: 2 });
+  expect(stacked.map((label) => [label.id, label.row])).toEqual([
+    ['cheap', 0],
+    ['dinner', 1],
+  ]);
+  expect(stacked[0]!.text).toBe('Levný proud 13–15 h');
+  for (const label of stacked) {
+    expect(label.left).toBeGreaterThanOrEqual(0);
+    expect(label.left + label.width).toBeLessThanOrEqual(240.5);
+  }
+  // Wide enough for one row: the second row stays unused.
+  expect(layoutRibbonLabels(items, 900, measure, { rows: 2 }).every((l) => l.row === 0)).toBe(true);
+});
 it('anchors labels by their left edge and drops cheap before rain before waste', () => {
   expect(
     layoutRibbonLabels([{ id: 'one', label: 'Událost', x: 0.25 }], 400, measure)[0]?.left,
