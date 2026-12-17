@@ -14,6 +14,8 @@ import {
   plottedTemperature,
   startsDay,
   temperatureAxis,
+  skyMoment,
+  skyMomentLabel,
 } from './hourly.js';
 
 const now = Date.parse(MOCK_NOW);
@@ -189,8 +191,38 @@ describe('hodinový pás', () => {
     expect(hourlyFeelsLike({ t2m: 25, td2m: 14.6, wind: 3.3 })).toBeCloseTo(24.2, 0);
     expect(hourlyFeelsLike({ t2m: 25, td2m: null, wind: 3 })).toBeNull();
     expect(hourlyFeelsLike({ t2m: null, td2m: 3, wind: 3 })).toBeNull();
+    expect(hourlyDegrees(-4.5)).toBe('−5\u00a0°C');
     expect(hourlyDegrees(-4.6)).toBe('−5\u00a0°C');
     expect(hourlyDegrees(-0.4)).toBe('0\u00a0°C');
     expect(hourlyDegrees(24.7)).toBe('25\u00a0°C');
+  });
+});
+
+describe('obloha zvolené chvíle (#228)', () => {
+  const now = Date.parse('2026-12-18T19:05:00Z'); // 20:05 in Prague
+  const hours = Array.from({ length: 48 }, (_, i) => ({
+    t: new Date(Date.parse('2026-12-18T19:00:00Z') + i * 3_600_000).toISOString(),
+    condition: (i === 18 ? 'rain' : 'clear') as 'rain' | 'clear',
+  }));
+  it('bere vybranou hodinu, u dne poledne a jinak Teď', () => {
+    expect(skyMoment(hours, now, null, undefined)).toBeNull();
+    expect(skyMoment(hours, now, null, hours[0]!.t)).toBeNull();
+    // 18 h later = 14:00 Prague tomorrow
+    expect(skyMoment(hours, now, null, hours[18]!.t)).toEqual({
+      time: Date.parse('2026-12-19T13:00:00Z'),
+      condition: 'rain',
+    });
+    expect(skyMoment(hours, now, '2026-12-18', undefined)).toBeNull();
+    expect(skyMoment(hours, now, '2026-12-19', undefined)).toEqual({
+      time: Date.parse('2026-12-19T11:00:00Z'),
+      condition: 'clear',
+    });
+    // No sample at noon: keep now rather than invent a sky.
+    expect(skyMoment(hours, now, '2026-12-25', undefined)).toBeNull();
+  });
+  it('popíše chvíli jako dnes, zítra nebo zkratkou dne', () => {
+    expect(skyMomentLabel(Date.parse('2026-12-18T21:00:00Z'), now)).toBe('dnes 22:00');
+    expect(skyMomentLabel(Date.parse('2026-12-19T13:00:00Z'), now)).toBe('zítra 14:00');
+    expect(skyMomentLabel(Date.parse('2026-12-25T11:00:00Z'), now)).toBe('pá 12:00');
   });
 });

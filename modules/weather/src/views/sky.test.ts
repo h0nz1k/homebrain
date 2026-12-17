@@ -13,6 +13,12 @@ import {
   skyPhase,
   skyScene,
   isSunDown,
+  moonEcliptic,
+  moonEvents,
+  moonIllumination,
+  moonLitPath,
+  moonPhaseText,
+  moonPosition,
   sunElevationDeg,
   sunEvents,
 } from './sky.js';
@@ -75,10 +81,10 @@ describe('lightDaySkyPhoto', () => {
     expect(lightDaySkyPhoto('light', 'day', skyGroup('unknown'), 2)).toBe('sky-light-grey.webp');
   });
 
-  it('paints every photo above only the fallback gradient and disables the hero-wide veil', () => {
+  it('paints one photo above the fallback gradient for the full forecast', () => {
     const groups = ['clear', 'partly', 'grey', 'rain', 'storm'];
     for (const theme of ['light', 'system']) {
-      const scope = `[data-theme='${theme}'] .wx-hero[data-wx-bright]`;
+      const scope = `[data-theme='${theme}'] .wx-forecast[data-wx-bright]`;
       const photoHero = `${scope}:is(${groups.map((group) => `[data-sky='day-${group}']`).join(',')})`;
       for (const group of groups) {
         expect(weatherStyles).toContain(`${scope}[data-sky='day-${group}']{--wx-sky-photo:url(`);
@@ -87,7 +93,8 @@ describe('lightDaySkyPhoto', () => {
       expect(skyRule?.trim()).toBe(
         'content:"";position:absolute;inset:0;\n  background:var(--wx-sky-photo) var(--wx-sky-position,right top)/cover no-repeat',
       );
-      expect(weatherStyles).toContain(`${photoHero} .wx-sky::after{content:none}`);
+      expect(weatherStyles).not.toContain('.wx-sky::after');
+      expect(weatherStyles).not.toMatch(/\.wx-hour-sky[^}]*--wx-sky-photo/);
       expect(weatherStyles).toContain(
         `${photoHero} .wx-sky{background:linear-gradient(165deg,var(--sky-la),var(--sky-lb))}`,
       );
@@ -96,16 +103,12 @@ describe('lightDaySkyPhoto', () => {
     expect(weatherStyles).toContain('sky-light-partly-mobile');
   });
 
-  it('limits the scrim to content and defaults to solid without blur support', () => {
-    const surface = ' :is(.wx-hero-summary,.wx-hero-forecast,.wx-hw)';
-    const summary = ' :is(.wx-hero-summary,.wx-hero-forecast)';
-    const paint = weatherStyles.split(`${surface}{`)[1]?.split('}')[0];
-    const layout = weatherStyles.split(`${summary}{`)[1]?.split('}')[0];
+  it('uses one glass layer over the whole scene, solid without blur support', () => {
+    const paint = weatherStyles.split('.wx-glass{')[1]?.split('}')[0];
+    expect(paint).toContain('inset:0');
     expect(paint).toContain('background:var(--wx-glass)');
     expect(paint).toContain('backdrop-filter:var(--wx-scrim-blur)');
-    expect(layout).toContain('inline-size:fit-content');
-    expect(layout).toContain('padding:12px 16px');
-    expect(layout).toContain('border-radius:24px');
+    expect(weatherStyles.match(/background:var\(--wx-glass\)/g)).toHaveLength(1);
     expect(weatherStyles).toContain('--wx-scrim-alpha:1');
     expect(weatherStyles).toContain('--wx-scrim-blur:none');
     expect(weatherStyles).toContain('@media (prefers-reduced-transparency:no-preference)');
@@ -137,6 +140,16 @@ describe('conditionSentence', () => {
     expect(s).not.toMatch(/light|moderate|heavy/);
     expect(s.endsWith('.')).toBe(true);
     expect(s).not.toContain('..');
+  });
+  it('names the upcoming Prague storm hour, never a past storm or the late-night low as daytime', () => {
+    const d = buildMockSnapshot('calm', '2026-07-15T12:05:00Z');
+    d.current = { ...d.current, condition: 'clear', t2m: 26.8, wind: 3, gust: 6 };
+    d.hourly = d.hourly
+      .slice(0, 10)
+      .map((p, i) => ({ ...p, condition: i === 5 ? 'thunder' : 'clear', t2m: 27 - i }));
+    expect(conditionSentence(d, false)).toBe('Jasno. Kolem 19 h bouřky.');
+    d.generated_at = '2026-07-15T18:05:00Z';
+    expect(conditionSentence(d, false)).toBe('Jasno. Do noci ochlazení na 18°.');
   });
   it('says “Jasná noc” for a clear night', () => {
     const d = buildMockSnapshot('calm');
@@ -240,5 +253,99 @@ describe('today min/max – hero and 10-day row share one source', () => {
       { ...d.hourly[0]!, t: '2026-10-31T23:30:00Z', t2m: -9 }, // 00:30 Prague – tomorrow
     ];
     expect(dayRange(d)).toMatchObject({ min: 3, max: 5 });
+  });
+});
+
+describe('Měsíc (#227)', () => {
+  // Meeus, Astronomical Algorithms (2nd ed.), example 47.a: 1992-04-12 0h TD
+  // λ = 133.162655°, β = −3.229126°, Δ = 368 409.7 km; example 48.a: k = 0.6786.
+  it('odpovídá Meeusovým příkladům 47.a a 48.a', () => {
+    const at = new Date('1992-04-12T00:00:00Z');
+    const { lambda, beta, distanceKm } = moonEcliptic(at);
+    expect(Math.abs(lambda - 133.162655)).toBeLessThan(0.05);
+    expect(Math.abs(beta - -3.229126)).toBeLessThan(0.05);
+    expect(Math.abs(distanceKm - 368409.7)).toBeLessThan(100);
+    const lit = moonIllumination(at);
+    expect(Math.abs(lit.fraction - 0.6786)).toBeLessThan(0.02);
+    expect(lit).toMatchObject({ waxing: true, name: 'dorůstající Měsíc' });
+    expect(moonPhaseText(lit)).toBe('Dorůstající Měsíc, 68\u00a0%');
+  });
+
+  // Instants (UTC) from the U.S. Naval Observatory phase table,
+  // https://aa.usno.navy.mil/api/moon/phases/year?year=2026 (and year=2027).
+  it.each([
+    ['2026-01-03T10:03:00Z', 'úplněk'],
+    ['2026-03-03T11:38:00Z', 'úplněk'],
+    ['2026-12-24T01:28:00Z', 'úplněk'],
+    ['2027-02-20T23:23:00Z', 'úplněk'],
+    ['2026-08-12T17:37:00Z', 'nov'],
+    ['2026-12-09T00:52:00Z', 'nov'],
+    ['2027-02-06T15:56:00Z', 'nov'],
+    ['2027-08-02T10:05:00Z', 'nov'],
+  ] as const)('%s je %s podle USNO', (iso, name) => {
+    const lit = moonIllumination(new Date(iso));
+    expect(lit.name).toBe(name);
+    if (name === 'úplněk') expect(lit.fraction).toBeGreaterThan(0.99);
+    else expect(lit.fraction).toBeLessThan(0.01);
+  });
+
+  it('pojmenuje čtvrti a rozliší dorůstání od ubývání', () => {
+    // USNO: first quarter 2026-12-17 05:42 UTC, last quarter 2026-01-10 15:48 UTC.
+    const first = moonIllumination(new Date('2026-12-17T05:42:00Z'));
+    expect(first).toMatchObject({ name: 'první čtvrť', waxing: true });
+    expect(Math.abs(first.fraction - 0.5)).toBeLessThan(0.02);
+    const last = moonIllumination(new Date('2026-01-10T15:48:00Z'));
+    expect(last).toMatchObject({ name: 'poslední čtvrť', waxing: false });
+    expect(moonIllumination(new Date('2026-12-12T18:00:00Z')).name).toBe('dorůstající srpek');
+    expect(moonIllumination(new Date('2026-12-28T00:00:00Z')).name).toBe('ubývající Měsíc');
+    expect(moonIllumination(new Date('2027-01-04T06:00:00Z')).name).toBe('ubývající srpek');
+  });
+
+  it('vychází na východě, kulminuje na jihu a zapadá na západě', () => {
+    const from = Date.parse('2026-12-16T00:00:00Z');
+    const events = moonEvents(from, from + 24 * 3_600_000);
+    expect(events.map(({ type }) => type)).toEqual(['rise', 'set']);
+    const [rise, set] = events;
+    expect(moonPosition(new Date(rise!.time)).azimuth).toBeLessThan(135);
+    expect(moonPosition(new Date(set!.time)).azimuth).toBeGreaterThan(225);
+    const mid = moonPosition(new Date((rise!.time + set!.time) / 2));
+    expect(Math.abs(mid.azimuth - 180)).toBeLessThan(15);
+    // Upper transit: 90° − 49.8° + declination (about −10° a day before first quarter).
+    expect(mid.altitude).toBeGreaterThan(20);
+    expect(mid.altitude).toBeLessThan(40);
+  });
+
+  it('vykreslí Měsíc v noci nad obzorem, ne pod ním, ne při novu a ne ve dne', () => {
+    // 2026-12-16 21:00 UTC: waxing crescent low in the south-west.
+    const evening = skyScene('clear', new Date('2026-12-16T21:00:00Z'));
+    expect(evening.phase).toBe('night');
+    expect(evening.moon).toMatchObject({ waxing: true });
+    expect(evening.moon!.x).toBeGreaterThan(60);
+    // Moonlight comes from the disc's own halo layer, not the sky-wide glow.
+    expect(evening.glow).toMatch(/,0\)$/);
+    // The same night after moonset (≈ 22:35 UTC): nothing drawn, no halo.
+    const late = skyScene('clear', new Date('2026-12-17T01:00:00Z'));
+    expect(moonPosition(new Date('2026-12-17T01:00:00Z')).altitude).toBeLessThan(0);
+    expect(late.moon).toBeNull();
+    expect(late.glow).toMatch(/,0\)$/);
+    // New moon night and broad daylight.
+    expect(skyScene('clear', new Date('2026-12-09T00:52:00Z')).moon).toBeNull();
+    expect(skyScene('clear', new Date('2026-12-24T11:00:00Z')).moon).toBeNull();
+    // Full moon at 1:28 UTC on Christmas Eve stands high in the south-west.
+    const full = skyScene('clear', new Date('2026-12-24T01:28:00Z')).moon!;
+    expect(full.fraction).toBeGreaterThan(0.99);
+    expect(full.depth).toBeLessThan(0.2);
+    // Overcast hides it, partly cloudy dims it.
+    expect(skyScene('overcast', new Date('2026-12-24T01:28:00Z')).moon).toBeNull();
+    expect(skyScene('partly', new Date('2026-12-24T01:28:00Z')).moon!.opacity).toBeLessThan(1);
+  });
+
+  it('kreslí osvětlenou stranu dorůstajícího Měsíce vpravo', () => {
+    expect(moonLitPath(0, true, 10)).toBe('');
+    // Waxing crescent: right limb (sweep 1), terminator bulging right (sweep 0).
+    expect(moonLitPath(0.25, true, 10)).toBe('M0 -10A10 10 0 0 1 0 10A5 10 0 0 0 0 -10Z');
+    // Waning gibbous: left limb, terminator bulging right.
+    expect(moonLitPath(0.75, false, 10)).toBe('M0 -10A10 10 0 0 0 0 10A5 10 0 0 0 0 -10Z');
+    expect(moonLitPath(1, true, 10)).toBe('M0 -10A10 10 0 0 1 0 10A10 10 0 0 1 0 -10Z');
   });
 });

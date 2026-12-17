@@ -85,7 +85,7 @@ describe('graf hodinového pásu', () => {
     expect(container.querySelector('.wx-hour-bar')).toBeNull();
   });
 
-  it('klade noční pás na skutečný západ a východ slunce a popíše jeho hrany časem', () => {
+  it('umístí časy západu a východu slunce mezi středy hodin', () => {
     const hours = [hour(0, 0, 0), hour(1, 0, 0), hour(2, 0, 0), hour(3, 0, 0)];
     const start = Date.parse(hours[0]!.t);
     const sun = [
@@ -95,32 +95,12 @@ describe('graf hodinového pásu', () => {
     const { container } = render(
       <HourlyChart hours={hours} nights={[false, false, true, false]} selected={0} sun={sun} />,
     );
-    const bands = container.querySelectorAll<HTMLElement>('.wx-hour-night');
-    expect(bands).toHaveLength(1);
-    // A column centre is the hour itself: 1 h 15 min lies a quarter step right of the second centre.
-    expect(parseFloat(bands[0]!.style.left)).toBeCloseTo(((1.5 + 0.25) / 4) * 100, 5);
-    expect(parseFloat(bands[0]!.style.width)).toBeCloseTo((1.25 / 4) * 100, 5);
-    // Both edges are a real sunset and sunrise inside the strip, so both fade.
-    expect(bands[0]!.dataset.softStart).toBe('true');
-    expect(bands[0]!.dataset.softEnd).toBe('true');
     const labels = [...container.querySelectorAll<HTMLElement>('.wx-hour-sun-label')];
     expect(labels.map((label) => label.textContent)).toEqual(['11:15', '12:30']);
     expect(labels.map((label) => label.dataset.sun)).toEqual(['set', 'rise']);
-    expect(labels[0]!.style.left).toBe(bands[0]!.style.left);
+    expect(parseFloat(labels[0]!.style.left)).toBeCloseTo((1.75 / 4) * 100, 5);
+    expect(parseFloat(labels[1]!.style.left)).toBeCloseTo((3 / 4) * 100, 5);
     expect(container.querySelectorAll('.wx-hour-sun')).toHaveLength(2);
-  });
-
-  it('bez událostí slunce stíní celý pás v noci a nic ve dne', () => {
-    const hours = [hour(0, 0, 0), hour(1, 0, 0)];
-    const night = render(<HourlyChart hours={hours} nights={[true, true]} selected={0} />);
-    const band = night.container.querySelector<HTMLElement>('.wx-hour-night')!;
-    expect([band.style.left, band.style.width]).toEqual(['0%', '100%']);
-    // The night goes on beyond both ends of the strip: no fade there.
-    expect(band.dataset.softStart).toBeUndefined();
-    expect(band.dataset.softEnd).toBeUndefined();
-    night.unmount();
-    const day = render(<HourlyChart hours={hours} nights={[false, false]} selected={0} />);
-    expect(day.container.querySelector('.wx-hour-night')).toBeNull();
   });
 
   it('uhne popiskem času slunce pod křivku, když křivka vede horním okrajem', () => {

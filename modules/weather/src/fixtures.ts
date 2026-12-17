@@ -1,4 +1,5 @@
 import { CHMI_PALETTE } from './views/radarRender.js';
+import { pragueDate } from './views/sky.js';
 import type {
   BlendPoint,
   CategoricalScore,
@@ -115,15 +116,19 @@ function stripHour(scenario: StripScenario, h: number): Partial<BlendPoint> {
   };
 }
 
-/** Synthetic snapshot for the mock adapter, including a frost and snow forecast. */
-export function buildMockSnapshot(scenario: WeatherScenario = 'default'): WeatherSnapshot {
-  const now = Date.parse(mockNow(scenario));
+/** Synthetic snapshot for the mock adapter. Dev previews may supply a shared fixture clock. */
+export function buildMockSnapshot(
+  scenario: WeatherScenario = 'default',
+  clock: string = mockNow(scenario),
+): WeatherSnapshot {
+  const now = Date.parse(clock);
   const start = now - (now % 3600000);
   const unavailable = scenario === 'unavailable';
   const calm = scenario === 'calm';
   const storm = scenario === 'storm';
   const frost = scenario === 'frost';
   const frostShift = (h: number) => (frost ? 7 + (h >= 29 ? 3.2 + (h - 29) * 0.35 : 0) : 0);
+  const forecastTemp = (ms: number, h: number) => round(baseTemp(ms, now) + 0.1 - frostShift(h));
   const models: ModelSeries[] = unavailable
     ? []
     : MODELS.map(([id, label, detail, offset, horizon], i) => ({
@@ -154,7 +159,7 @@ export function buildMockSnapshot(scenario: WeatherScenario = 'default'): Weathe
         const ms = start + h * 3600000;
         const temps = models.map((m) => m.points[h]?.t2m).filter((v): v is number => v != null);
         const sorted = [...temps].sort((a, b) => a - b);
-        const t2m = round(baseTemp(ms, now) + 0.1 - frostShift(h));
+        const t2m = forecastTemp(ms, h);
         // Two synthetic snow showers: visible at the start and at Sunday 15:00 in Prague.
         const snow = frost && (h === 2 || h === 29);
         const precip = frost ? (snow ? 0.5 : 0) : calm ? 0 : basePrecip(ms, now);
@@ -203,11 +208,28 @@ export function buildMockSnapshot(scenario: WeatherScenario = 'default'): Weathe
           ...(isStripScenario(scenario) ? stripHour(scenario, h) : null),
         };
       });
+  // The clock preview can end mid-day. Finish that local day on the same synthetic curve
+  // for its daily extremes only, without extending the 49 samples offered to the strip.
+  const dayStart = Date.parse(pragueDate(now));
+  const calmTemps = new Map<string, number[]>();
+  if (calm) {
+    const through = pragueDate(Date.parse(hourly.at(-1)!.t));
+    for (let h = 0; ; h++) {
+      const ms = start + h * 3_600_000;
+      const date = pragueDate(ms);
+      if (date > through) break;
+      const temps = calmTemps.get(date) ?? [];
+      temps.push(forecastTemp(ms, h));
+      calmTemps.set(date, temps);
+    }
+  }
   const daily: DailyPoint[] = unavailable
     ? []
     : Array.from({ length: 10 }, (_, d) => {
-        const tmax = round(11 - d * 0.6 + (d % 3) * 0.8);
-        const tmin = round(3.5 - d * 0.5 + (d % 2) * 1.2);
+        const date = iso(dayStart + d * 86400000).slice(0, 10);
+        const temps = d > 0 && calmTemps.get(date);
+        const tmax = temps ? Math.max(...temps) : round(11 - d * 0.6 + (d % 3) * 0.8);
+        const tmin = temps ? Math.min(...temps) : round(3.5 - d * 0.5 + (d % 2) * 1.2);
         const spread = 0.6 + d * 0.45;
         const pop = calm ? 0.05 : [0.65, 0.85, 0.3, 0.1, 0.05, 0.15, 0.45, 0.6, 0.35, 0.2][d]!;
         const conds: Condition[] = [
@@ -223,7 +245,7 @@ export function buildMockSnapshot(scenario: WeatherScenario = 'default'): Weathe
           'partly',
         ];
         return {
-          date: iso(now + 2 * 3600000 + d * 86400000).slice(0, 10),
+          date,
           tmax,
           tmin,
           tmax_lo: round(tmax - spread),
@@ -322,7 +344,7 @@ export function buildMockSnapshot(scenario: WeatherScenario = 'default'): Weathe
   ];
   return {
     schema_version: 1,
-    generated_at: mockNow(scenario),
+    generated_at: clock,
     location: {
       elevation_m: 480,
       elevation_source: 'option',
@@ -837,19 +859,23 @@ const noise = (i: number) => {
 };
 
 /**
- * Synthetic station history ending today (MOCK_NOW, partial day). The "station" exists for
+ * Synthetic station history ending at the fixture clock (partial day). The "station" exists for
  * 400 days; one day 12 days ago is a recorder gap (no values, never invented); yesterday and
  * the day before are dry so the dry streak is 2 days.
  */
-export function buildMockHistory(scenario: WeatherScenario = 'default', days = 7): WeatherHistory {
-  const now = Date.parse(mockNow(scenario));
+export function buildMockHistory(
+  scenario: WeatherScenario = 'default',
+  days = 7,
+  clock: string = mockNow(scenario),
+): WeatherHistory {
+  const now = Date.parse(clock);
   const today = pragueDay.format(new Date(now));
   const base: WeatherHistory = {
     status: scenario === 'unavailable' ? 'unconfigured' : 'ok',
     period: 'day',
     first: today,
     last: today,
-    generated_at: mockNow(scenario),
+    generated_at: clock,
     elevation_m: 480,
     elevation_source: 'option',
     vars: ['gust', 'p_abs', 'rain', 'rain_rate', 'rh', 't2m'],

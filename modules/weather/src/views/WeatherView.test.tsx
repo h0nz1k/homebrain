@@ -11,11 +11,22 @@ afterEach(() => {
 });
 
 describe('WeatherView', () => {
-  it('vykreslí stanici, nowcast, výstrahu, 48 h, 10 dní a zdroje', async () => {
+  it('vykreslí souvislý výhled na 24 h a 10 dní před podrobnostmi', async () => {
     setWeatherAdapterFactory(() => createMockWeatherAdapter('default'));
     render(<WeatherView />);
     expect((await screen.findByTestId('weather-now-temp')).textContent).toContain('7,8°C');
     expect(screen.getByTestId('weather-alert-banner').textContent).toContain('Oranžová výstraha');
+    const block = screen.getByRole('region', { name: 'Teď a dál' });
+    expect(block.querySelectorAll(':scope > .wx-sky')).toHaveLength(1);
+    expect(
+      [...block.querySelectorAll(':scope > section')].map((node) =>
+        node.getAttribute('data-testid'),
+      ),
+    ).toEqual(['weather-hero', 'weather-hourly', 'weather-10d']);
+    expect(block.querySelector('.wx-card')).toBeNull();
+    expect(block.querySelector('.wx-hour-column')!.getAttribute('data-sky')).toBe(
+      screen.getByTestId('weather-hero').getAttribute('data-sky'),
+    );
     // one warning, shown once – inside the hero
     expect(
       screen.getByTestId('weather-hero').contains(screen.getByTestId('weather-warnings')),
@@ -56,6 +67,35 @@ describe('WeatherView', () => {
     expect(screen.getByTestId('weather-score').textContent).toContain('Mix je o');
     fireEvent.click(screen.getByRole('tab', { name: 'Srážky' }));
     expect(screen.getByRole('tab', { name: 'Srážky' }).getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('obloha sleduje zvolenou hodinu a den, naměřené hodnoty zůstávají (#228)', async () => {
+    setWeatherAdapterFactory(() => createMockWeatherAdapter('default'));
+    render(<WeatherView />);
+    const temp = (await screen.findByTestId('weather-now-temp')).textContent;
+    const forecast = screen.getByTestId('weather-forecast');
+    const sentence = screen.getByTestId('weather-hero-sentence').textContent;
+    const nowSky = forecast.getAttribute('data-sky');
+    const label = screen.getByTestId('weather-sky-moment');
+    expect(screen.getByTestId('weather-hero').contains(label)).toBe(true);
+    expect(label.textContent).toBe('Obloha: teď');
+    expect(screen.queryByRole('button', { name: /zpět na teď/i })).toBeNull();
+    expect(screen.getByTestId('weather-moon-phase').textContent).toMatch(/ \d+\u00a0%/);
+    // 10:40 in Prague; column 10 is 20:00, after dark.
+    fireEvent.click(screen.getByTestId('weather-hourly').querySelectorAll('.wx-hour-column')[10]!);
+    expect(label.textContent).toBe('Obloha: dnes 20:00');
+    expect(forecast.getAttribute('data-sky')).toMatch(/^night-/);
+    expect(forecast.getAttribute('data-wx-moment')).toBe('picked');
+    expect(screen.getByTestId('weather-now-temp').textContent).toBe(temp);
+    expect(screen.getByTestId('weather-hero-sentence').textContent).toBe(sentence);
+    fireEvent.click(screen.getByRole('button', { name: /zpět na teď/i }));
+    expect(label.textContent).toBe('Obloha: teď');
+    expect(forecast.getAttribute('data-sky')).toBe(nowSky);
+    // A later day without a picked hour shows its noon.
+    fireEvent.click(screen.getByTestId('weather-10d').querySelectorAll('button')[1]!);
+    expect(label.textContent).toBe('Obloha: zítra 12:00');
+    fireEvent.click(screen.getByRole('button', { name: /zpět na teď/i }));
+    expect(label.textContent).toBe('Obloha: teď');
   });
 
   it('bez připojení nezobrazí fixture, ale stav nedostupnosti', async () => {

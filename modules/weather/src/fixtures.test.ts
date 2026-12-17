@@ -1,5 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { encodePng, mockDbz, mockRadarImage } from './fixtures.js';
+import { buildMockSnapshot, encodePng, mockDbz, mockRadarImage } from './fixtures.js';
+import { pragueDate } from './views/sky.js';
+
+it('ukázka se zvoleným časem zachová denní rozsah i na konci hodinového pásu', () => {
+  const d = buildMockSnapshot('calm', '2026-12-18T19:05:00Z');
+  const sunday = d.daily[2]!;
+  const temps = d.hourly
+    .filter((h) => pragueDate(Date.parse(h.t)) === sunday.date)
+    .map((h) => h.t2m!);
+  expect(sunday.date).toBe('2026-12-20');
+  expect(temps).toHaveLength(21);
+  expect(sunday.tmin).toBe(Math.min(...temps));
+  expect(sunday.tmax).toBe(Math.max(...temps));
+  const late = buildMockSnapshot('calm', '2026-12-23T22:00:00Z');
+  expect(late.daily[0]!.date).toBe('2026-12-23');
+});
 
 describe('dev mock radaru', () => {
   it('kóduje skutečné PNG (signatura, IHDR)', () => {
