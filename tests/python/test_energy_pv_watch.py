@@ -457,3 +457,135 @@ async def test_ws_pv_watch_shape(hass: HomeAssistant, entry, hass_ws_client):
     titles = {row["id"]: row["title"] for row in result["rules"]}
     assert titles["no_production"] == "✓ vyrábí"
     assert titles["no_data"] == "✓ data chodí"
+
+
+def _poll(timeline, minutes: int, cfg=CFG):
+    """Run the poller loop minute by minute; return (minute, call) for every notify.
+
+    ``timeline(minute)`` gives the sample patch. Mirrors ``PvWatch._evaluate``
+    without HA, with the startup skip already over.
+    """
+    state = WatchState()
+    prev: dict = {}
+    sent: list[tuple[int, dict]] = []
+    views: dict = {}
+    for minute in range(minutes + 1):
+        rules = evaluate(_sample(minute, **timeline(minute)), state, cfg)
+        active = [item for item in rules if item.state == "active"]
+        plan = plan_notifications(
+            state=state,
+            prev_active=prev,
+            now_active=active,
+            now=T0 + timedelta(minutes=minute),
+            startup_skip=False,
+            rate=cfg.notify_rate,
+        )
+        sent.extend((minute, call) for call in plan.calls)
+        prev = {item.id: item for item in active}
+        views = {item.id: item for item in rules}
+    return sent, views
+
+
+def _tagged(sent, rule_id: str):
+    return [(minute, call["title"]) for minute, call in sent if call["tag"].endswith(rule_id)]
+
+
+@pytest.mark.parametrize("elevation", [20, 7])
+def test_dead_string_does_not_recover_when_the_live_string_fades(elevation):
+    """Dusk (7°) or a cloud (20°): string 1 falls to 60 W, string 2 stays at 0 W."""
+
+    def timeline(minute: int) -> dict:
+        if minute <= 45:
+            return {"string1_w": 900, "string2_w": 0, "pv_watts": 900, "pv_state": "900"}
+        return {
+            "string1_w": 60,
+            "string2_w": 0,
+            "pv_watts": 60,
+            "pv_state": "60",
+            "elevation": elevation,
+        }
+
+    sent, views = _poll(timeline, 65)
+    assert _tagged(sent, "string_dead") == [(45, f"Řetězec 2 nevyrábí, řetězec 1 dává 900{NBSP}W")]
+    if elevation == 20:
+        assert views["string_dead"].state == "active"
+    else:
+        assert views["string_dead"].state == "night"
+        assert views["string_dead"].title == "— v noci se nehlídá"
+
+
+def test_dead_string_recovers_only_on_its_own_production_and_data_gap_restarts_the_clock():
+    def timeline(minute: int) -> dict:
+        if minute <= 45:
+            return {"string1_w": 900, "string2_w": 0, "pv_watts": 900, "pv_state": "900"}
+        if minute == 55:
+            return {"string1_w": 400, "string2_w": None, "pv_watts": 400, "pv_state": "400"}
+        return {"string1_w": 400, "string2_w": 380, "pv_watts": 780, "pv_state": "780"}
+
+    sent, views = _poll(timeline, 69)
+    assert [minute for minute, _title in _tagged(sent, "string_dead")] == [45]
+    assert views["string_dead"].state == "active"
+    sent, views = _poll(timeline, 71)
+    assert _tagged(sent, "string_dead")[-1] == (71, "FVE znovu vyrábí")
+    assert views["string_dead"].state == "ok"
+
+
+def test_no_production_holds_through_missing_data():
+    """The inverter going silent must not read as "FVE znovu vyrábí"."""
+
+    def timeline(minute: int) -> dict:
+        if minute <= 61:
+            return {"pv_watts": 5, "pv_state": "5", "string1_w": 3, "string2_w": 2}
+        if minute <= 80:
+            return {
+                "pv_watts": None,
+                "pv_state": "unavailable",
+                "string1_w": None,
+                "string2_w": None,
+            }
+        return {"pv_watts": 300, "pv_state": "300", "string1_w": 150, "string2_w": 150}
+
+    sent, views = _poll(timeline, 77)
+    assert _tagged(sent, "no_production") == [(60, f"FVE nevyrábí od 9:40 (1{NBSP}h)")]
+    assert views["no_production"].state == "active"
+    # the clear delay starts only with fresh readings above the threshold (minute 81)
+    sent, views = _poll(timeline, 95)
+    assert len(_tagged(sent, "no_production")) == 1
+    assert views["no_production"].state == "active"
+    sent, views = _poll(timeline, 96)
+    assert _tagged(sent, "no_production")[-1] == (96, "FVE znovu vyrábí")
+
+
+@pytest.mark.parametrize("gone", ["unavailable", "unknown", None, "E-031 isolation"])
+def test_inverter_fault_holds_through_unavailable(gone):
+    def timeline(minute: int) -> dict:
+        return {"inverter": "Fault Mode" if minute <= 6 else gone}
+
+    sent, views = _poll(timeline, 12)
+    assert _tagged(sent, "inverter_state") == [(5, "Střídač hlásí poruchu (Fault Mode)")]
+    assert views["inverter_state"].state == "active"
+    sent, views = _poll(timeline, 120)
+    assert len(_tagged(sent, "inverter_state")) == 1
+    assert views["inverter_state"].state == "active"
+
+
+def test_offgrid_to_fault_escalates_without_rate_limit_or_false_recovery():
+    def timeline(minute: int) -> dict:
+        return {"inverter": "Normal (Off-Grid)" if minute < 4 else "Fault Mode"}
+
+    sent, views = _poll(timeline, 10)
+    assert _tagged(sent, "inverter_state") == [
+        (2, "Střídač běží v ostrovním režimu, nejspíš vypadla síť"),
+        (9, "Střídač hlásí poruchu (Fault Mode)"),
+    ]
+    assert sent[-1][1]["priority"] == "critical"
+    assert views["inverter_state"].severity == "critical"
+
+
+def test_offgrid_clears_after_two_minutes_of_a_normal_mode():
+    def timeline(minute: int) -> dict:
+        return {"inverter": "Normal (Off-Grid)" if minute < 4 else "Normal (On-Grid)"}
+
+    sent, views = _poll(timeline, 6)
+    assert _tagged(sent, "inverter_state")[-1] == (6, "Střídač je znovu v normálním provozu")
+    assert views["inverter_state"].title == "✓ střídač OK"

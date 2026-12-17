@@ -10,11 +10,13 @@ Slunce se čte živě z `sun.sun` (`elevation`). Historie záznamu výšku slunc
 | --- | --- | --- | --- | --- |
 | `no_data` | `energy_pv_power` je `unavailable`/`unknown`, nebo `last_reported` je starší než 15 min, a výška slunce je nad 5° | 30 min | 5 min čerstvých dat | varování |
 | `no_production` | výška slunce ≥ 10° a celkový výkon FVE je celou dobu pod 20 W | 60 min | 15 min nad prahem | varování |
-| `string_dead` | jen když jsou navázané oba řetězce: jeden pod 5 W a druhý nad 100 W | 45 min | 15 min, nebo západ slunce | varování |
-| `inverter_state` | `Fault Mode` | 5 min | 5 min jiného režimu | kritické |
-| `inverter_state` | `Normal (Off-Grid)` | 2 min | 2 min jiného režimu | upozornění |
+| `string_dead` | jen když jsou navázané oba řetězce: jeden pod 5 W a druhý nad 100 W | 45 min | 15 min, kdy dříve tichý řetězec dává aspoň 5 W; slunce pod prahem výroby hlášku zhasne potichu | varování |
+| `inverter_state` | `Fault Mode` | 5 min | 5 min známého bezporuchového režimu | kritické |
+| `inverter_state` | `Normal (Off-Grid)` | 2 min | 2 min známého bezporuchového režimu | upozornění |
 
 V noci (výška slunce ≤ 5°) se chybějící data a nulová výroba nehlásí. Rozsvícená hláška `no_data` přes noc zůstane vidět, znovu se neposílá, dokud není den. Když slunce klesne pod práh výroby, hláška `no_production` a `string_dead` zhasne bez zprávy „FVE znovu vyrábí“. Ta zpráva přijde jen tehdy, když se výroba vrátí a hláška už předtím odešla.
+
+Chybějící data nejsou důkaz obnovy. Rozsvícená hláška `no_production` při výpadku dat drží a 15 min se počítá znovu až od čerstvých hodnot nad prahem. Hláška `string_dead` drží, i když druhý řetězec zeslábne nebo nemá data; ruší ji jen výroba dříve tichého řetězce. Hlášku střídače neruší `unavailable`, `unknown` ani neznámý text stavu. Přechod mezi ostrovním režimem a poruchou hlášku vymění na místě po prodlevě nového stavu, bez zprávy o obnově.
 
 `Wait Mode` ve dne není samostatná hláška, jen vstup pro pravidlo výroby. `Flash Mode` a `Check Mode` jsou v panelu jen jako informace, bez upozornění. Neznámý text stavu se ukáže tak, jak přišel, a hlášku nespustí.
 

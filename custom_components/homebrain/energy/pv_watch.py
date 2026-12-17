@@ -50,6 +50,9 @@ _KNOWN_MODES = frozenset(
         "Check Mode",
     }
 )
+# Modes that prove the inverter left a fault or island state. A missing state or
+# an unrecognised text is not proof, so an active alert holds through it.
+_RECOVERED_MODES = _KNOWN_MODES - {"Fault Mode", "Normal (Off-Grid)"}
 _RECOVERY_TITLE = {
     "no_data": "FVE znovu vyrábí",
     "no_production": "FVE znovu vyrábí",
@@ -280,7 +283,7 @@ def _deactivate(st: RuleState) -> None:
 
 
 def _quiet_clear(st: RuleState) -> None:
-    """Drop an alert without a recovery ping (night, or a different inverter mode)."""
+    """Drop an alert without a recovery ping (the sun went below the day threshold)."""
     notified_at = st.last_notify_at
     _deactivate(st)
     st.notified_severity = None
@@ -380,14 +383,15 @@ def _rule_no_production(sample: PvSample, st: RuleState, cfg: PvWatchThresholds)
         else:
             st.pending_since = None
         return _view("no_production", "night", title="— v noci se nehlídá")
-    low = (
-        not sample.pv_missing
-        and sample.pv_watts is not None
-        and sample.pv_watts < cfg.no_production_below_w
-    )
-    if sample.pv_missing and st.active_since is None:
+    if sample.pv_missing or sample.pv_watts is None:
         st.pending_since = None
-        return _view("no_production", "ok", title="— bez aktuálních dat")
+        if st.active_since is None:
+            return _view("no_production", "ok", title="— bez aktuálních dat")
+        # A silent inverter is no proof of production: hold the alert and make the
+        # clear delay start over once fresh readings above the threshold return.
+        st.clear_pending_since = None
+        return _active_production(sample, st)
+    low = sample.pv_watts < cfg.no_production_below_w
     phase = _hold(st, sample.now, low, cfg.no_production_debounce, cfg.no_production_clear)
     if phase == "fire":
         _mark(st, sample.now, "warning", {})
@@ -423,63 +427,77 @@ def _active_production(sample: PvSample, st: RuleState) -> RuleView:
 
 
 def _rule_string(sample: PvSample, st: RuleState, cfg: PvWatchThresholds) -> RuleView:
+    """Dead string rule. Watched only while the sun is at or above the day threshold.
+
+    An active alert ends in two ways only: the string that was dead reads at
+    least ``string_low_w`` for ``string_clear`` (recovery, may notify), or the sun
+    drops below the day threshold (quiet). A weak or missing reading of the
+    other string proves nothing and keeps the alert.
+    """
     if not sample.strings_bound:
         _deactivate(st)
         return _view("string_dead", "off", title="nenastaveno")
-    day = _day(sample, cfg.no_data_elevation_deg, above=True)
-    if day is False:
+    if _day(sample, cfg.no_production_elevation_deg, above=False) is False:
         if st.active_since is not None:
             _quiet_clear(st)
         else:
             st.pending_since = None
         return _view("string_dead", "night", title="— v noci se nehlídá")
     dead = _dead_string(sample, cfg)
-    if dead is None and st.active_since is None:
+    if st.active_since is not None and st.snapshot.get("string") not in (1, 2):
+        if dead is None:
+            _quiet_clear(st)
+        else:
+            st.snapshot = {**st.snapshot, "string": dead[0], "other_w": dead[1]}
+    if st.active_since is not None:
+        if _string_recovered(sample, st, cfg):
+            _deactivate(st)
+            return _view("string_dead", "ok", title="✓ řetězce bez výpadku")
+        return _active_string(sample, st)
+    if dead is None:
         st.pending_since = None
-        if day is False:
-            return _view("string_dead", "night", title="— v noci se nehlídá")
         if sample.string1_w is None or sample.string2_w is None:
             return _view("string_dead", "ok", title="— bez aktuálních dat")
         return _view("string_dead", "ok", title="✓ řetězce bez výpadku")
-    phase = _hold(
-        st,
-        sample.now,
-        dead is not None,
-        cfg.string_debounce,
-        cfg.string_clear,
+    if st.pending_since is None:
+        st.pending_since = sample.now
+    if sample.now - st.pending_since >= cfg.string_debounce:
+        _mark(st, sample.now, "warning", {"string": dead[0], "other_w": dead[1]})
+        return _active_string(sample, st)
+    return _view(
+        "string_dead",
+        "pending",
+        severity="warning",
+        since=_started(st, sample.now),
+        title=_string_title(dead),
     )
-    if phase == "fire" and dead is not None:
-        which, other_w = dead
-        _mark(st, sample.now, "warning", {"string": which, "other_w": other_w})
-        phase = "active"
-    if phase == "clear":
-        _deactivate(st)
-        phase = "idle"
-    if phase in ("pending", "active") and dead is None and st.snapshot.get("string"):
-        dead = (int(st.snapshot["string"]), float(st.snapshot.get("other_w") or 0))
-    if phase == "pending" and dead is not None:
-        return _view(
-            "string_dead",
-            "pending",
-            severity="warning",
-            since=_started(st, sample.now),
-            title=_string_title(dead),
-        )
-    if phase == "active" and dead is not None:
-        if st.snapshot.get("string") is None:
-            st.snapshot = {**st.snapshot, "string": dead[0], "other_w": dead[1]}
-        which = int(st.snapshot.get("string") or dead[0])
-        other_w = float(st.snapshot.get("other_w") or dead[1])
-        return _view(
-            "string_dead",
-            "active",
-            severity="warning",
-            since=_started(st, sample.now),
-            title=_string_title((which, other_w)),
-        )
-    if day is False:
-        return _view("string_dead", "night", title="— v noci se nehlídá")
-    return _view("string_dead", "ok", title="✓ řetězce bez výpadku")
+
+
+def _string_recovered(sample: PvSample, st: RuleState, cfg: PvWatchThresholds) -> bool:
+    """True once the string named in the alert produced for the whole clear delay.
+
+    Only that string's own reading counts. Below the threshold or without data
+    the clear delay starts over.
+    """
+    watts = sample.string1_w if st.snapshot.get("string") == 1 else sample.string2_w
+    if watts is None or watts < cfg.string_low_w:
+        st.clear_pending_since = None
+        return False
+    if st.clear_pending_since is None:
+        st.clear_pending_since = sample.now
+    return sample.now - st.clear_pending_since >= cfg.string_clear
+
+
+def _active_string(sample: PvSample, st: RuleState) -> RuleView:
+    which = int(st.snapshot["string"])
+    other_w = float(st.snapshot.get("other_w") or 0)
+    return _view(
+        "string_dead",
+        "active",
+        severity="warning",
+        since=_started(st, sample.now),
+        title=_string_title((which, other_w)),
+    )
 
 
 def _dead_string(sample: PvSample, cfg: PvWatchThresholds) -> tuple[int, float] | None:
@@ -500,20 +518,41 @@ def _string_title(dead: tuple[int, float]) -> str:
 
 
 def _rule_inverter(sample: PvSample, st: RuleState, cfg: PvWatchThresholds) -> RuleView:
+    """Fault and island mode alerts from the inverter work mode text.
+
+    An active alert ends only after a known non-fault mode lasted the clear
+    delay. ``unavailable``, ``unknown`` and unrecognised texts hold it. A change
+    to the other alert kind keeps the rule active and swaps the alert in place
+    after that kind's debounce, so no recovery line goes out in between and an
+    escalation to critical is not rate limited.
+    """
     if not sample.inverter_bound:
         _deactivate(st)
         return _view("inverter_state", "off", title="nenastaveno")
     mode = (sample.inverter or "").strip()
     want, severity, debounce, clear = _inverter_want(mode, cfg)
-    if want and st.active_since is not None and st.snapshot.get("kind") not in (None, want):
-        _quiet_clear(st)
+    if st.active_since is not None:
+        if _inverter_recovered(sample, st, cfg, mode):
+            _deactivate(st)
+            return _view("inverter_state", "ok", title=_inverter_ok(mode))
+        return _view(
+            "inverter_state",
+            "active",
+            severity=st.severity,
+            since=_started(st, sample.now),
+            title=_inverter_title(str(st.snapshot.get("kind") or want or "")),
+        )
     phase = _hold(st, sample.now, want is not None, debounce, clear)
     if phase == "fire" and want and severity:
         _mark(st, sample.now, severity, {"kind": want, "mode": mode})
-        phase = "active"
-    if phase == "clear":
-        _deactivate(st)
-        phase = "idle"
+        st.pending_since = None
+        return _view(
+            "inverter_state",
+            "active",
+            severity=severity,
+            since=_started(st, sample.now),
+            title=_inverter_title(want),
+        )
     if phase == "pending" and want and severity:
         return _view(
             "inverter_state",
@@ -522,16 +561,33 @@ def _rule_inverter(sample: PvSample, st: RuleState, cfg: PvWatchThresholds) -> R
             since=_started(st, sample.now),
             title=_inverter_title(want),
         )
-    if phase == "active":
-        kind = str(st.snapshot.get("kind") or want or "")
-        return _view(
-            "inverter_state",
-            "active",
-            severity=st.severity,
-            since=_started(st, sample.now),
-            title=_inverter_title(kind),
-        )
     return _view("inverter_state", "ok", title=_inverter_ok(mode))
+
+
+def _inverter_recovered(sample: PvSample, st: RuleState, cfg: PvWatchThresholds, mode: str) -> bool:
+    """Advance an active inverter alert. True when it may end with a recovery line.
+
+    ``pending_since`` doubles as the debounce clock of the other alert kind while
+    the first one is still shown.
+    """
+    kind = st.snapshot.get("kind")
+    want, severity, debounce, _clear = _inverter_want(mode, cfg)
+    if want and severity and kind and want != kind:
+        st.clear_pending_since = None
+        if st.pending_since is None:
+            st.pending_since = sample.now
+        if sample.now - st.pending_since >= debounce:
+            _mark(st, sample.now, severity, {"kind": want, "mode": mode})
+            st.pending_since = None
+        return False
+    st.pending_since = None
+    if want or mode not in _RECOVERED_MODES:
+        st.clear_pending_since = None
+        return False
+    if st.clear_pending_since is None:
+        st.clear_pending_since = sample.now
+    clear = cfg.offgrid_clear if kind == "offgrid" else cfg.fault_clear
+    return sample.now - st.clear_pending_since >= clear
 
 
 def _inverter_want(
