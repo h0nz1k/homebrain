@@ -26,6 +26,8 @@ export function registerTodayMocks(): void {
     setTodayAdapterFactory(() =>
       createMockAdapter(stateFromUrl(location.search), {
         haAgeS: haAge === null ? undefined : Number(haAge),
+        // `?at=17:55`: same fixture at another local time (kiosk layout e2e).
+        at: new URLSearchParams(location.search).get('at'),
       }),
     );
   // Dnes „Co se dnes vaří“ + kids' chores: `?jidlo=empty` = nothing planned, no kids;

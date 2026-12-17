@@ -922,6 +922,13 @@ svg[data-hb-icon] :is(path, circle, line, polyline, polygon, rect, ellipse) {
   font-size: calc(var(--ribbon-label-size) * 1px);
   text-overflow: clip;
 }
+/* Narrow ribbons: a second label row above the first; the axis moves down by one row. */
+.hb-ribbon[data-label-rows='2'] .hb-ribbon-inner {
+  margin-top: calc(var(--ribbon-label-size) * 1.3px);
+}
+.hb-ribbon-label[data-row='1'] {
+  top: calc(var(--ribbon-label-size) * -1.3px);
+}
 .hb-ribbon-tick {
   color: var(--hb-t2);
 }
