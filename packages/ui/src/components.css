@@ -990,16 +990,18 @@ svg[data-hb-icon] :is(path, circle, line, polyline, polygon, rect, ellipse) {
   padding: 8px 10px 8px 14px;
   border-radius: 16px;
   color: var(--hb-t1);
-  /* Zvýšená plocha: jemně tónovaná (akcent + text), ne čistě bílá ve světlém tématu. */
+  /* Zvýšená plocha: o stupeň nad kartou (--hb-s3, v tmavém motivu znatelně světlejší) a jemně
+     tónovaná barvou závažnosti; vlevo ji nese 4px proužek ve stínu, takže nemění rozložení. */
   background: color-mix(
     in srgb,
-    color-mix(in srgb, color-mix(in srgb, var(--hb-s1) 95%, var(--hb-ac)) 96%, var(--hb-t1)) 94%,
+    color-mix(in srgb, var(--hb-s3) 93%, var(--hb-tone)) 96%,
     transparent
   );
-  border: 1px solid var(--hb-edge-strong, color-mix(in srgb, var(--hb-t1) 12%, transparent));
+  border: 1px solid color-mix(in srgb, var(--hb-t1) 18%, transparent);
   -webkit-backdrop-filter: blur(24px) saturate(1.8);
   backdrop-filter: blur(24px) saturate(1.8);
   box-shadow:
+    inset 4px 0 0 var(--hb-tone),
     inset 0 1px 0 color-mix(in srgb, #fff 7%, transparent),
     0 1px 3px rgb(0 0 0 / 10%),
     0 6px 16px -4px rgb(0 0 0 / 16%),
