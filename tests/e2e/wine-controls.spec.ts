@@ -113,10 +113,22 @@ test('Chladnička: po světle změněný cíl → varování a „Vrátit“', a
   const cooler = card(page);
   await cooler.getByRole('switch', { name: 'Světlo' }).click();
   const warning = cooler.getByTestId('wine-cooler-reset-1');
-  await expect(warning).toContainText(
-    'Po přepnutí světla se změnila cílová teplota zóny 1 (z 12 na 5 °C)',
+  // One alert with one heading, a row per zone; „Vrátit“ is the filled primary action.
+  const resets = cooler.getByTestId('wine-cooler-resets');
+  await expect(resets).toHaveAttribute('role', 'alert');
+  await expect(resets.getByRole('heading')).toHaveText(
+    'Po přepnutí světla se změnily cílové teploty zón',
   );
-  await expect(cooler.getByTestId('wine-cooler-reset-2')).toContainText('zóny 2 (z 16 na 5 °C)');
+  await expect(warning).toContainText('Zóna 1: 12 → 5 °C');
+  await expect(cooler.getByTestId('wine-cooler-reset-2')).toContainText('Zóna 2: 16 → 5 °C');
+  for (const id of ['wine-cooler-restore-1', 'wine-cooler-keep-1']) {
+    const b = (await cooler.getByTestId(id).boundingBox())!;
+    expect(b.height, id).toBeGreaterThanOrEqual(48);
+  }
+  const fill = (id: string) =>
+    cooler.getByTestId(id).evaluate((node) => getComputedStyle(node).backgroundColor);
+  expect(await fill('wine-cooler-restore-1')).toMatch(/^rgb\(/);
+  expect(await fill('wine-cooler-keep-1')).toBe('rgba(0, 0, 0, 0)');
   await expect(cooler.getByTestId('wine-zone-1-note')).toHaveText('minimum 5 °C');
   await warning.getByRole('button', { name: 'Vrátit 12 °C' }).click();
   await expect(cooler.getByTestId('wine-zone-1-target')).toHaveText('Cíl 12 °C');
@@ -124,6 +136,83 @@ test('Chladnička: po světle změněný cíl → varování a „Vrátit“', a
   await cooler.getByRole('button', { name: 'Ponechat 5 °C' }).click();
   await expect(cooler.getByTestId('wine-cooler-resets')).toHaveCount(0);
 });
+
+for (const theme of ['light', 'dark']) {
+  test(`Chladnička: odesílaná a čekající zóna se liší i barvou (${theme})`, async ({
+    page,
+  }, testInfo) => {
+    await openCooler(page, `?cooler=sending&theme=${theme}`);
+    const cooler = card(page);
+    /** Computed paint of an element: what the eye gets apart from opacity. */
+    const paint = (id: string) =>
+      cooler.getByTestId(id).evaluate((node) => {
+        const style = getComputedStyle(node);
+        return {
+          border: style.borderLeftColor,
+          background: style.backgroundColor,
+          color: style.color,
+          opacity: style.opacity,
+        };
+      });
+    const zonePaint = async (zone: number) => ({
+      block: await paint(`wine-zone-${zone}-controls`),
+      minus: await paint(`wine-zone-${zone}-minus`),
+    });
+    const blocks = [1, 2].map((zone) => cooler.getByTestId(`wine-zone-${zone}-controls`));
+    for (const block of blocks) await expect(block).toHaveAttribute('data-state', 'idle');
+    const idle = await zonePaint(1);
+
+    await cooler.getByTestId('wine-zone-2-plus').click();
+    await expect(blocks[1]!).toHaveAttribute('data-state', 'sending');
+    await expect(blocks[1]!).toHaveAttribute('aria-busy', 'true');
+    await expect(blocks[0]!).toHaveAttribute('data-state', 'locked');
+    await expect(blocks[0]!).not.toHaveAttribute('aria-busy');
+    await expect(blocks[1]!.locator('.wine-zone-spin')).toBeVisible();
+    await expect(blocks[0]!.locator('.wine-zone-spin')).toHaveCount(0);
+
+    const locked = await zonePaint(1);
+    const sending = await zonePaint(2);
+    testInfo.annotations.push({
+      type: 'Barvy stavů zóny',
+      description: `${theme}: ${JSON.stringify({ idle, locked, sending })}`,
+    });
+    // The zone being sent stands out from the waiting one by the block itself…
+    expect([sending.block.border, sending.block.background]).not.toEqual([
+      locked.block.border,
+      locked.block.background,
+    ]);
+    expect([sending.minus.border, sending.minus.background]).not.toEqual([
+      locked.minus.border,
+      locked.minus.background,
+    ]);
+    // …and a locked button differs from an idle one by colour, not by opacity alone.
+    expect(locked.minus.border).not.toBe(idle.minus.border);
+    expect(locked.minus.background).not.toBe(idle.minus.background);
+    expect(locked.minus.color).not.toBe(idle.minus.color);
+    expect(locked.block.border).not.toBe(idle.block.border);
+    // Muted, but readable: targets and disabled controls of both zones keep 4:1 and 48 px.
+    for (const id of [
+      'wine-zone-1-target',
+      'wine-zone-2-target',
+      'wine-zone-1-minus',
+      'wine-zone-2-minus',
+      'wine-zone-1-preset',
+      'wine-zone-2-preset',
+    ])
+      expect(await contrast(cooler.getByTestId(id)), id).toBeGreaterThanOrEqual(4);
+    expect(
+      (await cooler.getByTestId('wine-zone-1-minus').boundingBox())!.height,
+    ).toBeGreaterThanOrEqual(48);
+
+    // Reduced motion: the spinner stays as a static mark.
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    expect(
+      await blocks[1]!
+        .locator('.wine-zone-spin')
+        .evaluate((node) => getComputedStyle(node).animationName),
+    ).toBe('none');
+  });
+}
 
 test('Chladnička: bez termostatů jen čtení, chyba služby u prvku', async ({ page }) => {
   test.setTimeout(90_000); // Two cold panel loads (up to 20 s each) in one test.
@@ -170,10 +259,11 @@ for (const theme of ['light', 'dark']) {
       await expect(cooler.getByTestId('wine-zone-1-target')).toHaveText('Cíl 12 °C');
       await shot('bezny');
 
+      // Zone 2 is being sent, zone 1 only waits (locked).
       await open('sending');
-      await cooler.getByTestId('wine-zone-1-plus').click();
-      await expect(cooler.getByTestId('wine-zone-1-note')).toHaveText('Odesílám…');
-      const disabled = cooler.getByTestId('wine-zone-2-minus');
+      await cooler.getByTestId('wine-zone-2-plus').click();
+      await expect(cooler.getByTestId('wine-zone-2-note')).toHaveText('Odesílám…');
+      const disabled = cooler.getByTestId('wine-zone-1-minus');
       await expect(disabled).toBeDisabled();
       const ratio = await contrast(disabled);
       testInfo.annotations.push({
