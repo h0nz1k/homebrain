@@ -255,10 +255,8 @@ export const App = memo(function App({
               {changelog ? 'HomeBrain' : id === 'settings' ? 'Nastavení' : activeModule.titleCs}
             </p>
             <div id="hb-topbar-slot" className="hb-topbar-slot" />
+            {!sessionPending && <ChangelogLink version={installedVersion} active={changelog} />}
           </header>
-        )}
-        {!kiosk && !sessionPending && (
-          <ChangelogLink version={installedVersion} active={changelog} />
         )}
         <main>
           {kiosk && id !== 'kitchen' && session?.isAdmin ? <KioskAdminWarning /> : null}
