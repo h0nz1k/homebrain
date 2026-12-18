@@ -1,20 +1,16 @@
-Refs #
+## Změna
 
-## Co se změnilo
+<!-- Popište změnu a přidejte Refs #N nebo Closes #N. -->
 
-Popis změny a její důvod:
+## Changelog
 
-## Jak ověřeno
+<!--
+Nahraďte příklad jednou českou větou pro uživatele. Můžete přidat další řádky.
+Typ je nové, vylepšení, oprava nebo interní. Modul uveďte jako ID nebo český název.
+-->
 
-- Spuštěné testy a výsledky:
-- CI odkaz:
+- nové | víno | Ovládání chladničky: světlo, teplota a předvolba zón.
 
-## writes-to-ha
+## Ověření
 
-ano/ne (u zápisů uveďte služby, allowlist a související issue):
-
-## Screenshoty
-
-- 360×800:
-- 800×1280:
-- 1440×900:
+<!-- Uveďte výsledky testů. -->

@@ -13,6 +13,9 @@ Díky za zájem. Krátká pravidla:
 5. UI texty česky (`cs-CZ`), identifikátory v kódu anglicky. Nové obrazovky se screenshoty 360×800, 800×1280, 1440×900
    (jen z dev mocku se syntetickými daty).
 6. PR nejdřív jako draft; merge schvaluje vlastník. Změny zapisující do HA nesou label `writes-to-ha`.
+7. Každé PR má v sekci `## Changelog` alespoň jeden řádek `- typ | modul | Česká věta.`. Typ je `nové`,
+   `vylepšení`, `oprava` nebo `interní`. Modul uveďte jako ID, český název nebo `general` pro obecnou změnu.
+   Pro technické změny použijte `interní`. Výjimku mají Dependabot a PR s labelem `bez-changelogu`.
 
 ## Git hooky a codemap
 
