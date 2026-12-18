@@ -2,12 +2,17 @@ import { createRoot, type Root } from 'react-dom/client';
 import { createEntityStore, navigatePanel, type HassLike } from '@homebrain/ha-client';
 import { App, isKioskPanel } from '../shell/App';
 import { t } from '../shell/i18n/cs';
+type PanelInfo = {
+  config?: { legacy?: boolean; module?: string; kiosk?: boolean; version?: string };
+};
+
+/** Bridge HA's panel info and sub-route to the React shell for the lifetime of the element. */
 export class HomebrainPanel extends HTMLElement {
   private root?: Root;
   private currentHass?: HassLike;
   private currentNarrow = false;
   private currentRoute = { path: '' };
-  private currentPanel?: { config?: { legacy?: boolean; module?: string; kiosk?: boolean } };
+  private currentPanel?: PanelInfo;
   readonly entityStore = createEntityStore();
   private readonly fetchWithAuth = (path: string, init?: RequestInit) => {
     const hass = this.currentHass;
@@ -43,9 +48,7 @@ export class HomebrainPanel extends HTMLElement {
   get route() {
     return this.currentRoute;
   }
-  set panel(
-    value: { config?: { legacy?: boolean; module?: string; kiosk?: boolean } } | undefined,
-  ) {
+  set panel(value: PanelInfo | undefined) {
     this.currentPanel = value;
     this.render();
   }
@@ -76,6 +79,7 @@ export class HomebrainPanel extends HTMLElement {
           fetchWithAuth={this.currentHass.fetchWithAuth ? this.fetchWithAuth : undefined}
           narrow={this.currentNarrow}
           moduleId={module}
+          installedVersion={this.currentPanel?.config?.version}
           route={this.currentRoute}
           onToggleMenu={() =>
             this.dispatchEvent(new Event('hass-toggle-menu', { bubbles: true, composed: true }))

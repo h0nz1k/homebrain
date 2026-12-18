@@ -74,6 +74,8 @@ homebrain-panel {
 .hb-shell[data-narrow='true'] .hb-topbar,
 .hb-shell[data-layout-mobile='true'] .hb-topbar {
   height: 48px;
+  gap: var(--hb-sp-1);
+  padding-inline: var(--hb-sp-2);
 }
 .hb-topbar-title {
   margin: 0;
@@ -231,4 +233,56 @@ homebrain-panel {
   border-radius: 50%;
   background: var(--hb-warn);
   box-shadow: 0 0 0 8px color-mix(in srgb, var(--hb-warn) 22%, transparent);
+}
+
+.hb-changelog-nav {
+  flex: none;
+}
+.hb-changelog-nav > a {
+  box-sizing: border-box;
+  display: flex;
+  min-height: 44px;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 2px var(--hb-sp-1);
+  border-radius: var(--hb-radius-nested);
+  color: var(--hb-t1);
+  text-decoration: none;
+  line-height: 1.2;
+}
+.hb-changelog-nav > a:hover {
+  background: var(--hb-s2);
+}
+.hb-changelog-nav > a:focus-visible {
+  outline: 2px solid var(--hb-ac);
+  outline-offset: 2px;
+}
+.hb-changelog-nav-title {
+  display: flex;
+  gap: var(--hb-sp-1);
+  align-items: center;
+  font-size: var(--hb-type-caption);
+  font-weight: 650;
+}
+/* Saturated fill: the pending-version badge has to read on a wall-mounted display. */
+.hb-changelog-nav .hb-pill.hb-changelog-badge {
+  min-width: 1.1em;
+  border: none;
+  background: hsl(340 70% 55%);
+  color: white;
+  font-weight: 600;
+  line-height: 1.1em;
+}
+[data-theme='dark'] .hb-changelog-nav .hb-pill.hb-changelog-badge {
+  background: hsl(340 65% 45%);
+}
+@media (prefers-color-scheme: dark) {
+  [data-theme='system'] .hb-changelog-nav .hb-pill.hb-changelog-badge {
+    background: hsl(340 65% 45%);
+  }
+}
+.hb-changelog-nav small {
+  color: var(--hb-t2);
+  font-size: var(--hb-type-caption);
 }

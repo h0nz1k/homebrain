@@ -22,6 +22,7 @@ async def test_setup_unload_reload(
         frontend_dir.mkdir()
     if assets == "built":
         (frontend_dir / "homebrain-panel.js").write_text("// Test frontend\n")
+        (frontend_dir / "changelog.json").write_text('{"releases":[]}')
 
     entry = MockConfigEntry(domain=DOMAIN, title="HomeBrain", data={})
     entry.add_to_hass(hass)
@@ -36,6 +37,7 @@ async def test_setup_unload_reload(
             assert panel.sidebar_icon == panel_info["icon"]
             assert panel.require_admin is panel_info.get("require_admin", True)
             assert panel.config["module"] == panel_info["module"]
+            assert panel.config["version"] == str(integration.version)
             assert panel.config["_panel_custom"] == {
                 "name": "homebrain-panel",
                 "embed_iframe": True,
@@ -55,6 +57,7 @@ async def test_setup_unload_reload(
         assert settings.sidebar_icon is None
         assert settings.require_admin is True
         assert settings.config["module"] == "settings"
+        assert settings.config["version"] == str(integration.version)
 
         # Check common config on one panel
         custom_config = hass.data["frontend_panels"]["homebrain-dnes"].config["_panel_custom"]
@@ -105,6 +108,9 @@ async def test_setup_unload_reload(
             assert response.status == 200
             assert await response.text() == "// Test frontend\n"
             assert "public" in response.headers["Cache-Control"]
+            changelog = await client.get(f"/homebrain_static/{integration.version}/changelog.json")
+            assert changelog.status == 200
+            assert await changelog.json() == {"releases": []}
         assert await hass.config_entries.async_unload(entry.entry_id)
 
     # Cleanup is safe even when panels have already been removed.

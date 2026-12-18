@@ -6,8 +6,8 @@
   "scripts": {
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "build": "vite build",
-    "dev": "vite",
+    "build": "node ../../scripts/changelog/build.mjs --panel && vite build",
+    "dev": "node ../../scripts/changelog/build.mjs --panel && vite",
     "build:catalog": "vite build --config vite.catalog.config.ts"
   },
   "dependencies": {

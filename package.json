@@ -7,7 +7,7 @@
     "node": ">=24"
   },
   "scripts": {
-    "lint": "eslint eslint.config.js vitest.config.ts vitest.shared.ts playwright.config.ts playwright.ha.config.ts tests/e2e tests/e2e-ha ha-test/onboard.mjs scripts/check-bundle-size.mjs && pnpm -r --if-present lint",
+    "lint": "eslint eslint.config.js vitest.config.ts vitest.shared.ts playwright.config.ts playwright.ha.config.ts tests/e2e tests/e2e-ha ha-test/onboard.mjs scripts/check-bundle-size.mjs scripts/changelog && pnpm -r --if-present lint",
     "typecheck": "tsc --noEmit -p tsconfig.json && pnpm -r --if-present typecheck",
     "test": "vitest run",
     "build": "pnpm -r --if-present build",
@@ -20,7 +20,11 @@
     "ha:onboard": "node ha-test/onboard.mjs",
     "ha:local:start": "bash ha-test/local/start.sh",
     "ha:local:stop": "bash ha-test/local/stop.sh",
-    "codemap": "python3 scripts/codemap.py"
+    "codemap": "python3 scripts/codemap.py",
+    "changelog:build": "node scripts/changelog/build.mjs",
+    "changelog:check": "node scripts/changelog/build.mjs --check",
+    "changelog:release": "node scripts/changelog/release.mjs",
+    "changelog:test": "node --test scripts/changelog/*.test.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",
