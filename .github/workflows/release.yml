@@ -41,6 +41,7 @@ jobs:
           python-version: '3.14'
           cache: pip
       - run: pnpm install --frozen-lockfile
+      - run: pnpm changelog:check
       - run: pnpm --filter '@homebrain/panel^...' build
       - if: steps.ci.outputs.tested != 'true'
         run: pnpm lint
@@ -64,7 +65,14 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          flags=(--title "HomeBrain ${TAG}" --generate-notes --verify-tag)
+          flags=(--title "HomeBrain ${TAG}" --verify-tag)
+          if node scripts/changelog/release-notes.mjs "$TAG" > dist-release/release-notes.md; then
+            flags+=(--notes-file dist-release/release-notes.md)
+          else
+            status=$?
+            if [[ "$status" != 3 ]]; then exit "$status"; fi
+            flags+=(--generate-notes)
+          fi
           if [[ "${TAG}" == *-* ]]; then
             flags+=(--prerelease)
           fi

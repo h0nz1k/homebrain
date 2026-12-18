@@ -1,0 +1,3 @@
+exports[`matches the generated Markdown snapshot 1`] = `
+"# Přehled změn HomeBrain\\n\\n<!-- Generováno z changelog/releases.json příkazem pnpm changelog:build. -->\\n\\n## Nevydáno\\n\\n### Nové\\n\\n- Počasí: Oprava předpovědi. ([#237](https://github.com/h0nz1k/homebrain/pull/237), [#234](https://github.com/h0nz1k/homebrain/issues/234))\\n\\n## 2026.12.0 · 2026-12-18\\n\\nNová předpověď.\\n\\n### Opravy\\n\\n- Počasí: Oprava předpovědi. ([#235](https://github.com/h0nz1k/homebrain/pull/235), [#234](https://github.com/h0nz1k/homebrain/issues/234))\\n\\n<details>\\n<summary>Interní změny: 1</summary>\\n</details>\\n\\n## 0.1.0-rc.96 · 2026-12-17\\n"
+`;
