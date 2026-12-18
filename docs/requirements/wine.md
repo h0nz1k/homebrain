@@ -16,10 +16,11 @@ Katalog vín, filtry, detail, množství a umístění, odepsání s auditní hi
 | `wine_zone_<n>_temperature` (n = 1, 2) | sensor | °C | ne | teplota zóny chladničky (WIN-018) |
 | `wine_zone_<n>_target` | sensor | °C | ne | cílová teplota zóny |
 | `wine_zone_<n>_humidity` | sensor | % | ne | vlhkost zóny, pokud ji spotřebič hlásí |
-| `wine_light` | light | – | ne | osvětlení chladničky, jen zobrazení stavu (read-only, WIN-018) |
+| `wine_light` | light | – | ne | osvětlení chladničky: stav (WIN-018) a přepínač (WIN-028) |
 | `wine_error` | sensor | – | ne | chybový stav spotřebiče (read-only, WIN-018) |
+| `wine_zone_<n>_climate` | climate | °C | ne | termostat zóny: změna cílové teploty a předvolby (WIN-028); bez něj je zóna jen pro čtení |
 
-Zóna 1 = horní zóna, zóna 2 = spodní. Všechny klíče chladničky jsou **jen pro čtení** – HomeBrain do spotřebiče nic nezapisuje.
+Zóna 1 = horní zóna, zóna 2 = spodní. Senzory jsou **jen pro čtení**; zapisuje se výhradně přes `wine_light` a `wine_zone_<n>_climate` (WIN-028).
 
 ## Design autorita
 
@@ -154,10 +155,24 @@ jen **kompozice a funkce**. Zlatá výhradně pro hvězdy hodnocení.
 ### WIN-018 – Chladnička a zóny
 
 - **Popis:** Karta dvouzónové chladničky (zóna 1 = horní, zóna 2 = spodní): teplota, cílová teplota, vlhkost z volitelných bindingů `wine_zone_<n>_temperature/_target/_humidity`, dále stav osvětlení `wine_light` a chybový stav `wine_error`; fallback `wine_cellar_temperature`. Data přicházejí z komunitní HA integrace hOn (`hon` revived), žádné přímé cloud API výrobce. Bez bindingu stav „Nenakonfigurováno“ s nápovědou, žádná falešná čísla.
-- **Read-only (záměrně):** HomeBrain nenabízí přepínač světla ani změnu cílové teploty. Integrace má známou chybu: přepnutí světla resetuje cílovou teplotu **obou zón na 5 °C**, což by vínu škodilo. Ovládání zůstává v aplikaci výrobce; `wine_light` se jen zobrazuje.
+- **Čtení:** Karta sama nic nezapisuje. Ovládání světla a cílové teploty popisuje WIN-028 a je dostupné jen s příslušnými bindingy; bez nich zůstává karta jen pro čtení. (Do verze integrace 0.22.0 platilo read-only bez výjimky kvůli chybě, kdy přepnutí světla resetovalo cílovou teplotu obou zón na 5 °C.)
 - **Zdroj:** approval 2026-07-25; GAP analýza §4; rozhodnutí vlastníka 2026-10-31; issue #52
 - **Priorita:** MVP (UI) / data volitelná
-- **Akceptace:** Unit test: zóna s cílem → „cíl 12 °C“ a stav; bez bindingů → „Nenakonfigurováno“; `wine_error` aktivní → varování na kartě; v UI ani v WS API žádná zapisovací akce na chladničku.
+- **Akceptace:** Unit test: zóna s cílem → „cíl 12 °C“ a stav; bez bindingů → „Nenakonfigurováno“; `wine_error` aktivní → varování na kartě; bez bindingů `wine_light` (doména `light`) a `wine_zone_<n>_climate` žádný ovládací prvek.
+
+### WIN-028 – Ovládání chladničky (světlo, cílová teplota, předvolba)
+
+- **Popis:** Karta chladničky na stránce Víno umí přepnout světlo, měnit cílovou teplotu zóny tlačítky −/+ a zvolit předvolbu zóny. Kiosk a Dnes ovládání nemají.
+- **Služby (allowlist):** jediný zapisovací WS příkaz `homebrain/wine/cooler_command` `{action: "light"|"set_temperature"|"set_preset", zone?, on?, temperature?, preset?, client_request_id}` → `{ok: true}` nebo chyba s českou zprávou. Backend (`wine/cooler.py`) volá právě čtyři služby: `light.turn_on`, `light.turn_off` na entitě z `wine_light` a `climate.set_temperature`, `climate.set_preset_mode` na entitě z `wine_zone_<n>_climate`. Klient entitu ani službu nikdy neposílá; jiná entita téhož zařízení (např. přepínač sabatového režimu) i jiná služba jsou odmítnuty.
+- **Validace:** rozsah a krok vždy z atributů termostatu (`min_temp`, `max_temp`, `target_temp_step`), předvolba jen z `preset_modes`. Teplota mimo rozsah nebo krok, neznámá předvolba, nedostupná nebo nenavázaná entita → chyba, nic se neodešle. Chybí-li rozsah nebo krok, ovládání je vypnuté.
+- **Role:** HA admin (owner) a role `adult` – stejně jako ruční ovládání fritézy. `kiosk`, `child` a nenamapovaný uživatel (guest) dostanou `unauthorized`.
+- **Stav po příkazu:** jeden příkaz najednou (jedno `client_request_id` na akci, opakované ťuknutí nic nepošle; backend stejné id podruhé neodešle). Prvky jsou vypnuté s textem „Odesílám…“, hodnota se vždy bere ze stavu HA, nikdy optimisticky. Bez změny stavu do 15 s: „Chladnička zatím nepotvrdila změnu“. Chyba služby se zobrazí u ovládacího prvku.
+- **Cíl zóny:** s navázaným termostatem se cíl čte z jeho atributu `temperature`, jinak ze senzoru `wine_zone_<n>_target`.
+- **Hlídání změny zón po světle:** při příkazu na světlo si karta zapamatuje cílové teploty obou zón. Změní-li se některá do 60 s bez našeho příkazu, zobrazí „Po přepnutí světla se změnila cílová teplota zóny N (z X na Y °C)“ s tlačítkem „Vrátit X °C“ (pošle `climate.set_temperature`) a „Ponechat Y °C“. Nic se nevrací automaticky; hlídání běží v otevřené kartě (po znovunačtení stránky ne).
+- **Předvolby česky:** sparkling → Šumivé, white → Bílé, red → Červené, iot_rose → Růžové, iot_champagne → Šampaňské, iot_dessert → Dezertní, iot_fortified → Fortifikované, iot_whisky → Whisky; jinak „neznámá předvolba (kód)“.
+- **Zdroj:** issue #234
+- **Priorita:** MVP+ (label `writes-to-ha`)
+- **Akceptace:** Python testy allowlistu (4 služby, jen navázané entity, sourozenec odmítnut), validace teploty a předvolby, rolí a chyby služby; Vitest: render s/bez bindingu, meze −/+, odesílání, nepotvrzeno, varování po světle v obou větvích; e2e se snímky stavů.
 
 ### WIN-019 – Hero karta s celou lahví
 
@@ -215,7 +230,7 @@ jen **kompozice a funkce**. Zlatá výhradně pro hvězdy hodnocení.
 | wine-domain, SQLite schema | portovat | ADR-0001 |
 | Node backend, wine-inventory-client | zahodit | WS API |
 | Donor React prototyp UI | kompozice, IA a stavy ano; vizuální styl, assety (PNG, webp) a mock data s reálnými jmény ne | approval 2026-07-25; rozhodnutí vlastníka 2026-10-31; D-005 |
-| Přímé cloud API chladničky | zahodit | data jen read-only přes HA integraci (WIN-018) |
+| Přímé cloud API chladničky | zahodit | čtení i ovládání jen přes HA integraci (WIN-018, WIN-028) |
 | Znovín API / automatický scraping | zahodit | jen ruční „Doplnit ze Znovínu“ s náhledem (WIN-012) |
 | IMAP import objednávek | zahodit | jen ruční PDF/text (WIN-013) |
 
@@ -226,7 +241,7 @@ Cloud jako jediný zdroj pravdy; obousměrná sync s výrobcem; automatický dep
 ## Otevřené otázky
 
 - Pilot inventury: tolerance odchylky vs. fyzický stav.
-- Opraví integrace hOn reset cílových teplot při přepnutí světla? Do té doby zůstává chladnička read-only.
+- Reset cílových teplot při přepnutí světla má integrace hOn od 0.22.0 opravený; karta změnu přesto hlídá (WIN-028). Potvrdit na skutečném spotřebiči.
 - Komunitní hodnocení – existuje zdroj dat? Do té doby skryto.
 - Cena na kartě – zobrazovat i na sdíleném panelu (soukromí)?
 - Oblíbená vína – kdy přesunout do store (`favorite`) kvůli sync mezi zařízeními?

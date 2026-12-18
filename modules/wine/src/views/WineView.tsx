@@ -450,7 +450,7 @@ export default function WineView(
               </h2>
               <div className="wine-ov-grid">
                 <MetricsRow wines={wines} />
-                <CoolerCard cooler={cooler} signals={signals} />
+                <CoolerCard cooler={cooler} signals={signals} connection={props.connection} />
               </div>
             </section>
           )}

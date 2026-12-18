@@ -65,6 +65,7 @@ demoHass.connection = createMockConnection({
   ...weatherHandlers(),
   ...robots.handlers,
   ...energy.handlers,
+  ...wine.handlers,
   call_service: (message: unknown) => {
     energy.onCallService(message);
     robots.onCallService(message);

@@ -143,6 +143,9 @@ BINDING_MODULES = {
         "wine_zone_2_humidity",
         "wine_light",
         "wine_error",
+        # Zone thermostats: the only cooler entities the panel may write to (wine/cooler.py).
+        "wine_zone_1_climate",
+        "wine_zone_2_climate",
     ),
     "energy": ENERGY_BINDING_KEYS,
     # Recepty: kitchen tablet media session (HA Companion) + an optional airfryer.
@@ -210,6 +213,8 @@ BINDING_DOMAINS: dict[str, str | tuple[str, ...]] = {
     "family_todo_shared": "todo",
     "weather_forecast": "weather",
     "wine_light": "light",
+    "wine_zone_1_climate": "climate",
+    "wine_zone_2_climate": "climate",
     "energy_appliance_heat_pump_switch": "switch",
     "energy_appliance_dishwasher_switch": "switch",
     "energy_appliance_coffee_maker_switch": "switch",
