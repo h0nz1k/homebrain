@@ -34,6 +34,24 @@ const PRESET_CS: Record<string, string> = {
 /** Czech label of a thermostat preset; anything else is named as unknown, never hidden. */
 export const presetLabel = (raw: string) => PRESET_CS[raw] ?? `neznámá předvolba (${raw})`;
 
+/**
+ * Usual serving/storage band per preset (°C), only to draw the recommended band on the
+ * target scale in the cooler dialog. General guidance, not the appliance's own setting:
+ * the target is never derived from it and nothing is sent because of it. Unknown → none.
+ */
+const PRESET_BAND: Record<string, readonly [number, number]> = {
+  sparkling: [6, 8],
+  iot_champagne: [6, 9],
+  white: [8, 12],
+  iot_rose: [8, 12],
+  iot_dessert: [10, 14],
+  iot_fortified: [12, 16],
+  red: [14, 18],
+  iot_whisky: [15, 20],
+};
+export const presetBand = (raw: string | null): readonly [number, number] | null =>
+  (raw && PRESET_BAND[raw]) || null;
+
 /** What the card needs from one zone thermostat (`climate.*`), read from its attributes. */
 export interface ZoneClimate {
   available: boolean;

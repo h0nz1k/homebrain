@@ -9,13 +9,16 @@ import type { deriveWineSignals } from '../signals.js';
 import { humidityRange, temperatureRange } from '../signals.js';
 
 type WineSignal = ReturnType<typeof deriveWineSignals>[number];
+import { DeviceIcon, Icon as UiIcon } from '@homebrain/ui';
 import {
-  LightSwitch,
+  LightToggle,
+  PresetChip,
   ResetWarnings,
-  ZoneControls,
   ZoneReadOnly,
+  lightText,
   useCoolerControls,
 } from './CoolerControls.js';
+import { CoolerSheet } from './CoolerSheet.js';
 import { num1 } from './labels.js';
 
 /* ---------- Icons (own 24px stroke set, currentColor) ---------- */
@@ -431,9 +434,22 @@ function zoneTone(z: Cooler['zones'][number]): 'ok' | 'warn' | 'crit' | 'neutral
 }
 const RANK = { neutral: 0, ok: 1, warn: 2, crit: 3 } as const;
 
+const TONE_TEXT = {
+  ok: 'V pořádku',
+  warn: 'Pozor',
+  crit: 'Mimo rozsah',
+  neutral: 'Bez dat',
+} as const;
+const TONE_ICON = { ok: 'check', warn: 'alert', crit: 'alert', neutral: 'info' } as const;
+
 /**
- * Cooler card. With a `connection` the bound light and zone thermostats get controls
- * (WIN-028); without it, or without those bindings, it only shows what HA reports.
+ * Cooler card – the overview at a glance (WIN-018): illustration lit by the light state,
+ * one tile per zone (big current temperature, target, preset, humidity, tone as bar + icon
+ * + text) and the light quick toggle in the header, the most common action.
+ *
+ * With a `connection` a tile of a zone with a bound thermostat opens the settings dialog
+ * (`CoolerSheet`, WIN-028); without it, or without bindings, the card only shows what HA
+ * reports and never opens the dialog (unbound zones say „Jen čtení“).
  */
 export function CoolerCard({
   cooler,
@@ -454,6 +470,7 @@ export function CoolerCard({
     observed[`preset-${z.n}`] = z.climate?.preset ?? '';
   }
   const { controller, state } = useCoolerControls(connection, observed, targets);
+  const [sheetZone, setSheetZone] = useState<CoolerZone | null>(null);
   const controlled =
     controller !== null &&
     (cooler.lightControllable || cooler.zones.some((z) => z.n !== null && z.climate));
@@ -467,6 +484,8 @@ export function CoolerCard({
   const stale = cooler.zones.some((z) => z.reading?.quality === 'stale');
   const t = (r: Reading, unit: string) =>
     r?.value != null ? `${num1.format(r.value)} ${unit}` : `– ${unit}`;
+  const lit = cooler.lightOn === true && cooler.lightAvailable;
+  const quickLight = controller !== null && cooler.lightControllable && cooler.lightOn !== null;
   return (
     <section
       className="wine-cooler"
@@ -484,72 +503,108 @@ export function CoolerCard({
             ? 'Nenakonfigurováno'
             : cooler.error
               ? `Chyba: ${cooler.error}`
-              : tone === 'crit'
-                ? 'Mimo rozsah'
-                : tone === 'warn'
-                  ? 'Pozor'
-                  : tone === 'ok'
-                    ? 'V pořádku'
-                    : 'Bez dat'}
+              : TONE_TEXT[tone]}
           {stale && ' · zastaralé'}
         </span>
+        {quickLight && controller && (
+          <LightToggle
+            on={cooler.lightOn!}
+            available={cooler.lightAvailable}
+            controller={controller}
+            state={state}
+            variant="quick"
+            testId="wine-cooler-light-switch"
+            noteTestId="wine-cooler-light-note"
+          />
+        )}
       </header>
       {cooler.configured ? (
-        <ul className="wine-zones">
-          {cooler.zones.map((z) => {
-            const controls = controller && z.n !== null && z.climate ? z.climate : null;
-            const showTarget = z.target && !controls;
-            return (
-              <li key={z.key} data-tone={zoneTone(z)} data-controls={controls ? '' : undefined}>
-                <span className="wine-zone-l">{z.label}</span>
-                <strong>{t(z.reading, '°C')}</strong>
-                <span className="wine-zone-m">
-                  {showTarget ? `cíl ${t(z.target, '°C')}` : null}
-                  {showTarget && z.humidity ? ' · ' : null}
-                  {z.humidity ? `vlhkost ${t(z.humidity, '%')}` : null}
-                </span>
-                {controls && controller && z.n !== null && (
-                  <ZoneControls
-                    zone={z.n}
-                    label={z.label}
-                    climate={controls}
-                    controller={controller}
-                    state={state}
-                  />
-                )}
-                {z.n !== null && !z.climate && <ZoneReadOnly zone={z.n} />}
-              </li>
-            );
-          })}
-          {cooler.lightOn !== null && (
-            <li
-              data-testid="wine-cooler-light"
-              data-controls={controller && cooler.lightControllable ? '' : undefined}
-            >
-              {controller && cooler.lightControllable ? (
-                <LightSwitch
-                  on={cooler.lightOn}
-                  available={cooler.lightAvailable}
-                  controller={controller}
-                  state={state}
-                />
-              ) : (
+        <div className="wine-cooler-main">
+          <figure className="wine-cooler-art" data-lit={lit ? '' : undefined}>
+            <DeviceIcon
+              kind="wine-cooler"
+              size={112}
+              state={lit ? 'running' : 'idle'}
+              title="Chladnička na víno"
+            />
+            {cooler.lightOn !== null && (
+              <figcaption data-testid="wine-cooler-light">
+                <UiIcon name={cooler.lightOn ? 'bulbOn' : 'bulb'} size={14} />
+                Světlo {lightText(cooler.lightOn, cooler.lightAvailable)}
+              </figcaption>
+            )}
+          </figure>
+          <ul className="wine-zones" aria-label="Zóny">
+            {cooler.zones.map((z) => {
+              const zt = zoneTone(z);
+              const opens = controller !== null && z.n !== null && z.climate !== null;
+              const preset = z.climate?.preset ?? null;
+              const body = (
                 <>
-                  <span className="wine-zone-l">Světlo</span>
-                  <strong>
-                    {!cooler.lightAvailable ? 'nedostupné' : cooler.lightOn ? 'zapnuto' : 'vypnuto'}
+                  <span className="wine-zone-top">
+                    <span className="wine-zone-l">{z.label}</span>
+                    <span className="wine-zone-tone" data-tone={zt}>
+                      <UiIcon name={TONE_ICON[zt]} size={14} />
+                      {TONE_TEXT[zt]}
+                    </span>
+                  </span>
+                  <strong
+                    className="wine-zone-temp"
+                    data-testid={z.n ? `wine-zone-${z.n}-temp` : undefined}
+                  >
+                    {t(z.reading, '°C')}
                   </strong>
+                  {z.target && (
+                    <span
+                      className="wine-zone-goal"
+                      data-testid={z.n ? `wine-zone-${z.n}-goal` : undefined}
+                    >
+                      <UiIcon name="snowflake" size={14} />
+                      cíl {t(z.target, '°C')}
+                    </span>
+                  )}
+                  {preset && <PresetChip preset={preset} />}
+                  {z.humidity && (
+                    <span className="wine-zone-hum">
+                      <UiIcon name="drop" size={14} />
+                      vlhkost {t(z.humidity, '%')}
+                    </span>
+                  )}
+                  {z.n !== null && !z.climate && <ZoneReadOnly zone={z.n} />}
+                  {opens && (
+                    <span className="wine-zone-open" aria-hidden="true">
+                      Nastavit
+                      <UiIcon name="chevron" size={16} />
+                    </span>
+                  )}
                 </>
-              )}
-            </li>
-          )}
+              );
+              return (
+                <li key={z.key} data-tone={zt} data-controls={opens ? '' : undefined}>
+                  {opens && z.n !== null ? (
+                    <button
+                      type="button"
+                      className="wine-zone-tile"
+                      aria-haspopup="dialog"
+                      onClick={() => setSheetZone(z.n)}
+                      data-testid={`wine-zone-${z.n}-open`}
+                    >
+                      {body}
+                    </button>
+                  ) : (
+                    <div className="wine-zone-tile">{body}</div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
           {h && (
-            <li>
-              <span className="wine-zone-l">Vlhkost</span>
-              <strong>{t(h, '%')}</strong>
-            </li>
+            <p className="wine-cooler-hum">
+              <UiIcon name="drop" size={14} />
+              Vlhkost {t(h, '%')}
+            </p>
           )}
-        </ul>
+        </div>
       ) : (
         <div className="wine-cooler-empty" data-testid="wine-cooler-unconfigured">
           <p>Chladnička zatím není připojená k Home Assistantu, proto tu nejsou žádné teploty.</p>
@@ -560,12 +615,22 @@ export function CoolerCard({
           </p>
         </div>
       )}
-      {controller && (
+      {controller && sheetZone === null && (
         <ResetWarnings
           resets={state.resets}
           restorable={(zone) => cooler.zones.some((z) => z.n === zone && z.climate?.available)}
           controller={controller}
           state={state}
+        />
+      )}
+      {controller && sheetZone !== null && (
+        <CoolerSheet
+          cooler={cooler}
+          zone={sheetZone}
+          onZone={setSheetZone}
+          controller={controller}
+          state={state}
+          onClose={() => setSheetZone(null)}
         />
       )}
       {signals.length > 0 && (

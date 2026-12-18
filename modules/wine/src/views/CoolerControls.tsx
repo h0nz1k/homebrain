@@ -1,19 +1,23 @@
 /**
- * Controls of the cooler card (WIN-028): light switch, zone target −/+ with an optional
- * preset, the „Jen čtení“ hint of an unbound zone, and the warning when zone targets moved
- * after a light command.
+ * Controls of the cooler (WIN-028): light toggle (card quick button and dialog tile), zone
+ * target −/+ with its scale, the preset tiles, the „Jen čtení“ hint of an unbound zone, and
+ * the warning when zone targets moved after a light command.
  *
  * Presentation only – what is sent and when a control is released is decided by
  * `createCoolerController` (`../cooler.ts`). Values shown are the ones HA reports, never
  * the requested ones. Not used on the kiosk / Dnes.
  */
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
+import type { CSSProperties, KeyboardEvent } from 'react';
 import type { ConnectionLike } from '@homebrain/ha-client';
+import { Icon as UiIcon } from '@homebrain/ui';
+import type { IconName as UiIconName } from '@homebrain/ui';
 import {
   IDLE_CONTROLS,
   celsius,
   createCoolerController,
   limitReason,
+  presetBand,
   presetLabel,
   stepTarget,
 } from '../cooler.js';
@@ -56,6 +60,29 @@ export function useCoolerControls(
   return { controller, state };
 }
 
+/** Glass icon and wine tint of a preset (shape = kind of wine; the label is always shown). */
+const PRESET_LOOK: Record<string, { icon: UiIconName; tint: string }> = {
+  red: { icon: 'glassWine', tint: 'red' },
+  white: { icon: 'glassWine', tint: 'white' },
+  iot_rose: { icon: 'glassWine', tint: 'rose' },
+  sparkling: { icon: 'glassFlute', tint: 'white' },
+  iot_champagne: { icon: 'glassFlute', tint: 'gold' },
+  iot_dessert: { icon: 'glassDessert', tint: 'gold' },
+  iot_fortified: { icon: 'glassDessert', tint: 'red' },
+  iot_whisky: { icon: 'glassTumbler', tint: 'orange' },
+};
+
+/** Preset chip „[sklenka] Červené“ shown on the zone tile; unknown presets keep their code. */
+export function PresetChip({ preset }: { preset: string }) {
+  const look = PRESET_LOOK[preset];
+  return (
+    <span className="wine-preset-chip" data-tint={look?.tint ?? 'none'}>
+      <UiIcon name={look?.icon ?? 'glassWine'} size={16} />
+      {presetLabel(preset)}
+    </span>
+  );
+}
+
 /**
  * Status line under a control: sending → error / not confirmed → reason for a disabled ±.
  * While sending, the spinner and „Odesílám…“ sit side by side in this one element.
@@ -87,43 +114,61 @@ function Note({
   );
 }
 
+/** „zapnuto“ / „vypnuto“ / „nedostupné“ – the light state as HA reports it. */
+export const lightText = (on: boolean, available: boolean) =>
+  !available ? 'nedostupné' : on ? 'zapnuto' : 'vypnuto';
+
 /**
- * Light row „Světlo vypnuto [přepínač]“: one `<label>`, so a tap anywhere on the row flips
- * the switch (no boxed button around it). The text is the state HA reports.
+ * Light toggle. `quick` = 48 px bulb button in the card header (the most common action);
+ * `tile` = large tile in the dialog with icon, name and state. Both are `aria-pressed`
+ * buttons named „Světlo“; pressed/not is also said by the bulb shape and the state text.
  */
-export function LightSwitch({
+export function LightToggle({
   on,
   available,
   controller,
   state,
+  variant,
+  testId,
+  noteTestId,
 }: {
   on: boolean;
   available: boolean;
   controller: CoolerController;
   state: CoolerControlState;
+  variant: 'quick' | 'tile';
+  testId: string;
+  noteTestId: string;
 }) {
+  const text = lightText(on, available);
+  const button = (
+    <button
+      type="button"
+      className={variant === 'quick' ? 'wine-light-quick' : 'wine-light-tile'}
+      aria-pressed={on}
+      aria-label={variant === 'quick' ? 'Světlo' : undefined}
+      title={variant === 'quick' ? `Světlo ${text}` : undefined}
+      disabled={!available || state.pending !== null}
+      onClick={() => void controller.run('light', { action: 'light', on: !on })}
+      data-testid={testId}
+    >
+      <UiIcon name={on ? 'bulbOn' : 'bulb'} size={variant === 'quick' ? 24 : 28} />
+      {variant === 'tile' && (
+        <span className="wine-light-tile-t">
+          <span>Světlo</span>
+          <strong>{text}</strong>
+        </span>
+      )}
+      {variant === 'tile' && (
+        <span className="wine-light-tile-pill">{on ? 'Vypnout' : 'Zapnout'}</span>
+      )}
+    </button>
+  );
   return (
-    <>
-      <label className="wine-light-row">
-        <span className="wine-zone-l">Světlo</span>
-        <strong>{!available ? 'nedostupné' : on ? 'zapnuto' : 'vypnuto'}</strong>
-        <button
-          type="button"
-          className="wine-switch"
-          role="switch"
-          aria-checked={on}
-          aria-label="Světlo"
-          disabled={!available || state.pending !== null}
-          onClick={() => void controller.run('light', { action: 'light', on: !on })}
-          data-testid="wine-cooler-light-switch"
-        >
-          <span className="wine-switch-track" aria-hidden="true">
-            <span className="wine-switch-thumb" />
-          </span>
-        </button>
-      </label>
-      <Note state={state} keys={['light']} testId="wine-cooler-light-note" />
-    </>
+    <div className="wine-light" data-variant={variant}>
+      {button}
+      <Note state={state} keys={['light']} testId={noteTestId} />
+    </div>
   );
 }
 
@@ -138,28 +183,57 @@ export function ZoneReadOnly({ zone }: { zone: CoolerZone }) {
       title={`Termostat zóny není přiřazen (wine_zone_${zone}_climate)`}
       data-testid={`wine-zone-${zone}-readonly`}
     >
-      <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true">
-        <path
-          d="M6 11h12v9H6Zm2 0V8a4 4 0 0 1 8 0v3"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.8"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      </svg>
+      <UiIcon name="lock" size={14} />
       Jen čtení
     </span>
   );
 }
 
+/** Horizontal min–max scale: recommended band of the preset, target and current marks. */
+function TargetScale({ climate }: { climate: ZoneClimate }) {
+  const min = climate.min ?? 5;
+  const max = climate.max ?? 20;
+  const span = max - min || 1;
+  const pos = (value: number) => `${((Math.min(max, Math.max(min, value)) - min) / span) * 100}%`;
+  const band = presetBand(climate.preset);
+  const ticks: number[] = [];
+  for (let t = Math.ceil(min / 5) * 5; t <= max; t += 5) ticks.push(t);
+  return (
+    <div className="wine-scale" aria-hidden="true" data-testid="wine-scale">
+      <div className="wine-scale-track">
+        {band && (
+          <span
+            className="wine-scale-band"
+            style={{ left: pos(band[0]), width: `calc(${pos(band[1])} - ${pos(band[0])})` }}
+          />
+        )}
+        {climate.current !== null && (
+          <span className="wine-scale-now" style={{ left: pos(climate.current) }} />
+        )}
+        {climate.target !== null && (
+          <span className="wine-scale-target" style={{ left: pos(climate.target) }} />
+        )}
+      </div>
+      <div className="wine-scale-ticks">
+        {ticks.map((t) => (
+          <span key={t} style={{ left: pos(t) } as CSSProperties}>
+            {t}
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 /**
- * −/+ of the zone target and its preset. `data-state` on the block says what the card is
- * doing: `sending` (this zone's command is on its way, also `aria-busy`), `locked` (another
+ * Target temperature of one zone in the dialog: big value with round −/+ (56 px), the
+ * current temperature under it and a 5–20 °C scale. The value is a `spinbutton` (arrows
+ * step it, one command per press). `data-state` on the block says what the card is doing:
+ * `sending` (this zone's command is on its way, also `aria-busy`), `locked` (another
  * command is running, the zone only waits) or `idle`. Styling only – the lock itself is
  * the controller's single `pending` command.
  */
-export function ZoneControls({
+export function TargetControl({
   zone,
   label,
   climate,
@@ -179,74 +253,155 @@ export function ZoneControls({
   const presetKey = `preset-${zone}` as const;
   const sending = state.pending === tempKey || state.pending === presetKey;
   const blockState = sending ? 'sending' : state.pending !== null ? 'locked' : 'idle';
-  const known = climate.preset !== null && climate.presets.includes(climate.preset);
   const set = (temperature: number) =>
     void controller.run(tempKey, { action: 'set_temperature', zone, temperature });
+  const onKey = (event: KeyboardEvent) => {
+    const next =
+      event.key === 'ArrowUp' || event.key === 'ArrowRight'
+        ? up
+        : event.key === 'ArrowDown' || event.key === 'ArrowLeft'
+          ? down
+          : undefined;
+    if (next === undefined) return;
+    event.preventDefault();
+    if (!busy && next !== null) set(next);
+  };
+  const value = climate.target === null ? '– °C' : celsius(climate.target);
   return (
     <div
-      className="wine-zone-ctl"
+      className="wine-tgt"
       data-state={blockState}
       aria-busy={sending || undefined}
       data-testid={`wine-zone-${zone}-controls`}
     >
-      <div className="wine-stepper2" role="group" aria-label={`Cílová teplota – ${label}`}>
+      <div className="wine-tgt-row">
         <button
           type="button"
-          className="wine-step"
+          className="wine-round"
           aria-label={down === null ? 'Snížit cíl' : `Snížit cíl na ${celsius(down)}`}
           disabled={busy || down === null}
           onClick={() => down !== null && set(down)}
           data-testid={`wine-zone-${zone}-minus`}
         >
-          <span aria-hidden="true">−</span>
+          <UiIcon name="minus" size={26} />
         </button>
-        <span className="wine-zone-target" data-testid={`wine-zone-${zone}-target`}>
-          Cíl {climate.target === null ? '–\u00a0°C' : celsius(climate.target)}
-        </span>
+        <div
+          className="wine-tgt-val"
+          role="spinbutton"
+          tabIndex={0}
+          aria-label={`Cílová teplota – ${label}`}
+          aria-valuemin={climate.min ?? undefined}
+          aria-valuemax={climate.max ?? undefined}
+          aria-valuenow={climate.target ?? undefined}
+          aria-valuetext={`Cíl ${value}`}
+          aria-disabled={busy || undefined}
+          onKeyDown={onKey}
+        >
+          <span className="wine-tgt-cap">
+            <UiIcon name="snowflake" size={14} />
+            Cíl
+          </span>
+          <strong data-testid={`wine-zone-${zone}-target`}>{value}</strong>
+          <span className="wine-tgt-now" data-testid={`wine-zone-${zone}-current`}>
+            aktuálně {climate.current === null ? '– °C' : celsius(climate.current)}
+          </span>
+        </div>
         <button
           type="button"
-          className="wine-step"
+          className="wine-round"
           aria-label={up === null ? 'Zvýšit cíl' : `Zvýšit cíl na ${celsius(up)}`}
           disabled={busy || up === null}
           onClick={() => up !== null && set(up)}
           data-testid={`wine-zone-${zone}-plus`}
         >
-          <span aria-hidden="true">+</span>
+          <UiIcon name="plus" size={26} />
         </button>
       </div>
+      <TargetScale climate={climate} />
       <Note
         state={state}
         keys={[tempKey, presetKey]}
         reason={climate.available ? limitReason(climate) : 'chladnička není dostupná'}
         testId={`wine-zone-${zone}-note`}
       />
-      {climate.presets.length > 0 && (
-        <label className="wine-preset">
-          <span>Předvolba</span>
-          <select
-            value={known ? (climate.preset ?? '') : ''}
-            disabled={busy}
-            onChange={(event) => {
-              const preset = event.target.value;
-              if (preset && preset !== climate.preset && climate.presets.includes(preset))
-                void controller.run(presetKey, { action: 'set_preset', zone, preset });
-            }}
-            data-testid={`wine-zone-${zone}-preset`}
-          >
-            {!known && (
-              <option value="" disabled>
-                {climate.preset ? presetLabel(climate.preset) : 'nezvolena'}
-              </option>
-            )}
-            {climate.presets.map((preset) => (
-              <option key={preset} value={preset}>
-                {presetLabel(preset)}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
     </div>
+  );
+}
+
+/** Legend under the scale: what the band means, only when the preset has one. */
+export function BandLegend({ preset }: { preset: string | null }) {
+  const band = presetBand(preset);
+  if (!band || !preset) return null;
+  return (
+    <p className="wine-scale-legend" data-testid="wine-scale-legend">
+      <span className="wine-scale-key" aria-hidden="true" />
+      Doporučeno pro {presetLabel(preset).toLowerCase()}: {band[0]}–{celsius(band[1])}
+    </p>
+  );
+}
+
+/**
+ * Preset tiles of a zone (replaces the old `<select>`): a radiogroup of icon + Czech name,
+ * the reported preset checked. Only presets the thermostat lists in `preset_modes`.
+ */
+export function PresetGrid({
+  zone,
+  climate,
+  controller,
+  state,
+}: {
+  zone: CoolerZone;
+  climate: ZoneClimate;
+  controller: CoolerController;
+  state: CoolerControlState;
+}) {
+  if (!climate.presets.length) return null;
+  const presetKey = `preset-${zone}` as const;
+  const busy = state.pending !== null || !climate.available;
+  const known = climate.preset !== null && climate.presets.includes(climate.preset);
+  return (
+    <section className="wine-presets" aria-labelledby={`wine-presets-${zone}`}>
+      <h3 className="wine-cs-h" id={`wine-presets-${zone}`}>
+        Předvolba
+        {!known && (
+          <span className="wine-muted" data-testid={`wine-zone-${zone}-preset-unknown`}>
+            {' '}
+            · {climate.preset ? presetLabel(climate.preset) : 'nezvolena'}
+          </span>
+        )}
+      </h3>
+      <div
+        className="wine-preset-grid"
+        role="radiogroup"
+        aria-labelledby={`wine-presets-${zone}`}
+        data-state={state.pending === presetKey ? 'sending' : busy ? 'locked' : 'idle'}
+      >
+        {climate.presets.map((preset) => {
+          const look = PRESET_LOOK[preset];
+          const checked = preset === climate.preset;
+          return (
+            <button
+              key={preset}
+              type="button"
+              role="radio"
+              aria-checked={checked}
+              className="wine-preset-tile"
+              data-tint={look?.tint ?? 'none'}
+              disabled={busy}
+              onClick={() => {
+                if (!checked)
+                  void controller.run(presetKey, { action: 'set_preset', zone, preset });
+              }}
+              data-testid={`wine-preset-${preset}`}
+            >
+              <UiIcon name={look?.icon ?? 'glassWine'} size={24} />
+              <span>{presetLabel(preset)}</span>
+              {checked && <UiIcon name="check" size={16} className="wine-preset-check" />}
+            </button>
+          );
+        })}
+      </div>
+    </section>
   );
 }
 
@@ -281,8 +436,7 @@ export function ResetWarnings({
           return (
             <li key={reset.zone} data-testid={`wine-cooler-reset-${reset.zone}`}>
               <span className="wine-resets-text">
-                Zóna {reset.zone}: {celsius(reset.from).replace('\u00a0°C', '')} →{' '}
-                {celsius(reset.to)}
+                Zóna {reset.zone}: {celsius(reset.from).replace(' °C', '')} → {celsius(reset.to)}
               </span>
               <span className="wine-resets-actions">
                 {restorable(reset.zone) && (

@@ -78,7 +78,14 @@ function mount(bindings: Record<string, string> = FULL, initial: States = states
   };
 }
 const el = (id: string) => screen.getByTestId(id) as HTMLButtonElement;
-const text = (id: string) => screen.getByTestId(id).textContent ?? '';
+/** Text of a test id; the °C / % of HA values use a non-breaking space, compared as a space. */
+const text = (id: string) => (screen.getByTestId(id).textContent ?? '').replace(/\u00a0/g, ' ');
+const sheet = () => screen.queryByTestId('wine-cooler-sheet');
+/** Lit state of the illustration on the card (`data-light` of the wine-cooler DeviceIcon). */
+const lit = (root: Element) =>
+  root.querySelector('svg[data-kind="wine-cooler"] [data-light]')?.getAttribute('data-light');
+/** Open the settings dialog from the zone tile on the card. */
+const open = (zone = 1) => fireEvent.click(el(`wine-zone-${zone}-open`));
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => {
@@ -86,43 +93,107 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-it('s bindingy: přepínač světla, cíl s −/+ a česká předvolba', () => {
+it('karta je přehled: ilustrace, dlaždice zón, světlo; ovládání až v dialogu', () => {
   mount();
-  const card = text('wine-cellar-chip');
-  expect(card).toContain('Zóna 1 · horní');
-  expect(text('wine-zone-1-target')).toBe('Cíl 12 °C');
-  expect(text('wine-zone-2-target')).toBe('Cíl 16 °C');
-  expect(text('wine-cooler-light')).toContain('Světlo');
-  expect(text('wine-cooler-light')).toContain('vypnuto');
+  const card = screen.getByTestId('wine-cellar-chip');
+  expect(card.textContent).toContain('Zóna 1 · horní');
+  expect(text('wine-zone-1-temp')).toBe('11,8 °C');
+  expect(text('wine-zone-1-goal')).toBe('cíl 12 °C');
+  // Preset as an icon chip with the Czech name, tone as icon + word on every tile.
+  expect(card.textContent).toContain('Bílé');
+  expect(card.querySelectorAll('.wine-preset-chip svg')).toHaveLength(2);
+  expect(card.querySelectorAll('.wine-zone-tone svg').length).toBeGreaterThan(0);
+  expect(text('wine-cooler-light')).toContain('Světlo vypnuto');
+  expect(lit(card)).toBe('off');
+  // No −/+ or preset tiles on the card itself; the tile opens the dialog.
+  expect(screen.queryByTestId('wine-zone-1-plus')).toBeNull();
+  expect(screen.queryByTestId('wine-preset-white')).toBeNull();
+  expect(el('wine-zone-1-open').getAttribute('aria-haspopup')).toBe('dialog');
   const light = el('wine-cooler-light-switch');
-  expect(light.getAttribute('role')).toBe('switch');
-  expect(light.getAttribute('aria-checked')).toBe('false');
-  // The whole „Světlo vypnuto“ row is the switch's label, not a button around a button.
-  expect(light.closest('label')?.textContent).toBe('Světlovypnuto');
+  expect(light.getAttribute('aria-pressed')).toBe('false');
+  expect(light.getAttribute('aria-label')).toBe('Světlo');
   expect(screen.queryByTestId('wine-zone-1-readonly')).toBeNull();
-  expect(el('wine-zone-1-plus').getAttribute('aria-label')).toBe('Zvýšit cíl na 13 °C');
-  const preset = screen.getByTestId('wine-zone-1-preset') as HTMLSelectElement;
-  expect(preset.value).toBe('white');
-  expect(Array.from(preset.options).map((o) => o.textContent)).toEqual([
-    'Šumivé',
-    'Bílé',
-    'Červené',
-    'Růžové',
-  ]);
-  // No free text input and no raw preset codes anywhere on the card.
-  expect(document.querySelector('input')).toBeNull();
-  expect(card).not.toMatch(/iot_|sparkling|white/);
+  expect(document.querySelector('input, select')).toBeNull();
+  expect(card.textContent).not.toMatch(/iot_|sparkling|white/);
 });
 
-it('bez bindingu termostatu je zóna jen pro čtení, bez světla jen stav', () => {
+it('dialog: otevření z dlaždice, přepnutí zóny, zavření Esc i tlačítkem s návratem fokusu', () => {
+  mount();
+  const tile = el('wine-zone-2-open');
+  tile.focus();
+  fireEvent.click(tile);
+  const dialog = sheet()!;
+  expect(dialog.getAttribute('role')).toBe('dialog');
+  const title = document.getElementById(dialog.getAttribute('aria-labelledby')!);
+  expect(title?.textContent).toBe('Chladnička na víno');
+  // Opened on the zone of the tile.
+  expect(el('wine-zone-tab-2').getAttribute('aria-selected')).toBe('true');
+  expect(text('wine-zone-2-target')).toBe('16 °C');
+  expect(text('wine-zone-2-current')).toBe('aktuálně 15,8 °C');
+  fireEvent.click(el('wine-zone-tab-1'));
+  expect(el('wine-zone-tab-1').getAttribute('aria-selected')).toBe('true');
+  expect(text('wine-zone-1-target')).toBe('12 °C');
+  expect(screen.queryByTestId('wine-zone-2-target')).toBeNull();
+  // Arrow keys move between the zone tabs.
+  fireEvent.keyDown(el('wine-zone-tab-1'), { key: 'ArrowRight' });
+  expect(el('wine-zone-tab-2').getAttribute('aria-selected')).toBe('true');
+  fireEvent.keyDown(document, { key: 'Escape' });
+  expect(sheet()).toBeNull();
+  expect(document.activeElement).toBe(tile);
+  open(1);
+  fireEvent.click(screen.getByRole('button', { name: 'Zavřít' }));
+  expect(sheet()).toBeNull();
+  // A click on the backdrop closes it as well.
+  open(1);
+  fireEvent.click(sheet()!.parentElement!);
+  expect(sheet()).toBeNull();
+});
+
+it('dialog: cíl −/+ a šipky jako spinbutton, předvolby jako dlaždice', () => {
+  const view = mount();
+  open(1);
+  const spin = screen.getByRole('spinbutton');
+  expect(spin.getAttribute('aria-valuemin')).toBe('5');
+  expect(spin.getAttribute('aria-valuemax')).toBe('20');
+  expect(spin.getAttribute('aria-valuenow')).toBe('12');
+  expect(spin.getAttribute('aria-valuetext')).toBe('Cíl 12\u00a0°C');
+  expect(el('wine-zone-1-plus').getAttribute('aria-label')).toBe('Zvýšit cíl na 13\u00a0°C');
+  fireEvent.keyDown(spin, { key: 'ArrowUp' });
+  expect(view.sent[0]).toMatchObject({ action: 'set_temperature', zone: 1, temperature: 13 });
+  cleanup();
+  const second = mount();
+  open(1);
+  fireEvent.keyDown(screen.getByRole('spinbutton'), { key: 'ArrowDown' });
+  expect(second.sent[0]).toMatchObject({ action: 'set_temperature', zone: 1, temperature: 11 });
+  cleanup();
+  const third = mount();
+  open(1);
+  const group = screen.getByRole('radiogroup');
+  const tiles = Array.from(group.querySelectorAll('[role="radio"]'));
+  expect(tiles.map((t) => t.textContent)).toEqual(['Šumivé', 'Bílé', 'Červené', 'Růžové']);
+  expect(el('wine-preset-white').getAttribute('aria-checked')).toBe('true');
+  expect(el('wine-preset-red').getAttribute('aria-checked')).toBe('false');
+  for (const tile of tiles) expect(tile.querySelector('svg')).toBeTruthy();
+  // Recommended band for the preset is named next to the scale.
+  expect(text('wine-scale-legend')).toBe('Doporučeno pro bílé: 8–12 °C');
+  fireEvent.click(el('wine-preset-white'));
+  expect(third.sent).toHaveLength(0);
+  fireEvent.click(el('wine-preset-red'));
+  expect(third.sent).toEqual([
+    expect.objectContaining({ action: 'set_preset', zone: 1, preset: 'red' }),
+  ]);
+  expect(text('wine-zone-1-note')).toBe('Odesílám…');
+});
+
+it('bez bindingu termostatu je zóna jen pro čtení, bez spojení se dialog neotvírá', () => {
   const view = mount(READ_ONLY);
+  expect(screen.queryByTestId('wine-zone-1-open')).toBeNull();
   expect(screen.queryByTestId('wine-zone-1-controls')).toBeNull();
-  expect(screen.queryByTestId('wine-zone-2-minus')).toBeNull();
   expect(text('wine-cellar-chip')).toContain('cíl 12 °C');
   expect(screen.getByTestId('wine-cooler-light-switch')).toBeTruthy();
   for (const zone of [1, 2]) expect(text(`wine-zone-${zone}-readonly`)).toBe('Jen čtení');
   cleanup();
-  // The light bound to a non-light entity, or no connection at all: nothing to press.
+  // The light bound to a non-light entity: nothing to press, the state is still shown.
   mount(
     { ...READ_ONLY, wine_light: 'sensor.demo_wine_light_state' },
     {
@@ -131,12 +202,15 @@ it('bez bindingu termostatu je zóna jen pro čtení, bez světla jen stav', () 
     },
   );
   expect(text('wine-cooler-light')).toContain('zapnuto');
+  expect(lit(screen.getByTestId('wine-cellar-chip'))).toBe('on');
   expect(document.querySelector('button')).toBeNull();
   cleanup();
+  // No connection (kiosk, read-only roles): values only, no dialog, no buttons.
   const store = createEntityStore();
   store.update(states());
   render(<Harness store={store} bindings={FULL} />);
   expect(document.querySelector('button, select')).toBeNull();
+  expect(screen.queryByTestId('wine-zone-1-open')).toBeNull();
   expect(text('wine-cellar-chip')).toContain('cíl 12 °C');
   expect(view.sent).toHaveLength(0);
 });
@@ -146,22 +220,26 @@ it('−/+ na mezích jsou vypnuté s viditelným důvodem z atributů entity', (
     ...states(5, 20),
     [ZONE(2)]: climate(2, 9, { min_temp: 7, max_temp: 9, target_temp_step: 0.5 }),
   });
+  open(1);
   expect(el('wine-zone-1-minus').disabled).toBe(true);
   expect(el('wine-zone-1-plus').disabled).toBe(false);
-  expect(text('wine-zone-1-note')).toBe('minimum 5 °C');
-  expect(el('wine-zone-2-plus').disabled).toBe(true);
-  expect(text('wine-zone-2-note')).toBe('maximum 9 °C');
+  expect(text('wine-zone-1-note')).toBe('minimum 5 °C');
   fireEvent.click(el('wine-zone-1-minus'));
+  fireEvent.keyDown(screen.getByRole('spinbutton'), { key: 'ArrowDown' });
   expect(view.sent).toHaveLength(0);
+  fireEvent.click(el('wine-zone-tab-2'));
+  expect(el('wine-zone-2-plus').disabled).toBe(true);
+  expect(text('wine-zone-2-note')).toBe('maximum 9 °C');
   fireEvent.click(el('wine-zone-2-minus'));
   expect(view.sent[0]).toMatchObject({ action: 'set_temperature', zone: 2, temperature: 8.5 });
 });
 
 it('odesílání: vše vypnuté, „Odesílám…“, hodnota až ze stavu HA', async () => {
   const view = mount();
+  open(1);
   fireEvent.click(el('wine-zone-1-plus'));
   fireEvent.click(el('wine-zone-1-plus'));
-  fireEvent.click(el('wine-cooler-light-switch'));
+  fireEvent.click(el('wine-light-toggle'));
   expect(view.sent).toHaveLength(1);
   expect(view.sent[0]).toMatchObject({
     type: 'homebrain/wine/cooler_command',
@@ -170,62 +248,87 @@ it('odesílání: vše vypnuté, „Odesílám…“, hodnota až ze stavu HA', 
     temperature: 13,
   });
   expect(text('wine-zone-1-note')).toBe('Odesílám…');
-  // The zone being sent is marked busy, the other one only locked.
   expect(el('wine-zone-1-controls').getAttribute('data-state')).toBe('sending');
   expect(el('wine-zone-1-controls').getAttribute('aria-busy')).toBe('true');
+  for (const id of ['wine-zone-1-plus', 'wine-zone-1-minus', 'wine-preset-red'])
+    expect(el(id).disabled).toBe(true);
+  expect(el('wine-light-toggle').disabled).toBe(true);
+  expect(el('wine-cooler-light-switch').disabled).toBe(true);
+  // The other zone only waits (locked), it is not the one being sent.
+  fireEvent.click(el('wine-zone-tab-2'));
   expect(el('wine-zone-2-controls').getAttribute('data-state')).toBe('locked');
   expect(el('wine-zone-2-controls').hasAttribute('aria-busy')).toBe(false);
-  for (const id of ['wine-zone-1-plus', 'wine-zone-1-minus', 'wine-zone-2-plus'])
-    expect(el(id).disabled).toBe(true);
-  expect(el('wine-cooler-light-switch').disabled).toBe(true);
+  expect(el('wine-zone-2-plus').disabled).toBe(true);
+  fireEvent.click(el('wine-zone-tab-1'));
   // Not optimistic: still the reported 12 °C after the backend accepted the command.
   await view.ok();
-  expect(text('wine-zone-1-target')).toBe('Cíl 12 °C');
+  expect(text('wine-zone-1-target')).toBe('12 °C');
   expect(text('wine-zone-1-note')).toBe('Odesílám…');
   view.update(states(13));
-  expect(text('wine-zone-1-target')).toBe('Cíl 13 °C');
+  expect(text('wine-zone-1-target')).toBe('13 °C');
   expect(text('wine-zone-1-note')).toBe('');
   expect(el('wine-zone-1-plus').disabled).toBe(false);
-  for (const zone of [1, 2])
-    expect(el(`wine-zone-${zone}-controls`).getAttribute('data-state')).toBe('idle');
+  expect(el('wine-zone-1-controls').getAttribute('data-state')).toBe('idle');
 });
 
 it('nepotvrzeno do 15 s a chyba služby jsou inline u prvku', async () => {
   const view = mount();
+  open(2);
   fireEvent.click(el('wine-zone-2-minus'));
   await view.ok();
   act(() => void vi.advanceTimersByTime(CONFIRM_MS));
   expect(text('wine-zone-2-note')).toBe('Chladnička zatím nepotvrdila změnu');
   expect(el('wine-zone-2-minus').disabled).toBe(false);
-  fireEvent.click(el('wine-cooler-light-switch'));
+  fireEvent.click(el('wine-zone-2-minus'));
+  await view.fail({ code: 'COOLER_OUT_OF_RANGE', message: 'Teplota je mimo rozsah.' });
+  const zoneNote = screen.getByTestId('wine-zone-2-note');
+  expect(zoneNote.textContent).toBe('Teplota je mimo rozsah.');
+  expect(zoneNote.getAttribute('role')).toBe('alert');
+  expect(text('wine-zone-2-target')).toBe('16 °C');
+  fireEvent.click(el('wine-light-toggle'));
   await view.fail({ code: 'COOLER_DEVICE_FAILED', message: 'Chladnička příkaz nepřijala.' });
-  const note = screen.getByTestId('wine-cooler-light-note');
-  expect(note.textContent).toBe('Chladnička příkaz nepřijala.');
-  expect(note.getAttribute('role')).toBe('alert');
-  expect(text('wine-cooler-light')).toContain('vypnuto');
-  expect(el('wine-cooler-light-switch').disabled).toBe(false);
+  // The light error is shown at the dialog's light tile and at the card's quick button.
+  for (const id of ['wine-sheet-light-note', 'wine-cooler-light-note']) {
+    expect(text(id)).toBe('Chladnička příkaz nepřijala.');
+    expect(screen.getByTestId(id).getAttribute('role')).toBe('alert');
+  }
+  expect(text('wine-light-toggle')).toContain('vypnuto');
+  expect(el('wine-light-toggle').disabled).toBe(false);
 });
 
-it('předvolba: jen hodnota ze seznamu entity, neznámá je pojmenovaná', () => {
-  const view = mount(FULL, { ...states(), [ZONE(2)]: climate(2, 16, { preset_mode: 'eco_x' }) });
-  const second = screen.getByTestId('wine-zone-2-preset') as HTMLSelectElement;
-  expect(second.options[0]!.textContent).toBe('neznámá předvolba (eco_x)');
-  expect(second.options[0]!.disabled).toBe(true);
-  fireEvent.change(screen.getByTestId('wine-zone-1-preset'), { target: { value: 'red' } });
-  expect(view.sent).toEqual([
-    expect.objectContaining({ action: 'set_preset', zone: 1, preset: 'red' }),
-  ]);
-  expect(text('wine-zone-1-note')).toBe('Odesílám…');
+it('neznámá předvolba je pojmenovaná a žádná dlaždice není vybraná', () => {
+  mount(FULL, { ...states(), [ZONE(2)]: climate(2, 16, { preset_mode: 'eco_x' }) });
+  expect(text('wine-cellar-chip')).toContain('neznámá předvolba (eco_x)');
+  open(2);
+  expect(text('wine-zone-2-preset-unknown')).toContain('neznámá předvolba (eco_x)');
+  expect(document.querySelector('[role="radio"][aria-checked="true"]')).toBeNull();
+  expect(screen.queryByTestId('wine-scale-legend')).toBeNull();
 });
 
-it('po přepnutí světla beze změny zón žádné varování', async () => {
+it('světlo na kartě i v dialogu přepíná a ilustrace se rozsvítí podle stavu HA', async () => {
   const view = mount();
+  const card = screen.getByTestId('wine-cellar-chip');
   fireEvent.click(el('wine-cooler-light-switch'));
   expect(view.sent[0]).toMatchObject({ action: 'light', on: true });
+  // Nothing optimistic: still dark until HA reports the light on.
+  expect(lit(card)).toBe('off');
   await view.ok();
   view.update(states(12, 16, 'on'));
-  expect(el('wine-cooler-light-switch').getAttribute('aria-checked')).toBe('true');
+  expect(el('wine-cooler-light-switch').getAttribute('aria-pressed')).toBe('true');
+  expect(lit(card)).toBe('on');
+  expect(text('wine-cooler-light')).toContain('Světlo zapnuto');
   expect(screen.queryByTestId('wine-cooler-resets')).toBeNull();
+  open(1);
+  const dialogArt = () => lit(sheet()!);
+  expect(dialogArt()).toBe('on');
+  expect(el('wine-light-toggle').getAttribute('aria-pressed')).toBe('true');
+  fireEvent.click(el('wine-light-toggle'));
+  expect(view.sent[1]).toMatchObject({ action: 'light', on: false });
+  await view.ok();
+  view.update(states(12, 16, 'off'));
+  expect(dialogArt()).toBe('off');
+  expect(el('wine-light-toggle').getAttribute('aria-pressed')).toBe('false');
+  expect(text('wine-light-toggle')).toContain('vypnuto');
 });
 
 it('po přepnutí světla změna cíle → varování s „Vrátit“', async () => {
@@ -234,16 +337,28 @@ it('po přepnutí světla změna cíle → varování s „Vrátit“', async ()
   await view.ok();
   view.update(states(5, 16, 'on'));
   expect(text('wine-cooler-resets-title')).toBe('Po přepnutí světla se změnila cílová teplota');
-  expect(text('wine-cooler-reset-1')).toContain('Zóna 1: 12 → 5\u00a0°C');
+  expect(text('wine-cooler-reset-1')).toContain('Zóna 1: 12 → 5 °C');
   expect(screen.queryByTestId('wine-cooler-reset-2')).toBeNull();
   const restore = el('wine-cooler-restore-1');
-  expect(restore.textContent).toBe('Vrátit 12 °C');
+  expect(restore.textContent).toBe('Vrátit 12\u00a0°C');
   fireEvent.click(restore);
   expect(view.sent[1]).toMatchObject({ action: 'set_temperature', zone: 1, temperature: 12 });
   expect(el('wine-cooler-restore-1').textContent).toBe('Odesílám…');
   await view.ok();
   view.update(states(12, 16, 'on'));
   expect(screen.queryByTestId('wine-cooler-resets')).toBeNull();
+});
+
+it('varování po světle se ukáže i v otevřeném dialogu (jen jednou)', async () => {
+  const view = mount();
+  open(1);
+  fireEvent.click(el('wine-light-toggle'));
+  await view.ok();
+  view.update(states(5, 16, 'on'));
+  expect(screen.getAllByTestId('wine-cooler-resets')).toHaveLength(1);
+  expect(sheet()!.contains(screen.getByTestId('wine-cooler-resets'))).toBe(true);
+  fireEvent.keyDown(document, { key: 'Escape' });
+  expect(screen.getAllByTestId('wine-cooler-resets')).toHaveLength(1);
 });
 
 it('po přepnutí světla změna obou zón → jedno varování s řádkem na zónu', async () => {
@@ -258,8 +373,8 @@ it('po přepnutí světla změna obou zón → jedno varování s řádkem na z�
   expect(headings).toHaveLength(1);
   expect(headings[0]!.textContent).toBe('Po přepnutí světla se změnily cílové teploty zón');
   expect(alerts[0]!.querySelectorAll('li')).toHaveLength(2);
-  expect(text('wine-cooler-reset-1')).toContain('Zóna 1: 12 → 5\u00a0°C');
-  expect(text('wine-cooler-reset-2')).toContain('Zóna 2: 16 → 6\u00a0°C');
+  expect(text('wine-cooler-reset-1')).toContain('Zóna 1: 12 → 5 °C');
+  expect(text('wine-cooler-reset-2')).toContain('Zóna 2: 16 → 6 °C');
   // „Vrátit“ is the primary action, „Ponechat“ the quiet one; no „Vrátit vše“.
   expect(el('wine-cooler-restore-2').className).toContain('wine-ctl-btn--primary');
   expect(el('wine-cooler-keep-2').className).toContain('wine-ctl-btn--quiet');
