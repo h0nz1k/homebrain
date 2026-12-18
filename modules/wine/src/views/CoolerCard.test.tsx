@@ -5,6 +5,7 @@ import { createEntityStore } from '@homebrain/ha-client';
 import type { ConnectionLike, EntityStateLike } from '@homebrain/ha-client';
 import { CONFIRM_MS } from '../cooler.js';
 import { CoolerCard, useCooler } from './parts.js';
+import { wineStyles } from './wineStyles.js';
 
 const LIGHT = 'light.demo_wine_light';
 const ZONE = (n: number) => `climate.demo_wine_zone_${n}`;
@@ -385,4 +386,19 @@ it('po přepnutí světla změna obou zón → jedno varování s řádkem na z�
     'Po přepnutí světla se změnila cílová teplota',
   );
   expect(view.sent).toHaveLength(1);
+});
+
+it('dotykové plochy dialogu: značka cíle na škále i „Vypnout“ mají aspoň 44 px', () => {
+  const rule = (selector: string) =>
+    wineStyles.split('\n').find((line) => line.startsWith(`${selector}{`)) ?? '';
+  expect(wineStyles).toContain('.wine-root{--wine-hit:44px;');
+  const hit = rule('.wine-scale-target::after');
+  expect(hit).toContain('width:var(--wine-hit,44px)');
+  expect(hit).toContain('height:var(--wine-hit,44px)');
+  expect(rule('.wine-light-tile-pill')).toContain('min-height:var(--wine-hit,44px)');
+  // The mark the area belongs to is rendered in the dialog.
+  mount();
+  open();
+  expect(document.querySelector('.wine-scale-target')).toBeTruthy();
+  expect(document.querySelector('.wine-light-tile-pill')).toBeTruthy();
 });

@@ -136,6 +136,9 @@ test('Chladnička: karta je přehled, dialog mění cíl, předvolbu a světlo a
     expect((await dialog.getByTestId(id).boundingBox())!.height, id).toBeGreaterThanOrEqual(44);
   const close = dialog.getByRole('button', { name: 'Zavřít' });
   expect((await close.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  // „Zapnout“ / „Vypnout“ inside the light tile is a full 44 px target on its own.
+  const pill = dialog.getByTestId('wine-light-toggle').locator('.wine-light-tile-pill');
+  expect((await pill.boundingBox())!.height).toBeGreaterThanOrEqual(44);
 
   await dialog.getByRole('button', { name: 'Zvýšit cíl na 13 °C' }).click();
   await expect(target).toHaveText('13 °C');

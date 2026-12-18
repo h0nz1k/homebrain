@@ -1458,7 +1458,7 @@ function WineCooler({ simple, gradId, active = false }: DeviceProps): ReactEleme
   // (hinges right, integrated handle left), a small display on the glass at the top, wooden
   // shelves with bottles lying neck-forward (seen as round necks), a divider between the
   // larger upper and the smaller lower zone. Running = interior LED light on: warm glow
-  // behind the glass, red-wine reflections up, white/sparkling down, a soft halo round the
+  // behind the glass, white-wine reflections up (zone 1), red down (zone 2), a soft halo round the
   // door. Off = dark glass, bottles as silhouettes. The light layer is always drawn and only
   // faded (inline opacity + CSS transition in components.css, off under reduced motion), so
   // switching the light reads as a smooth change, not a swap.
@@ -1563,7 +1563,7 @@ function WineCooler({ simple, gradId, active = false }: DeviceProps): ReactEleme
               cx={cx}
               cy={cy}
               r={r}
-              fill={zone === 'top' ? C.wineRed : C.wineWhite}
+              fill={zone === 'top' ? C.wineWhite : C.wineRed}
             />
           )),
         )}

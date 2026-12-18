@@ -6,7 +6,7 @@ import { addStyles } from './addStyles.js';
  */
 export const wineStyles =
   `
-.wine-root{--wine-gold:#f5b731;--wine-red:#c84b63;--wine-white:#d8c46a;--wine-rose:#e58ea0;--wine-orange:#d98a3d;--wine-detail-w:360px;--wine-top:calc(var(--hb-topbar-height,56px) + var(--hb-sp-4));display:flex;flex-direction:column;gap:var(--hb-sp-4);color:var(--hb-t1);font-size:var(--hb-font-body);min-width:0}
+.wine-root{--wine-hit:44px;--wine-gold:#f5b731;--wine-red:#c84b63;--wine-white:#d8c46a;--wine-rose:#e58ea0;--wine-orange:#d98a3d;--wine-detail-w:360px;--wine-top:calc(var(--hb-topbar-height,56px) + var(--hb-sp-4));display:flex;flex-direction:column;gap:var(--hb-sp-4);color:var(--hb-t1);font-size:var(--hb-font-body);min-width:0}
 [data-theme='light'] .wine-root{--wine-gold:#a15c00;--wine-red:#a3324a;--wine-white:#8f7a14;--wine-rose:#c0506a;--wine-orange:#a85a12}
 .wine-root *{box-sizing:border-box}
 .wine-root button,.wine-root input,.wine-root select,.wine-root textarea{font:inherit;color:inherit}
@@ -118,14 +118,19 @@ button.wine-zone-tile:hover{background:color-mix(in srgb,var(--hb-ac) 8%,var(--h
 /* light: quick bulb button in the card header, large tile in the dialog */
 .wine-light{display:flex;flex-direction:column;gap:4px;min-width:0}
 .wine-light[data-variant=quick]{margin-left:auto;flex-direction:row-reverse;flex-wrap:wrap;align-items:center;gap:4px var(--hb-sp-2)}
-.wine-light-quick{flex:none;display:grid;place-items:center;width:48px;height:48px;padding:0;border:1px solid var(--hb-b2);border-radius:50%;background:var(--hb-s2);color:var(--hb-t2);cursor:pointer;transition:background .2s,border-color .2s,color .2s}
+.wine-light-quick{flex:none;box-sizing:border-box;display:grid;place-items:center;width:48px;height:48px;padding:0;border:1px solid var(--hb-b2);border-radius:50%;background:var(--hb-s2);color:var(--hb-t2);cursor:pointer;transition:background .2s,border-color .2s,color .2s,box-shadow .2s}
 .wine-light-quick[aria-pressed=true],.wine-light-tile[aria-pressed=true]{border-color:var(--wine-gold);background:color-mix(in srgb,var(--hb-dev-glow) 22%,var(--hb-s2));color:var(--hb-t1)}
 .wine-light-quick[aria-pressed=true] .hb-svg-icon,.wine-light-tile[aria-pressed=true]>.hb-svg-icon{color:var(--wine-gold)}
+/* lit quick button: gold ring + halo and a glow round the bulb, strong enough to read at 48 px in both themes */
+.wine-light-quick{--wine-lit:var(--hb-dev-glow)}
+[data-theme='light'] .wine-light-quick{--wine-lit:var(--wine-gold)}
+.wine-light-quick[aria-pressed=true]{border-width:2px;background:color-mix(in srgb,var(--wine-lit) 34%,var(--hb-s2));box-shadow:0 0 0 3px color-mix(in srgb,var(--wine-lit) 38%,transparent),0 0 18px 4px color-mix(in srgb,var(--wine-lit) 60%,transparent)}
+.wine-light-quick[aria-pressed=true] .hb-svg-icon{filter:drop-shadow(0 0 5px color-mix(in srgb,var(--wine-lit) 90%,transparent))}
 .wine-light-tile{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:var(--hb-sp-3);width:100%;min-height:64px;padding:var(--hb-sp-3) var(--hb-sp-4);border:1px solid var(--hb-b1);border-radius:var(--hb-radius-card);background:var(--hb-s1);color:var(--hb-t1);text-align:left;cursor:pointer;transition:background .2s,border-color .2s}
 .wine-light-tile-t{display:flex;flex-direction:column;min-width:0}
 .wine-light-tile-t span{color:var(--hb-t2);font-size:var(--hb-font-sm)}
 .wine-light-tile-t strong{font-size:17px}
-.wine-light-tile-pill{padding:6px 12px;border:1px solid var(--hb-ac);border-radius:var(--hb-radius-pill,999px);font-size:var(--hb-font-sm);font-weight:600;white-space:nowrap}
+.wine-light-tile-pill{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;min-height:var(--wine-hit,44px);padding:6px 16px;border:1px solid var(--hb-ac);border-radius:var(--hb-radius-pill,999px);font-size:var(--hb-font-sm);font-weight:600;white-space:nowrap}
 .wine-light-quick:disabled,.wine-light-tile:disabled{cursor:not-allowed;border-style:dashed;color:var(--hb-t2)}
 .wine-light-tile:disabled .wine-light-tile-pill{border-color:var(--hb-b2)}
 .wine-root .wine-light-quick:focus-visible,.wine-root .wine-light-tile:focus-visible{outline:2px solid var(--hb-ac);outline-offset:2px}
@@ -161,6 +166,8 @@ button.wine-zone-tile:hover{background:color-mix(in srgb,var(--hb-ac) 8%,var(--h
 .wine-scale-band{position:absolute;top:0;bottom:0;border-radius:4px}
 .wine-scale-now{position:absolute;top:-5px;bottom:-5px;width:2px;margin-left:-1px;border-radius:1px;background:var(--hb-t1)}
 .wine-scale-target{position:absolute;top:50%;width:18px;height:18px;margin:-9px 0 0 -9px;border:3px solid var(--hb-s1);border-radius:50%;background:var(--hb-ac-solid,var(--hb-ac));transition:left .25s ease}
+/* touch area of the target mark: the 18 px dot stays, the area round it is --wine-hit (44 px) */
+.wine-scale-target::after{content:'';position:absolute;top:50%;left:50%;width:var(--wine-hit,44px);height:var(--wine-hit,44px);transform:translate(-50%,-50%);border-radius:50%}
 .wine-scale-ticks{position:relative;height:18px;margin-top:6px;color:var(--hb-t2);font-size:12px;font-variant-numeric:tabular-nums}
 .wine-scale-ticks span{position:absolute;transform:translateX(-50%)}
 .wine-scale-legend{display:flex;align-items:center;gap:6px;margin:0;color:var(--hb-t2);font-size:var(--hb-font-sm)}

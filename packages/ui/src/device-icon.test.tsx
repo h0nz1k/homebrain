@@ -428,13 +428,15 @@ describe('DeviceIcon — state prop', () => {
       expect(light.getAttribute('data-light')).toBe('on');
       expect((light as SVGGElement).style.opacity).toBe('1');
       expect(light.getAttribute('class')).toBe('hb-dev-light');
-      // red wine reflections in the upper zone, white in the lower one
-      expect(light.querySelector('[data-bottle="top"]')!.getAttribute('fill')).toContain(
-        '--hb-dev-wine-red',
-      );
-      expect(light.querySelector('[data-bottle="bottom"]')!.getAttribute('fill')).toContain(
-        '--hb-dev-wine-white',
-      );
+      // as in the appliance: white wine in the upper zone (zone 1), red in the lower (zone 2)
+      for (const [zone, token] of [
+        ['top', '--hb-dev-wine-white'],
+        ['bottom', '--hb-dev-wine-red'],
+      ]) {
+        const bottles = [...light.querySelectorAll(`[data-bottle="${zone}"]`)];
+        expect(bottles.length).toBeGreaterThan(0);
+        for (const bottle of bottles) expect(bottle.getAttribute('fill')).toContain(token);
+      }
       expect(light.innerHTML).toContain('--hb-dev-glow');
       // a lit interior is not an animation
       expect(svg.getAttribute('data-animated')).toBeNull();
