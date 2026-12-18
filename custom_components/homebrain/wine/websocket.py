@@ -1,4 +1,4 @@
-"""WebSocket API ``homebrain/wine/*`` (reads: any user, writes: admin only)."""
+"""WebSocket API ``homebrain/wine/*`` (admin only; cooler control roles: see ``cooler.py``)."""
 
 from __future__ import annotations
 
@@ -26,6 +26,7 @@ from ..const import DOMAIN
 from . import enrich as zn
 from . import lookup as lk
 from . import voice as voice_mod
+from .cooler import ws_cooler_command
 from .domain import WINE_COLORS, WINE_TYPES, WineError
 from .importer import run_import, run_order_import
 from .naming import renormalized
@@ -975,6 +976,7 @@ COMMANDS = (
     ws_voice_consume,
     ws_voice_pending,
     ws_voice_resolve,
+    ws_cooler_command,
 )
 
 
