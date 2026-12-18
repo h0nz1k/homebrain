@@ -34,6 +34,7 @@ const ALL_KINDS: DeviceKind[] = [
   'heat-pump',
   'tv',
   'dehumidifier',
+  'wine-cooler',
 ];
 const APPLIANCE_KINDS: DeviceKind[] = [
   'dishwasher',
@@ -42,6 +43,7 @@ const APPLIANCE_KINDS: DeviceKind[] = [
   'heat-pump',
   'tv',
   'dehumidifier',
+  'wine-cooler',
 ];
 /** Kinds with a moving part in the running/heating state (the TV only lights its screen). */
 const ANIMATED: Array<[DeviceKind, 'spin' | 'drip' | 'wave']> = [
@@ -409,6 +411,45 @@ describe('DeviceIcon — state prop', () => {
     expect(render(<DeviceIcon kind="tv" />).container.querySelector('[data-screen-on]')).toBeNull();
   });
 
+  it('wine cooler: light on = lit interior, off = silhouettes; layer only fades', () => {
+    for (const size of [24, 96]) {
+      const off = render(<DeviceIcon kind="wine-cooler" size={size} />).container;
+      const offLight = off.querySelector('[data-light]')!;
+      expect(offLight.getAttribute('data-light')).toBe('off');
+      expect((offLight as SVGGElement).style.opacity).toBe('0');
+      // bottles stay drawn as silhouettes with the light off: two zones, divider, shelves
+      expect(off.querySelectorAll('circle').length).toBeGreaterThan(8);
+      expect(off.querySelector('[data-divider]')).toBeTruthy();
+      expect(off.innerHTML).toContain('--hb-dev-wood');
+      cleanup();
+      const on = render(<DeviceIcon kind="wine-cooler" size={size} state="running" />).container;
+      const svg = on.querySelector('svg')!;
+      const light = on.querySelector('[data-light]')!;
+      expect(light.getAttribute('data-light')).toBe('on');
+      expect((light as SVGGElement).style.opacity).toBe('1');
+      expect(light.getAttribute('class')).toBe('hb-dev-light');
+      // as in the appliance: white wine in the upper zone (zone 1), red in the lower (zone 2)
+      for (const [zone, token] of [
+        ['top', '--hb-dev-wine-white'],
+        ['bottom', '--hb-dev-wine-red'],
+      ]) {
+        const bottles = [...light.querySelectorAll(`[data-bottle="${zone}"]`)];
+        expect(bottles.length).toBeGreaterThan(0);
+        for (const bottle of bottles) expect(bottle.getAttribute('fill')).toContain(token);
+      }
+      expect(light.innerHTML).toContain('--hb-dev-glow');
+      // a lit interior is not an animation
+      expect(svg.getAttribute('data-animated')).toBeNull();
+      expect(svg.querySelector('[data-anim]')).toBeNull();
+      cleanup();
+    }
+  });
+
+  it('wine cooler light tokens exist in both themes', () => {
+    for (const token of ['glow', 'wood', 'wine-red', 'wine-white'])
+      expect(tokensCss.match(new RegExp(`--hb-dev-${token}:`, 'g'))!.length).toBe(3);
+  });
+
   it('network kinds ignore running/heating', () => {
     for (const kind of ['minipc', 'nas', 'router', 'switch-large', 'ap-ceiling'] as const) {
       const idle = render(<DeviceIcon kind={kind} />).container.querySelector('svg')!.innerHTML;
@@ -463,6 +504,9 @@ describe('DeviceIcon — animation CSS respects prefers-reduced-motion', () => {
     // outside the gated block no rule starts an hb-dev animation
     const outside = componentsCss.replace(media![0], '');
     expect(outside).not.toMatch(/animation:\s*hb-dev-/);
+    // the wine cooler light fades only when motion is welcome; otherwise it switches
+    expect(media![1]).toMatch(/\.hb-dev-light \{\s*transition: opacity /);
+    expect(outside).not.toMatch(/hb-dev-light[^}]*transition/);
   });
 
   it('state colour tokens exist in all three palettes', () => {

@@ -1,7 +1,8 @@
 /**
  * DeviceIcon — form-factor faithful illustrations of network devices and household
- * appliances (washer, dryer, dishwasher, heat pump, TV, dehumidifier).
- * Consumed by the Server page, the Network page and the Energie appliance card.
+ * appliances (washer, dryer, dishwasher, heat pump, TV, dehumidifier, wine cooler).
+ * Consumed by the Server page, the Network page, the Energie appliance card and the
+ * Víno cooler card.
  *
  * All colours come from CSS custom properties defined in tokens.css so both light and
  * dark themes work without any JS. No status colours inside the icon — the caller
@@ -45,6 +46,11 @@ const C = {
   /** Error badge fill + its separating ring (card surface). */
   err: 'var(--hb-dev-err)',
   badgeRing: 'var(--hb-dev-badge-ring)',
+  /** Wine cooler: warm-white interior LED glow, wooden shelves, red / white wine reflections. */
+  glow: 'var(--hb-dev-glow)',
+  wood: 'var(--hb-dev-wood)',
+  wineRed: 'var(--hb-dev-wine-red)',
+  wineWhite: 'var(--hb-dev-wine-white)',
 };
 
 // ─── shared props for each device renderer ───────────────────────────────────
@@ -1428,6 +1434,192 @@ function Dehumidifier({ simple, gradId, active = false }: DeviceProps): ReactEle
   );
 }
 
+/** Bottle rows of the wine cooler: [row centre y, zone] per shelf, both details. */
+const WINE_ROWS: Record<'full' | 'simple', ReadonlyArray<readonly [number, 'top' | 'bottom']>> = {
+  // Upper zone 4 shelves, lower zone 3 (the real appliance: ~49 / ~28 bottles).
+  full: [
+    [14.6, 'top'],
+    [20.6, 'top'],
+    [26.6, 'top'],
+    [32.6, 'top'],
+    [42.8, 'bottom'],
+    [47.8, 'bottom'],
+    [52.8, 'bottom'],
+  ],
+  simple: [
+    [16, 'top'],
+    [27.5, 'top'],
+    [46.5, 'bottom'],
+  ],
+};
+
+function WineCooler({ simple, gradId, active = false }: DeviceProps): ReactElement {
+  // Freestanding two-zone wine cooler: tall black body, full glass door with a black frame
+  // (hinges right, integrated handle left), a small display on the glass at the top, wooden
+  // shelves with bottles lying neck-forward (seen as round necks), a divider between the
+  // larger upper and the smaller lower zone. Running = interior LED light on: warm glow
+  // behind the glass, white-wine reflections up (zone 1), red down (zone 2), a soft halo round the
+  // door. Off = dark glass, bottles as silhouettes. The light layer is always drawn and only
+  // faded (inline opacity + CSS transition in components.css, off under reduced motion), so
+  // switching the light reads as a smooth change, not a swap.
+  const sw = simple ? 2.4 : 1.5;
+  const glowId = `${gradId}glow`;
+  const body = simple ? { x: 14, w: 36 } : { x: 16, w: 32 };
+  const glass = simple ? { x: 18.5, y: 6, w: 27, h: 51 } : { x: 20, y: 6.5, w: 25, h: 49.5 };
+  const rows = WINE_ROWS[simple ? 'simple' : 'full'];
+  const xs = simple ? [24.5, 32, 39.5] : [23.2, 29.4, 35.6, 41.8];
+  const r = simple ? 3.2 : 2.3;
+  const shelf = simple ? 1.6 : 0.9;
+  const divider = simple ? { y: 36, h: 3 } : { y: 37.4, h: 2 };
+  return (
+    <>
+      <defs>
+        <linearGradient id={glowId} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor={C.glow} stopOpacity="0.6" />
+          <stop offset="55%" stopColor={C.glow} stopOpacity="0.3" />
+          <stop offset="100%" stopColor={C.glow} stopOpacity="0.16" />
+        </linearGradient>
+      </defs>
+      {/* levelling feet */}
+      <rect x={body.x + 3} y="58.5" width="6" height="3" rx="1" fill={C.darkDetail} />
+      <rect x={body.x + body.w - 9} y="58.5" width="6" height="3" rx="1" fill={C.darkDetail} />
+      {/* black cabinet with a light rim so it reads on a dark card */}
+      <rect
+        x={body.x}
+        y="2.5"
+        width={body.w}
+        height="57"
+        rx="3"
+        fill={C.darkBody}
+        stroke={C.darkStroke}
+        strokeWidth={sw}
+      />
+      <rect x={body.x} y="2.5" width={body.w} height="57" rx="3" fill={`url(#${gradId})`} />
+      {/* door glass (black frame = the body around it) */}
+      <rect
+        data-glass
+        x={glass.x}
+        y={glass.y}
+        width={glass.w}
+        height={glass.h}
+        rx="1.5"
+        fill={C.darkPort}
+      />
+      {/* wooden shelves under each bottle row */}
+      {rows.map(([cy]) => (
+        <rect
+          key={`s${cy}`}
+          x={glass.x + 0.8}
+          y={cy + r + 0.3}
+          width={glass.w - 1.6}
+          height={shelf}
+          rx={shelf / 2}
+          fill={C.wood}
+        />
+      ))}
+      {/* zone divider */}
+      <rect
+        data-divider
+        x={glass.x}
+        y={divider.y}
+        width={glass.w}
+        height={divider.h}
+        fill={C.darkDetail}
+      />
+      {/* bottles lying neck-forward: silhouettes (light off) */}
+      {rows.flatMap(([cy]) =>
+        xs.map((cx) => <circle key={`b${cx}-${cy}`} cx={cx} cy={cy} r={r} fill={C.darkDetail} />),
+      )}
+      {/* light layer: glow, coloured reflections on the bottles, halo round the door */}
+      <g
+        data-light={active ? 'on' : 'off'}
+        className="hb-dev-light"
+        style={{ opacity: active ? 1 : 0 }}
+      >
+        <rect
+          x={glass.x - 1}
+          y={glass.y - 1}
+          width={glass.w + 2}
+          height={glass.h + 2}
+          rx="2.5"
+          fill="none"
+          stroke={C.glow}
+          strokeWidth={simple ? 1.6 : 1.2}
+          strokeOpacity="0.55"
+        />
+        <rect
+          x={glass.x}
+          y={glass.y}
+          width={glass.w}
+          height={glass.h}
+          rx="1.5"
+          fill={`url(#${glowId})`}
+        />
+        {rows.flatMap(([cy, zone]) =>
+          xs.map((cx) => (
+            <circle
+              key={`l${cx}-${cy}`}
+              data-bottle={zone}
+              cx={cx}
+              cy={cy}
+              r={r}
+              fill={zone === 'top' ? C.wineWhite : C.wineRed}
+            />
+          )),
+        )}
+        {!simple &&
+          rows.flatMap(([cy]) =>
+            xs.map((cx) => (
+              <circle
+                key={`g${cx}-${cy}`}
+                cx={cx - 0.8}
+                cy={cy - 0.8}
+                r="0.55"
+                fill="white"
+                fillOpacity="0.85"
+              />
+            )),
+          )}
+      </g>
+      {/* neck openings: what makes the circles read as bottles lying neck-forward */}
+      {!simple &&
+        rows.flatMap(([cy]) =>
+          xs.map((cx) => <circle key={`n${cx}-${cy}`} cx={cx} cy={cy} r="0.9" fill={C.darkPort} />),
+        )}
+      {/* glass glare */}
+      <path
+        d={
+          simple
+            ? `M${glass.x} ${glass.y}h9L${glass.x} ${glass.y + 22}Z`
+            : `M${glass.x} ${glass.y}h10L${glass.x} ${glass.y + 24}Z`
+        }
+        fill="white"
+        fillOpacity="0.07"
+      />
+      {/* integrated handle on the left (hinges right) */}
+      <rect
+        x={simple ? 15.3 : 17.3}
+        y="16"
+        width={simple ? 2.2 : 1.5}
+        height="30"
+        rx="0.8"
+        fill={C.darkFin}
+      />
+      {!simple && (
+        <>
+          {/* touch display with the two zone temperatures, on the glass at the top */}
+          <rect x="26.5" y="8" width="12" height="3.2" rx="0.8" fill={C.darkFace} />
+          <rect x="28" y="9.1" width="3.6" height="1" rx="0.4" fill={C.led} />
+          <rect x="33.4" y="9.1" width="3.6" height="1" rx="0.4" fill={C.led} />
+          {/* hinges */}
+          <rect x="45.6" y="7" width="1.4" height="3" rx="0.5" fill={C.darkFin} />
+          <rect x="45.6" y="52" width="1.4" height="3" rx="0.5" fill={C.darkFin} />
+        </>
+      )}
+    </>
+  );
+}
+
 /** Small red "!" badge over the top-right corner — the ONLY visual of state="error". */
 function ErrorBadge({ simple }: { simple: boolean }): ReactElement {
   const r = simple ? 9 : 7.5;
@@ -1484,6 +1676,7 @@ const RENDERERS: Record<import('./device-kind.js').DeviceKind, KindRenderer> = {
   'heat-pump': (p) => <HeatPump {...p} />,
   tv: (p) => <TV {...p} />,
   dehumidifier: (p) => <Dehumidifier {...p} />,
+  'wine-cooler': (p) => <WineCooler {...p} />,
 };
 
 /** What a device is doing; drives the gentle state animation and the error badge. */
@@ -1519,7 +1712,7 @@ const SWITCH_PORTS: Record<string, string> = {
  * @param size    - Rendered pixel size (default 40).
  * @param bays    - NAS hot-swap bay count: 1 | 2 | 4 (default 2, ignored for non-NAS).
  * @param state   - 'running' | 'heating' animate the appliance kinds (drum, droplets, heat
- *                  waves; the TV screen lights up); 'error' adds a small red badge and
+ *                  waves; the TV screen and the wine cooler interior light up); 'error' adds a small red badge and
  *                  changes nothing else; 'idle' / omitted = static icon. Network kinds
  *                  ignore running/heating.
  * @param title   - Accessible label; when set renders role="img" + <title>.

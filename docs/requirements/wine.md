@@ -162,7 +162,7 @@ jen **kompozice a funkce**. Zlatá výhradně pro hvězdy hodnocení.
 
 ### WIN-028 – Ovládání chladničky (světlo, cílová teplota, předvolba)
 
-- **Popis:** Karta chladničky na stránce Víno umí přepnout světlo, měnit cílovou teplotu zóny tlačítky −/+ a zvolit předvolbu zóny. Kiosk a Dnes ovládání nemají.
+- **Popis:** Karta chladničky na stránce Víno je přehled: ilustrace chladničky rozsvícená podle stavu světla (`DeviceIcon` `wine-cooler`), dlaždice zón (aktuální teplota, cíl, předvolba s ikonou, vlhkost, tón pruhem + ikonou + slovem) a rychlé tlačítko světla v hlavičce. Dlaždice zóny s navázaným termostatem otevře dialog (`Sheet`; na telefonu spodní panel): dlaždice světla vedle ilustrace, přepínač Horní/Dolní zóna, cílová teplota kulatými −/+ (spinbutton, šipky) se škálou rozsahu termostatu a doporučeným pásmem předvolby, předvolby jako mřížka dlaždic. Bez spojení nebo bez bindingů se dialog neotvírá. Kiosk a Dnes ovládání nemají.
 - **Služby (allowlist):** jediný zapisovací WS příkaz `homebrain/wine/cooler_command` `{action: "light"|"set_temperature"|"set_preset", zone?, on?, temperature?, preset?, client_request_id}` → `{ok: true}` nebo chyba s českou zprávou. Backend (`wine/cooler.py`) volá právě čtyři služby: `light.turn_on`, `light.turn_off` na entitě z `wine_light` a `climate.set_temperature`, `climate.set_preset_mode` na entitě z `wine_zone_<n>_climate`. Klient entitu ani službu nikdy neposílá; jiná entita téhož zařízení (např. přepínač sabatového režimu) i jiná služba jsou odmítnuty.
 - **Validace:** rozsah a krok vždy z atributů termostatu (`min_temp`, `max_temp`, `target_temp_step`), předvolba jen z `preset_modes`. Teplota mimo rozsah nebo krok, neznámá předvolba, nedostupná nebo nenavázaná entita → chyba, nic se neodešle. Chybí-li rozsah nebo krok, ovládání je vypnuté.
 - **Role:** HA admin (owner) a role `adult` – stejně jako ruční ovládání fritézy. `kiosk`, `child` a nenamapovaný uživatel (guest) dostanou `unauthorized`.
@@ -172,7 +172,8 @@ jen **kompozice a funkce**. Zlatá výhradně pro hvězdy hodnocení.
 - **Předvolby česky:** sparkling → Šumivé, white → Bílé, red → Červené, iot_rose → Růžové, iot_champagne → Šampaňské, iot_dessert → Dezertní, iot_fortified → Fortifikované, iot_whisky → Whisky; jinak „neznámá předvolba (kód)“.
 - **Zdroj:** issue #234
 - **Priorita:** MVP+ (label `writes-to-ha`)
-- **Akceptace:** Python testy allowlistu (4 služby, jen navázané entity, sourozenec odmítnut), validace teploty a předvolby, rolí a chyby služby; Vitest: render s/bez bindingu, meze −/+, odesílání, nepotvrzeno, varování po světle v obou větvích; e2e se snímky stavů.
+- **Akceptace:** Python testy allowlistu (4 služby, jen navázané entity, sourozenec odmítnut), validace teploty a předvolby, rolí a chyby služby; Vitest: render s/bez bindingu, otevření/zavření dialogu, přepnutí zóny, meze −/+ a klávesnice, předvolby, světlo na kartě i v dialogu mění ilustraci, odesílání, nepotvrzeno, varování po světle v obou větvích; e2e: na 390 px karta i dialog bez vodorovného přetečení, dlaždice zón ≥ 90 % šířky karty, dotykové cíle ≥ 44 px, snímky stavů.
+- **Doporučené pásmo:** obecné pásmo podávání pro předvolbu (např. bílé 8–12 °C, červené 14–18 °C) se jen kreslí na škále; cíl se z něj nikdy neodvozuje.
 
 ### WIN-019 – Hero karta s celou lahví
 

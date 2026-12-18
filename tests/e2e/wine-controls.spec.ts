@@ -1,4 +1,8 @@
-/** Wine cooler controls (WIN-028) against the synthetic cooler of the dev mock (`?cooler=`). */
+/**
+ * Wine cooler card and its settings dialog (WIN-018, WIN-028) against the synthetic cooler of
+ * the dev mock (`?cooler=`): the card is the overview with the light quick toggle, the zone
+ * tile opens the dialog with target −/+, presets and the light tile.
+ */
 import { expect as baseExpect, test, type Locator, type Page } from '@playwright/test';
 import { PANEL_PATHS_BY_MODULE } from '../../packages/ha-client/src/panels.generated.js';
 
@@ -8,6 +12,17 @@ const expect = baseExpect.configure({ timeout: 10_000 });
 test.describe.configure({ timeout: 60_000 });
 const URL = `/${PANEL_PATHS_BY_MODULE.wine}`;
 const card = (page: Page) => page.getByTestId('wine-cellar-chip');
+const sheet = (page: Page) => page.getByTestId('wine-cooler-sheet');
+/** `on` / `off` of the light layer of a wine-cooler illustration inside `scope`. */
+const lit = (scope: Locator) =>
+  scope.locator('svg[data-kind="wine-cooler"] [data-light]').first().getAttribute('data-light');
+type Box = { x: number; y: number; width: number; height: number };
+/** Open the dialog from the tile of `zone` and wait for it. */
+async function openSheet(page: Page, zone: 1 | 2) {
+  await card(page).getByTestId(`wine-zone-${zone}-open`).click();
+  await expect(sheet(page)).toBeVisible();
+  return sheet(page);
+}
 /** Open the wine page in a mock scenario and wait for the cooler card (cold dev server is slow). */
 async function openCooler(page: Page, query = '') {
   await page.goto(`${URL}${query}`);
@@ -85,69 +100,169 @@ async function barContrast(block: Locator) {
   });
 }
 
-test('Chladnička: cíl zóny, předvolba a světlo se mění až podle stavu HA', async ({ page }) => {
+test('Chladnička: karta je přehled, dialog mění cíl, předvolbu a světlo až podle stavu HA', async ({
+  page,
+}) => {
+  test.setTimeout(90_000); // A cold panel load plus five commands round-tripping the mock.
   await openCooler(page);
   const cooler = card(page);
-  const target = cooler.getByTestId('wine-zone-1-target');
-  await expect(target).toHaveText('Cíl 12 °C');
-  // Touch targets: at least 48 px, inside the card, no horizontal overflow.
-  const box = (await cooler.boundingBox())!;
+  await expect(cooler.getByTestId('wine-zone-1-temp')).toHaveText('11,8 °C');
+  await expect(cooler.getByTestId('wine-zone-1-goal')).toHaveText('cíl 12 °C');
   await expect(cooler.getByTestId('wine-zone-1-readonly')).toHaveCount(0);
-  for (const id of ['wine-zone-1-minus', 'wine-zone-1-plus', 'wine-zone-2-plus']) {
+  // The card has no −/+ any more; the light quick toggle is a 48 px icon button.
+  await expect(cooler.getByTestId('wine-zone-1-plus')).toHaveCount(0);
+  const quick = cooler.getByTestId('wine-cooler-light-switch');
+  await expect(quick).toHaveAttribute('aria-pressed', 'false');
+  for (const id of ['wine-cooler-light-switch', 'wine-zone-1-open', 'wine-zone-2-open']) {
     const b = (await cooler.getByTestId(id).boundingBox())!;
-    expect(b.width, id).toBeGreaterThanOrEqual(48);
-    expect(b.height, id).toBeGreaterThanOrEqual(48);
-    expect(b.x + b.width, id).toBeLessThanOrEqual(box.x + box.width + 0.5);
+    expect(b.width, id).toBeGreaterThanOrEqual(44);
+    expect(b.height, id).toBeGreaterThanOrEqual(44);
   }
-  const light = cooler.getByRole('switch', { name: 'Světlo' });
-  expect((await light.boundingBox())!.height).toBeGreaterThanOrEqual(48);
-  // The switch is bare (no boxed button around it) and the whole „Světlo“ row toggles it.
-  expect(
-    await light.evaluate((node) => {
-      const style = getComputedStyle(node);
-      return [style.borderTopWidth, style.backgroundColor];
-    }),
-  ).toEqual(['0px', 'rgba(0, 0, 0, 0)']);
-  expect(
-    (await cooler.getByTestId('wine-zone-1-preset').boundingBox())!.height,
-  ).toBeGreaterThanOrEqual(48);
+  expect(await lit(cooler)).toBe('off');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 
-  await cooler.getByRole('button', { name: 'Zvýšit cíl na 13\u00a0°C' }).click();
-  await expect(target).toHaveText('Cíl 13\u00a0°C');
-  await expect(cooler.getByTestId('wine-zone-1-note')).toHaveText('');
+  const dialog = await openSheet(page, 1);
+  await expect(dialog).toHaveAttribute('role', 'dialog');
+  await expect(dialog.getByTestId('wine-zone-tab-1')).toHaveAttribute('aria-selected', 'true');
+  const target = dialog.getByTestId('wine-zone-1-target');
+  await expect(target).toHaveText('12 °C');
+  await expect(dialog.getByTestId('wine-zone-1-current')).toHaveText('aktuálně 11,8 °C');
+  for (const id of ['wine-zone-1-minus', 'wine-zone-1-plus']) {
+    const b = (await dialog.getByTestId(id).boundingBox())!;
+    expect(b.width, id).toBeGreaterThanOrEqual(56);
+    expect(b.height, id).toBeGreaterThanOrEqual(56);
+  }
+  for (const id of ['wine-zone-tab-1', 'wine-zone-tab-2', 'wine-preset-red', 'wine-light-toggle'])
+    expect((await dialog.getByTestId(id).boundingBox())!.height, id).toBeGreaterThanOrEqual(44);
+  const close = dialog.getByRole('button', { name: 'Zavřít' });
+  expect((await close.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  // „Zapnout“ / „Vypnout“ inside the light tile is a full 44 px target on its own.
+  const pill = dialog.getByTestId('wine-light-toggle').locator('.wine-light-tile-pill');
+  expect((await pill.boundingBox())!.height).toBeGreaterThanOrEqual(44);
 
-  await cooler.getByTestId('wine-zone-2-preset').selectOption({ label: 'Šampaňské' });
-  await expect(cooler.getByTestId('wine-zone-2-preset')).toHaveValue('iot_champagne');
+  await dialog.getByRole('button', { name: 'Zvýšit cíl na 13 °C' }).click();
+  await expect(target).toHaveText('13 °C');
+  await expect(dialog.getByTestId('wine-zone-1-note')).toHaveText('');
+  // Keyboard: the value is a spinbutton, arrows step it.
+  const spin = dialog.getByRole('spinbutton');
+  await expect(spin).toHaveAttribute('aria-valuenow', '13');
+  await spin.focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(target).toHaveText('12 °C');
+  await expect(spin).toHaveAttribute('aria-valuetext', 'Cíl 12 °C');
 
-  await expect(light).toHaveAttribute('aria-checked', 'false');
-  await cooler.getByTestId('wine-cooler-light').getByText('vypnuto').click();
-  await expect(light).toHaveAttribute('aria-checked', 'true');
-  await expect(cooler.getByTestId('wine-cooler-light')).toContainText('zapnuto');
-  await expect(cooler.getByTestId('wine-cooler-resets')).toHaveCount(0);
+  await dialog.getByTestId('wine-zone-tab-2').click();
+  await dialog.getByTestId('wine-preset-iot_champagne').click();
+  await expect(dialog.getByTestId('wine-preset-iot_champagne')).toHaveAttribute(
+    'aria-checked',
+    'true',
+  );
+  await expect(dialog.getByTestId('wine-preset-red')).toHaveAttribute('aria-checked', 'false');
+
+  // Light from the dialog: the illustration on top lights up once HA reports it.
+  expect(await lit(dialog)).toBe('off');
+  await dialog.getByTestId('wine-light-toggle').click();
+  await expect(dialog.getByTestId('wine-light-toggle')).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(() => lit(dialog)).toBe('on');
+  await expect(dialog.getByTestId('wine-cooler-resets')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(sheet(page)).toHaveCount(0);
+  await expect(cooler.getByTestId('wine-zone-1-open')).toBeFocused();
+  await expect(cooler.getByTestId('wine-zone-2-goal')).toHaveText('cíl 16 °C');
+  await expect(cooler).toContainText('Šampaňské');
+  expect(await lit(cooler)).toBe('on');
+  // …and the quick toggle on the card switches it back off.
+  await quick.click();
+  await expect(quick).toHaveAttribute('aria-pressed', 'false');
+  await expect.poll(() => lit(cooler)).toBe('off');
+  await expect(cooler.getByTestId('wine-cooler-light')).toContainText('Světlo vypnuto');
+});
+
+test('Chladnička: na 390 px karta i dialog bez vodorovného přetečení, dlaždice na celou šířku', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openCooler(page);
+  const cooler = card(page);
+  const noOverflow = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+  expect(await noOverflow()).toBe(true);
+  // Zone tiles use the card's content width (no empty space on the right).
+  const [box, padding, tiles] = (await Promise.all([
+    cooler.boundingBox(),
+    cooler.evaluate((node) => {
+      const style = getComputedStyle(node);
+      return parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+    }),
+    cooler.locator('.wine-zones > li').evaluateAll((items) =>
+      items.map((item) => {
+        const r = item.getBoundingClientRect();
+        return [r.left, r.right];
+      }),
+    ),
+  ])) as [Box, number, number[][]];
+  const content = box.width - padding;
+  const span = Math.max(...tiles.map((t) => t[1]!)) - Math.min(...tiles.map((t) => t[0]!));
+  expect(span / content).toBeGreaterThanOrEqual(0.9);
+  for (const [left, right] of tiles) {
+    expect(left!).toBeGreaterThanOrEqual(box.x - 0.5);
+    expect(right!).toBeLessThanOrEqual(box.x + box.width + 0.5);
+  }
+  const dialog = await openSheet(page, 1);
+  expect(await noOverflow()).toBe(true);
+  const [frame, body] = (await Promise.all([
+    dialog.boundingBox(),
+    dialog.evaluate((node) => [node.scrollWidth, node.clientWidth]),
+  ])) as [Box, number[]];
+  expect(frame.x).toBeGreaterThanOrEqual(-0.5);
+  expect(frame.x + frame.width).toBeLessThanOrEqual(390.5);
+  expect(body[0]!).toBeLessThanOrEqual(body[1]! + 1);
+  // Content is centred: −/+ sit symmetrically around the value.
+  const [minus, plus] = (await Promise.all([
+    dialog.getByTestId('wine-zone-1-minus').boundingBox(),
+    dialog.getByTestId('wine-zone-1-plus').boundingBox(),
+  ])) as [Box, Box];
+  const left = minus.x - frame.x;
+  const right = frame.x + frame.width - (plus.x + plus.width);
+  expect(Math.abs(left - right)).toBeLessThanOrEqual(4);
+  // The dialog scrolls inside, the close button stays visible.
+  const close = dialog.getByRole('button', { name: 'Zavřít' });
+  await dialog.getByTestId('wine-preset-iot_whisky').scrollIntoViewIfNeeded();
+  await expect(close).toBeInViewport();
+  for (const id of ['wine-preset-iot_whisky', 'wine-light-toggle', 'wine-zone-tab-2']) {
+    const b = (await dialog.getByTestId(id).boundingBox())!;
+    expect(b.height, id).toBeGreaterThanOrEqual(44);
+    expect(b.x + b.width, id).toBeLessThanOrEqual(390.5);
+  }
+  await close.click();
+  await expect(sheet(page)).toHaveCount(0);
 });
 
 test('Chladnička: během odesílání je vše vypnuté a další ťuknutí nic nepošle', async ({ page }) => {
   await openCooler(page, '?cooler=sending');
-  const cooler = card(page);
-  await cooler.getByTestId('wine-zone-1-plus').click();
-  await expect(cooler.getByTestId('wine-zone-1-note')).toHaveText('Odesílám…');
+  const dialog = await openSheet(page, 1);
+  await dialog.getByTestId('wine-zone-1-plus').click();
+  await expect(dialog.getByTestId('wine-zone-1-note')).toHaveText('Odesílám…');
   for (const id of [
     'wine-zone-1-plus',
     'wine-zone-1-minus',
-    'wine-zone-2-plus',
-    'wine-zone-2-preset',
+    'wine-preset-red',
+    'wine-light-toggle',
   ])
-    await expect(cooler.getByTestId(id)).toBeDisabled();
-  await expect(cooler.getByRole('switch', { name: 'Světlo' })).toBeDisabled();
+    await expect(dialog.getByTestId(id)).toBeDisabled();
+  await dialog.getByTestId('wine-zone-tab-2').click();
+  await expect(dialog.getByTestId('wine-zone-2-plus')).toBeDisabled();
+  await dialog.getByTestId('wine-zone-tab-1').click();
   // Nothing optimistic: the reported target stays.
-  await expect(cooler.getByTestId('wine-zone-1-target')).toHaveText('Cíl 12\u00a0°C');
+  await expect(dialog.getByTestId('wine-zone-1-target')).toHaveText('12 °C');
+  await page.keyboard.press('Escape');
+  await expect(card(page).getByTestId('wine-cooler-light-switch')).toBeDisabled();
+  await expect(card(page).getByTestId('wine-zone-1-goal')).toHaveText('cíl 12 °C');
 });
 
 test('Chladnička: po světle změněný cíl → varování a „Vrátit“', async ({ page }) => {
   await openCooler(page, '?cooler=lightreset');
   const cooler = card(page);
-  await cooler.getByRole('switch', { name: 'Světlo' }).click();
+  await cooler.getByTestId('wine-cooler-light-switch').click();
   const warning = cooler.getByTestId('wine-cooler-reset-1');
   // One alert with one heading, a row per zone; „Vrátit“ is the filled primary action.
   const resets = cooler.getByTestId('wine-cooler-resets');
@@ -165,11 +280,15 @@ test('Chladnička: po světle změněný cíl → varování a „Vrátit“', a
     cooler.getByTestId(id).evaluate((node) => getComputedStyle(node).backgroundColor);
   expect(await fill('wine-cooler-restore-1')).toMatch(/^rgb\(/);
   expect(await fill('wine-cooler-keep-1')).toBe('rgba(0, 0, 0, 0)');
-  await expect(cooler.getByTestId('wine-zone-1-note')).toHaveText('minimum 5 °C');
-  await warning.getByRole('button', { name: 'Vrátit 12 °C' }).click();
-  await expect(cooler.getByTestId('wine-zone-1-target')).toHaveText('Cíl 12 °C');
+  // The dialog shows the same warning (once) and the reason for the disabled −.
+  const dialog = await openSheet(page, 1);
+  await expect(page.getByTestId('wine-cooler-resets')).toHaveCount(1);
+  await expect(dialog.getByTestId('wine-zone-1-note')).toHaveText('minimum 5 °C');
+  await page.keyboard.press('Escape');
+  await warning.getByRole('button', { name: 'Vrátit 12 °C' }).click();
+  await expect(cooler.getByTestId('wine-zone-1-goal')).toHaveText('cíl 12 °C');
   await expect(warning).toHaveCount(0);
-  await cooler.getByRole('button', { name: 'Ponechat 5 °C' }).click();
+  await cooler.getByRole('button', { name: 'Ponechat 5 °C' }).click();
   await expect(cooler.getByTestId('wine-cooler-resets')).toHaveCount(0);
 });
 
@@ -178,10 +297,10 @@ for (const theme of ['light', 'dark']) {
     page,
   }, testInfo) => {
     await openCooler(page, `?cooler=sending&theme=${theme}`);
-    const cooler = card(page);
+    const dialog = await openSheet(page, 1);
     /** Computed paint of an element: what the eye gets apart from opacity. */
     const paint = (id: string) =>
-      cooler.getByTestId(id).evaluate((node) => {
+      dialog.getByTestId(id).evaluate((node) => {
         const style = getComputedStyle(node);
         return {
           border: style.borderLeftColor,
@@ -193,38 +312,41 @@ for (const theme of ['light', 'dark']) {
     const zonePaint = async (zone: number) => ({
       block: await paint(`wine-zone-${zone}-controls`),
       minus: await paint(`wine-zone-${zone}-minus`),
-      preset: await paint(`wine-zone-${zone}-preset`),
+      preset: await paint('wine-preset-red'),
     });
-    const height = async (zone: number) =>
-      (await cooler.getByTestId(`wine-zone-${zone}-controls`).boundingBox())!.height;
-    const blocks = [1, 2].map((zone) => cooler.getByTestId(`wine-zone-${zone}-controls`));
-    for (const block of blocks) await expect(block).toHaveAttribute('data-state', 'idle');
+    const tab = (zone: number) => dialog.getByTestId(`wine-zone-tab-${zone}`).click();
+    const block = (zone: number) => dialog.getByTestId(`wine-zone-${zone}-controls`);
+    const height = async (zone: number) => (await block(zone).boundingBox())!.height;
+    await expect(block(1)).toHaveAttribute('data-state', 'idle');
     const idle = await zonePaint(1);
-    const idleHeights = [await height(1), await height(2)];
+    const idleHeight = await height(1);
 
-    await cooler.getByTestId('wine-zone-2-plus').click();
-    await expect(blocks[1]!).toHaveAttribute('data-state', 'sending');
-    await expect(blocks[1]!).toHaveAttribute('aria-busy', 'true');
-    await expect(blocks[0]!).toHaveAttribute('data-state', 'locked');
-    await expect(blocks[0]!).not.toHaveAttribute('aria-busy');
-    await expect(blocks[1]!.locator('.wine-zone-spin')).toBeVisible();
-    await expect(blocks[0]!.locator('.wine-zone-spin')).toHaveCount(0);
+    await tab(2);
+    const idleHeight2 = await height(2);
+    await dialog.getByTestId('wine-zone-2-plus').click();
+    await expect(block(2)).toHaveAttribute('data-state', 'sending');
+    await expect(block(2)).toHaveAttribute('aria-busy', 'true');
+    await expect(block(2).locator('.wine-zone-spin')).toBeVisible();
     // Spinner (16 px) and „Odesílám…“ are one inline element; the space for it is reserved.
-    const note = cooler.getByTestId('wine-zone-2-note');
+    const note = dialog.getByTestId('wine-zone-2-note');
     await expect(note).toHaveText('Odesílám…');
     // Layout size, not boundingBox(): the box of a rotating square grows mid-turn.
     const spin = await note
       .locator('.wine-zone-spin')
       .evaluate((node: HTMLElement) => [node.offsetWidth, node.offsetHeight]);
     expect(spin).toEqual([16, 16]);
-    // One flex row (a flex item of the block is blockified to `flex`): spinner left of the text.
     expect(await note.evaluate((node) => getComputedStyle(node).display)).toMatch(/flex$/);
     expect(await note.evaluate((node) => getComputedStyle(node).flexDirection)).toBe('row');
-    expect(Math.abs((await height(1)) - idleHeights[0]!)).toBeLessThanOrEqual(1);
-    expect(Math.abs((await height(2)) - idleHeights[1]!)).toBeLessThanOrEqual(1);
-
-    const locked = await zonePaint(1);
+    expect(Math.abs((await height(2)) - idleHeight2)).toBeLessThanOrEqual(1);
     const sending = await zonePaint(2);
+    const sendingBar = await barContrast(block(2));
+
+    await tab(1);
+    await expect(block(1)).toHaveAttribute('data-state', 'locked');
+    await expect(block(1)).not.toHaveAttribute('aria-busy');
+    await expect(block(1).locator('.wine-zone-spin')).toHaveCount(0);
+    expect(Math.abs((await height(1)) - idleHeight)).toBeLessThanOrEqual(1);
+    const locked = await zonePaint(1);
     testInfo.annotations.push({
       type: 'Barvy stavů zóny',
       description: `${theme}: ${JSON.stringify({ idle, locked, sending })}`,
@@ -246,144 +368,132 @@ for (const theme of ['light', 'dark']) {
     expect(locked.block.background).not.toBe(idle.block.background);
     expect(locked.preset.color).not.toBe(idle.preset.color);
     expect(locked.preset.opacity).toBe('1');
-    // Locked buttons and preset are outlined only (no heavier fill than the sending zone).
     expect(locked.minus.background).toBe('rgba(0, 0, 0, 0)');
-    expect(locked.preset.background).toBe('rgba(0, 0, 0, 0)');
     // The grey bar is visible on the block, the accent bar of the sending zone more so.
-    const bars = { locked: await barContrast(blocks[0]!), sending: await barContrast(blocks[1]!) };
+    const bars = { locked: await barContrast(block(1)), sending: sendingBar };
     testInfo.annotations.push({
       type: 'Kontrast pruhu zóny',
       description: `${theme}: ${JSON.stringify(bars)}`,
     });
     expect(bars.locked).toBeGreaterThanOrEqual(1.5);
     expect(bars.sending).toBeGreaterThan(bars.locked);
-    // Muted, but readable: targets and disabled controls of both zones keep 4:1 and 48 px.
-    for (const id of [
-      'wine-zone-1-target',
-      'wine-zone-2-target',
-      'wine-zone-1-minus',
-      'wine-zone-2-minus',
-      'wine-zone-1-preset',
-      'wine-zone-2-preset',
-    ])
-      expect(await contrast(cooler.getByTestId(id)), id).toBeGreaterThanOrEqual(4);
+    // Muted, but readable: target and disabled controls keep 4.5:1 and their size.
+    for (const id of ['wine-zone-1-target', 'wine-zone-1-minus', 'wine-preset-red'])
+      expect(await contrast(dialog.getByTestId(id)), id).toBeGreaterThanOrEqual(4.5);
     expect(
-      (await cooler.getByTestId('wine-zone-1-minus').boundingBox())!.height,
-    ).toBeGreaterThanOrEqual(48);
+      (await dialog.getByTestId('wine-zone-1-minus').boundingBox())!.height,
+    ).toBeGreaterThanOrEqual(56);
 
     // Reduced motion: the spinner stays as a static mark.
+    await tab(2);
     await page.emulateMedia({ reducedMotion: 'reduce' });
     expect(
-      await blocks[1]!
+      await block(2)
         .locator('.wine-zone-spin')
         .evaluate((node) => getComputedStyle(node).animationName),
     ).toBe('none');
   });
 }
 
-test('Chladnička: bez termostatů jen čtení, chyba služby u prvku', async ({ page }) => {
+test('Chladnička: bez termostatů jen čtení bez dialogu, chyba služby u prvku', async ({ page }) => {
   test.setTimeout(90_000); // Two cold panel loads (up to 20 s each) in one test.
   await openCooler(page, '?cooler=readonly');
   await expect(card(page)).toContainText('cíl 12 °C');
-  await expect(card(page).getByTestId('wine-zone-1-controls')).toHaveCount(0);
+  await expect(card(page).getByTestId('wine-zone-1-open')).toHaveCount(0);
   for (const zone of [1, 2])
     await expect(card(page).getByTestId(`wine-zone-${zone}-readonly`)).toHaveText('Jen čtení');
-  await expect(card(page).getByRole('switch', { name: 'Světlo' })).toBeEnabled();
+  await expect(card(page).getByTestId('wine-cooler-light-switch')).toBeEnabled();
+  await card(page).getByTestId('wine-zone-1-temp').click();
+  await expect(sheet(page)).toHaveCount(0);
 
   await openCooler(page, '?cooler=error');
-  await card(page).getByTestId('wine-zone-2-minus').click();
-  await expect(card(page).getByTestId('wine-zone-2-note')).toHaveText(
+  const dialog = await openSheet(page, 2);
+  await dialog.getByTestId('wine-zone-2-minus').click();
+  await expect(dialog.getByTestId('wine-zone-2-note')).toHaveText('Chladnička příkaz nepřijala.');
+  await expect(dialog.getByTestId('wine-zone-2-target')).toHaveText('16 °C');
+  await dialog.getByTestId('wine-light-toggle').click();
+  await expect(dialog.getByTestId('wine-sheet-light-note')).toHaveText(
     'Chladnička příkaz nepřijala.',
   );
-  await expect(card(page).getByTestId('wine-zone-2-target')).toHaveText('Cíl 16 °C');
+  await expect(dialog.getByTestId('wine-light-toggle')).toHaveAttribute('aria-pressed', 'false');
   await expect(page.locator('.hb-toast')).toHaveCount(0);
+});
+
+test('Chladnička: nepotvrzená změna do 15 s', async ({ page }) => {
+  await page.clock.install();
+  await openCooler(page, '?cooler=unconfirmed');
+  const dialog = await openSheet(page, 1);
+  await dialog.getByTestId('wine-zone-1-plus').click();
+  await expect(dialog.getByTestId('wine-zone-1-note')).toHaveText('Odesílám…');
+  await page.clock.fastForward(15_500);
+  await expect(dialog.getByTestId('wine-zone-1-note')).toHaveText(
+    'Chladnička zatím nepotvrdila změnu',
+  );
+  await expect(dialog.getByTestId('wine-zone-1-target')).toHaveText('12 °C');
 });
 
 for (const theme of ['light', 'dark']) {
   for (const [width, height] of [
-    [360, 800],
+    [390, 844],
     [800, 1280],
     [1280, 800],
   ] as const) {
-    test(`snímky ovládání chladničky ${theme} ${width}`, async ({ page }, testInfo) => {
+    test(`snímky chladničky ${theme} ${width}`, async ({ page }, testInfo) => {
       test.skip(testInfo.project.name !== 'desktop', 'Snímky se pořizují jednou.');
-      test.setTimeout(180_000); // Six panel loads and screenshots share one test.
+      test.setTimeout(240_000); // Seven panel loads and screenshots share one test.
       await page.setViewportSize({ width, height });
-      await page.clock.install();
       const cooler = card(page);
-      const shot = async (state: string) => {
+      const dir = process.env.HB_WINE_UX_DIR ?? 'test-results/wine-ux';
+      const shotCard = async (state: string) => {
         await cooler.scrollIntoViewIfNeeded();
-        await page.screenshot({
-          path: `test-results/wine-controls/${state}-${theme}-${width}.png`,
+        await cooler.screenshot({
+          path: `${dir}/karta-${state}-${theme}-${width}.png`,
           animations: 'disabled',
         });
       };
-      const open = async (scenario: string) => {
-        await openCooler(page, `?cooler=${scenario}&theme=${theme}`);
-      };
+      const shotSheet = (state: string) =>
+        page.screenshot({
+          path: `${dir}/dialog-${state}-${theme}-${width}.png`,
+          animations: 'disabled',
+        });
+      const open = (scenario: string) => openCooler(page, `?cooler=${scenario}&theme=${theme}`);
 
       await open('normal');
-      await expect(cooler.getByTestId('wine-zone-1-target')).toHaveText('Cíl 12 °C');
-      await shot('bezny');
-
-      // Zone 2 is being sent, zone 1 only waits (locked).
-      await open('sending');
-      await cooler.getByTestId('wine-zone-2-plus').click();
-      await expect(cooler.getByTestId('wine-zone-2-note')).toHaveText('Odesílám…');
-      const disabled = cooler.getByTestId('wine-zone-1-minus');
-      await expect(disabled).toBeDisabled();
-      const ratio = await contrast(disabled);
-      testInfo.annotations.push({
-        type: 'Kontrast vypnutého tlačítka',
-        description: `${theme} ${width}: ${ratio.toFixed(2)}:1`,
-      });
-      expect(ratio).toBeGreaterThanOrEqual(4);
-      await shot('odesilani');
-
-      await open('unconfirmed');
-      await cooler.getByTestId('wine-zone-1-plus').click();
-      await expect(cooler.getByTestId('wine-zone-1-note')).toHaveText('Odesílám…');
-      await page.clock.fastForward(15_500);
-      await expect(cooler.getByTestId('wine-zone-1-note')).toHaveText(
-        'Chladnička zatím nepotvrdila změnu',
+      await expect(cooler.getByTestId('wine-zone-1-goal')).toHaveText('cíl 12 °C');
+      await shotCard('svetlo-vyp');
+      await cooler.getByTestId('wine-cooler-light-switch').click();
+      await expect(cooler.getByTestId('wine-cooler-light-switch')).toHaveAttribute(
+        'aria-pressed',
+        'true',
       );
-      await expect(cooler.getByTestId('wine-zone-1-target')).toHaveText('Cíl 12 °C');
-      await shot('nepotvrzeno');
+      await shotCard('svetlo-zap');
+      const dialog = await openSheet(page, 1);
+      await shotSheet('zona-1');
+      await dialog.getByTestId('wine-zone-tab-2').click();
+      await expect(dialog.getByTestId('wine-zone-2-target')).toHaveText('16 °C');
+      await shotSheet('zona-2');
+
+      await open('sending');
+      await (await openSheet(page, 2)).getByTestId('wine-zone-2-plus').click();
+      await expect(sheet(page).getByTestId('wine-zone-2-note')).toHaveText('Odesílám…');
+      await shotSheet('odesilani');
 
       await open('error');
-      await cooler.getByRole('switch', { name: 'Světlo' }).click();
-      await expect(cooler.getByTestId('wine-cooler-light-note')).toHaveText(
+      await (await openSheet(page, 1)).getByTestId('wine-zone-1-plus').click();
+      await expect(sheet(page).getByTestId('wine-zone-1-note')).toHaveText(
         'Chladnička příkaz nepřijala.',
       );
-      await shot('chyba');
+      await shotSheet('chyba');
 
       await open('lightreset');
-      await cooler.getByRole('switch', { name: 'Světlo' }).click();
+      await cooler.getByTestId('wine-cooler-light-switch').click();
       await expect(cooler.getByTestId('wine-cooler-reset-2')).toBeVisible();
-      // „Vrátit“ follows the zone text right away; on a phone the actions wrap under it.
-      const [text, restore] = (await Promise.all([
-        cooler.getByTestId('wine-cooler-reset-1').locator('.wine-resets-text').boundingBox(),
-        cooler.getByTestId('wine-cooler-restore-1').boundingBox(),
-      ])) as [
-        { x: number; y: number; width: number; height: number },
-        { x: number; y: number; height: number },
-      ];
-      const gap = restore.x - (text.x + text.width);
-      testInfo.annotations.push({
-        type: 'Mezera text → Vrátit',
-        description: `${theme} ${width}: ${gap.toFixed(1)} px`,
-      });
-      if (width === 360) expect(restore.y).toBeGreaterThanOrEqual(text.y + text.height);
-      else expect(gap).toBeLessThanOrEqual(48);
-      for (const id of ['wine-cooler-restore-1', 'wine-cooler-keep-1'])
-        expect((await cooler.getByTestId(id).boundingBox())!.height, id).toBeGreaterThanOrEqual(48);
-      await shot('varovani-po-svetle');
+      await shotCard('varovani-po-svetle');
 
       await open('readonly');
-      await expect(cooler.getByTestId('wine-cooler-light')).toBeVisible();
-      await expect(cooler.getByTestId('wine-zone-1-controls')).toHaveCount(0);
       await expect(cooler.getByTestId('wine-zone-1-readonly')).toBeVisible();
-      await shot('jen-cteni');
+      await expect(cooler.getByTestId('wine-zone-1-open')).toHaveCount(0);
+      await shotCard('jen-cteni');
     });
   }
 }

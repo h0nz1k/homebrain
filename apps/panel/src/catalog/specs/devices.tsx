@@ -25,6 +25,7 @@ const KINDS: DeviceKind[] = [
   'heat-pump',
   'tv',
   'dehumidifier',
+  'wine-cooler',
 ];
 
 /** Appliance kinds shown in the state matrix (the TV has no animation, only a lit screen). */
@@ -35,6 +36,7 @@ const APPLIANCES: DeviceKind[] = [
   'heat-pump',
   'dehumidifier',
   'tv',
+  'wine-cooler',
 ];
 const STATES: Array<{ state: DeviceIconState; label: string }> = [
   { state: 'idle', label: 'idle' },

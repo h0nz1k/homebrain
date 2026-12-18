@@ -27,7 +27,8 @@ export type DeviceKind =
   | 'dryer' // tumble dryer: same cabinet as washer, dark door, pinwheel vanes, filter flap
   | 'heat-pump' // ground-source heat pump, indoor unit: tall cabinet with controller panel
   | 'tv' // large flat-panel TV on a pedestal foot
-  | 'dehumidifier'; // portable dehumidifier: louvres, drop emblem, water tank
+  | 'dehumidifier' // portable dehumidifier: louvres, drop emblem, water tank
+  | 'wine-cooler'; // two-zone wine cooler: tall black body, glass door, bottles on shelves
 
 /** model/label substring patterns, case-insensitive */
 const SW_LARGE_PAT = /16|24|48|pro|enterprise|lite\s*16/i;
@@ -130,6 +131,7 @@ const APPLIANCE_KINDS: ReadonlyArray<readonly [DeviceKind, readonly string[]]> =
   ['heat-pump', ['heat_pump', 'heatpump']],
   ['tv', ['tv', 'television', 'plasma_tv']],
   ['dehumidifier', ['dehumidifier']],
+  ['wine-cooler', ['wine_cooler', 'wine_cellar', 'wine']],
 ];
 const APPLIANCE_BY_ALIAS: ReadonlyMap<string, DeviceKind> = new Map(
   APPLIANCE_KINDS.flatMap(([kind, aliases]) => aliases.map((alias) => [alias, kind] as const)),
