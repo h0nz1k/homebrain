@@ -209,10 +209,10 @@ const FOG_RUN = process.env.HB_WEATHER_FOG_RUN ?? 'after';
 const FOG_AT = '2026-12-17T13:00:00Z';
 
 /**
- * The light fog card on a phone: a light night wash with soft edges, a veil over the top third
- * of the card instead of an empty strip, an edge that separates the card from the page on every
- * side (the bottom one below the faded tail of the sky), and a pane clearly paler than the
- * overcast card. Every value is read from rendered pixels; the wash and the veil with its strata
+ * The light fog card on a phone: a light night wash with soft edges and a sunset that comes in
+ * without a seam, a veil over the top third of the card instead of an empty strip, an edge that
+ * separates the card from the page on every side (the bottom one below the faded tail of the
+ * sky), and a pane clearly paler than the overcast card. Every value is read from rendered pixels; the wash and the veil with its strata
  * are each isolated by diffing against a capture without them. It does not compare rain or
  * storm: the order of all four palettes is a unit test (sky.test.ts).
  */
@@ -241,7 +241,7 @@ test('Mlha: lehký noční pás, opar přes horní čtvrtinu a okraj karty', asy
     const lum = new Float64Array(w * h);
     for (let i = 0; i < w * h; i++)
       lum[i] = luminance({ r: data[i * 4]!, g: data[i * 4 + 1]!, b: data[i * 4 + 2]! });
-    return { w, h, lum };
+    return { w, h, lum, data };
   };
   const band: Record<string, Record<string, number>> = {};
   let haze: Record<string, number> = {};
@@ -314,6 +314,19 @@ test('Mlha: lehký noční pás, opar přes horní čtvrtinu a okraj karty', asy
     for (let y = Math.floor(geo.sky.top) - 4; y < geo.sky.bottom + 4; y++)
       stepY = Math.max(stepY, Math.abs(tint(column, y + 1) - tint(column, y)));
     const middle = Math.round(geo.plot.top + 56);
+    // The sunset itself: the largest change of colour (sRGB distance, 0–255) across any 10 px
+    // within an hour and a half of the marker. The former 10 px ramp measured 8.5 here.
+    const columnWidth = geo.columns[1]!.left - geo.columns[0]!.left;
+    let duskStep = 0;
+    for (
+      let x = Math.round(geo.sunset - 1.5 * columnWidth);
+      x < geo.sunset + 1.5 * columnWidth;
+      x++
+    ) {
+      const rgb = (at: number) => [0, 1, 2].map((c) => washed.data[(middle * w + at) * 4 + c]!);
+      const [here, ahead] = [rgb(x), rgb(x + 10)];
+      duskStep = Math.max(duskStep, Math.hypot(...here.map((v, c) => v - ahead[c]!)));
+    }
     const rows = (await measure(page, `${theme}-low-fog`, 390, true)).filter(
       (r) => r.x >= geo.sunset && ['hodiny', 'teploty', 'noční ikona'].includes(r.part),
     );
@@ -328,6 +341,7 @@ test('Mlha: lehký noční pás, opar přes horní čtvrtinu a okraj karty', asy
       atHourLabelTop: +Math.abs(tint(column, geo.time.top)).toFixed(4),
       maxStepX: +stepX.toFixed(4),
       maxStepY: +stepY.toFixed(4),
+      sunsetStep10: +duskStep.toFixed(1),
       textContrastMin: worst(false),
       iconContrastMin: worst(true),
     };
@@ -468,6 +482,7 @@ test('Mlha: lehký noční pás, opar přes horní čtvrtinu a okraj karty', asy
   const light = band.light!;
   expect(light.deltaMax, 'noční pás proti kartě').toBeLessThanOrEqual(0.12);
   expect(light.deltaMax, 'noční pás je vidět').toBeGreaterThanOrEqual(0.03);
+  expect(light.sunsetStep10, 'plynulý západ').toBeLessThanOrEqual(7);
   for (const [theme, b] of Object.entries(band)) {
     expect(b.textContrastMin, `${theme} text v pásu`).toBeGreaterThanOrEqual(4.5);
     expect(b.iconContrastMin, `${theme} ikony v pásu`).toBeGreaterThanOrEqual(3);

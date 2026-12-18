@@ -107,8 +107,10 @@ describe('obloha hodinového pásu', () => {
     const sun = [{ type: 'set' as const, time: start + 2.25 * hour }];
     const stops = hourlySky(hours, start, fog, sun);
     for (const theme of ['light', 'dark'] as const) {
+      const night = stops[2]![theme];
+      // Clear a quarter of an hour before the marker, an eighth of the night on it.
       expect(skyGradient(stops, theme)).toContain(
-        `transparent calc(2.75 * var(--wx-column-width) - 5px), ${stops[2]![theme]} calc(2.75 * var(--wx-column-width) + 5px)`,
+        `transparent calc(2.5 * var(--wx-column-width)), color-mix(in srgb,${night},transparent 88%) calc(2.75 * var(--wx-column-width)), `,
       );
     }
   });
@@ -176,7 +178,7 @@ describe('obloha hodinového pásu', () => {
     }
     expect(stops[5]!.edge).toMatchObject({ type: 'rise' });
     expect(skyGradient(stops, 'light')).toContain(
-      'color-mix(in srgb,transparent,#ffb483 40%) calc(',
+      'color-mix(in srgb,transparent,#ffb483 35%) calc(',
     );
     // The following evening is night again and tinted as usual.
     expect(stops.at(-1)!.scene.phase).toBe('night');
@@ -187,7 +189,7 @@ describe('obloha hodinového pásu', () => {
   });
 
   it.each(['2026-06-21', '2026-12-21', '2026-03-20'])(
-    'východ a západ %s vystředí desetipixelový náběh noci na čas značky',
+    'východ a západ %s rozloží náběh noci na hodinu za značkou',
     (date) => {
       const start = Date.parse(date + 'T00:00:00Z');
       const sun = sunEvents(start, start + 24 * hour);
@@ -202,18 +204,28 @@ describe('obloha hodinového pásu', () => {
         expect(x).toBeCloseTo((time - start) / hour + 0.5, 6);
         for (const theme of ['light', 'dark'] as const) {
           const gradient = skyGradient(stops, theme);
-          const at = `${x} * var(--wx-column-width)`;
+          const direction = type === 'set' ? 1 : -1;
           const day = stops[i]![theme];
-          // The night side carries 40 % of the glow, so orange never meets blue at a line.
-          const dusk = (night: string) => `color-mix(in srgb,${night},${day} 40%)`;
-          if (type === 'set')
-            expect(gradient).toContain(
-              `${day} calc(${at} - 5px), ${dusk(stops[i + 1]![theme])} calc(${at} + 5px)`,
-            );
-          else
-            expect(gradient).toContain(
-              `${dusk(stops[i - 1]![theme])} calc(${at} - 5px), ${day} calc(${at} + 5px)`,
-            );
+          const night = stops[i + direction]![theme];
+          const at = (offset: number) =>
+            `calc(${+(x + direction * offset).toFixed(4)} * var(--wx-column-width))`;
+          // Pure glow a quarter of an hour before the marker, 12 % of the night on it; the glow
+          // thins out through the night side, so orange never meets blue at a line.
+          const onMarker = `color-mix(in srgb,${night},${day} 88%) ${at(0)}`;
+          const ramp =
+            type === 'set'
+              ? `${day} ${at(-0.25)}, ${onMarker}, color-mix(in srgb,${night},${day} 62%) calc(`
+              : `${night},${day} 62%) ${at(0.25 * reach(i, x, direction))}, ${onMarker}, ${day} ${at(-0.25)}`;
+          expect(gradient).toContain(ramp);
+          // The ramp is whole within an hour and never passes the next column centre.
+          const end = x + direction * reach(i, x, direction);
+          expect(gradient).toContain(
+            type === 'set'
+              ? `%) calc(${+(x + 0.75 * reach(i, x, 1)).toFixed(4)} * var(--wx-column-width)), ${night} calc(${+end.toFixed(4)} * var(--wx-column-width))`
+              : `${night} calc(${+end.toFixed(4)} * var(--wx-column-width)), color-mix(`,
+          );
+          expect(Math.abs(end - x)).toBeLessThanOrEqual(1);
+          expect(direction * (i + direction + 0.5 - end)).toBeGreaterThanOrEqual(-1e-9);
         }
       }
     },
@@ -240,9 +252,13 @@ describe('obloha hodinového pásu', () => {
     expect(dusk[2]!.scene.phase).toBe('night');
     expect(dusk[2]!.light).not.toContain('#ffb483');
     expect(dusk[2]!.dark).toBe(dusk[2]!.scene.top);
-    expect(skyGradient(dusk, 'dark')).toContain(`color-mix(in srgb,${dusk[2]!.dark},#975f77 40%)`);
+    expect(skyGradient(dusk, 'dark')).toContain(`color-mix(in srgb,${dusk[2]!.dark},#975f77 35%)`);
   });
 });
+
+/** Columns from the marker to the next column centre on the night side, at most one. */
+const reach = (i: number, x: number, direction: number) =>
+  Math.min(1, 1 + direction * (i + 0.5 - x));
 
 describe('pás při zvolené chvíli (#228)', () => {
   it('nechá průhledné hodiny shodné se zobrazenou oblohou, Teď drží pozorování', () => {

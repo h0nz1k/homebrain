@@ -372,11 +372,13 @@ ${bright}[data-sky$='-fog'] .wx-glass{
 /* Strata in the veil: two sets of soft white bands, tilted a degree either way so they thicken
    and thin across the card instead of ruling it. They lie on the glass, because its blur would
    erase them on the photo below, and end with the veil. 1px lines at 2.5 % white do not show on
-   a pane this pale; the bands are wider than the 9px mean the veil's smoothness is judged on. */
+   a pane this pale; the bands are wider than the 9px mean the veil's smoothness is judged on.
+   16 % and 12 % white is as far as they go: above that the top quarter of the card gains more
+   than 12 % over its middle. */
 ${bright}[data-sky$='-fog'] .wx-glass::before{
   content:"";position:absolute;inset:0 0 58%;
-  background:repeating-linear-gradient(178.6deg,transparent,rgb(255 255 255 / .11) 7px,transparent 15px,transparent 23px),
-    repeating-linear-gradient(181.2deg,transparent,rgb(255 255 255 / .08) 14px,transparent 30px,transparent 41px);
+  background:repeating-linear-gradient(178.6deg,transparent,rgb(255 255 255 / .16) 7px,transparent 15px,transparent 23px),
+    repeating-linear-gradient(181.2deg,transparent,rgb(255 255 255 / .12) 14px,transparent 30px,transparent 41px);
   --wx-strata-end:linear-gradient(#000 40%,transparent);
   -webkit-mask-image:var(--wx-strata-end);mask-image:var(--wx-strata-end)
 }

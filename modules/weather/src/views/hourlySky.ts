@@ -145,15 +145,28 @@ export function hourlySky(
   return wash;
 }
 
-/** Half of the 10 px ramp that brings the night in, centred on the sunrise or sunset. */
-const EDGE = 5;
+/**
+ * How the night comes in around a sunrise or sunset: its share at offsets in column widths from
+ * the marker, positive towards the night. A quarter of an hour of day is left before the marker
+ * and the night is whole an hour after it. The steepest part is a quarter of the night per
+ * quarter column, where the former 10 px ramp took 60 % at once.
+ */
+const DUSK_RAMP: readonly (readonly [offset: number, night: number])[] = [
+  [-0.25, 0],
+  [0, 0.12],
+  [0.25, 0.38],
+  [0.5, 0.65],
+  [0.75, 0.88],
+  [1, 1],
+];
 
 /**
- * Blend weather between column centres. At the sun marker the night comes in over a 10 px ramp
- * centred on the marker: no hard seam, and no blur that starts before the sunset. A warm
- * day side carries 40 % of its glow across the ramp and lets it fade into the night by the next
- * column centre, so orange never meets night blue at a vertical line. Horizontal only; the
- * vertical ends of the wash are a mask in weatherStyles.
+ * Blend weather between column centres. Around the sun marker the night comes in along
+ * `DUSK_RAMP`: an eased ramp over an hour and a quarter, mostly on the night side, so neither a
+ * seam nor a stripe of glow stands at the marker. A warm day side fades into the night along the
+ * same ramp, so orange never meets night blue at a vertical line. The ramp stops short of the
+ * next column centre on the night side, where that column's own colour takes over. Horizontal
+ * only; the vertical ends of the wash are a mask in weatherStyles.
  */
 export function skyGradient(stops: SkyStop[], palette: 'light' | 'dark'): string {
   if (stops.length < 2) return stops[0]?.[palette] ?? 'transparent';
@@ -162,14 +175,21 @@ export function skyGradient(stops: SkyStop[], palette: 'light' | 'dark'): string
     const { type, x } = stop.edge;
     const direction = type === 'set' ? 1 : -1;
     const onDaySide = daylight(stop.scene) || (stop.scene.phase === 'twilight' && fair(stop.scene));
-    const day = onDaySide ? stop : (stops[i - direction] ?? stop);
-    const night = onDaySide ? (stops[i + direction] ?? stop) : stop;
-    const lit = day[palette] !== 'transparent' && fair(day.scene);
-    const dusk = lit ? `color-mix(in srgb,${night[palette]},${day[palette]} 40%)` : night[palette];
-    const at = `${x} * var(--wx-column-width)`;
-    return type === 'set'
-      ? `${day[palette]} calc(${at} - ${EDGE}px), ${dusk} calc(${at} + ${EDGE}px)`
-      : `${dusk} calc(${at} - ${EDGE}px), ${day[palette]} calc(${at} + ${EDGE}px)`;
+    const day = (onDaySide ? stop : (stops[i - direction] ?? stop))[palette];
+    const night = (onDaySide ? (stops[i + direction] ?? stop) : stop)[palette];
+    // Distance from the marker to the next column centre on the night side: 0.5 to 1.5 columns.
+    const reach = Math.min(1, 1 + direction * (i + 0.5 - x));
+    const ramp = DUSK_RAMP.map(([offset, share]) => {
+      const at = +(x + direction * offset * (offset > 0 ? reach : 1)).toFixed(4);
+      const color =
+        share === 0
+          ? day
+          : share === 1
+            ? night
+            : `color-mix(in srgb,${night},${day} ${Math.round((1 - share) * 100)}%)`;
+      return `${color} calc(${at} * var(--wx-column-width))`;
+    });
+    return (type === 'set' ? ramp : ramp.reverse()).join(', ');
   });
   return `linear-gradient(90deg, ${colors.join(', ')})`;
 }
