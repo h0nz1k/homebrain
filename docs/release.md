@@ -1,126 +1,56 @@
-# Runbook vydání HomeBrain
+# Vydávání HomeBrain
 
-Runbook pro jednoho maintainéra (vlastníka repozitáře). Evidence testů rollbacku a screenshotů patří do komentáře issue/PR na GitHubu, ne do tohoto souboru.
+Vydání připravuje vlastník. HomeBrain používá kalendářní verze `YYYY.M.N`, kde je měsíc bez úvodní nuly a pořadí stabilních vydání v každém měsíci začíná nulou. Po `2026.12.0` následuje `2026.12.1`, v lednu pak `2027.1.0`. Značka má prefix `v`, například `v2026.12.0`. Kandidáti mají koncovku `-rc.N` od jedničky a sdílejí základní číslo s připravovaným stabilním vydáním. Historické značky `v0.1.0-rc.N` zůstávají v historii.
 
-## Přehled
+## Zdroj poznámek k vydání
 
-- **Verze integrace** je jediný zdroj pravdy v `custom_components/homebrain/manifest.json` → pole `version` (SemVer bez prefixu `v`, např. `0.1.0`).
-- **Git tag** musí odpovídat: `vX.Y.Z` (např. `v0.1.0`).
-- **Pre-release** tagy: `vX.Y.Z-rc.N`, `vX.Y.Z-beta.N`, `vX.Y.Z-alpha.N` → GitHub Release se vytvoří jako **pre-release**; v HACS se pre-release zobrazí jen při zapnutém „Show beta versions“ u daného custom repozitáře.
-- **Distribuce**: GitHub Release obsahuje `homebrain.zip` a `homebrain.zip.sha256`; `hacs.json` deklaruje `zip_release: true` a `filename: "homebrain.zip"`.
-- **Build frontendu** se do zipu kopíruje z `apps/panel/dist/` skriptem `pnpm build:integration` do `custom_components/homebrain/frontend/` (artefakt není v Gitu).
+`changelog/releases.json` obsahuje pole `releases` ve vzestupném pořadí verzí a objekt `unreleased` s polem `entries`. Každé vydání má `version` bez prefixu, `tag`, `date` ve formátu `YYYY-MM-DD` (datum tagu v UTC), příznak `prerelease`, volitelný český odstavec `summary` a pole `entries`. Položka má tato pole.
+
+| Pole | Obsah |
+| --- | --- |
+| `type` | `new`, `improved`, `fixed` nebo `internal` |
+| `module` | ID modulu panelu nebo `general` |
+| `text` | Jedna česká věta určená uživatelům |
+| `pr` | Číslo PR v repozitáři HomeBrain |
+| `issues` | Pole čísel souvisejících issues, případně prázdné pole |
+
+`pnpm changelog:build` offline přegeneruje `CHANGELOG.md` a statická data panelu. `pnpm changelog:check` v CI kontroluje zápisy, aktuálnost Markdownu a shodu manifestu s nejnovějším vydáním. Stránka v panelu čte data ze sestaveného integračního balíčku.
+
+Starší historii sestavuje jednorázový skript `node scripts/changelog/backfill.mjs`. Z místních tagů rc.1 až rc.16 používá jen verze a data: veřejný repozitář začíná rc.17 a v dřívější historii se čísla PR překrývají s veřejnými čísly. Veřejná metadata skript čte přes `gh api` a zachovává už upravené texty.
 
 ## Příprava vydání
 
-1. Připrav PR, které obsahuje:
-   - bump `version` v `custom_components/homebrain/manifest.json` na cílovou verzi;
-   - poznámky k vydání (changelog) v popisu PR nebo v issue milníku.
-2. Ověř, že CI na PR je **zelené** (lint, typecheck, testy, build, pytest, gitleaks atd.).
-3. **Merge schvaluje vlastník** — agent nebo contributor PR nemerguje sám.
-4. **release-please / changesets** zatím nejsou zapnuté — verze se bumpuje **ručně** v manifestu (viz Otevřené otázky).
+1. Vyber rozsah commitů od poslední vydané značky do plánované revize. Při výběrovém vydání nejprve založ větev od předchozího tagu a přenes vybrané squash commity. Příslušnost PR k vydání se určuje podle koncovky `(#123)` v historii této větve.
+2. Na aktuálním `main` vytvoř přípravnou větev. Spusť například `pnpm changelog:release 2026.12.0 --from v0.1.0-rc.96 --to release-candidate --summary 'Český souhrn vydání.'`. Výchozí hranice jsou nejnovější tag ve zdrojových datech a `HEAD`. Příkaz načte řádky PR přes `gh api`, přesune vydané položky ze sekce Nevydáno, upraví manifest a sestaví Markdown i data. Pro běh bez sítě doplň položky do `unreleased.entries` nebo použij `--offline --entries soubor.json` s polem ručně připravených záznamů.
+3. Zkontroluj texty, odkazy a datum připravované značky. Pro pozdější vydání uprav datum a spusť znovu `pnpm changelog:build`. Doplň souhrn o případné nekompatibilní změny.
+4. Připrav PR s daty, Markdownem a manifestem. Po zeleném CI a schválení jej vlastník mergne do `main`. Pro výběrové vydání přenes přípravný commit na release větev. Na ní vyřeš případné konflikty podle seznamu vydaných PR, přegeneruj Markdown a spusť `pnpm changelog:check`.
+5. Vlastník označí přesně ověřený commit anotovaným tagem a odešle tento tag na GitHub.
 
-## Vydání
+```bash
+git tag -a v2026.12.0 -m "HomeBrain v2026.12.0" <ověřený-commit>
+git push origin v2026.12.0
+```
 
-1. Po merge do `main` lokálně (nebo na spolehlivém stroji maintainéra):
-   ```bash
-   git checkout main
-   git pull origin main
-   git tag -a vX.Y.Z -m "HomeBrain vX.Y.Z"
-   git push origin vX.Y.Z
-   ```
-   Pro pre-release použij odpovídající tag, např. `v0.1.0-rc.1`.
+## Workflow a kontrola balíčku
 
-2. Push tagu spustí workflow **Release** (`.github/workflows/release.yml`). Kroky workflow:
-   - checkout repozitáře na tagu;
-   - instalace Node (`.nvmrc`) a Python 3.14;
-   - `pnpm install --frozen-lockfile`;
-   - build workspace závislostí panelu, `pnpm lint`, `pnpm typecheck`, `pnpm test`;
-   - `pip install -r requirements-test.txt` a `pytest tests/python`;
-   - `pnpm build`, `pnpm build:integration`, kontrola velikosti bundlu;
-   - `scripts/package-release.sh` s názvem tagu — ověří shodu manifestu a tagu, sestaví zip;
-   - `gh release create` s assety `homebrain.zip` a `homebrain.zip.sha256`, `--generate-notes`, u tagů s `-` navíc `--prerelease`.
+Workflow **Release** na tagu ověří CI nebo spustí jeho kontroly, sestaví integraci a ověří shodu tagu s manifestem. Připojí `homebrain.zip` a `homebrain.zip.sha256`. Poznámky k vydání vygeneruje z dat pro tag. U historické značky bez záznamu použije automatické poznámky GitHubu. Značky s příponou předběžné verze publikuje jako pre-release.
 
-3. **Kontrola na GitHubu** (vlastník):
-   - Release existuje pro tag, titul `HomeBrain vX.Y.Z`;
-   - asset `homebrain.zip` a soubor `homebrain.zip.sha256`;
-   - u pre-release je označení Pre-release;
-   - volitelně: stáhnout zip, ověřit hash (`sha256sum -c homebrain.zip.sha256`), obsah (`python3 -m zipfile -l homebrain.zip` — `manifest.json` v kořeni, `frontend/homebrain-panel.js`).
-
-## Lokální suchý běh
-
-Před tagem nebo pro debug balíčku:
+Suchý běh na testovacím stroji:
 
 ```bash
 pnpm install --frozen-lockfile
 pnpm --filter '@homebrain/panel^...' build
+pnpm changelog:check
 pnpm build
 pnpm build:integration
-pnpm package:release vX.Y.Z
-```
-
-(`vX.Y.Z` musí odpovídat `manifest.json` → `version`.)
-
-Ověření obsahu:
-
-```bash
+pnpm package:release v2026.12.0
 python3 -m zipfile -l dist-release/homebrain.zip
 ```
 
-Očekává se `manifest.json` v kořeni zipu a `frontend/homebrain-panel.js`.
+V archivu musí být `manifest.json`, `frontend/homebrain-panel.js` a `frontend/changelog.json`. Na GitHubu ověř titul, oba soubory a označení předběžného vydání tam, kde je očekávané. Před instalací lze kontrolní součet ověřit příkazem `sha256sum -c homebrain.zip.sha256`.
 
-Negativní test (nesoulad verze):
+## Instalace, aktualizace a návrat
 
-```bash
-bash scripts/package-release.sh v9.9.9
-# → manifest.json version 0.0.0 != tag 9.9.9
-```
+Vlastník přidá veřejný repozitář HomeBrain do HACS jako **Integration**, stáhne požadovanou verzi a restartuje Home Assistant. Předběžná vydání vyžadují zapnuté beta verze v HACS. Po první instalaci přidá integraci v **Nastavení → Zařízení a služby** a otevře panel HomeBrain.
 
-## Instalace přes HACS (custom repository)
-
-Provádí **vlastník** na své instanci Home Assistant (ne produkční automatizace z agentního prostředí).
-
-1. HACS → ⋮ (menu) → **Custom repositories** → URL GitHub repozitáře, typ **Integration**.
-2. HACS → Integrations → vyhledat **HomeBrain** → **Download** (volba verze / pre-release dle nastavení beta).
-3. **Restart Home Assistant**.
-4. **Nastavení** → **Zařízení a služby** → **Přidat integraci** → **HomeBrain** (config flow).
-5. Panel **HomeBrain** se objeví v postranním panelu HA.
-
-**Poznámka:** HACS pracuje s **veřejnými** GitHub repozitáři; GitHub token v HACS slouží k API limitům, ne k přístupu do soukromých rep (ověřit při prvním vydání). Dokud je repo soukromé, je záložní cesta **ruční instalace**: stáhnout `homebrain.zip` z Release (přihlášený vlastník), ověřit hash, rozbalit obsah do `/config/custom_components/homebrain/` (přepsat celý adresář) a restartovat HA. Rollback pak = stejný postup se zipem předchozí verze. Viz Otevřené otázky.
-
-## Aktualizace
-
-1. **Nejdřív záloha** (viz Rollback).
-2. **Nastavení** → **Updates** (nebo HACS u custom integrací) → HomeBrain → přečíst release notes → aktualizovat.
-3. Restart HA dle výzvy.
-4. Ověřit verzi integrace a načtení panelu.
-
-## Rollback
-
-1. **Před každým updatem** vytvoř zálohu HA: **Nastavení** → **Systém** → **Zálohy** → **Vytvořit zálohu** (zahrnout konfiguraci).
-2. **HACS** → HomeBrain → ⋮ → **Redownload** → vybrat **předchozí verzi** → **Download** → restart HA.
-3. **Ověření:** verze integrace v info, panel se načte, vazby v options integrace zůstaly.
-4. **Když rollback nestačí:** obnova zálohy z kroku 1 (částečná obnova konfigurace Home Assistant dle dokumentace HA).
-5. **Datové migrace** úložiště (Store) jsou navrženy dopředně kompatibilní **jednu verzi** zpět; breaking změny musí být **nahoře v release notes**.
-
-**Povinný jednorázový test:** rollback `v0.1.0-rc.N` → `v0.1.0-rc.(N-1)` musí být skutečně vyzkoušen a výsledek zapsán do komentáře issue **#10** (ne do Gitu).
-
-## Kontrolní seznam vydání
-
-- [ ] Verze v `manifest.json` odpovídá plánovanému tagu.
-- [ ] PR merged do `main`, CI zelené.
-- [ ] Release notes / breaking changes v popisu release nebo PR.
-- [ ] Tag `vX.Y.Z` pushnut na `origin`.
-- [ ] Workflow Release dokončen bez chyby.
-- [ ] Assety `homebrain.zip` + `.sha256` na GitHub Release.
-- [ ] (Pre-release) označení Pre-release na GitHubu.
-- [ ] (Volitelně) lokální `pnpm package:release` se stejnou verzí pro kontrolu zipu.
-- [ ] Po instalaci v testovacím HA: panel funguje, verze sedí.
-- [ ] Záloha před nasazením do produkce vlastníka.
-
-## Otevřené otázky
-
-| Téma | Stav |
-|------|------|
-| **release-please / changesets** vs. ruční bump `manifest.json` | Zatím ruční bump; automatizace až po rozhodnutí vlastníka. |
-| **Veřejné vs. soukromé repo** pro HACS | HACS potřebuje veřejné repo; do zveřejnění jen ruční instalace zipu — rozhodnutí vlastníka. |
-| **Home Assistant Marketplace** (od 2026.11) | Stejný `hacs.json`; migrace z custom HACS repo na Marketplace až po vyhlášení — sledovat release notes HA. |
+Před aktualizací vytvoř zálohu Home Assistantu včetně konfigurace. Nejprve ověř nové vydání na testovací instanci a po instalaci zkontroluj verzi, načtení panelu a zachování vazeb. Pro rollback vyber předchozí verzi přes **HACS → HomeBrain → Redownload** a restartuj Home Assistant. Pokud návrat nestačí, obnov konfiguraci ze zálohy. Migrace integračního úložiště podporují návrat o jednu verzi. Výsledek jednorázového testu návratu mezi historickými RC patří do komentáře issue #10.

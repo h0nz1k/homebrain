@@ -23,3 +23,4 @@
 13. **Výstup práce = diff + výsledky bran.** Závěrečná zpráva max. 6 řádků: PR, CI, čísla z testů, otevřené body. Žádné dlouhé reporty.
 14. **Docstring/JSDoc** u nových a měněných modulů, tříd a veřejných funkcí: proč to existuje a kde to končí (hranice, co to nedělá).
 15. **Hooky:** `bash scripts/install-hooks.sh` jednou po klonu (pre-commit + pre-push, viz `CONTRIBUTING.md`). `--no-verify` jen v nouzi.
+16. **Changelog v PR:** do sekce `## Changelog` přidej alespoň jeden řádek `- typ | modul | Česká věta.`. Typ je `nové`, `vylepšení`, `oprava` nebo `interní`, modul je ID nebo český název. Výjimku mají Dependabot a PR s labelem `bez-changelogu`.

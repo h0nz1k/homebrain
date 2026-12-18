@@ -2,7 +2,7 @@
 set -euo pipefail
 
 usage() {
-  echo "Použití: scripts/package-release.sh <tag>  (např. v0.1.0 nebo v0.1.0-rc.1)" >&2
+  echo "Použití: scripts/package-release.sh <tag>  (např. v2026.12.0 nebo v2026.12.0-rc.1)" >&2
   exit 1
 }
 
@@ -10,8 +10,15 @@ usage() {
 
 tag="$1"
 
-if [[ ! "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-(rc|beta|alpha)\.[0-9]+)?$ ]]; then
-  echo "Chyba: tag „${tag}“ neodpovídá formátu SemVer (vX.Y.Z nebo vX.Y.Z-rc.N / -beta.N / -alpha.N)." >&2
+calver='^v[1-9][0-9]{3}\.([1-9]|1[0-2])\.(0|[1-9][0-9]*)(-rc\.[1-9][0-9]*)?$'
+legacy='^v[0-9]+\.[0-9]+\.[0-9]+(-(rc|beta|alpha)\.[0-9]+)?$'
+if [[ "$tag" =~ ^v[1-9][0-9]{3}\. ]]; then
+  format="$calver"
+else
+  format="$legacy"
+fi
+if [[ ! "$tag" =~ $format ]]; then
+  echo "Chyba: tag „${tag}“ musí být vYYYY.M.N, vYYYY.M.N-rc.N nebo historický SemVer." >&2
   exit 1
 fi
 
@@ -24,7 +31,7 @@ out_dir="${repo_root}/dist-release"
 zip_path="${out_dir}/homebrain.zip"
 sha_path="${out_dir}/homebrain.zip.sha256"
 
-manifest_version="$(node -p "JSON.parse(require('fs').readFileSync('${manifest}','utf8')).version")"
+manifest_version="$(node -p "JSON.parse(require('fs').readFileSync(process.argv[1],'utf8')).version" "$manifest")"
 
 if [[ "$manifest_version" != "$tag_version" ]]; then
   echo "manifest.json version ${manifest_version} != tag ${tag_version}" >&2

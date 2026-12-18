@@ -214,7 +214,10 @@ async def _async_register_panel(hass: HomeAssistant, path: str, **kwargs: Any) -
     registered.add(path)
 
 
-async def _async_setup_panels(hass: HomeAssistant, static_url: str, disabled: set[str]) -> None:
+async def _async_setup_panels(
+    hass: HomeAssistant, static_url: str, version: str, disabled: set[str]
+) -> None:
+    """Register panel info with the version of the integration that serves its assets."""
     panels = {
         **{
             path: panel
@@ -234,7 +237,9 @@ async def _async_setup_panels(hass: HomeAssistant, static_url: str, disabled: se
             module_url=f"{static_url}/homebrain-panel.js",
             embed_iframe=True,
             require_admin=panel.get("require_admin", True),
-            config={"legacy": True} if panel.get("legacy") else {"module": panel["module"]},
+            config={"legacy": True}
+            if panel.get("legacy")
+            else {"module": panel["module"], "version": version},
         )
     # Wall tablet: same bundle, always Dnes in kiosk layout. Non-admin users may open it;
     # the server only answers them the kiosk WS commands (roles.KIOSK_WS_COMMANDS).
@@ -274,7 +279,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         registered_paths.add(static_url)
 
     disabled = disabled_modules(entry.options)
-    await _async_setup_panels(hass, static_url, disabled)
+    await _async_setup_panels(hass, static_url, str(version), disabled)
 
     async def _setup_weather(hass: HomeAssistant, entry: ConfigEntry) -> None:
         if "weather" in hass.data[DOMAIN]:

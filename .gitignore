@@ -24,3 +24,5 @@ playwright-report-ha/
 *.sqlite
 dist-catalog/
 apps/panel/public/local/
+
+/apps/panel/public/changelog.json

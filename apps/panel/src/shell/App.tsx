@@ -2,6 +2,7 @@ import {
   Component,
   Suspense,
   memo,
+  lazy,
   useCallback,
   useEffect,
   useState,
@@ -11,6 +12,7 @@ import {
 import {
   getBindings,
   getSession,
+  hostWindow,
   type BindingsByModule,
   type HomeBrainSession,
   type ConnectionLike,
@@ -19,6 +21,7 @@ import {
 } from '@homebrain/ha-client';
 import { Toaster } from '@homebrain/ui';
 import { modules } from '../modules';
+import { ChangelogLink } from '../changelog/navigation';
 import { injectPanelFonts } from './injectFonts';
 import { t } from './i18n/cs';
 import { ConnectionLostOverlay, KioskAdminWarning } from './Reconnect';
@@ -27,6 +30,8 @@ import components from '@homebrain/ui/components.css?inline';
 import shellStyles from './shell.css?inline';
 
 injectPanelFonts();
+
+const Changelog = lazy(() => import('../changelog/Changelog'));
 
 const STYLES_ID = 'homebrain-panel-styles';
 
@@ -85,6 +90,7 @@ export interface AppProps {
   route?: { path: string };
   darkMode?: boolean;
   moduleId?: string;
+  installedVersion?: string;
   onToggleMenu?: () => void;
   /** Rendered inside the kiosk panel: always Dnes in kiosk layout, route is ignored. */
   kioskPanel?: boolean;
@@ -152,19 +158,21 @@ export const App = memo(function App({
   route,
   darkMode,
   moduleId = 'today',
+  installedVersion,
   onToggleMenu,
   kioskPanel = false,
 }: AppProps) {
   const [bindings, setBindings] = useState<BindingsByModule>({});
   const layoutMobile = useMatchMedia('(max-width: 760px)');
   const path = route?.path ?? '/today';
-  const search = typeof window !== 'undefined' ? window.location.search : '';
+  const search = typeof window !== 'undefined' ? hostWindow().location.search : '';
   // undefined = not answered yet; null = no session (older backend) -> server-side checks only.
   const [session, setSession] = useState<HomeBrainSession | null | undefined>(undefined);
   // ADR-0002: the kiosk role always gets the kiosk shell on Dnes; `?kiosk=1` alone is layout only.
   // The kiosk panel always shows only Dnes, whatever the route or role.
   const kiosk =
     moduleId === 'kitchen' || kioskPanel || isKioskRoute(path, search) || session?.kiosk === true;
+  const changelog = moduleId === 'today' && path === '/changelog' && !kiosk;
   // Kiosk sessions can open family, the kitchen panel and its recipe destinations.
   const id =
     kioskPanel || (session?.kiosk && !KIOSK_SESSION_MODULES.has(moduleId)) ? 'today' : moduleId;
@@ -206,7 +214,10 @@ export const App = memo(function App({
   // and modules outside the role get a calm „Nemáte přístup“ before any module data loads.
   const sessionPending = session === undefined && Boolean(connection) && connected;
   const noAccess =
-    !!session && !session.isAdmin && (id === 'settings' || !session.visibleModules.includes(id));
+    !changelog &&
+    !!session &&
+    !session.isAdmin &&
+    (id === 'settings' || !session.visibleModules.includes(id));
 
   useEffect(() => {
     let active = true;
@@ -241,9 +252,10 @@ export const App = memo(function App({
               </button>
             )}
             <p className="hb-topbar-title">
-              {id === 'settings' ? 'Nastavení' : activeModule.titleCs}
+              {changelog ? 'HomeBrain' : id === 'settings' ? 'Nastavení' : activeModule.titleCs}
             </p>
             <div id="hb-topbar-slot" className="hb-topbar-slot" />
+            {!sessionPending && <ChangelogLink version={installedVersion} active={changelog} />}
           </header>
         )}
         <main>
@@ -255,6 +267,12 @@ export const App = memo(function App({
           )}
           {sessionPending ? (
             <p>{t('loading')}</p>
+          ) : changelog ? (
+            <ViewBoundary>
+              <Suspense fallback={<p>{t('loading')}</p>}>
+                <Changelog installedVersion={installedVersion} />
+              </Suspense>
+            </ViewBoundary>
           ) : noAccess ? (
             <NoAccess />
           ) : session?.unavailableModules.includes(id) ? (
