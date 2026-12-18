@@ -149,6 +149,12 @@ export function ZoneReadOnly({ zone }: { zone: CoolerZone }) {
   );
 }
 
+/**
+ * −/+ of the zone target and its preset. `data-state` on the block says what the card is
+ * doing: `sending` (this zone's command is on its way, also `aria-busy`), `locked` (another
+ * command is running, the zone only waits) or `idle`. Styling only – the lock itself is
+ * the controller's single `pending` command.
+ */
 export function ZoneControls({
   zone,
   label,
@@ -167,11 +173,18 @@ export function ZoneControls({
   const up = stepTarget(climate, 1);
   const tempKey = `temp-${zone}` as const;
   const presetKey = `preset-${zone}` as const;
+  const sending = state.pending === tempKey || state.pending === presetKey;
+  const blockState = sending ? 'sending' : state.pending !== null ? 'locked' : 'idle';
   const known = climate.preset !== null && climate.presets.includes(climate.preset);
   const set = (temperature: number) =>
     void controller.run(tempKey, { action: 'set_temperature', zone, temperature });
   return (
-    <div className="wine-zone-ctl" data-testid={`wine-zone-${zone}-controls`}>
+    <div
+      className="wine-zone-ctl"
+      data-state={blockState}
+      aria-busy={sending || undefined}
+      data-testid={`wine-zone-${zone}-controls`}
+    >
       <div className="wine-stepper2" role="group" aria-label={`Cílová teplota – ${label}`}>
         <button
           type="button"
@@ -184,6 +197,7 @@ export function ZoneControls({
           <span aria-hidden="true">−</span>
         </button>
         <span className="wine-zone-target" data-testid={`wine-zone-${zone}-target`}>
+          {sending && <span className="wine-zone-spin" aria-hidden="true" />}
           Cíl {climate.target === null ? '–\u00a0°C' : celsius(climate.target)}
         </span>
         <button
@@ -233,7 +247,11 @@ export function ZoneControls({
   );
 }
 
-/** „Po přepnutí světla se změnila cílová teplota zóny N (z X na Y °C)“ + Vrátit / Ponechat. */
+/**
+ * One warning for all zones whose target moved after a light command: a single alert with
+ * one heading, then a row per zone „Zóna N: X → Y °C“ with „Vrátit X °C“ (primary) and
+ * „Ponechat Y °C“ (quiet). No „Vrátit vše“ – the controller runs one command at a time.
+ */
 export function ResetWarnings({
   resets,
   restorable,
@@ -247,52 +265,59 @@ export function ResetWarnings({
 }) {
   if (!resets.length) return null;
   return (
-    <ul className="wine-resets" data-testid="wine-cooler-resets">
-      {resets.map((reset) => {
-        const key = `temp-${reset.zone}` as const;
-        const note = state.notes[key];
-        return (
-          <li key={reset.zone} role="alert" data-testid={`wine-cooler-reset-${reset.zone}`}>
-            <span className="wine-resets-text">
-              Po přepnutí světla se změnila cílová teplota zóny {reset.zone} (z{' '}
-              {celsius(reset.from).replace('\u00a0°C', '')} na {celsius(reset.to)})
-            </span>
-            <span className="wine-resets-actions">
-              {restorable(reset.zone) && (
+    <div className="wine-resets" role="alert" data-testid="wine-cooler-resets">
+      <h3 className="wine-resets-title" data-testid="wine-cooler-resets-title">
+        {resets.length > 1
+          ? 'Po přepnutí světla se změnily cílové teploty zón'
+          : 'Po přepnutí světla se změnila cílová teplota'}
+      </h3>
+      <ul>
+        {resets.map((reset) => {
+          const key = `temp-${reset.zone}` as const;
+          const note = state.notes[key];
+          return (
+            <li key={reset.zone} data-testid={`wine-cooler-reset-${reset.zone}`}>
+              <span className="wine-resets-text">
+                Zóna {reset.zone}: {celsius(reset.from).replace('\u00a0°C', '')} →{' '}
+                {celsius(reset.to)}
+              </span>
+              <span className="wine-resets-actions">
+                {restorable(reset.zone) && (
+                  <button
+                    type="button"
+                    className="wine-ctl-btn wine-ctl-btn--primary"
+                    disabled={state.pending !== null}
+                    onClick={() =>
+                      void controller.run(key, {
+                        action: 'set_temperature',
+                        zone: reset.zone,
+                        temperature: reset.from,
+                      })
+                    }
+                    data-testid={`wine-cooler-restore-${reset.zone}`}
+                  >
+                    {state.pending === key ? SENDING : `Vrátit ${celsius(reset.from)}`}
+                  </button>
+                )}
                 <button
                   type="button"
-                  className="wine-ctl-btn"
+                  className="wine-ctl-btn wine-ctl-btn--quiet"
                   disabled={state.pending !== null}
-                  onClick={() =>
-                    void controller.run(key, {
-                      action: 'set_temperature',
-                      zone: reset.zone,
-                      temperature: reset.from,
-                    })
-                  }
-                  data-testid={`wine-cooler-restore-${reset.zone}`}
+                  onClick={() => controller.keepReset(reset.zone)}
+                  data-testid={`wine-cooler-keep-${reset.zone}`}
                 >
-                  {state.pending === key ? SENDING : `Vrátit ${celsius(reset.from)}`}
+                  Ponechat {celsius(reset.to)}
                 </button>
-              )}
-              <button
-                type="button"
-                className="wine-ctl-btn wine-ctl-btn--quiet"
-                disabled={state.pending !== null}
-                onClick={() => controller.keepReset(reset.zone)}
-                data-testid={`wine-cooler-keep-${reset.zone}`}
-              >
-                Ponechat {celsius(reset.to)}
-              </button>
-            </span>
-            {note && state.pending !== key && (
-              <span className="wine-ctl-note" data-kind={note.kind}>
-                {note.text}
               </span>
-            )}
-          </li>
-        );
-      })}
-    </ul>
+              {note && state.pending !== key && (
+                <span className="wine-ctl-note" data-kind={note.kind}>
+                  {note.text}
+                </span>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
   );
 }

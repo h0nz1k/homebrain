@@ -170,6 +170,11 @@ it('odesílání: vše vypnuté, „Odesílám…“, hodnota až ze stavu HA', 
     temperature: 13,
   });
   expect(text('wine-zone-1-note')).toBe('Odesílám…');
+  // The zone being sent is marked busy, the other one only locked.
+  expect(el('wine-zone-1-controls').getAttribute('data-state')).toBe('sending');
+  expect(el('wine-zone-1-controls').getAttribute('aria-busy')).toBe('true');
+  expect(el('wine-zone-2-controls').getAttribute('data-state')).toBe('locked');
+  expect(el('wine-zone-2-controls').hasAttribute('aria-busy')).toBe(false);
   for (const id of ['wine-zone-1-plus', 'wine-zone-1-minus', 'wine-zone-2-plus'])
     expect(el(id).disabled).toBe(true);
   expect(el('wine-cooler-light-switch').disabled).toBe(true);
@@ -181,6 +186,8 @@ it('odesílání: vše vypnuté, „Odesílám…“, hodnota až ze stavu HA', 
   expect(text('wine-zone-1-target')).toBe('Cíl 13 °C');
   expect(text('wine-zone-1-note')).toBe('');
   expect(el('wine-zone-1-plus').disabled).toBe(false);
+  for (const zone of [1, 2])
+    expect(el(`wine-zone-${zone}-controls`).getAttribute('data-state')).toBe('idle');
 });
 
 it('nepotvrzeno do 15 s a chyba služby jsou inline u prvku', async () => {
@@ -226,9 +233,8 @@ it('po přepnutí světla změna cíle → varování s „Vrátit“', async ()
   fireEvent.click(el('wine-cooler-light-switch'));
   await view.ok();
   view.update(states(5, 16, 'on'));
-  expect(text('wine-cooler-reset-1')).toContain(
-    'Po přepnutí světla se změnila cílová teplota zóny 1 (z 12 na 5 °C)',
-  );
+  expect(text('wine-cooler-resets-title')).toBe('Po přepnutí světla se změnila cílová teplota');
+  expect(text('wine-cooler-reset-1')).toContain('Zóna 1: 12 → 5\u00a0°C');
   expect(screen.queryByTestId('wine-cooler-reset-2')).toBeNull();
   const restore = el('wine-cooler-restore-1');
   expect(restore.textContent).toBe('Vrátit 12 °C');
@@ -238,4 +244,30 @@ it('po přepnutí světla změna cíle → varování s „Vrátit“', async ()
   await view.ok();
   view.update(states(12, 16, 'on'));
   expect(screen.queryByTestId('wine-cooler-resets')).toBeNull();
+});
+
+it('po přepnutí světla změna obou zón → jedno varování s řádkem na zónu', async () => {
+  const view = mount();
+  fireEvent.click(el('wine-cooler-light-switch'));
+  await view.ok();
+  view.update(states(5, 6, 'on'));
+  const alerts = screen.getAllByRole('alert');
+  expect(alerts).toHaveLength(1);
+  expect(alerts[0]!.getAttribute('data-testid')).toBe('wine-cooler-resets');
+  const headings = screen.getAllByRole('heading');
+  expect(headings).toHaveLength(1);
+  expect(headings[0]!.textContent).toBe('Po přepnutí světla se změnily cílové teploty zón');
+  expect(alerts[0]!.querySelectorAll('li')).toHaveLength(2);
+  expect(text('wine-cooler-reset-1')).toContain('Zóna 1: 12 → 5\u00a0°C');
+  expect(text('wine-cooler-reset-2')).toContain('Zóna 2: 16 → 6\u00a0°C');
+  // „Vrátit“ is the primary action, „Ponechat“ the quiet one; no „Vrátit vše“.
+  expect(el('wine-cooler-restore-2').className).toContain('wine-ctl-btn--primary');
+  expect(el('wine-cooler-keep-2').className).toContain('wine-ctl-btn--quiet');
+  expect(screen.queryByText(/Vrátit vše/)).toBeNull();
+  fireEvent.click(el('wine-cooler-keep-1'));
+  expect(screen.queryByTestId('wine-cooler-reset-1')).toBeNull();
+  expect(screen.getByRole('heading').textContent).toBe(
+    'Po přepnutí světla se změnila cílová teplota',
+  );
+  expect(view.sent).toHaveLength(1);
 });
