@@ -49,6 +49,42 @@ async function contrast(element: Locator) {
   });
 }
 
+/**
+ * Contrast of a zone block's left bar against the block's own background, both composited
+ * (translucent `color-mix` tints) over the nearest solid surface behind the block.
+ */
+async function barContrast(block: Locator) {
+  return block.evaluate((node) => {
+    /** `rgb()`/`rgba()` in 0–255 or `color(srgb …)` in 0–1 → [r, g, b, a] in 0–255. */
+    const rgba = (color: string) => {
+      const n = color.match(/[\d.]+/g)!.map(Number);
+      if (color.startsWith('color(')) return [n[0]! * 255, n[1]! * 255, n[2]! * 255, n[3] ?? 1];
+      return [n[0]!, n[1]!, n[2]!, n[3] ?? 1];
+    };
+    const over = (top: number[], bottom: number[]) =>
+      bottom.slice(0, 3).map((value, i) => top[i]! * top[3]! + value * (1 - top[3]!));
+    const luminance = (color: number[]) => {
+      const channels = color.map((value) => {
+        const channel = value / 255;
+        return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * channels[0]! + 0.7152 * channels[1]! + 0.0722 * channels[2]!;
+    };
+    let surface: Element | null = node.parentElement;
+    while (surface && rgba(getComputedStyle(surface).backgroundColor)[3] !== 1)
+      surface = surface.parentElement;
+    if (!surface) throw new Error('Expected a solid surface behind the zone block.');
+    const style = getComputedStyle(node);
+    const background = over(rgba(style.backgroundColor), [
+      ...rgba(getComputedStyle(surface).backgroundColor).slice(0, 3),
+      1,
+    ]);
+    const bar = over(rgba(style.borderLeftColor), [...background, 1]);
+    const [a, b] = [luminance(bar), luminance(background)];
+    return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+  });
+}
+
 test('Chladnička: cíl zóny, předvolba a světlo se mění až podle stavu HA', async ({ page }) => {
   await openCooler(page);
   const cooler = card(page);
@@ -157,10 +193,14 @@ for (const theme of ['light', 'dark']) {
     const zonePaint = async (zone: number) => ({
       block: await paint(`wine-zone-${zone}-controls`),
       minus: await paint(`wine-zone-${zone}-minus`),
+      preset: await paint(`wine-zone-${zone}-preset`),
     });
+    const height = async (zone: number) =>
+      (await cooler.getByTestId(`wine-zone-${zone}-controls`).boundingBox())!.height;
     const blocks = [1, 2].map((zone) => cooler.getByTestId(`wine-zone-${zone}-controls`));
     for (const block of blocks) await expect(block).toHaveAttribute('data-state', 'idle');
     const idle = await zonePaint(1);
+    const idleHeights = [await height(1), await height(2)];
 
     await cooler.getByTestId('wine-zone-2-plus').click();
     await expect(blocks[1]!).toHaveAttribute('data-state', 'sending');
@@ -169,6 +209,19 @@ for (const theme of ['light', 'dark']) {
     await expect(blocks[0]!).not.toHaveAttribute('aria-busy');
     await expect(blocks[1]!.locator('.wine-zone-spin')).toBeVisible();
     await expect(blocks[0]!.locator('.wine-zone-spin')).toHaveCount(0);
+    // Spinner (16 px) and „Odesílám…“ are one inline element; the space for it is reserved.
+    const note = cooler.getByTestId('wine-zone-2-note');
+    await expect(note).toHaveText('Odesílám…');
+    // Layout size, not boundingBox(): the box of a rotating square grows mid-turn.
+    const spin = await note
+      .locator('.wine-zone-spin')
+      .evaluate((node: HTMLElement) => [node.offsetWidth, node.offsetHeight]);
+    expect(spin).toEqual([16, 16]);
+    // One flex row (a flex item of the block is blockified to `flex`): spinner left of the text.
+    expect(await note.evaluate((node) => getComputedStyle(node).display)).toMatch(/flex$/);
+    expect(await note.evaluate((node) => getComputedStyle(node).flexDirection)).toBe('row');
+    expect(Math.abs((await height(1)) - idleHeights[0]!)).toBeLessThanOrEqual(1);
+    expect(Math.abs((await height(2)) - idleHeights[1]!)).toBeLessThanOrEqual(1);
 
     const locked = await zonePaint(1);
     const sending = await zonePaint(2);
@@ -190,6 +243,20 @@ for (const theme of ['light', 'dark']) {
     expect(locked.minus.background).not.toBe(idle.minus.background);
     expect(locked.minus.color).not.toBe(idle.minus.color);
     expect(locked.block.border).not.toBe(idle.block.border);
+    expect(locked.block.background).not.toBe(idle.block.background);
+    expect(locked.preset.color).not.toBe(idle.preset.color);
+    expect(locked.preset.opacity).toBe('1');
+    // Locked buttons and preset are outlined only (no heavier fill than the sending zone).
+    expect(locked.minus.background).toBe('rgba(0, 0, 0, 0)');
+    expect(locked.preset.background).toBe('rgba(0, 0, 0, 0)');
+    // The grey bar is visible on the block, the accent bar of the sending zone more so.
+    const bars = { locked: await barContrast(blocks[0]!), sending: await barContrast(blocks[1]!) };
+    testInfo.annotations.push({
+      type: 'Kontrast pruhu zóny',
+      description: `${theme}: ${JSON.stringify(bars)}`,
+    });
+    expect(bars.locked).toBeGreaterThanOrEqual(1.5);
+    expect(bars.sending).toBeGreaterThan(bars.locked);
     // Muted, but readable: targets and disabled controls of both zones keep 4:1 and 48 px.
     for (const id of [
       'wine-zone-1-target',
@@ -293,6 +360,23 @@ for (const theme of ['light', 'dark']) {
       await open('lightreset');
       await cooler.getByRole('switch', { name: 'Světlo' }).click();
       await expect(cooler.getByTestId('wine-cooler-reset-2')).toBeVisible();
+      // „Vrátit“ follows the zone text right away; on a phone the actions wrap under it.
+      const [text, restore] = (await Promise.all([
+        cooler.getByTestId('wine-cooler-reset-1').locator('.wine-resets-text').boundingBox(),
+        cooler.getByTestId('wine-cooler-restore-1').boundingBox(),
+      ])) as [
+        { x: number; y: number; width: number; height: number },
+        { x: number; y: number; height: number },
+      ];
+      const gap = restore.x - (text.x + text.width);
+      testInfo.annotations.push({
+        type: 'Mezera text → Vrátit',
+        description: `${theme} ${width}: ${gap.toFixed(1)} px`,
+      });
+      if (width === 360) expect(restore.y).toBeGreaterThanOrEqual(text.y + text.height);
+      else expect(gap).toBeLessThanOrEqual(48);
+      for (const id of ['wine-cooler-restore-1', 'wine-cooler-keep-1'])
+        expect((await cooler.getByTestId(id).boundingBox())!.height, id).toBeGreaterThanOrEqual(48);
       await shot('varovani-po-svetle');
 
       await open('readonly');
