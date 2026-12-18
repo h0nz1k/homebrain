@@ -1911,52 +1911,79 @@
           "issues": [234]
         }
       ]
+    },
+    {
+      "version": "2026.12.0-rc.1",
+      "tag": "v2026.12.0-rc.1",
+      "date": "2026-12-18",
+      "prerelease": true,
+      "summary": "První vydání s kalendářním číslováním: stránka s historií vydání v panelu a nová karta chladničky na víno.",
+      "entries": [
+        {
+          "type": "internal",
+          "module": "general",
+          "text": "Plné automatické kontroly i pro koncepty PR.",
+          "pr": 109,
+          "issues": [108]
+        },
+        {
+          "type": "internal",
+          "module": "general",
+          "text": "Nástroje pro vývoj doplňují mapu kódu a kontroly před commitem a odesláním.",
+          "pr": 184,
+          "issues": [183]
+        },
+        {
+          "type": "internal",
+          "module": "general",
+          "text": "Bezpečnostní aktualizace vývojové závislosti.",
+          "pr": 200,
+          "issues": [199]
+        },
+        {
+          "type": "internal",
+          "module": "general",
+          "text": "Sjednocení prostředí pro automatické testy prohlížeče.",
+          "pr": 206,
+          "issues": [202]
+        },
+        {
+          "type": "internal",
+          "module": "general",
+          "text": "Bezpečnostní aktualizace vývojové závislosti.",
+          "pr": 207,
+          "issues": [201]
+        },
+        {
+          "type": "internal",
+          "module": "general",
+          "text": "Aktualizace závislosti.",
+          "pr": 229,
+          "issues": []
+        },
+        {
+          "type": "new",
+          "module": "general",
+          "text": "Stránka s historií vydání HomeBrainu v panelu, odkaz v horní liště.",
+          "pr": 239,
+          "issues": [236]
+        },
+        {
+          "type": "internal",
+          "module": "general",
+          "text": "Verze HomeBrainu se nově číslují podle kalendáře (RRRR.M.N).",
+          "pr": 239,
+          "issues": [236]
+        },
+        {
+          "type": "improved",
+          "module": "wine",
+          "text": "Karta chladničky ukazuje přehled s ilustrací, nastavení je v dialogu.",
+          "pr": 238,
+          "issues": [237]
+        }
+      ]
     }
   ],
-  "unreleased": {
-    "entries": [
-      {
-        "type": "internal",
-        "module": "general",
-        "text": "Plné automatické kontroly i pro koncepty PR.",
-        "pr": 109,
-        "issues": [108]
-      },
-      {
-        "type": "internal",
-        "module": "general",
-        "text": "Nástroje pro vývoj doplňují mapu kódu a kontroly před commitem a odesláním.",
-        "pr": 184,
-        "issues": [183]
-      },
-      {
-        "type": "internal",
-        "module": "general",
-        "text": "Bezpečnostní aktualizace vývojové závislosti.",
-        "pr": 200,
-        "issues": [199]
-      },
-      {
-        "type": "internal",
-        "module": "general",
-        "text": "Sjednocení prostředí pro automatické testy prohlížeče.",
-        "pr": 206,
-        "issues": [202]
-      },
-      {
-        "type": "internal",
-        "module": "general",
-        "text": "Bezpečnostní aktualizace vývojové závislosti.",
-        "pr": 207,
-        "issues": [201]
-      },
-      {
-        "type": "internal",
-        "module": "general",
-        "text": "Aktualizace závislosti.",
-        "pr": 229,
-        "issues": []
-      }
-    ]
-  }
+  "unreleased": { "entries": [] }
 }

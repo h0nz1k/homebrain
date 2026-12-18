@@ -4,8 +4,20 @@
 
 ## Nevydáno
 
+## 2026.12.0-rc.1 · 2026-12-18
+
+První vydání s kalendářním číslováním: stránka s historií vydání v panelu a nová karta chladničky na víno.
+
+### Nové
+
+- Obecné: Stránka s historií vydání HomeBrainu v panelu, odkaz v horní liště. ([#239](https://github.com/h0nz1k/homebrain/pull/239), [#236](https://github.com/h0nz1k/homebrain/issues/236))
+
+### Vylepšené
+
+- Víno: Karta chladničky ukazuje přehled s ilustrací, nastavení je v dialogu. ([#238](https://github.com/h0nz1k/homebrain/pull/238), [#237](https://github.com/h0nz1k/homebrain/issues/237))
+
 <details>
-<summary>Interní změny: 6</summary>
+<summary>Interní změny: 7</summary>
 </details>
 
 ## 0.1.0-rc.96 · 2026-12-18
