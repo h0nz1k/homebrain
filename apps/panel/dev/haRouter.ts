@@ -4,6 +4,7 @@ import {
   PANEL_PATHS_BY_MODULE,
   SETTINGS_PANEL_PATH,
 } from '@homebrain/ha-client';
+import integration from '../../../custom_components/homebrain/manifest.json';
 import type { HomebrainPanel } from '../src/host';
 
 /**
@@ -34,7 +35,7 @@ export function installHaRouter(panel: HomebrainPanel): { mount(): void } {
     } else if (prefix === LEGACY_PANEL_PATH) {
       panel.panel = { config: { legacy: true } };
     } else if (module) {
-      panel.panel = { config: { module } };
+      panel.panel = { config: { module, version: integration.version } };
     } else {
       if (prefix !== 'lovelace') history.replaceState(null, '', '/lovelace');
       panel.remove();

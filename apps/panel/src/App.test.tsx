@@ -7,16 +7,18 @@ import { createMockConnection } from '@homebrain/testing';
 import { App, isKioskPanel, isKioskRoute } from './shell/App';
 import { panelFontFaceCss } from './shell/injectFonts';
 
-it('renders the configured module without internal navigation', async () => {
+it('renders the configured module and its link to the changelog', async () => {
   render(<App store={createEntityStore()} moduleId="waste" />);
-  expect(screen.queryByRole('navigation')).toBeNull();
+  expect(screen.getByRole('link', { name: 'Co je nového' }).getAttribute('href')).toBe(
+    '/homebrain-dnes/changelog',
+  );
   expect(await screen.findByText('Každá nádoba má svůj den', {}, { timeout: 10000 })).toBeDefined();
 });
 
 it('shows the HA menu button in narrow mode', () => {
   render(<App store={createEntityStore()} narrow />);
   expect(screen.getByRole('button', { name: 'Otevřít nabídku' })).toBeDefined();
-  expect(screen.queryByRole('navigation')).toBeNull();
+  expect(screen.getByRole('navigation', { name: 'Informace o HomeBrainu' })).toBeTruthy();
 });
 
 it('loads Inter via resolved font asset URLs in the shell', () => {

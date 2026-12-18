@@ -1,4 +1,5 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { moduleLabels, typeLabels } from './model.mjs';
 import { renderChangelog } from './render.mjs';
 
 const root = new URL('../../', import.meta.url);
@@ -25,5 +26,8 @@ export async function writeData(path, data) {
 export function buildChangelog(data, { panelOnly = false } = {}) {
   if (!panelOnly) writeFileSync(markdownPath, renderChangelog(data));
   mkdirSync(publicDir, { recursive: true });
-  writeFileSync(new URL('changelog.json', publicDir), JSON.stringify(data));
+  writeFileSync(
+    new URL('changelog.json', publicDir),
+    JSON.stringify({ ...data, moduleLabels, typeLabels }),
+  );
 }

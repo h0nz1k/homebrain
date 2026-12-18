@@ -1,0 +1,210 @@
+.hb-changelog {
+  display: grid;
+  gap: var(--hb-sp-4);
+  width: min(100%, 980px);
+  margin: 0 auto;
+  padding-block: var(--hb-sp-4) var(--hb-sp-8);
+  color: var(--hb-t1);
+  line-height: var(--hb-leading-body);
+}
+
+.hb-changelog h1 {
+  margin: 0;
+  font-size: clamp(var(--hb-type-headline), 4vw, var(--hb-type-display));
+  line-height: var(--hb-leading-tight);
+  letter-spacing: var(--hb-tracking-display);
+}
+
+.hb-changelog-controls {
+  display: grid;
+  gap: var(--hb-sp-4);
+}
+
+.hb-changelog-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--hb-sp-3);
+}
+
+.hb-changelog-fields label {
+  display: grid;
+  gap: var(--hb-sp-1);
+  min-width: 0;
+  color: var(--hb-t2);
+  font-size: var(--hb-type-caption);
+  font-weight: 650;
+}
+
+.hb-changelog-fields :is(input, select) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: var(--hb-sp-2) var(--hb-sp-3);
+  border: 1px solid var(--hb-b2);
+  border-radius: var(--hb-radius-nested);
+  background: var(--hb-s2);
+  color: var(--hb-t1);
+  font: inherit;
+  font-size: var(--hb-type-body);
+}
+
+.hb-changelog-fields input::placeholder {
+  color: var(--hb-t3);
+}
+
+.hb-changelog :is(input, select, a):focus-visible {
+  outline: 2px solid var(--hb-ac);
+  outline-offset: 2px;
+}
+
+.hb-changelog-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--hb-sp-2);
+}
+
+.hb-changelog-filters .hb-chip {
+  min-height: 44px;
+}
+
+.hb-changelog-results {
+  margin: 0;
+  padding-inline: var(--hb-sp-1);
+  color: var(--hb-t2);
+  font-size: var(--hb-type-caption);
+}
+
+.hb-changelog-history {
+  display: grid;
+  gap: var(--hb-sp-3);
+  min-width: 0;
+}
+
+.hb-changelog-release {
+  min-width: 0;
+}
+
+.hb-changelog-release > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--hb-sp-2) var(--hb-sp-4);
+}
+
+.hb-changelog-release-title,
+.hb-changelog-tags,
+.hb-changelog-links {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--hb-sp-2);
+}
+
+.hb-changelog-release h2 {
+  margin: 0;
+  font-size: var(--hb-type-title);
+  letter-spacing: var(--hb-tracking-title);
+}
+
+.hb-changelog-release time,
+.hb-changelog-no-entries {
+  color: var(--hb-t2);
+  font-size: var(--hb-type-caption);
+}
+
+.hb-changelog-summary,
+.hb-changelog-no-entries {
+  margin: var(--hb-sp-2) 0 0;
+}
+
+.hb-changelog-release ul {
+  margin: var(--hb-sp-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hb-changelog-entry {
+  display: grid;
+  grid-template-columns: minmax(11rem, 0.8fr) minmax(0, 2.4fr) minmax(0, max-content);
+  align-items: center;
+  gap: var(--hb-sp-2) var(--hb-sp-3);
+  min-width: 0;
+  padding-block: var(--hb-sp-2);
+  border-top: 1px solid var(--hb-b1);
+}
+
+.hb-changelog-entry p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.hb-changelog-links {
+  gap: var(--hb-sp-1);
+  max-width: 11rem;
+}
+
+.hb-changelog-links a {
+  display: inline-flex;
+  min-height: 44px;
+  min-width: 44px;
+  align-items: center;
+  justify-content: center;
+  padding-inline: var(--hb-sp-2);
+  box-sizing: border-box;
+  border-radius: var(--hb-radius-nested);
+  color: var(--hb-sel-ink);
+  text-underline-offset: 3px;
+  font-size: var(--hb-type-caption);
+}
+
+.hb-changelog-links a:hover {
+  background: var(--hb-sel);
+}
+
+.hb-changelog mark {
+  background: var(--hb-warn-s);
+  color: var(--hb-t1);
+  border-radius: 2px;
+  box-shadow: inset 0 -2px var(--hb-warn);
+}
+
+.hb-changelog-empty {
+  display: grid;
+  justify-items: center;
+  padding-bottom: var(--hb-sp-6);
+}
+
+.hb-changelog-older {
+  justify-self: center;
+}
+
+@media (max-width: 760px) {
+  .hb-changelog-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .hb-changelog-fields label:first-child {
+    grid-column: 1 / -1;
+  }
+
+  .hb-changelog-entry {
+    grid-template-columns: 1fr;
+    align-items: start;
+  }
+
+  .hb-changelog-links {
+    max-width: none;
+  }
+}
+
+@media (max-width: 420px) {
+  .hb-changelog {
+    padding-top: var(--hb-sp-2);
+  }
+
+  .hb-changelog :is(.hb-changelog-controls, .hb-changelog-release) {
+    padding: var(--hb-sp-3);
+  }
+}
