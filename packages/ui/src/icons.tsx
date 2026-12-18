@@ -116,6 +116,79 @@ const PATHS = {
       <path d="M8 10c1.3-2.7 2.7-2.7 4 0s2.7 2.7 4 0M8.5 16h7" />
     </>
   ),
+  // Light bulb: on/off of an appliance light (wine cooler). `bulbOn` adds rays.
+  bulb: (
+    <>
+      <path d="M9 17.5h6M10 20.5h4M8.6 14.2A6 6 0 1 1 15.4 14.2c-.6.5-.9 1.3-.9 2.1v1.2H9.5v-1.2c0-.8-.3-1.6-.9-2.1z" />
+    </>
+  ),
+  bulbOn: (
+    <>
+      <path d="M9 17.5h6M10 20.5h4M8.6 14.2A6 6 0 1 1 15.4 14.2c-.6.5-.9 1.3-.9 2.1v1.2H9.5v-1.2c0-.8-.3-1.6-.9-2.1z" />
+      <path
+        d="M8.6 14.2A6 6 0 1 1 15.4 14.2c-.6.5-.9 1.3-.9 2.1v1.2H9.5v-1.2c0-.8-.3-1.6-.9-2.1z"
+        fill="currentColor"
+        fillOpacity=".3"
+        stroke="none"
+      />
+      <path d="M12 1.2v1.3M3.3 9.5h1.3M19.4 9.5h1.3M5.6 3.4l.9.9M18.4 3.4l-.9.9" />
+    </>
+  ),
+  drop: <path d="M12 3.5s6 6.3 6 10.8a6 6 0 0 1-12 0C6 9.8 12 3.5 12 3.5z" />,
+  // Cooling (snowflake): target temperature of a cooled appliance.
+  snowflake: (
+    <>
+      <path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9" />
+      <path d="M9.5 4.5 12 6.5l2.5-2M9.5 19.5l2.5-2 2.5 2M4.5 10.5l3-1-1-3M19.5 13.5l-3 1 1 3M6.5 17.5l1-3-3-1M17.5 6.5l-1 3 3 1" />
+    </>
+  ),
+  thermometer: (
+    <>
+      <path d="M10 14.5V5a2 2 0 1 1 4 0v9.5a4 4 0 1 1-4 0z" />
+      <path d="M12 11v6" />
+    </>
+  ),
+  // Wine glasses for cooler presets (wine kind = glass shape, the tint comes from the caller).
+  glassWine: (
+    <>
+      <path d="M7.5 3h9c.4 3 .3 5.5-.7 7.2A4.3 4.3 0 0 1 12 12.5a4.3 4.3 0 0 1-3.8-2.3C7.2 8.5 7.1 6 7.5 3zM12 12.5V20M8.5 20.5h7" />
+      <path
+        d="M7.6 7.2h8.8c-.1 1.1-.3 2.2-.8 3A4.3 4.3 0 0 1 12 12.5a4.3 4.3 0 0 1-3.6-2.3c-.5-.8-.7-1.9-.8-3z"
+        fill="currentColor"
+        fillOpacity=".45"
+        stroke="none"
+      />
+    </>
+  ),
+  glassFlute: (
+    <>
+      <path d="M9.5 2.5h5l-.4 8.2a2.1 2.1 0 0 1-4.2 0zM12 12.8V20.5M9 20.5h6" />
+      <path d="M11.3 8.6h.01M12.8 6.6h.01M11.6 4.9h.01" strokeWidth="1.6" />
+    </>
+  ),
+  glassDessert: (
+    <>
+      <path d="M8.5 6h7c0 3.2-1.5 5.5-3.5 5.5S8.5 9.2 8.5 6zM12 11.5V19M9 19.5h6" />
+      <path
+        d="M8.7 8h6.6c-.4 2-1.6 3.5-3.3 3.5S9.1 10 8.7 8z"
+        fill="currentColor"
+        fillOpacity=".45"
+        stroke="none"
+      />
+    </>
+  ),
+  glassTumbler: (
+    <>
+      <path d="M6 5.5h12l-1.3 13.2a1.6 1.6 0 0 1-1.6 1.3H8.9a1.6 1.6 0 0 1-1.6-1.3z" />
+      <path
+        d="M6.9 13.5h10.2l-.4 5.2a1.6 1.6 0 0 1-1.6 1.3H8.9a1.6 1.6 0 0 1-1.6-1.3z"
+        fill="currentColor"
+        fillOpacity=".3"
+        stroke="none"
+      />
+      <path d="M9.5 10.5h3v3h-3z" />
+    </>
+  ),
 } satisfies Record<string, ReactElement>;
 
 export type IconName = keyof typeof PATHS;
