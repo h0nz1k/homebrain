@@ -137,7 +137,7 @@ function ReleaseCard({
         <div className="hb-changelog-release-title">
           <h2>{title}</h2>
           {release && release.version === installedVersion && (
-            <Pill tone="accent">Nainstalováno</Pill>
+            <Pill className="hb-changelog-installed">Nainstalováno</Pill>
           )}
         </div>
         {release && <time dateTime={release.date}>{dateLabel.format(new Date(release.date))}</time>}
@@ -276,13 +276,17 @@ export function ChangelogPage({
               {data.typeLabels[type]}
             </Chip>
           ))}
-          <Chip
-            look="soft"
-            pressed={filters.internal}
-            onPressedChange={(internal) => update({ ...filters, internal })}
+          {/* A setting, not a type filter: a switch, which Chip (always aria-pressed) cannot be. */}
+          <button
+            type="button"
+            role="switch"
+            aria-checked={filters.internal}
+            className="hb-chip hb-changelog-internal"
+            data-toggle=""
+            onClick={() => update({ ...filters, internal: !filters.internal })}
           >
             Zobrazit interní
-          </Chip>
+          </button>
         </div>
       </Card>
       <p className="hb-changelog-results" role="status">

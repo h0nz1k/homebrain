@@ -265,6 +265,23 @@ homebrain-panel {
   font-size: var(--hb-type-caption);
   font-weight: 650;
 }
+/* Saturated fill: the pending-version badge has to read on a wall-mounted display. */
+.hb-changelog-nav .hb-pill.hb-changelog-badge {
+  min-width: 1.1em;
+  border: none;
+  background: hsl(340 70% 55%);
+  color: white;
+  font-weight: 600;
+  line-height: 1.1em;
+}
+[data-theme='dark'] .hb-changelog-nav .hb-pill.hb-changelog-badge {
+  background: hsl(340 65% 45%);
+}
+@media (prefers-color-scheme: dark) {
+  [data-theme='system'] .hb-changelog-nav .hb-pill.hb-changelog-badge {
+    background: hsl(340 65% 45%);
+  }
+}
 .hb-changelog-nav small {
   color: var(--hb-t2);
   font-size: var(--hb-type-caption);

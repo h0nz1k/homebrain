@@ -69,7 +69,7 @@ export function ChangelogLink({ version, active }: { version?: string; active: b
         <span className="hb-changelog-nav-title">
           Co je nového
           {version && version !== seen && !active && (
-            <Pill size="sm" tone="accent">
+            <Pill size="sm" className="hb-changelog-badge">
               Nové
             </Pill>
           )}

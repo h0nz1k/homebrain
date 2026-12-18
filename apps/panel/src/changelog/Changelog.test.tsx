@@ -120,7 +120,7 @@ describe('Co je nového', () => {
     expect(screen.queryByText('Aktualizace automatických kontrol.')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Zobrazit starší verze' }));
     expect(screen.getByText('2026.10.0')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Zobrazit interní' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'Zobrazit interní' }));
     expect(screen.getByText('Aktualizace automatických kontrol.')).toBeTruthy();
     expect(window.location.search).toContain('internal=1');
   });

@@ -68,6 +68,22 @@
   min-height: 44px;
 }
 
+/* The switch is a view setting, not a type filter: a heavier edge sets it apart from the chips. */
+.hb-changelog-internal {
+  box-shadow: inset 0 0 0 2px var(--hb-b2);
+}
+
+.hb-changelog-internal[aria-checked='true'] {
+  background: var(--hb-sel);
+  color: var(--hb-sel-ink);
+  box-shadow: inset 0 0 0 2px var(--hb-ac);
+  font-weight: 600;
+}
+
+.hb-changelog-internal[aria-checked='true']:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--hb-ac) calc(var(--hb-sel-a) + 6%), transparent);
+}
+
 .hb-changelog-results {
   margin: 0;
   padding-inline: var(--hb-sp-1);
@@ -108,6 +124,26 @@
   letter-spacing: var(--hb-tracking-title);
 }
 
+.hb-changelog .hb-changelog-installed {
+  border: 1px solid hsl(160 45% 75%);
+  background: hsl(160 50% 92%);
+  color: hsl(160 60% 30%);
+}
+
+[data-theme='dark'] .hb-changelog .hb-changelog-installed {
+  border-color: hsl(160 35% 35%);
+  background: hsl(160 30% 18%);
+  color: hsl(160 60% 65%);
+}
+
+@media (prefers-color-scheme: dark) {
+  [data-theme='system'] .hb-changelog .hb-changelog-installed {
+    border-color: hsl(160 35% 35%);
+    background: hsl(160 30% 18%);
+    color: hsl(160 60% 65%);
+  }
+}
+
 .hb-changelog-release time,
 .hb-changelog-no-entries {
   color: var(--hb-t2);
@@ -127,9 +163,10 @@
 
 .hb-changelog-entry {
   display: grid;
-  grid-template-columns: minmax(11rem, 0.8fr) minmax(0, 2.4fr) minmax(0, max-content);
-  align-items: center;
-  gap: var(--hb-sp-2) var(--hb-sp-3);
+  /* Fixed tag column, so the text starts at the same x in every row of every release card. */
+  grid-template-columns: 11rem 1fr max-content;
+  align-items: baseline;
+  gap: 0 0.5em;
   min-width: 0;
   padding-block: var(--hb-sp-2);
   border-top: 1px solid var(--hb-b1);
@@ -143,6 +180,9 @@
 .hb-changelog-links {
   gap: var(--hb-sp-1);
   max-width: 11rem;
+  justify-content: flex-end;
+  /* Offsets the link padding, so the enlarged touch targets keep the row's flow layout. */
+  margin: -4px -6px;
 }
 
 .hb-changelog-links a {
@@ -151,7 +191,7 @@
   min-width: 44px;
   align-items: center;
   justify-content: center;
-  padding-inline: var(--hb-sp-2);
+  padding: 4px 6px;
   box-sizing: border-box;
   border-radius: var(--hb-radius-nested);
   color: var(--hb-sel-ink);
@@ -192,10 +232,24 @@
   .hb-changelog-entry {
     grid-template-columns: 1fr;
     align-items: start;
+    row-gap: var(--hb-sp-2);
   }
 
   .hb-changelog-links {
     max-width: none;
+    justify-content: flex-start;
+  }
+}
+
+@media (max-width: 399px) {
+  .hb-changelog-fields {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5em;
+  }
+
+  .hb-changelog-fields select {
+    max-width: 100%;
   }
 }
 
