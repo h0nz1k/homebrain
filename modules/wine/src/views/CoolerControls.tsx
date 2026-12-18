@@ -56,7 +56,10 @@ export function useCoolerControls(
   return { controller, state };
 }
 
-/** Status line under a control: sending → error / not confirmed → reason for a disabled ±. */
+/**
+ * Status line under a control: sending → error / not confirmed → reason for a disabled ±.
+ * While sending, the spinner and „Odesílám…“ sit side by side in this one element.
+ */
 function Note({
   state,
   keys,
@@ -78,6 +81,7 @@ function Note({
       role={!sending && note?.kind === 'error' ? 'alert' : 'status'}
       data-testid={testId}
     >
+      {sending && <span className="wine-zone-spin" aria-hidden="true" />}
       {text}
     </span>
   );
@@ -197,7 +201,6 @@ export function ZoneControls({
           <span aria-hidden="true">−</span>
         </button>
         <span className="wine-zone-target" data-testid={`wine-zone-${zone}-target`}>
-          {sending && <span className="wine-zone-spin" aria-hidden="true" />}
           Cíl {climate.target === null ? '–\u00a0°C' : celsius(climate.target)}
         </span>
         <button
@@ -211,6 +214,12 @@ export function ZoneControls({
           <span aria-hidden="true">+</span>
         </button>
       </div>
+      <Note
+        state={state}
+        keys={[tempKey, presetKey]}
+        reason={climate.available ? limitReason(climate) : 'chladnička není dostupná'}
+        testId={`wine-zone-${zone}-note`}
+      />
       {climate.presets.length > 0 && (
         <label className="wine-preset">
           <span>Předvolba</span>
@@ -237,12 +246,6 @@ export function ZoneControls({
           </select>
         </label>
       )}
-      <Note
-        state={state}
-        keys={[tempKey, presetKey]}
-        reason={climate.available ? limitReason(climate) : 'chladnička není dostupná'}
-        testId={`wine-zone-${zone}-note`}
-      />
     </div>
   );
 }
