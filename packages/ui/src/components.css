@@ -3140,6 +3140,10 @@ button.hb-cell-main:focus-visible {
   .hb-device-icon .hb-dev-wave {
     animation: hb-dev-wave 2s ease-in-out infinite;
   }
+  /* wine cooler interior light fades in/out instead of switching */
+  .hb-device-icon .hb-dev-light {
+    transition: opacity 0.45s ease;
+  }
 }
 @keyframes hb-dev-spin {
   to {

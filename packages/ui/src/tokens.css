@@ -379,6 +379,11 @@
   --hb-dev-heat: #ff9a4a;
   --hb-dev-err: var(--hb-crit);
   --hb-dev-badge-ring: var(--hb-s1);
+  /* wine cooler: interior LED glow, wooden shelves, bottle reflections (red / white wine) */
+  --hb-dev-glow: #ffe3b3;
+  --hb-dev-wood: #8a6646;
+  --hb-dev-wine-red: #d2485c;
+  --hb-dev-wine-white: #ecd77e;
 
   /* VM / CT — raised opacity; bluer tint for virtual feel */
   --hb-dev-virt-body: #2a3f5e;
@@ -411,6 +416,10 @@
   --hb-dev-heat: #e8650a;
   --hb-dev-err: var(--hb-crit);
   --hb-dev-badge-ring: var(--hb-s1);
+  --hb-dev-glow: #ffd99a;
+  --hb-dev-wood: #9a7350;
+  --hb-dev-wine-red: #c23a4f;
+  --hb-dev-wine-white: #e3c65a;
 
   --hb-dev-virt-body: #d6e4f7;
   --hb-dev-virt-edge: #2563eb;
@@ -435,6 +444,10 @@
     --hb-dev-heat: #ff9a4a;
     --hb-dev-err: var(--hb-crit);
     --hb-dev-badge-ring: var(--hb-s1);
+    --hb-dev-glow: #ffe3b3;
+    --hb-dev-wood: #8a6646;
+    --hb-dev-wine-red: #d2485c;
+    --hb-dev-wine-white: #ecd77e;
     --hb-dev-virt-body: #2a3f5e;
     --hb-dev-virt-edge: #3d6fa8;
   }
