@@ -16,6 +16,8 @@ Vydání připravuje vlastník. HomeBrain používá kalendářní verze `YYYY.M
 
 `pnpm changelog:build` offline přegeneruje `CHANGELOG.md` a statická data panelu. `pnpm changelog:check` v CI kontroluje zápisy, aktuálnost Markdownu a shodu manifestu s nejnovějším vydáním. Stránka v panelu čte data ze sestaveného integračního balíčku.
 
+Starší historii sestavuje jednorázový skript `node scripts/changelog/backfill.mjs`. Z místních tagů rc.1 až rc.16 používá jen verze a data: veřejný repozitář začíná rc.17 a v dřívější historii se čísla PR překrývají s veřejnými čísly. Veřejná metadata skript čte přes `gh api` a zachovává už upravené texty.
+
 ## Příprava vydání
 
 1. Vyber rozsah commitů od poslední vydané značky do plánované revize. Při výběrovém vydání nejprve založ větev od předchozího tagu a přenes vybrané squash commity. Příslušnost PR k vydání se určuje podle koncovky `(#123)` v historii této větve.

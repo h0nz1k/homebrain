@@ -1,14 +1,1962 @@
 {
   "releases": [
     {
+      "version": "0.1.0-rc.1",
+      "tag": "v0.1.0-rc.1",
+      "date": "2026-10-31",
+      "prerelease": true,
+      "entries": []
+    },
+    {
+      "version": "0.1.0-rc.2",
+      "tag": "v0.1.0-rc.2",
+      "date": "2026-11-01",
+      "prerelease": true,
+      "entries": []
+    },
+    {
+      "version": "0.1.0-rc.3",
+      "tag": "v0.1.0-rc.3",
+      "date": "2026-11-01",
+      "prerelease": true,
+      "entries": []
+    },
+    {
+      "version": "0.1.0-rc.4",
+      "tag": "v0.1.0-rc.4",
+      "date": "2026-11-01",
+      "prerelease": true,
+      "entries": []
+    },
+    {
+      "version": "0.1.0-rc.5",
+      "tag": "v0.1.0-rc.5",
+      "date": "2026-11-01",
+      "prerelease": true,
+      "entries": []
+    },
+    {
+      "version": "0.1.0-rc.6",
+      "tag": "v0.1.0-rc.6",
+      "date": "2026-11-01",
+      "prerelease": true,
+      "entries": []
+    },
+    {
+      "version": "0.1.0-rc.7",
+      "tag": "v0.1.0-rc.7",
+      "date": "2026-11-01",
+      "prerelease": true,
+      "entries": []
+    },
+    {
+      "version": "0.1.0-rc.8",
+      "tag": "v0.1.0-rc.8",
+      "date": "2026-11-02",
+      "prerelease": true,
+      "entries": []
+    },
+    {
+      "version": "0.1.0-rc.9",
+      "tag": "v0.1.0-rc.9",
+      "date": "2026-11-02",
+      "prerelease": true,
+      "entries": []
+    },
+    {
+      "version": "0.1.0-rc.10",
+      "tag": "v0.1.0-rc.10",
+      "date": "2026-11-02",
+      "prerelease": true,
+      "entries": []
+    },
+    {
+      "version": "0.1.0-rc.11",
+      "tag": "v0.1.0-rc.11",
+      "date": "2026-11-03",
+      "prerelease": true,
+      "entries": []
+    },
+    {
+      "version": "0.1.0-rc.12",
+      "tag": "v0.1.0-rc.12",
+      "date": "2026-11-03",
+      "prerelease": true,
+      "entries": []
+    },
+    {
+      "version": "0.1.0-rc.13",
+      "tag": "v0.1.0-rc.13",
+      "date": "2026-11-04",
+      "prerelease": true,
+      "entries": []
+    },
+    {
+      "version": "0.1.0-rc.14",
+      "tag": "v0.1.0-rc.14",
+      "date": "2026-11-04",
+      "prerelease": true,
+      "entries": []
+    },
+    {
+      "version": "0.1.0-rc.15",
+      "tag": "v0.1.0-rc.15",
+      "date": "2026-11-04",
+      "prerelease": true,
+      "entries": []
+    },
+    {
+      "version": "0.1.0-rc.16",
+      "tag": "v0.1.0-rc.16",
+      "date": "2026-11-05",
+      "prerelease": true,
+      "entries": []
+    },
+    {
+      "version": "0.1.0-rc.17",
+      "tag": "v0.1.0-rc.17",
+      "date": "2026-11-05",
+      "prerelease": true,
+      "summary": "První veřejné vydání přidává modul Přístup a přepracovaný přehled toku energie.",
+      "entries": [
+        {
+          "type": "internal",
+          "module": "general",
+          "text": "Zrychlení a zpřesnění automatických kontrol.",
+          "pr": 5,
+          "issues": []
+        },
+        {
+          "type": "improved",
+          "module": "energy",
+          "text": "Přehled toků zobrazuje jednu čáru pro každý zdroj a směr a hodnoty přímo u uzlů.",
+          "pr": 4,
+          "issues": []
+        },
+        {
+          "type": "new",
+          "module": "access",
+          "text": "V modulu Přístup lze spravovat uživatele a projít zápisem nebo zkouškou snímače ruky.",
+          "pr": 3,
+          "issues": []
+        },
+        {
+          "type": "internal",
+          "module": "general",
+          "text": "Příprava distribučního balíčku.",
+          "pr": 7,
+          "issues": []
+        }
+      ]
+    },
+    {
+      "version": "0.1.0-rc.18",
+      "tag": "v0.1.0-rc.18",
+      "date": "2026-11-05",
+      "prerelease": true,
+      "entries": [
+        {
+          "type": "fixed",
+          "module": "general",
+          "text": "Záložky Přístupu správně reagují na tlačítko Zpět a souhrn Energie zohledňuje nabíjení baterie ze sítě.",
+          "pr": 8,
+          "issues": []
+        },
+        {
+          "type": "internal",
+          "module": "general",
+          "text": "Příprava distribučního balíčku.",
+          "pr": 9,
+          "issues": []
+        }
+      ]
+    },
+    {
+      "version": "0.1.0-rc.19",
+      "tag": "v0.1.0-rc.19",
+      "date": "2026-11-05",
+      "prerelease": true,
+      "summary": "Energie zobrazuje skutečné náklady i úsporu a Přístup sjednocuje záznamy o vstupu.",
+      "entries": [
+        {
+          "type": "internal",
+          "module": "general",
+          "text": "Aktualizace závislosti.",
+          "pr": 6,
+          "issues": []
+        },
+        {
+          "type": "fixed",
+          "module": "general",
+          "text": "Dialogy se vejdou na obrazovku telefonu a posun stránky už neprosvítá přes horní lištu.",
+          "pr": 11,
+          "issues": []
+        },
+        {
+          "type": "new",
+          "module": "energy",
+          "text": "Přehled ukazuje skutečné náklady podle tarifu a úsporu díky výrobě elektřiny a baterii.",
+          "pr": 10,
+          "issues": []
+        },
+        {
+          "type": "improved",
+          "module": "access",
+          "text": "Přístup synchronizuje zápisy provedené mimo panel a sdružuje historii vstupů a stav zámku.",
+          "pr": 12,
+          "issues": []
+        },
+        {
+          "type": "internal",
+          "module": "general",
+          "text": "Příprava distribučního balíčku.",
+          "pr": 13,
+          "issues": []
+        }
+      ]
+    },
+    {
+      "version": "0.1.0-rc.20",
+      "tag": "v0.1.0-rc.20",
+      "date": "2026-11-06",
+      "prerelease": true,
+      "summary": "Nový modul Roboti spojuje stav vysavače, údržbu a mapu úklidu, Recepty doplňují minutky a živý stav fritézy.",
+      "entries": [
+        {
+          "type": "new",
+          "module": "recipes",
+          "text": "Živá karta fritézy v Receptech i na stránce Dnes ukazuje průběh přípravy.",
+          "pr": 14,
+          "issues": []
+        },
+        {
+          "type": "improved",
+          "module": "access",
+          "text": "Průvodce zápisem do snímače ukazuje aktuální krok, nápovědu a zbývající čas.",
+          "pr": 15,
+          "issues": []
+        },
+        {
+          "type": "new",
+          "module": "recipes",
+          "text": "V Receptech jsou kuchyňské minutky a průvodce přípravou vajec.",
+          "pr": 16,
+          "issues": []
+        },
+        {
+          "type": "new",
+          "module": "robots",
+          "text": "Modul Roboti zobrazuje stav vysavačů, údržbu a místnosti a umožňuje spustit úklid.",
+          "pr": 1,
+          "issues": []
+        },
+        {
+          "type": "new",
+          "module": "robots",
+          "text": "V mapě místností se plynule ukazuje, kudy robot právě jede.",
+          "pr": 2,
+          "issues": []
+        },
+        {
+          "type": "improved",
+          "module": "robots",
+          "text": "Karta robota může použít vlastní fotografii přidanou v Home Assistantu.",
+          "pr": 18,
+          "issues": []
+        },
+        {
+          "type": "internal",
+          "module": "general",
+          "text": "Příprava distribučního balíčku.",
+          "pr": 19,
+          "issues": []
+        }
+      ]
+    },
+    {
+      "version": "0.1.0-rc.21",
+      "tag": "v0.1.0-rc.21",
+      "date": "2026-11-06",
+      "prerelease": true,
+      "entries": [
+        {
+          "type": "fixed",
+          "module": "robots",
+          "text": "Přepínač Trasa funguje a orientaci mapy lze upravit v nastavení robota.",
+          "pr": 22,
+          "issues": [20]
+        },
+        {
+          "type": "improved",
+          "module": "recipes",
+          "text": "Karta fritézy zřetelněji ukazuje průběh přípravy, stav a název programu.",
+          "pr": 17,
+          "issues": []
+        },
+        {
+          "type": "internal",
+          "module": "general",
+          "text": "Příprava distribučního balíčku.",
+          "pr": 24,
+          "issues": []
+        }
+      ]
+    },
+    {
+      "version": "0.1.0-rc.22",
+      "tag": "v0.1.0-rc.22",
+      "date": "2026-11-06",
+      "prerelease": true,
+      "entries": [
+        {
+          "type": "new",
+          "module": "robots",
+          "text": "Položky údržby mají české návody s fotografiemi a videi a umožňují vynulovat počítadlo.",
+          "pr": 23,
+          "issues": []
+        },
+        {
+          "type": "internal",
+          "module": "general",
+          "text": "Příprava distribučního balíčku.",
+          "pr": 25,
+          "issues": []
+        }
+      ]
+    },
+    {
+      "version": "0.1.0-rc.23",
+      "tag": "v0.1.0-rc.23",
+      "date": "2026-11-06",
+      "prerelease": true,
+      "summary": "Moduly běží samostatně, takže chyba jednoho modulu nevyřadí zbytek panelu.",
+      "entries": [
+        {
+          "type": "internal",
+          "module": "general",
+          "text": "Automatické ověření proti podporovaným verzím Home Assistantu.",
+          "pr": 29,
+          "issues": [26]
+        },
+        {
+          "type": "internal",
+          "module": "general",
+          "text": "Oddělení modulů a přechod na veřejná rozhraní Home Assistantu.",
+          "pr": 31,
+          "issues": [27, 28]
+        },
+        {
+          "type": "internal",
+          "module": "general",
+          "text": "Příprava distribučního balíčku.",
+          "pr": 32,
+          "issues": []
+        }
+      ]
+    },
+    {
+      "version": "0.1.0-rc.24",
+      "tag": "v0.1.0-rc.24",
+      "date": "2026-11-06",
+      "prerelease": true,
+      "entries": [
+        {
+          "type": "new",
+          "module": "robots",
+          "text": "Robot si pamatuje výchozí nastavení úklidu a umožňuje spustit uloženou předvolbu jedním klepnutím.",
+          "pr": 33,
+          "issues": []
+        },
+        {
+          "type": "new",
+          "module": "robots",
+          "text": "Úklid lze naplánovat na vybrané dny a časy.",
+          "pr": 34,
+          "issues": []
+        },
+        {
+          "type": "internal",
+          "module": "general",
+          "text": "Příprava distribučního balíčku.",
+          "pr": 36,
+          "issues": []
+        }
+      ]
+    },
+    {
+      "version": "0.1.0-rc.25",
+      "tag": "v0.1.0-rc.25",
+      "date": "2026-11-06",
+      "prerelease": true,
+      "entries": [
+        {
+          "type": "improved",
+          "module": "robots",
+          "text": "Údržba seskupuje díly robota a doku a řadí je podle naléhavosti.",
+          "pr": 35,
+          "issues": []
+        },
+        {
+          "type": "internal",
+          "module": "general",
+          "text": "Příprava distribučního balíčku.",
+          "pr": 37,
+          "issues": []
+        }
+      ]
+    },
+    {
+      "version": "0.1.0-rc.26",
+      "tag": "v0.1.0-rc.26",
+      "date": "2026-11-06",
+      "prerelease": true,
+      "summary": "Nový modul Síť ukazuje stav připojení, vytížení Wi-Fi a připojená zařízení.",
+      "entries": [
+        {
+          "type": "improved",
+          "module": "robots",
+          "text": "Robot se při nastavování přiřazuje k patru podle údajů v Home Assistantu.",
+          "pr": 39,
+          "issues": [21, 38]
+        },
+        {
+          "type": "new",
+          "module": "network",
+          "text": "Modul Síť ukazuje stav připojení, zátěž Wi-Fi a QR kód pro hosty.",
+          "pr": 40,
+          "issues": []
+        },
+        {
+          "type": "internal",
+          "module": "general",
+          "text": "Příprava distribučního balíčku.",
+          "pr": 41,
+          "issues": []
+        }
+      ]
+    },
+    {
+      "version": "0.1.0-rc.27",
+      "tag": "v0.1.0-rc.27",
+      "date": "2026-11-07",
+      "prerelease": true,
+      "entries": [
+        {
+          "type": "new",
+          "module": "network",
+          "text": "Mapa sítě ukazuje propojení internetové brány, přepínačů, přístupových bodů a zařízení.",
+          "pr": 42,
+          "issues": []
+        },
+        {
+          "type": "internal",
+          "module": "general",
+          "text": "Příprava distribučního balíčku.",
+          "pr": 43,
+          "issues": []
+        }
+      ]
+    },
+    {
+      "version": "0.1.0-rc.28",
+      "tag": "v0.1.0-rc.28",
+      "date": "2026-11-07",
+      "prerelease": true,
+      "entries": [
+        {
+          "type": "improved",
+          "module": "network",
+          "text": "Seznam a mapa sítě zobrazují i klienty, kteří v Home Assistantu nemají vlastní záznam zařízení.",
+          "pr": 44,
+          "issues": []
+        },
+        {
+          "type": "internal",
+          "module": "general",
+          "text": "Příprava distribučního balíčku.",
+          "pr": 45,
+          "issues": []
+        }
+      ]
+    },
+    {
+      "version": "0.1.0-rc.29",
+      "tag": "v0.1.0-rc.29",
+      "date": "2026-11-07",
+      "prerelease": true,
+      "entries": [
+        {
+          "type": "new",
+          "module": "network",
+          "text": "Volitelné přímé čtení z UniFi zpřesňuje údaje o portech, rychlosti a síle signálu.",
+          "pr": 46,
+          "issues": []
+        },
+        {
+          "type": "internal",
+          "module": "general",
+          "text": "Příprava distribučního balíčku.",
+          "pr": 47,
+          "issues": []
+        }
+      ]
+    },
+    {
+      "version": "0.1.0-rc.30",
+      "tag": "v0.1.0-rc.30",
+      "date": "2026-11-07",
+      "prerelease": true,
+      "entries": [
+        {
+          "type": "improved",
+          "module": "waste",
+          "text": "Odpady upozorní na konec svozového kalendáře a u neznámého termínu ukážou odpovídající stav.",
+          "pr": 48,
+          "issues": []
+        },
+        {
+          "type": "internal",
+          "module": "general",
+          "text": "Příprava distribučního balíčku.",
+          "pr": 50,
+          "issues": []
+        }
+      ]
+    },
+    {
+      "version": "0.1.0-rc.31",
+      "tag": "v0.1.0-rc.31",
+      "date": "2026-11-07",
+      "prerelease": true,
+      "entries": [
+        {
+          "type": "new",
+          "module": "energy",
+          "text": "Spotřebu, výrobu a náklady lze porovnat s minulým měsícem a s loňským obdobím.",
+          "pr": 49,
+          "issues": []
+        },
+        {
+          "type": "internal",
+          "module": "general",
+          "text": "Příprava distribučního balíčku.",
+          "pr": 52,
+          "issues": []
+        }
+      ]
+    },
+    {
+      "version": "0.1.0-rc.32",
+      "tag": "v0.1.0-rc.32",
+      "date": "2026-11-07",
+      "prerelease": true,
+      "summary": "Nový modul Rodina nabízí společný přehled programu, povinností a nákupů.",
+      "entries": [
+        {
+          "type": "new",
+          "module": "family",
+          "text": "Modul Rodina spojuje rodinný kalendář, dětské povinnosti a nákupní seznam.",
+          "pr": 51,
+          "issues": []
+        },
+        {
+          "type": "internal",
+          "module": "general",
+          "text": "Příprava distribučního balíčku.",
+          "pr": 53,
+          "issues": []
+        }
+      ]
+    },
+    {
+      "version": "0.1.0-rc.33",
+      "tag": "v0.1.0-rc.33",
+      "date": "2026-11-07",
+      "prerelease": true,
+      "entries": [
+        {
+          "type": "new",
+          "module": "today",
+          "text": "Na stránce Dnes je vidět jídelníček z Mealie a přehled dětských povinností.",
+          "pr": 54,
+          "issues": []
+        },
+        {
+          "type": "internal",
+          "module": "general",
+          "text": "Příprava distribučního balíčku.",
+          "pr": 55,
+          "issues": []
+        }
+      ]
+    },
+    {
+      "version": "0.1.0-rc.34",
+      "tag": "v0.1.0-rc.34",
+      "date": "2026-11-07",
+      "prerelease": true,
+      "entries": [
+        {
+          "type": "fixed",
+          "module": "today",
+          "text": "Dlaždice jídelníčku se bez Mealie nezobrazuje a lze ji skrýt i v nastavení.",
+          "pr": 57,
+          "issues": []
+        },
+        {
+          "type": "internal",
+          "module": "general",
+          "text": "Příprava distribučního balíčku.",
+          "pr": 58,
+          "issues": []
+        }
+      ]
+    },
+    {
+      "version": "0.1.0-rc.35",
+      "tag": "v0.1.0-rc.35",
+      "date": "2026-11-07",
+      "prerelease": true,
+      "summary": "Panely mají jednotné zobrazení stavu akcí a kiosk se po výpadku znovu připojí.",
+      "entries": [
+        {
+          "type": "improved",
+          "module": "general",
+          "text": "Rozhraní zobrazuje jednotné chybové stavy a potvrzení akcí, kiosk se po výpadku znovu připojí.",
+          "pr": 56,
+          "issues": []
+        },
+        {
+          "type": "internal",
+          "module": "general",
+          "text": "Příprava distribučního balíčku.",
+          "pr": 59,
+          "issues": []
+        }
+      ]
+    },
+    {
+      "version": "0.1.0-rc.36",
+      "tag": "v0.1.0-rc.36",
+      "date": "2026-11-07",
+      "prerelease": true,
+      "entries": [
+        {
+          "type": "new",
+          "module": "energy",
+          "text": "Správce může přidat fakturu za elektřinu a porovnat ji s měřením a tarifem.",
+          "pr": 60,
+          "issues": []
+        },
+        {
+          "type": "internal",
+          "module": "general",
+          "text": "Příprava distribučního balíčku.",
+          "pr": 62,
+          "issues": []
+        }
+      ]
+    },
+    {
+      "version": "0.1.0-rc.37",
+      "tag": "v0.1.0-rc.37",
+      "date": "2026-11-07",
+      "prerelease": true,
+      "entries": [
+        {
+          "type": "improved",
+          "module": "network",
+          "text": "Přímé čtení dat ze sítě může použít stávající účet z integrace UniFi v Home Assistantu.",
+          "pr": 61,
+          "issues": []
+        },
+        {
+          "type": "internal",
+          "module": "general",
+          "text": "Příprava distribučního balíčku.",
+          "pr": 63,
+          "issues": []
+        }
+      ]
+    },
+    {
+      "version": "0.1.0-rc.38",
+      "tag": "v0.1.0-rc.38",
+      "date": "2026-11-07",
+      "prerelease": true,
+      "summary": "Přístup k hlavním panelům se řídí rolí uživatele v HomeBrainu.",
+      "entries": [
+        {
+          "type": "new",
+          "module": "general",
+          "text": "Panely se dospělým a dětem zobrazují podle jejich role v HomeBrainu.",
+          "pr": 64,
+          "issues": []
+        },
+        {
+          "type": "internal",
+          "module": "general",
+          "text": "Příprava distribučního balíčku.",
+          "pr": 65,
+          "issues": []
+        }
+      ]
+    },
+    {
+      "version": "0.1.0-rc.39",
+      "tag": "v0.1.0-rc.39",
+      "date": "2026-11-08",
+      "prerelease": true,
+      "entries": [
+        {
+          "type": "new",
+          "module": "server",
+          "text": "Modul Server ukazuje vytížení serveru, disků, sítě a virtuálních strojů.",
+          "pr": 66,
+          "issues": []
+        },
+        {
+          "type": "internal",
+          "module": "general",
+          "text": "Příprava distribučního balíčku.",
+          "pr": 67,
+          "issues": []
+        }
+      ]
+    },
+    {
+      "version": "0.1.0-rc.40",
+      "tag": "v0.1.0-rc.40",
+      "date": "2026-11-08",
+      "prerelease": true,
+      "entries": [
+        {
+          "type": "internal",
+          "module": "general",
+          "text": "Opakování stažení nástroje pro kontrolu tajemství při nedostupnosti služby.",
+          "pr": 70,
+          "issues": []
+        },
+        {
+          "type": "new",
+          "module": "family",
+          "text": "Přehled Kdo je doma u vybraných osob ukazuje přítomnost na stránkách Dnes a Rodina i v kiosku.",
+          "pr": 68,
+          "issues": []
+        },
+        {
+          "type": "improved",
+          "module": "network",
+          "text": "Karta zátěže Wi-Fi přehledněji ukazuje vytížení jednotlivých přístupových bodů.",
+          "pr": 69,
+          "issues": []
+        },
+        {
+          "type": "internal",
+          "module": "general",
+          "text": "Příprava distribučního balíčku.",
+          "pr": 71,
+          "issues": []
+        }
+      ]
+    },
+    {
+      "version": "0.1.0-rc.41",
+      "tag": "v0.1.0-rc.41",
+      "date": "2026-11-08",
+      "prerelease": true,
+      "entries": [
+        {
+          "type": "new",
+          "module": "energy",
+          "text": "Pevné a spotové nabídky elektřiny lze porovnat podle vlastní naměřené spotřeby.",
+          "pr": 72,
+          "issues": []
+        },
+        {
+          "type": "internal",
+          "module": "general",
+          "text": "Příprava distribučního balíčku.",
+          "pr": 73,
+          "issues": []
+        }
+      ]
+    },
+    {
+      "version": "0.1.0-rc.42",
+      "tag": "v0.1.0-rc.42",
+      "date": "2026-11-08",
+      "prerelease": true,
+      "entries": [
+        {
+          "type": "new",
+          "module": "today",
+          "text": "Při pečení se na stránce Dnes a na kuchyňském tabletu zobrazí teploty ze sond MEATER.",
+          "pr": 74,
+          "issues": []
+        },
+        {
+          "type": "new",
+          "module": "recipes",
+          "text": "Fritézu lze ovládat bez receptu v režimech Ručně, Oblíbené a Předvolby.",
+          "pr": 75,
+          "issues": []
+        },
+        {
+          "type": "internal",
+          "module": "general",
+          "text": "Příprava distribučního balíčku.",
+          "pr": 77,
+          "issues": []
+        }
+      ]
+    },
+    {
+      "version": "0.1.0-rc.43",
+      "tag": "v0.1.0-rc.43",
+      "date": "2026-11-09",
+      "prerelease": true,
+      "summary": "Nový modul Topení ukazuje zjednodušené schéma a umožňuje sledovat provoz, teploty a trendy.",
+      "entries": [
+        {
+          "type": "internal",
+          "module": "heating",
+          "text": "Integrace čte údaje o topení z regulátoru Tecomat.",
+          "pr": 76,
+          "issues": []
+        },
+        {
+          "type": "new",
+          "module": "heating",
+          "text": "Modul Topení zobrazuje živé schéma, teploty, trendy a provozní údaje tepelného čerpadla.",
+          "pr": 78,
+          "issues": []
+        },
+        {
+          "type": "internal",
+          "module": "general",
+          "text": "Příprava distribučního balíčku.",
+          "pr": 79,
+          "issues": []
+        }
+      ]
+    },
+    {
+      "version": "0.1.0-rc.44",
+      "tag": "v0.1.0-rc.44",
+      "date": "2026-11-09",
+      "prerelease": true,
+      "entries": [
+        {
+          "type": "fixed",
+          "module": "heating",
+          "text": "Počítadla chodu, startů a spotřeby se při nahrávání historie po dávkách správně sčítají.",
+          "pr": 80,
+          "issues": []
+        },
+        {
+          "type": "internal",
+          "module": "general",
+          "text": "Příprava distribučního balíčku.",
+          "pr": 81,
+          "issues": []
+        }
+      ]
+    },
+    {
+      "version": "0.1.0-rc.45",
+      "tag": "v0.1.0-rc.45",
+      "date": "2026-11-09",
+      "prerelease": true,
+      "entries": [
+        {
+          "type": "fixed",
+          "module": "general",
+          "text": "Pravidelné načítání údajů už nepřerušuje ostatní připojení Home Assistantu.",
+          "pr": 83,
+          "issues": [28]
+        },
+        {
+          "type": "improved",
+          "module": "heating",
+          "text": "Schéma zvýrazňuje dostupná měření a v místnostech bez čidel nabízí postup pro jejich přidání.",
+          "pr": 84,
+          "issues": [82]
+        },
+        {
+          "type": "internal",
+          "module": "general",
+          "text": "Příprava distribučního balíčku.",
+          "pr": 85,
+          "issues": []
+        }
+      ]
+    },
+    {
+      "version": "0.1.0-rc.46",
+      "tag": "v0.1.0-rc.46",
+      "date": "2026-11-09",
+      "prerelease": true,
+      "entries": [
+        {
+          "type": "fixed",
+          "module": "robots",
+          "text": "Názvy se při změně mapy obnovují a čitelné zůstávají i u malých místností.",
+          "pr": 87,
+          "issues": [86]
+        },
+        {
+          "type": "internal",
+          "module": "general",
+          "text": "Příprava distribučního balíčku.",
+          "pr": 88,
+          "issues": []
+        }
+      ]
+    },
+    {
+      "version": "0.1.0-rc.47",
+      "tag": "v0.1.0-rc.47",
+      "date": "2026-11-10",
+      "prerelease": true,
+      "entries": [
+        {
+          "type": "improved",
+          "module": "heating",
+          "text": "Přehled Teď zobrazuje zásobu tepla v novém schématu.",
+          "pr": 89,
+          "issues": [82, 89]
+        },
+        {
+          "type": "internal",
+          "module": "general",
+          "text": "Příprava distribučního balíčku.",
+          "pr": 91,
+          "issues": []
+        }
+      ]
+    },
+    {
+      "version": "0.1.0-rc.48",
+      "tag": "v0.1.0-rc.48",
+      "date": "2026-11-10",
+      "prerelease": true,
+      "entries": [
+        {
+          "type": "new",
+          "module": "kitchen",
+          "text": "Kuchyňský tablet nabízí samostatné záložky Hudba a Vaření.",
+          "pr": 92,
+          "issues": [90]
+        },
+        {
+          "type": "improved",
+          "module": "robots",
+          "text": "Roboti mají další volby úklidu a zobrazují prázdnou nádrž v doku.",
+          "pr": 93,
+          "issues": [94]
+        },
+        {
+          "type": "internal",
+          "module": "general",
+          "text": "Příprava distribučního balíčku.",
+          "pr": 94,
+          "issues": []
+        }
+      ]
+    },
+    {
+      "version": "0.1.0-rc.49",
+      "tag": "v0.1.0-rc.49",
+      "date": "2026-11-10",
+      "prerelease": true,
+      "entries": [
+        {
+          "type": "improved",
+          "module": "robots",
+          "text": "Místnosti mají rozlišitelné ikony a volby úklidu se pamatují.",
+          "pr": 95,
+          "issues": [94]
+        },
+        {
+          "type": "internal",
+          "module": "general",
+          "text": "Příprava distribučního balíčku.",
+          "pr": 97,
+          "issues": []
+        }
+      ]
+    },
+    {
       "version": "0.1.0-rc.50",
       "tag": "v0.1.0-rc.50",
       "date": "2026-11-11",
       "prerelease": true,
-      "entries": []
+      "entries": [
+        {
+          "type": "improved",
+          "module": "energy",
+          "text": "V grafu srovnání jsou označené měsíce s fakturou a lze otevřít detail vyúčtování.",
+          "pr": 96,
+          "issues": []
+        },
+        {
+          "type": "internal",
+          "module": "general",
+          "text": "Příprava distribučního balíčku.",
+          "pr": 99,
+          "issues": []
+        }
+      ]
+    },
+    {
+      "version": "0.1.0-rc.51",
+      "tag": "v0.1.0-rc.51",
+      "date": "2026-11-12",
+      "prerelease": true,
+      "entries": [
+        {
+          "type": "improved",
+          "module": "robots",
+          "text": "Fotografie robota se mění podle toho, zda je v doku, uklízí nebo hlásí závadu.",
+          "pr": 110,
+          "issues": [107]
+        }
+      ]
+    },
+    {
+      "version": "0.1.0-rc.52",
+      "tag": "v0.1.0-rc.52",
+      "date": "2026-11-12",
+      "prerelease": true,
+      "entries": [
+        {
+          "type": "improved",
+          "module": "heating",
+          "text": "Přehled topení má upravenou grafiku a lépe čitelné popisky.",
+          "pr": 98,
+          "issues": [82]
+        },
+        {
+          "type": "improved",
+          "module": "heating",
+          "text": "Schéma topení má nové rozmístění a popisky přímo u součástí.",
+          "pr": 111,
+          "issues": [82]
+        }
+      ]
+    },
+    {
+      "version": "0.1.0-rc.53",
+      "tag": "v0.1.0-rc.53",
+      "date": "2026-11-14",
+      "prerelease": true,
+      "summary": "Nastavení Energie vysvětluje, odkud hodnoty pocházejí a které z nich může správce změnit.",
+      "entries": [
+        {
+          "type": "new",
+          "module": "energy",
+          "text": "Záložka Nastavení vysvětluje jednotlivé položky a ukazuje, odkud údaje pocházejí.",
+          "pr": 113,
+          "issues": [112]
+        }
+      ]
+    },
+    {
+      "version": "0.1.0-rc.54",
+      "tag": "v0.1.0-rc.54",
+      "date": "2026-11-14",
+      "prerelease": true,
+      "entries": [
+        {
+          "type": "improved",
+          "module": "energy",
+          "text": "Nastavení odlišuje nepřiřazené položky od přiřazených zařízení, která neposílají údaje.",
+          "pr": 114,
+          "issues": [112]
+        }
+      ]
+    },
+    {
+      "version": "0.1.0-rc.55",
+      "tag": "v0.1.0-rc.55",
+      "date": "2026-11-14",
+      "prerelease": true,
+      "entries": [
+        {
+          "type": "improved",
+          "module": "energy",
+          "text": "Přehled srozumitelněji vysvětluje způsob účtování spotřeby na jednotlivých fázích.",
+          "pr": 115,
+          "issues": []
+        }
+      ]
+    },
+    {
+      "version": "0.1.0-rc.56",
+      "tag": "v0.1.0-rc.56",
+      "date": "2026-11-14",
+      "prerelease": true,
+      "entries": [
+        {
+          "type": "improved",
+          "module": "energy",
+          "text": "Myčka se v přehledu toku energie zobrazuje už při odběru od 5 W.",
+          "pr": 116,
+          "issues": []
+        }
+      ]
+    },
+    {
+      "version": "0.1.0-rc.57",
+      "tag": "v0.1.0-rc.57",
+      "date": "2026-11-14",
+      "prerelease": true,
+      "entries": [
+        {
+          "type": "fixed",
+          "module": "robots",
+          "text": "Karta desky mopu zobrazuje pouze příslušnou část fotografie.",
+          "pr": 117,
+          "issues": []
+        }
+      ]
+    },
+    {
+      "version": "0.1.0-rc.58",
+      "tag": "v0.1.0-rc.58",
+      "date": "2026-11-14",
+      "prerelease": true,
+      "entries": [
+        {
+          "type": "fixed",
+          "module": "robots",
+          "text": "Volba Důkladně+ už nepřepne vysávání na samotné vytírání.",
+          "pr": 119,
+          "issues": []
+        },
+        {
+          "type": "improved",
+          "module": "heating",
+          "text": "Schéma ukazuje ohřev akumulační nádrže ze slunce a spotřebu tepelného čerpadla.",
+          "pr": 118,
+          "issues": [82]
+        }
+      ]
+    },
+    {
+      "version": "0.1.0-rc.59",
+      "tag": "v0.1.0-rc.59",
+      "date": "2026-11-14",
+      "prerelease": true,
+      "entries": [
+        {
+          "type": "new",
+          "module": "heating",
+          "text": "Topení zobrazuje upozornění, záznam změn a stav vypnutého systému.",
+          "pr": 120,
+          "issues": [120]
+        },
+        {
+          "type": "fixed",
+          "module": "heating",
+          "text": "Přehled sezón ignoruje záporné přírůstky po vynulování počítadla kompresoru.",
+          "pr": 121,
+          "issues": []
+        }
+      ]
+    },
+    {
+      "version": "0.1.0-rc.60",
+      "tag": "v0.1.0-rc.60",
+      "date": "2026-11-15",
+      "prerelease": true,
+      "entries": [
+        {
+          "type": "improved",
+          "module": "heating",
+          "text": "Schéma v záložce Teď ukazuje hlavní toky tepla v jednodušším rozložení.",
+          "pr": 122,
+          "issues": [82]
+        }
+      ]
+    },
+    {
+      "version": "0.1.0-rc.61",
+      "tag": "v0.1.0-rc.61",
+      "date": "2026-11-16",
+      "prerelease": true,
+      "entries": [
+        {
+          "type": "new",
+          "module": "family",
+          "text": "V Rodině lze schvalovat dětské úkoly, předávat dnešní úkoly a sledovat body.",
+          "pr": 124,
+          "issues": [123]
+        }
+      ]
+    },
+    {
+      "version": "0.1.0-rc.62",
+      "tag": "v0.1.0-rc.62",
+      "date": "2026-11-18",
+      "prerelease": true,
+      "entries": [
+        {
+          "type": "fixed",
+          "module": "family",
+          "text": "Přidání a předání úkolu opět funguje s ChoreOps.",
+          "pr": 134,
+          "issues": []
+        }
+      ]
+    },
+    {
+      "version": "0.1.0-rc.63",
+      "tag": "v0.1.0-rc.63",
+      "date": "2026-11-18",
+      "prerelease": true,
+      "entries": [
+        {
+          "type": "fixed",
+          "module": "energy",
+          "text": "Detail střídače se vejde i na menší obrazovku a dá se zavřít.",
+          "pr": 135,
+          "issues": []
+        }
+      ]
+    },
+    {
+      "version": "0.1.0-rc.64",
+      "tag": "v0.1.0-rc.64",
+      "date": "2026-11-18",
+      "prerelease": true,
+      "summary": "Přidání a předání úkolů funguje i při otevření panelu přes běžné HTTP.",
+      "entries": [
+        {
+          "type": "fixed",
+          "module": "family",
+          "text": "Úkoly lze přidávat a předávat i při otevření panelu přes běžné HTTP.",
+          "pr": 137,
+          "issues": []
+        }
+      ]
+    },
+    {
+      "version": "0.1.0-rc.65",
+      "tag": "v0.1.0-rc.65",
+      "date": "2026-11-18",
+      "prerelease": true,
+      "summary": "Počasí spojuje historii z měření s ověřováním předpovědi srážek.",
+      "entries": [
+        {
+          "type": "new",
+          "module": "weather",
+          "text": "Počasí přidává naměřenou historii, tlak přepočtený na hladinu moře a porovnání předpovědi srážek.",
+          "pr": 132,
+          "issues": [131]
+        }
+      ]
+    },
+    {
+      "version": "0.1.0-rc.66",
+      "tag": "v0.1.0-rc.66",
+      "date": "2026-11-19",
+      "prerelease": true,
+      "summary": "Hlídání domu sleduje obvyklé chování zařízení a upozorňuje na výpadky či neobvyklé hodnoty.",
+      "entries": [
+        {
+          "type": "new",
+          "module": "anomaly",
+          "text": "Hlídání domu upozorňuje na neobvyklé hodnoty a výpadky hlášení zařízení.",
+          "pr": 136,
+          "issues": [128]
+        }
+      ]
+    },
+    {
+      "version": "0.1.0-rc.67",
+      "tag": "v0.1.0-rc.67",
+      "date": "2026-11-20",
+      "prerelease": true,
+      "summary": "Rodina rozšiřuje práci s povinnostmi a Topení přidává podrobnější schéma.",
+      "entries": [
+        {
+          "type": "improved",
+          "module": "family",
+          "text": "Při přidávání úkolu je jasněji vidět, pro koho je určený, a lze ho naplánovat vícekrát denně.",
+          "pr": 139,
+          "issues": [123, 139]
+        },
+        {
+          "type": "improved",
+          "module": "family",
+          "text": "Úkoly po termínu lze přeřadit a nepotřebné povinnosti odstranit.",
+          "pr": 141,
+          "issues": [123]
+        },
+        {
+          "type": "improved",
+          "module": "heating",
+          "text": "Plné schéma podrobněji zobrazuje propojení jednotlivých částí topení.",
+          "pr": 138,
+          "issues": [126]
+        },
+        {
+          "type": "new",
+          "module": "family",
+          "text": "Detail osoby zobrazuje její povinnosti a nabízí volné úkoly k převzetí.",
+          "pr": 140,
+          "issues": [123]
+        }
+      ]
+    },
+    {
+      "version": "0.1.0-rc.68",
+      "tag": "v0.1.0-rc.68",
+      "date": "2026-11-21",
+      "prerelease": true,
+      "entries": [
+        {
+          "type": "improved",
+          "module": "heating",
+          "text": "Topení přidává týdenní útlum, stav ohřevu bazénu, cykly kompresoru a solární souhrn.",
+          "pr": 143,
+          "issues": []
+        }
+      ]
+    },
+    {
+      "version": "0.1.0-rc.69",
+      "tag": "v0.1.0-rc.69",
+      "date": "2026-11-21",
+      "prerelease": true,
+      "entries": [
+        {
+          "type": "fixed",
+          "module": "anomaly",
+          "text": "Běžné tarifní změny a krátké výkyvy vyvolávají méně planých upozornění.",
+          "pr": 144,
+          "issues": [128]
+        },
+        {
+          "type": "new",
+          "module": "anomaly",
+          "text": "Vybrané zařízení lze trvale vyřadit z hlídání.",
+          "pr": 145,
+          "issues": [128]
+        }
+      ]
+    },
+    {
+      "version": "0.1.0-rc.70",
+      "tag": "v0.1.0-rc.70",
+      "date": "2026-11-22",
+      "prerelease": true,
+      "entries": [
+        {
+          "type": "improved",
+          "module": "family",
+          "text": "Týdenní přehled a přenesené úkoly jsou lépe čitelné na tabletu i v kiosku.",
+          "pr": 142,
+          "issues": [123]
+        }
+      ]
+    },
+    {
+      "version": "0.1.0-rc.71",
+      "tag": "v0.1.0-rc.71",
+      "date": "2026-11-23",
+      "prerelease": true,
+      "entries": [
+        {
+          "type": "new",
+          "module": "server",
+          "text": "Přehled serveru umí načíst virtuální stroje, úložiště a zálohy přímo z Proxmox VE.",
+          "pr": 149,
+          "issues": [148, 149]
+        },
+        {
+          "type": "new",
+          "module": "heating",
+          "text": "Karta Doporučení pomáhá zhodnotit tepelnou ztrátu a nastavení topné křivky.",
+          "pr": 147,
+          "issues": [146, 147]
+        },
+        {
+          "type": "improved",
+          "module": "family",
+          "text": "Formulář úkolu nabízí výběr data a času a přesun na další den.",
+          "pr": 152,
+          "issues": [123, 152]
+        }
+      ]
+    },
+    {
+      "version": "0.1.0-rc.72",
+      "tag": "v0.1.0-rc.72",
+      "date": "2026-11-23",
+      "prerelease": true,
+      "entries": [
+        {
+          "type": "improved",
+          "module": "heating",
+          "text": "Přehled odhaduje tepelnou ztrátu i z neúplné historické statistiky.",
+          "pr": 153,
+          "issues": [146]
+        }
+      ]
+    },
+    {
+      "version": "0.1.0-rc.73",
+      "tag": "v0.1.0-rc.73",
+      "date": "2026-11-23",
+      "prerelease": true,
+      "entries": [
+        {
+          "type": "internal",
+          "module": "today",
+          "text": "Rozdělení vývojových ukázek podle modulů.",
+          "pr": 157,
+          "issues": [156]
+        },
+        {
+          "type": "internal",
+          "module": "general",
+          "text": "Sjednocení syntetických údajů v testech.",
+          "pr": 160,
+          "issues": [162]
+        },
+        {
+          "type": "new",
+          "module": "today",
+          "text": "Tlačítko Pozvat na kávu je dostupné na tabletu i v kiosku.",
+          "pr": 155,
+          "issues": [154]
+        }
+      ]
+    },
+    {
+      "version": "0.1.0-rc.74",
+      "tag": "v0.1.0-rc.74",
+      "date": "2026-11-23",
+      "prerelease": true,
+      "entries": [
+        {
+          "type": "internal",
+          "module": "energy",
+          "text": "Rozdělení kódu panelu Energie na menší části.",
+          "pr": 161,
+          "issues": [158]
+        },
+        {
+          "type": "internal",
+          "module": "general",
+          "text": "Uspořádání katalogu společných prvků podle skupin.",
+          "pr": 167,
+          "issues": [163]
+        },
+        {
+          "type": "new",
+          "module": "robots",
+          "text": "Roboti zobrazují historii úklidu, právě uklízenou místnost a potvrzení odeslání příkazu.",
+          "pr": 169,
+          "issues": [165]
+        },
+        {
+          "type": "improved",
+          "module": "robots",
+          "text": "Lépe vynikne uklízená místnost i upozornění, že robot na pokyn neodpověděl.",
+          "pr": 171,
+          "issues": [165]
+        },
+        {
+          "type": "internal",
+          "module": "heating",
+          "text": "Rozdělení kódu panelu Topení na menší části.",
+          "pr": 170,
+          "issues": [168]
+        },
+        {
+          "type": "new",
+          "module": "family",
+          "text": "Rodina zobrazuje oběd a události ze školního webu.",
+          "pr": 151,
+          "issues": [150, 151]
+        },
+        {
+          "type": "improved",
+          "module": "robots",
+          "text": "Stavová karta ukazuje čekající příkaz a lépe se vejde na telefon.",
+          "pr": 172,
+          "issues": [165]
+        },
+        {
+          "type": "improved",
+          "module": "family",
+          "text": "Školní údaje se na nástěnném ani kuchyňském kiosku nezobrazují.",
+          "pr": 173,
+          "issues": []
+        },
+        {
+          "type": "improved",
+          "module": "server",
+          "text": "Přehled Proxmoxu zobrazuje podrobnosti o hostiteli, virtuálních strojích a síti.",
+          "pr": 174,
+          "issues": [174]
+        },
+        {
+          "type": "new",
+          "module": "robots",
+          "text": "Mapu úklidu lze zobrazit ve volitelném prostorovém pohledu.",
+          "pr": 166,
+          "issues": [164]
+        },
+        {
+          "type": "new",
+          "module": "family",
+          "text": "Modul Rodina zobrazuje školní rozvrh dětí.",
+          "pr": 176,
+          "issues": [175]
+        }
+      ]
+    },
+    {
+      "version": "0.1.0-rc.75",
+      "tag": "v0.1.0-rc.75",
+      "date": "2026-11-24",
+      "prerelease": true,
+      "entries": [
+        {
+          "type": "fixed",
+          "module": "family",
+          "text": "Školní svátky se v rozvrhu zobrazí i hned po spuštění Home Assistantu.",
+          "pr": 177,
+          "issues": []
+        },
+        {
+          "type": "fixed",
+          "module": "family",
+          "text": "Neúspěšné přesunutí úkolu už neblokuje další pokus.",
+          "pr": 178,
+          "issues": [123]
+        }
+      ]
+    },
+    {
+      "version": "0.1.0-rc.76",
+      "tag": "v0.1.0-rc.76",
+      "date": "2026-11-24",
+      "prerelease": true,
+      "summary": "Nový panel Agenti spojuje provozní stav, využití a frontu práce.",
+      "entries": [
+        {
+          "type": "new",
+          "module": "agents",
+          "text": "Panel Agenti zobrazuje stav AI agentů, limity využití, služby a frontu práce.",
+          "pr": 180,
+          "issues": [179]
+        }
+      ]
+    },
+    {
+      "version": "0.1.0-rc.77",
+      "tag": "v0.1.0-rc.77",
+      "date": "2026-11-24",
+      "prerelease": true,
+      "entries": [
+        {
+          "type": "improved",
+          "module": "agents",
+          "text": "Přehled agentů čte celkový stav z monitoringu a zpřehledňuje dostupné údaje.",
+          "pr": 182,
+          "issues": [181, 182]
+        }
+      ]
+    },
+    {
+      "version": "0.1.0-rc.78",
+      "tag": "v0.1.0-rc.78",
+      "date": "2026-11-26",
+      "prerelease": true,
+      "summary": "Komunikační centrum přidává v HomeBrainu panel Zprávy pro správce.",
+      "entries": [
+        {
+          "type": "new",
+          "module": "communication",
+          "text": "Panel Zprávy přidává správu upozornění a záznam o odeslaných zprávách.",
+          "pr": 106,
+          "issues": [105]
+        }
+      ]
+    },
+    {
+      "version": "0.1.0-rc.79",
+      "tag": "v0.1.0-rc.79",
+      "date": "2026-11-28",
+      "prerelease": true,
+      "entries": [
+        {
+          "type": "improved",
+          "module": "wine",
+          "text": "Fotografii etikety lze v detailu vína zvětšit.",
+          "pr": 187,
+          "issues": []
+        }
+      ]
+    },
+    {
+      "version": "0.1.0-rc.80",
+      "tag": "v0.1.0-rc.80",
+      "date": "2026-11-28",
+      "prerelease": true,
+      "entries": [
+        {
+          "type": "fixed",
+          "module": "general",
+          "text": "Prvky ukotvené v horní části panelu zůstávají na místě i při posunu obsahu.",
+          "pr": 188,
+          "issues": []
+        }
+      ]
+    },
+    {
+      "version": "0.1.0-rc.81",
+      "tag": "v0.1.0-rc.81",
+      "date": "2026-11-28",
+      "prerelease": true,
+      "entries": [
+        {
+          "type": "improved",
+          "module": "robots",
+          "text": "Prostorová mapa zřetelněji ukazuje uklízenou místnost a dok nezakrývá popisky.",
+          "pr": 191,
+          "issues": []
+        },
+        {
+          "type": "fixed",
+          "module": "today",
+          "text": "Text na signálních kartách se ani v úzkém rozložení neláme uprostřed slov.",
+          "pr": 189,
+          "issues": [186]
+        },
+        {
+          "type": "fixed",
+          "module": "general",
+          "text": "Klepnutí na oznámení otevře správný panel.",
+          "pr": 190,
+          "issues": []
+        }
+      ]
+    },
+    {
+      "version": "0.1.0-rc.82",
+      "tag": "v0.1.0-rc.82",
+      "date": "2026-12-03",
+      "prerelease": true,
+      "entries": [
+        {
+          "type": "fixed",
+          "module": "network",
+          "text": "Porty a údaje o napájení přes síťový kabel zůstávají viditelné i v Home Assistantu 2026.12.",
+          "pr": 193,
+          "issues": [192]
+        }
+      ]
+    },
+    {
+      "version": "0.1.0-rc.83",
+      "tag": "v0.1.0-rc.83",
+      "date": "2026-12-04",
+      "prerelease": true,
+      "entries": [
+        {
+          "type": "improved",
+          "module": "agents",
+          "text": "Karta Kvóty ukazuje zbývající rezervu.",
+          "pr": 194,
+          "issues": []
+        }
+      ]
+    },
+    {
+      "version": "0.1.0-rc.84",
+      "tag": "v0.1.0-rc.84",
+      "date": "2026-12-04",
+      "prerelease": true,
+      "entries": [
+        {
+          "type": "new",
+          "module": "server",
+          "text": "Server zobrazuje stav a využití síťového úložiště Synology DSM.",
+          "pr": 197,
+          "issues": [195]
+        },
+        {
+          "type": "new",
+          "module": "network",
+          "text": "Přehled sítě zobrazuje internetovou bránu a dostupnost připojení.",
+          "pr": 198,
+          "issues": [196]
+        }
+      ]
+    },
+    {
+      "version": "0.1.0-rc.85",
+      "tag": "v0.1.0-rc.85",
+      "date": "2026-12-04",
+      "prerelease": true,
+      "entries": [
+        {
+          "type": "fixed",
+          "module": "network",
+          "text": "Historie výpadků internetu se načte i po nastavení internetové brány.",
+          "pr": 205,
+          "issues": [196]
+        }
+      ]
+    },
+    {
+      "version": "0.1.0-rc.86",
+      "tag": "v0.1.0-rc.86",
+      "date": "2026-12-06",
+      "prerelease": true,
+      "entries": [
+        {
+          "type": "improved",
+          "module": "general",
+          "text": "Panely Server a Síť seskupují údaje podle zařízení a používají rozlišitelné ikony.",
+          "pr": 209,
+          "issues": [208]
+        }
+      ]
+    },
+    {
+      "version": "0.1.0-rc.87",
+      "tag": "v0.1.0-rc.87",
+      "date": "2026-12-08",
+      "prerelease": true,
+      "entries": [
+        {
+          "type": "improved",
+          "module": "general",
+          "text": "Venkovní teplota u domu se zobrazuje v Počasí i ve schématu Topení.",
+          "pr": 212,
+          "issues": [211]
+        }
+      ]
+    },
+    {
+      "version": "0.1.0-rc.88",
+      "tag": "v0.1.0-rc.88",
+      "date": "2026-12-08",
+      "prerelease": true,
+      "entries": [
+        {
+          "type": "improved",
+          "module": "server",
+          "text": "Přehled virtuálních strojů může zobrazit využití jejich disků podle přiřazených měření.",
+          "pr": 213,
+          "issues": [210]
+        },
+        {
+          "type": "new",
+          "module": "recipes",
+          "text": "Program AutoCook lze vybrat a potvrdit v hlavní nabídce fritézy.",
+          "pr": 214,
+          "issues": [75]
+        }
+      ]
+    },
+    {
+      "version": "0.1.0-rc.89",
+      "tag": "v0.1.0-rc.89",
+      "date": "2026-12-10",
+      "prerelease": true,
+      "entries": [
+        {
+          "type": "fixed",
+          "module": "agents",
+          "text": "Karta Kvóty u nedostupných údajů zobrazuje srozumitelné popisky.",
+          "pr": 204,
+          "issues": [203]
+        },
+        {
+          "type": "new",
+          "module": "heating",
+          "text": "Historie poruch zobrazuje hlášené závady a popis havarijních stavů.",
+          "pr": 215,
+          "issues": [215]
+        }
+      ]
+    },
+    {
+      "version": "0.1.0-rc.90",
+      "tag": "v0.1.0-rc.90",
+      "date": "2026-12-11",
+      "prerelease": true,
+      "entries": [
+        {
+          "type": "improved",
+          "module": "general",
+          "text": "Síťová zařízení a virtuální stroje mají nové kontrastní ikony.",
+          "pr": 216,
+          "issues": []
+        },
+        {
+          "type": "new",
+          "module": "weather",
+          "text": "Hodinový pás ukazuje očekávaný vývoj počasí během dne.",
+          "pr": 217,
+          "issues": [13]
+        }
+      ]
+    },
+    {
+      "version": "0.1.0-rc.91",
+      "tag": "v0.1.0-rc.91",
+      "date": "2026-12-12",
+      "prerelease": true,
+      "entries": [
+        {
+          "type": "improved",
+          "module": "weather",
+          "text": "Hodinový pás zobrazuje východ a západ slunce a zvýrazňuje denní přeháňky.",
+          "pr": 218,
+          "issues": [217]
+        }
+      ]
+    },
+    {
+      "version": "0.1.0-rc.92",
+      "tag": "v0.1.0-rc.92",
+      "date": "2026-12-12",
+      "prerelease": true,
+      "entries": [
+        {
+          "type": "improved",
+          "module": "weather",
+          "text": "Předpověď pro jasný den má nové světlé pozadí s malovanou oblohou.",
+          "pr": 219,
+          "issues": [64]
+        }
+      ]
+    },
+    {
+      "version": "0.1.0-rc.93",
+      "tag": "v0.1.0-rc.93",
+      "date": "2026-12-14",
+      "prerelease": true,
+      "entries": [
+        {
+          "type": "new",
+          "module": "robots",
+          "text": "V doku lze ručně spustit vysypání prachu, mytí a sušení mopu.",
+          "pr": 221,
+          "issues": [220]
+        }
+      ]
+    },
+    {
+      "version": "0.1.0-rc.94",
+      "tag": "v0.1.0-rc.94",
+      "date": "2026-12-17",
+      "prerelease": true,
+      "summary": "Přehled, jednotlivé hodiny i desetidenní předpověď spojuje jedna souvislá obloha.",
+      "entries": [
+        {
+          "type": "improved",
+          "module": "weather",
+          "text": "Stránka Počasí sjednocuje rozložení a pod hodinovou předpovědí zobrazuje proměnlivou oblohu.",
+          "pr": 226,
+          "issues": [64, 224, 227, 228]
+        },
+        {
+          "type": "improved",
+          "module": "weather",
+          "text": "Jedna obloha propojuje přehled počasí, hodinovou předpověď a výhled na deset dní.",
+          "pr": 231,
+          "issues": [64, 228]
+        }
+      ]
+    },
+    {
+      "version": "0.1.0-rc.95",
+      "tag": "v0.1.0-rc.95",
+      "date": "2026-12-17",
+      "prerelease": true,
+      "summary": "Kiosk se i na úzkém displeji vejde na jednu obrazovku díky úspornějším popiskům.",
+      "entries": [
+        {
+          "type": "improved",
+          "module": "today",
+          "text": "Přehled Dnes se v kiosku na úzké obrazovce vejde bez posouvání.",
+          "pr": 233,
+          "issues": []
+        }
+      ]
+    },
+    {
+      "version": "0.1.0-rc.96",
+      "tag": "v0.1.0-rc.96",
+      "date": "2026-12-18",
+      "prerelease": true,
+      "summary": "V modulu Víno lze ovládat světlo, teplotu a předvolby obou zón chladničky.",
+      "entries": [
+        {
+          "type": "new",
+          "module": "wine",
+          "text": "Ovládání chladničky umožňuje přepnout světlo, nastavit teplotu a vybrat předvolbu zón.",
+          "pr": 235,
+          "issues": [234]
+        }
+      ]
     }
   ],
   "unreleased": {
-    "entries": []
+    "entries": [
+      {
+        "type": "internal",
+        "module": "general",
+        "text": "Plné automatické kontroly i pro koncepty PR.",
+        "pr": 109,
+        "issues": [108]
+      },
+      {
+        "type": "internal",
+        "module": "general",
+        "text": "Nástroje pro vývoj doplňují mapu kódu a kontroly před commitem a odesláním.",
+        "pr": 184,
+        "issues": [183]
+      },
+      {
+        "type": "internal",
+        "module": "general",
+        "text": "Bezpečnostní aktualizace vývojové závislosti.",
+        "pr": 200,
+        "issues": [199]
+      },
+      {
+        "type": "internal",
+        "module": "general",
+        "text": "Sjednocení prostředí pro automatické testy prohlížeče.",
+        "pr": 206,
+        "issues": [202]
+      },
+      {
+        "type": "internal",
+        "module": "general",
+        "text": "Bezpečnostní aktualizace vývojové závislosti.",
+        "pr": 207,
+        "issues": [201]
+      },
+      {
+        "type": "internal",
+        "module": "general",
+        "text": "Aktualizace závislosti.",
+        "pr": 229,
+        "issues": []
+      }
+    ]
   }
 }
