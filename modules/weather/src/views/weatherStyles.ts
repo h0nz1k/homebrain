@@ -345,13 +345,13 @@ ${bright}:not([data-sky='day-rain'],[data-sky='day-storm']){--wx-scrim-rgb:246,2
    under it, and as close to that as the cap allows, so the band still reads as a tone of its
    own. It also thins the whole wash, so a brighter hour ahead never reads darker than the
    night. Other light cards keep the 48 % cap. */
-${bright}[data-sky$='-fog']{--wx-night-alpha:21%}
+${bright}[data-sky$='-fog']{--wx-night-alpha:22%}
 ${bright}[data-sky$='-fog'] .wx-hour-sky{opacity:calc(.34 * var(--wx-wash,1))}
-/* Light fog: a cool pale pane under a white veil that thins out over the top third, behind the
-   hero rather than in an empty strip above it. The veil stays under the text, so the ink keeps
-   its full contrast. It starts above half white, holds a quarter through the top tenth of the
-   card and is gone below the hero; it is a variable of its own so a capture can drop it and
-   measure it. */
+/* Light fog: a milky, near-neutral pane (not the blue of overcast) under a white veil that thins
+   out over the top third, behind the hero rather than in an empty strip above it. The veil stays
+   under the text, so the ink keeps its full contrast. It starts above half white, holds a
+   quarter through the top tenth of the card and is gone below the hero; it is a variable of its
+   own so a capture can drop it and measure it. */
 ${bright}[data-sky$='-fog']{
   border-radius:var(--hb-radius-card,20px);box-shadow:0 1px 4px rgb(0 0 0 / .08);
   --wx-veil:linear-gradient(rgb(255 255 255 / .64),rgb(255 255 255 / .52) 10%,rgb(255 255 255 / .3) 20%,rgb(255 255 255 / .1) 29%,transparent 38%)
