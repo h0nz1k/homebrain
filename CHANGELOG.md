@@ -4,6 +4,14 @@
 
 ## Nevydáno
 
+## 2026.12.0-rc.3 · 2026-12-19
+
+Obrázek vinotéky odpovídá přístroji: horní zóna je menší a s červeným vínem, dolní větší s bílým.
+
+### Opravy
+
+- Víno: Obrázek vinotéky odpovídá přístroji: horní zóna je menší a s červeným vínem, dolní větší s bílým. ([#245](https://github.com/h0nz1k/homebrain/pull/245), [#244](https://github.com/h0nz1k/homebrain/issues/244))
+
 ## 2026.12.0-rc.2 · 2026-12-19
 
 Karta chladničky ve vinotéce je ve výchozím stavu tenký pruh s teplotami a stavem; plná karta se otevře po rozkliknutí.
