@@ -502,7 +502,7 @@ test('Mlha: lehký noční pás, opar přes horní čtvrtinu a okraj karty', asy
   expect(veil.top10Min, 'závoj v horní desetině').toBeGreaterThanOrEqual(0.25);
   expect(veil.end, 'závoj končí').toBeLessThanOrEqual(0.01);
   expect(veil.maxStepY, 'plynulý závoj').toBeLessThanOrEqual(0.02);
-  expect(fogVsGrey.fogOverGrey, 'mlha světlejší než zataženo').toBeGreaterThanOrEqual(0.1);
+  expect(fogVsGrey.fogOverGrey, 'mlha světlejší než zataženo').toBeGreaterThanOrEqual(0.15);
   // No empty strip above the summary: the same 18 px inset as a card without a photo.
   expect(haze.heroTopOffset).toBeLessThanOrEqual(24);
   expect(edge.edgeContrastMin).toBeGreaterThanOrEqual(1.25);
