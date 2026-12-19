@@ -35,6 +35,7 @@ const sections: [string, IconName, string][] = [
   ['Síť', 'grid', 'var(--hb-energy-grid)'],
   ['Tarif a ceny', 'tariff', 'var(--hb-ok)'],
   ['Střídač', 'inverter', 'var(--hb-energy-home)'],
+  ['Hlídání výroby', 'sun', 'var(--hb-energy-pv)'],
 ];
 /**
  * Wide screens: two columns. Cards at the same position share grid rows (header / lead block /
@@ -42,8 +43,15 @@ const sections: [string, IconName, string][] = [
  */
 const COLUMNS = [
   ['Fotovoltaika', 'Baterie'],
-  ['Síť', 'Tarif a ceny', 'Střídač'],
+  ['Síť', 'Tarif a ceny', 'Střídač', 'Hlídání výroby'],
 ];
+/** Stable heading id. Two sections share the sun icon, so the icon name is not unique. */
+const sectionId = (section: string) =>
+  `en-sec-${section
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')}`;
 /** Same limit as RangeStepper: above it the stepper has no slider (and no „teď“ marker). */
 const MAX_SLIDER_STEPS = 400;
 /** Recommended band drawn on the slider in the edit sheet. */
@@ -114,6 +122,7 @@ const format = (value: number, unit: string) =>
 
 /** Plain-text value (aria labels, confirm titles). */
 export function displayText(row: EnergySetting): string {
+  if (row.kind === 'text') return row.value ? String(row.value) : 'jen v aplikaci';
   if (row.value === null) {
     if (!row.binding) return 'nenastaveno';
     if (row.assigned === false) return 'nepřiřazeno';
@@ -142,6 +151,7 @@ export function displayText(row: EnergySetting): string {
 }
 /** Rich value: number in tabular figures with a lighter unit; the sheet adds the azimuth angle. */
 function DisplayValue({ row, detail }: { row: EnergySetting; detail?: boolean }) {
+  if (row.kind === 'text') return <>{row.value ? String(row.value) : 'jen v aplikaci'}</>;
   const numeric = Number(row.value);
   if (isSwitch(row)) {
     // Every on/off setting so far is read from the inverter: a locked switch (row name says it).
@@ -202,7 +212,7 @@ function exportMismatch(rows: EnergySetting[]) {
   return { inverterW: inverter, forecastKw };
 }
 
-type Pending = { row: EnergySetting; draft: number; step: 'edit' | 'confirm' };
+type Pending = { row: EnergySetting; draft: number | string; step: 'edit' | 'confirm' };
 
 function SettingSheet({
   pending,
@@ -214,7 +224,7 @@ function SettingSheet({
 }: {
   pending: Pending;
   capacity: number;
-  onDraft: (value: number) => void;
+  onDraft: (value: number | string) => void;
   onStep: (step: Pending['step']) => void;
   onClose: () => void;
   onSave: () => Promise<void>;
@@ -222,15 +232,6 @@ function SettingSheet({
   const { row, draft, step } = pending;
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
-  const band = BANDS[row.key];
-  const editable = row.editable && row.min != null && row.max != null && row.step != null;
-  const valid =
-    Number.isFinite(draft) &&
-    row.min != null &&
-    row.max != null &&
-    draft >= row.min &&
-    draft <= row.max;
-  const changed = draft !== Number(row.value);
   const save = async () => {
     setBusy(true);
     setFailed(false);
@@ -241,6 +242,57 @@ function SettingSheet({
       setBusy(false);
     }
   };
+  if (row.kind === 'text' || typeof draft === 'string') {
+    const text = typeof draft === 'string' ? draft : String(row.value ?? '');
+    return (
+      <Sheet
+        title={row.label}
+        appearance="raised"
+        placement="center"
+        dismissOnScrim
+        onClose={onClose}
+        footer={
+          <>
+            <Button variant="ghost" onClick={onClose}>
+              Zrušit
+            </Button>
+            <Button
+              variant="primary"
+              loading={busy}
+              disabled={text === String(row.value ?? '')}
+              onClick={() => void save()}
+            >
+              Uložit
+            </Button>
+          </>
+        }
+      >
+        <p className="en-sheet-lead">{row.summary}</p>
+        <p>{row.explanation}</p>
+        <input
+          className="en-textin"
+          aria-label={row.label}
+          value={text}
+          maxLength={80}
+          onChange={(event) => onDraft(event.target.value)}
+        />
+        {failed && (
+          <p className="en-sheet-error" role="alert">
+            Nepodařilo se uložit – zkuste to znovu
+          </p>
+        )}
+      </Sheet>
+    );
+  }
+  const band = BANDS[row.key];
+  const editable = row.editable && row.min != null && row.max != null && row.step != null;
+  const valid =
+    Number.isFinite(draft) &&
+    row.min != null &&
+    row.max != null &&
+    draft >= row.min &&
+    draft <= row.max;
+  const changed = draft !== Number(row.value);
   const next = format(draft, row.unit);
   // The inverter's own parameter name gets its own line under the explanation.
   const [text = row.explanation, mapping] = row.explanation.split(/ (?=Ve střídači odpovídá)/);
@@ -446,7 +498,11 @@ export function EnergySettingsView({ connection }: { connection?: ConnectionLike
   const mismatch = data ? exportMismatch(data.rows) : null;
   const forecastLimit = data?.rows.find((r) => r.key === 'export_limit_kw');
   const open = (row: EnergySetting) =>
-    setPending({ row, draft: Number(row.value ?? row.min ?? 0), step: 'edit' });
+    setPending({
+      row,
+      draft: row.kind === 'text' ? String(row.value ?? '') : Number(row.value ?? row.min ?? 0),
+      step: 'edit',
+    });
   const anyLocked = data?.rows.some((r) => !r.editable);
   const order = (row: EnergySetting) => ORDER[row.key] ?? 0;
   if (failed || !connection)
@@ -484,7 +540,7 @@ export function EnergySettingsView({ connection }: { connection?: ConnectionLike
                   <section
                     className="en-settings-section"
                     key={section}
-                    aria-labelledby={`en-sec-${icon}`}
+                    aria-labelledby={sectionId(section)}
                     style={
                       {
                         '--en-tint': tint,
@@ -497,7 +553,7 @@ export function EnergySettingsView({ connection }: { connection?: ConnectionLike
                       <span className="en-section-icon">
                         <Icon name={icon} size={20} />
                       </span>
-                      <h2 id={`en-sec-${icon}`}>{section}</h2>
+                      <h2 id={sectionId(section)}>{section}</h2>
                     </header>
                     <div className="en-section-lead">
                       {section === 'Fotovoltaika' && <PvForecastStrip pv={pv} />}

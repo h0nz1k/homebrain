@@ -6,6 +6,7 @@ import {
   createOffersDemo,
   createPvForecastDemo,
   FLOW_SCENARIOS,
+  pvWatchDemo,
   settingsDemo,
   type CompareScenario,
   type DishwasherScenario,
@@ -103,6 +104,9 @@ export function addEnergyDemo({ hass, now }: DevHass) {
       return structuredClone(settingsDemo);
     },
     'homebrain/energy/pv_forecast': pvDemo.server,
+    // `?pvwatch=ok|night|no_production|string_dead|no_data|fault`
+    'homebrain/energy/pv_watch': () =>
+      pvWatchDemo(new URLSearchParams(location.search).get('pvwatch') ?? 'ok', now.getTime()),
     // `?srovnani=full|nodata|unconfigured`: Energie period comparison (synthetic).
     'homebrain/energy/compare': () => {
       const s = (new URLSearchParams(location.search).get('srovnani') ?? 'full') as CompareScenario;

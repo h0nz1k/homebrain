@@ -111,6 +111,8 @@ KIOSK_WS_COMMANDS: Final = SIGNED_IN_WS_COMMANDS | frozenset(
         "homebrain/weather/history",
         # Dnes „energy.advice“ feed (PV forecast fallback for the advice cards).
         "homebrain/energy/pv_forecast",
+        # Hlídání výroby FVE (read-only panel + Dnes signals). Every mapped role.
+        "homebrain/energy/pv_watch",
         # Dnes „Co se dnes vaří“ (Mealie meal plan; names only).
         "homebrain/today/meals",
         "homebrain/family/school",

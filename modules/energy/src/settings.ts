@@ -2,6 +2,8 @@ import type { ConnectionLike } from '@homebrain/ha-client';
 export interface EnergySetting {
   key: string;
   section: string;
+  /** Text rows (notify recipient) use a plain field; everything else is a number. */
+  kind?: 'text' | 'number';
   label: string;
   unit: string;
   /** Visible one-line subtitle. */
@@ -30,7 +32,7 @@ export interface EnergySettings {
 export function getEnergySettings(connection: ConnectionLike) {
   return connection.sendMessagePromise<EnergySettings>({ type: 'homebrain/energy/settings/get' });
 }
-export function setEnergySetting(connection: ConnectionLike, key: string, value: number) {
+export function setEnergySetting(connection: ConnectionLike, key: string, value: number | string) {
   const message = { type: 'homebrain/energy/settings/set', key, value };
   return connection.sendMessagePromise<EnergySettings>(message);
 }

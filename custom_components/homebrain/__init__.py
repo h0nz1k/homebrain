@@ -39,8 +39,9 @@ from .cooking import ws as cooking_ws
 from .energy.invoices import api as invoices_api
 from .energy.offers import ws as offers_ws
 from .energy.pv_forecast import PvForecastManager
+from .energy.pv_watch import PvWatch
 from .energy.settings import websocket_settings_get, websocket_settings_set
-from .energy.ws import websocket_compare, websocket_pv_forecast
+from .energy.ws import websocket_compare, websocket_pv_forecast, websocket_pv_watch
 from .family import async_setup_family
 from .family import ws as family_ws
 from .heating import setup as heating_setup
@@ -156,6 +157,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     def energy_reg(reg: Registrar) -> None:
         _commands(
             websocket_pv_forecast,
+            websocket_pv_watch,
             websocket_compare,
             websocket_settings_get,
             websocket_settings_set,
@@ -294,6 +296,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             hass.data[DOMAIN]["pv_forecast"] = PvForecastManager(
                 hass, USER_AGENT.format(version=version)
             )
+        if "pv_watch" not in hass.data[DOMAIN]:
+            watcher = PvWatch(hass, entry)
+            hass.data[DOMAIN]["pv_watch"] = watcher
+
+            async def _start_pv_watch(_hass: HomeAssistant) -> None:
+                await watcher.async_start()
+
+            entry.async_on_unload(async_at_started(hass, _start_pv_watch))
 
     async def _setup_wine(hass: HomeAssistant, entry: ConfigEntry) -> None:
         if weather.AUTOSTART:
@@ -402,6 +412,8 @@ async def _unload_weather(hass: HomeAssistant) -> None:
 
 async def _unload_energy(hass: HomeAssistant) -> None:
     hass.data.get(DOMAIN, {}).pop("pv_forecast", None)
+    if (watcher := hass.data.get(DOMAIN, {}).pop("pv_watch", None)) is not None:
+        await watcher.async_stop()
 
 
 async def _unload_robots(hass: HomeAssistant) -> None:
