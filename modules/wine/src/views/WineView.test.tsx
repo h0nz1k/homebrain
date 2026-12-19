@@ -66,6 +66,9 @@ it('přehled: metriky, zóny chladničky, hledání, drawer filtrů a prázdné 
   const total = createSyntheticWines(2026).reduce((s, w) => s + w.quantity, 0);
   expect(screen.getByTestId('wine-metric-total').textContent).toContain(String(total));
   expect(screen.getByTestId('wine-cellar-chip').textContent).toContain('16,4 °C');
+  // The cooler card starts as a strip; its signals are listed once expanded.
+  expect(screen.queryByTestId('wine-signals')).toBeNull();
+  fireEvent.click(screen.getByTestId('wine-cooler-strip'));
   expect(screen.getByTestId('wine-signals').textContent).toContain('příliš teplo');
   fireEvent.change(screen.getByTestId('wine-search'), { target: { value: 'pálava' } });
   const n = screen.getAllByTestId('wine-card').length;
@@ -94,6 +97,7 @@ it('zóny z bindingů s cílovou teplotou; bez bindingů stav nenakonfigurováno
     wine_zone_1_target: 'sensor.z1s',
     wine_light: 'sensor.light',
   });
+  fireEvent.click(screen.getByTestId('wine-cooler-strip'));
   expect(screen.getByTestId('wine-cooler-light').textContent).toContain('vypnuto');
   const card = screen.getByTestId('wine-cellar-chip');
   expect(card.textContent).toContain('Zóna 1');
@@ -102,6 +106,10 @@ it('zóny z bindingů s cílovou teplotou; bez bindingů stav nenakonfigurováno
   expect(card.textContent).toContain('V pořádku');
   cleanup();
   await mount({});
+  expect(screen.getByTestId('wine-cooler-strip').textContent).toContain(
+    'Chladnička nenakonfigurována',
+  );
+  fireEvent.click(screen.getByTestId('wine-cooler-strip'));
   expect(screen.getByTestId('wine-cooler-unconfigured').textContent).toContain('není připojená');
   expect(screen.getByTestId('wine-cellar-chip').textContent).toContain('Nenakonfigurováno');
 });

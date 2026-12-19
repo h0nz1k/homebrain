@@ -75,8 +75,41 @@ export const wineStyles =
 .wine-card-foot:has(.wine-cardstars){padding-top:10px}
 .wine-card-body:has(.wine-cardstars) .wine-meta--prod{margin-bottom:6px}
 .wine-stars{color:var(--wine-gold);font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap}
-/* cooler – overview card (WIN-018); its settings live in the dialog .wine-cs (WIN-028) */
-.wine-cooler{display:flex;flex-direction:column;gap:var(--hb-sp-3);min-width:0;padding:var(--hb-sp-3) var(--hb-sp-4);border:1px solid var(--hb-b1);border-radius:var(--hb-radius-card);background:var(--hb-s1);box-shadow:var(--hb-card-shadow)}
+/* cooler – collapsed by default into the strip (a full-width button); the overview card (WIN-018) opens under it; its settings live in the dialog .wine-cs (WIN-028) */
+.wine-cooler{--tone:var(--hb-t3);--wine-cooler-px:var(--hb-sp-4);display:flex;flex-direction:column;min-width:0;border:1px solid var(--hb-b1);border-left:4px solid var(--tone);border-radius:var(--hb-radius-card);background:var(--hb-s1);box-shadow:var(--hb-card-shadow)}
+.wine-cooler[data-tone=ok]{--tone:var(--hb-ok)}.wine-cooler[data-tone=warn]{--tone:var(--hb-warn)}.wine-cooler[data-tone=crit]{--tone:var(--hb-crit)}
+.wine-cooler-strip{display:flex;align-items:center;gap:var(--hb-sp-3);width:100%;min-width:0;min-height:48px;margin:0;padding:8px var(--wine-cooler-px) 8px var(--hb-sp-3);border:0;border-radius:inherit;background:none;color:var(--hb-t1);text-align:left;cursor:pointer;transition:background .15s}
+.wine-cooler-strip:hover{background:color-mix(in srgb,var(--hb-ac) 7%,transparent)}
+.wine-root .wine-cooler-strip:focus-visible{outline:2px solid var(--hb-ac);outline-offset:-2px}
+.wine-cooler[data-expanded] .wine-cooler-strip{border-bottom:1px solid var(--hb-b1);border-bottom-left-radius:0;border-bottom-right-radius:0}
+.wine-strip-art{flex:none;display:grid;place-items:center;width:32px;height:32px}
+.wine-strip-art .hb-device-icon{display:block}
+.wine-strip-art[data-lit] .hb-device-icon{filter:drop-shadow(0 0 4px color-mix(in srgb,var(--hb-dev-glow) 55%,transparent))}
+.wine-strip-title{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px;font-weight:600}
+.wine-strip-none{flex:1 1 auto;min-width:0;font-size:15px;font-weight:600;color:var(--hb-t2)}
+.wine-strip-zones{flex:none;display:flex;align-items:baseline;gap:var(--hb-sp-4);min-width:0}
+.wine-strip-zone{--tone:var(--hb-t2);display:inline-flex;align-items:baseline;gap:6px;min-width:0;white-space:nowrap}
+.wine-strip-zone[data-tone=warn]{--tone:var(--hb-warn)}.wine-strip-zone[data-tone=crit]{--tone:var(--hb-crit)}
+.wine-strip-zl{display:inline-flex;align-items:center;gap:3px;color:var(--hb-t2);font-size:12px;font-weight:500}
+.wine-strip-zl .hb-svg-icon{flex:none;color:var(--tone)}
+.wine-strip-zone strong{font-size:17px;font-weight:600;line-height:1.2;font-variant-numeric:tabular-nums}
+.wine-strip-state{flex:none;margin-left:auto;max-width:40%;font-weight:600;white-space:nowrap}
+.wine-strip-state .hb-svg-icon{flex:none}
+.wine-strip-state-t{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.wine-strip-none~.wine-strip-chev{margin-left:auto}
+.wine-strip-badge{flex:none;display:inline-flex;align-items:center;gap:3px;min-height:24px;padding:0 8px 0 6px;border:1px solid var(--hb-b2);border-radius:var(--hb-radius-pill,999px);background:var(--hb-s2);color:var(--hb-t1);font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
+.wine-strip-chev{flex:none;color:var(--hb-t2);transform:rotate(90deg);transition:transform .2s ease}
+.wine-cooler-strip[aria-expanded=true] .wine-strip-chev{transform:rotate(-90deg)}
+/* expanding: height (grid rows 0fr → 1fr) + opacity, ~200 ms; clipped only while it runs so the light halo and focus rings are not cut afterwards */
+.wine-cooler-body{display:grid;grid-template-rows:1fr;min-width:0;animation:wine-cooler-open .2s ease}
+.wine-cooler-body[hidden]{display:none}
+.wine-cooler-body-in{display:flex;flex-direction:column;gap:var(--hb-sp-3);min-width:0;min-height:0;padding:var(--hb-sp-2) var(--wine-cooler-px) var(--hb-sp-3);animation:wine-cooler-clip .2s}
+.wine-cooler>.wine-resets,.wine-cooler>.wine-signals{margin:0 var(--wine-cooler-px) var(--hb-sp-3)}
+.wine-cooler:not([data-expanded])>.wine-resets{margin-top:var(--hb-sp-1,4px)}
+.wine-cooler>.wine-signals{animation:wine-cooler-fade .2s ease}
+@keyframes wine-cooler-open{from{grid-template-rows:0fr;opacity:0}to{grid-template-rows:1fr;opacity:1}}
+@keyframes wine-cooler-clip{from,to{overflow:hidden}}
+@keyframes wine-cooler-fade{from{opacity:0}}
 .wine-cooler-head{display:flex;align-items:center;gap:var(--hb-sp-2);flex-wrap:wrap;min-height:48px;color:var(--hb-t2)}
 .wine-cooler-head strong{color:var(--hb-t1)}
 .wine-cooler-state{display:inline-flex;align-items:center;gap:6px;font-size:var(--hb-font-sm);color:var(--hb-t2);--tone:var(--hb-t3)}
@@ -186,7 +219,7 @@ button.wine-zone-tile:hover{background:color-mix(in srgb,var(--hb-ac) 8%,var(--h
 .wine-root .wine-ctl-btn:disabled{cursor:not-allowed;background:none;border:1px dashed var(--hb-b2,var(--hb-b1));color:var(--hb-t1);opacity:.55}
 .wine-zone-spin{flex:none;box-sizing:border-box;width:16px;height:16px;border:2px solid color-mix(in srgb,var(--hb-ac) 50%,transparent);border-top-color:var(--hb-ac);border-radius:50%;animation:wine-zone-spin .8s linear infinite}
 @keyframes wine-zone-spin{to{transform:rotate(360deg)}}
-@media (prefers-reduced-motion:reduce){.wine-zone-spin{animation:none}.wine-cooler-art .hb-device-icon,.wine-cs-art .hb-device-icon,.wine-scale-target{transition:none}}
+@media (prefers-reduced-motion:reduce){.wine-zone-spin,.wine-cooler-body,.wine-cooler-body-in,.wine-cooler>.wine-signals{animation:none}.wine-strip-chev{transition:none}.wine-cooler-art .hb-device-icon,.wine-cs-art .hb-device-icon,.wine-scale-target{transition:none}}
 .wine-ctl-note{font-size:var(--hb-font-sm);color:var(--hb-t2)}
 .wine-ctl-note[data-kind=error]{color:var(--hb-crit)}
 .wine-ctl-note[data-kind=unconfirmed]{color:var(--hb-warn)}
@@ -202,6 +235,16 @@ button.wine-zone-tile:hover{background:color-mix(in srgb,var(--hb-ac) 8%,var(--h
 .wine-resets .wine-ctl-note{flex-basis:100%}
 [data-theme='light'] .wine-ctl-note[data-kind=error]{color:#b91c1c}
 [data-theme='light'] .wine-ctl-note[data-kind=unconfirmed]{color:#985200}
+/* strip on a phone-wide column: no title, zones as columns (label over value) across the whole width, state as icon only */
+@container (max-width:600px){
+ .wine-cooler-strip{gap:var(--hb-sp-2);padding:6px var(--hb-sp-2) 6px var(--hb-sp-2)}
+ .wine-strip-title{display:none}
+ .wine-strip-zones{flex:1 1 0;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:var(--hb-sp-1,4px)}
+ .wine-strip-zone{flex-direction:column;align-items:flex-start;gap:0}
+ .wine-strip-zone strong{font-size:16px}
+ .wine-strip-state{margin-left:0;max-width:none}
+ .wine-strip-state-t{display:none}
+}
 @container (max-width:520px){
  .wine-cooler-main{grid-template-columns:minmax(0,1fr)}
  .wine-cooler-art{justify-self:center}
@@ -460,7 +503,9 @@ button.wine-zone-tile:hover{background:color-mix(in srgb,var(--hb-ac) 8%,var(--h
  .wine-subnav{margin-inline:calc(-1 * var(--hb-sp-1))}
  .wine-subnav-i{font-size:15px;min-height:44px}
  .wine-overview>.wine-h2,.wine-metrics,.wine-signals,.wine-cooler-empty .wine-muted{display:none}
- .wine-cooler{padding:var(--hb-sp-2) var(--hb-sp-3) var(--hb-sp-3);gap:var(--hb-sp-2)}
+ .wine-cooler{--wine-cooler-px:var(--hb-sp-3)}
+ .wine-cooler-body-in{gap:var(--hb-sp-2)}
+ .wine-strip-badge{display:none}
  .wine-cooler-head{font-size:15px}
  .wine-zone-temp{font-size:28px}
  .wine-subnav,.wine-chiprow{-webkit-mask-image:linear-gradient(90deg,#000 88%,transparent);mask-image:linear-gradient(90deg,#000 88%,transparent)}

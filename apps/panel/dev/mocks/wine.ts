@@ -15,10 +15,29 @@ export function registerWineMocks(): void {
  * Cooler control scenarios, `?cooler=<name>` (default `normal`):
  * `sending` – the command never returns; `unconfirmed` – accepted, state never changes;
  * `error` – the appliance refuses; `lightreset` – a light command also drops both zone
- * targets to the minimum (the known integration fault); `readonly` – no thermostat bindings.
+ * targets to the minimum (the known integration fault); `readonly` – no thermostat bindings;
+ * `fault` – the appliance reports an error state (`wine_error`); `unconfigured` – no cooler
+ * bindings at all.
  */
-type CoolerScenario = 'normal' | 'sending' | 'unconfirmed' | 'error' | 'lightreset' | 'readonly';
-const SCENARIOS = ['normal', 'sending', 'unconfirmed', 'error', 'lightreset', 'readonly'];
+type CoolerScenario =
+  | 'normal'
+  | 'sending'
+  | 'unconfirmed'
+  | 'error'
+  | 'lightreset'
+  | 'readonly'
+  | 'fault'
+  | 'unconfigured';
+const SCENARIOS = [
+  'normal',
+  'sending',
+  'unconfirmed',
+  'error',
+  'lightreset',
+  'readonly',
+  'fault',
+  'unconfigured',
+];
 const PRESETS = [
   'sparkling',
   'white',
@@ -83,6 +102,7 @@ export function addWineStates({ hass, now, refresh }: DevHass) {
     };
   }
   put(LIGHT, 'off', { supported_color_modes: ['onoff'], color_mode: null });
+  if (scenario === 'fault') put('sensor.demo_wine_error', 'E5');
   const setZone = (zone: number, patch: { temperature?: number; preset_mode?: string }) => {
     const previous = hass.states[zoneClimate(zone)]?.attributes ?? {
       hvac_modes: ['cool'],
@@ -130,6 +150,7 @@ export function addWineStates({ hass, now, refresh }: DevHass) {
       );
     },
   };
+  if (scenario === 'unconfigured') return { handlers, bindings: {} };
   return {
     handlers,
     bindings: {
@@ -140,6 +161,7 @@ export function addWineStates({ hass, now, refresh }: DevHass) {
       wine_zone_2_temperature: 'sensor.demo_wine_zone_2_temperature',
       wine_zone_2_target: 'sensor.demo_wine_zone_2_target',
       wine_light: LIGHT,
+      ...(scenario === 'fault' ? { wine_error: 'sensor.demo_wine_error' } : {}),
       ...(scenario === 'readonly'
         ? {}
         : { wine_zone_1_climate: zoneClimate(1), wine_zone_2_climate: zoneClimate(2) }),
