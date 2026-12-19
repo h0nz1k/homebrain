@@ -1983,6 +1983,22 @@
           "issues": [237]
         }
       ]
+    },
+    {
+      "version": "2026.12.0-rc.2",
+      "tag": "v2026.12.0-rc.2",
+      "date": "2026-12-19",
+      "prerelease": true,
+      "summary": "Karta chladničky ve vinotéce je ve výchozím stavu tenký pruh s teplotami a stavem; plná karta se otevře po rozkliknutí.",
+      "entries": [
+        {
+          "type": "improved",
+          "module": "wine",
+          "text": "Karta chladničky je ve výchozím stavu tenký pruh s teplotami, plná karta se otevře po rozkliknutí.",
+          "pr": 242,
+          "issues": [241]
+        }
+      ]
     }
   ],
   "unreleased": { "entries": [] }
