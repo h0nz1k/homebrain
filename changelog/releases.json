@@ -1999,6 +1999,22 @@
           "issues": [241]
         }
       ]
+    },
+    {
+      "version": "2026.12.0-rc.3",
+      "tag": "v2026.12.0-rc.3",
+      "date": "2026-12-19",
+      "prerelease": true,
+      "summary": "Obrázek vinotéky odpovídá přístroji: horní zóna je menší a s červeným vínem, dolní větší s bílým.",
+      "entries": [
+        {
+          "type": "fixed",
+          "module": "wine",
+          "text": "Obrázek vinotéky odpovídá přístroji: horní zóna je menší a s červeným vínem, dolní větší s bílým.",
+          "pr": 245,
+          "issues": [244]
+        }
+      ]
     }
   ],
   "unreleased": { "entries": [] }
