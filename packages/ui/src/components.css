@@ -986,7 +986,7 @@ svg[data-hb-icon] :is(path, circle, line, polyline, polygon, rect, ellipse) {
   list-style: none;
 }
 .hb-toast {
-  --hb-toast-tone: var(--hb-ac);
+  overflow-wrap: anywhere;
   position: relative;
   box-sizing: border-box;
   display: flex;
@@ -997,16 +997,18 @@ svg[data-hb-icon] :is(path, circle, line, polyline, polygon, rect, ellipse) {
   padding: 8px 10px 8px 14px;
   border-radius: 16px;
   color: var(--hb-t1);
-  /* Zvýšená plocha: jemně tónovaná (akcent + text), ne čistě bílá ve světlém tématu. */
+  /* Zvýšená plocha: o stupeň nad kartou (--hb-s3, v tmavém motivu znatelně světlejší) a jemně
+     tónovaná barvou závažnosti; vlevo ji nese 4px proužek ve stínu, takže nemění rozložení. */
   background: color-mix(
     in srgb,
-    color-mix(in srgb, color-mix(in srgb, var(--hb-s1) 95%, var(--hb-ac)) 96%, var(--hb-t1)) 94%,
+    color-mix(in srgb, var(--hb-s3) 93%, var(--hb-tone)) 96%,
     transparent
   );
-  border: 1px solid var(--hb-edge-strong, color-mix(in srgb, var(--hb-t1) 12%, transparent));
+  border: 1px solid color-mix(in srgb, var(--hb-t1) 18%, transparent);
   -webkit-backdrop-filter: blur(24px) saturate(1.8);
   backdrop-filter: blur(24px) saturate(1.8);
   box-shadow:
+    inset 4px 0 0 var(--hb-tone),
     inset 0 1px 0 color-mix(in srgb, #fff 7%, transparent),
     0 1px 3px rgb(0 0 0 / 10%),
     0 6px 16px -4px rgb(0 0 0 / 16%),
@@ -1023,15 +1025,6 @@ svg[data-hb-icon] :is(path, circle, line, polyline, polygon, rect, ellipse) {
   padding-top: 11px;
   padding-bottom: 11px;
 }
-.hb-toast[data-kind='success'] {
-  --hb-toast-tone: var(--hb-ok);
-}
-.hb-toast[data-kind='error'] {
-  --hb-toast-tone: var(--hb-crit);
-}
-.hb-toast[data-kind='undo'] {
-  --hb-toast-tone: var(--hb-t2);
-}
 .hb-toast[data-state='closing'] {
   opacity: 0;
   transform: translateY(8px) scale(0.97);
@@ -1043,18 +1036,13 @@ svg[data-hb-icon] :is(path, circle, line, polyline, polygon, rect, ellipse) {
   width: 20px;
   height: 20px;
   border-radius: 50%;
-  color: var(--hb-s1);
-  background: var(--hb-toast-tone);
-}
-.hb-toast[data-kind='undo'] .hb-toast-icon {
-  color: var(--hb-s1);
-  background: var(--hb-t2);
+  color: var(--hb-on-tone);
+  background: var(--hb-tone);
 }
 .hb-toast[data-desc] .hb-toast-icon {
   margin-top: 0;
 }
-.hb-toast svg,
-.hb-save svg {
+.hb-toast svg {
   fill: none;
   stroke: currentColor;
   stroke-width: 2.4;
@@ -1062,14 +1050,29 @@ svg[data-hb-icon] :is(path, circle, line, polyline, polygon, rect, ellipse) {
   stroke-linejoin: round;
 }
 .hb-toast-icon svg {
-  width: 13px;
-  height: 13px;
-  stroke-width: 3;
+  width: 16px;
+  height: 16px;
 }
-.hb-toast[data-kind='undo'] .hb-toast-icon svg {
-  width: 12px;
-  height: 12px;
-  stroke-width: 3;
+.hb-notice-label,
+.hb-inline-icon {
+  color: color-mix(in srgb, var(--hb-tone) 68%, var(--hb-t1));
+}
+.hb-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--hb-sp-2);
+  min-width: 0;
+  color: var(--hb-t1);
+  overflow-wrap: anywhere;
+}
+.hb-inline-icon {
+  display: flex;
+}
+.hb-inline .hb-toast-msg {
+  font-size: 13px;
+}
+.hb-callout-body {
+  overflow-wrap: anywhere;
 }
 .hb-toast-body {
   flex: 1;
@@ -1084,6 +1087,7 @@ svg[data-hb-icon] :is(path, circle, line, polyline, polygon, rect, ellipse) {
   font-variant-numeric: tabular-nums;
 }
 .hb-toast-desc {
+  display: block;
   margin: 1px 0 0;
   color: var(--hb-t2);
   font-size: 13px;
@@ -1095,13 +1099,9 @@ svg[data-hb-icon] :is(path, circle, line, polyline, polygon, rect, ellipse) {
   border: 0;
   font: inherit;
   cursor: pointer;
-  transition:
-    background var(--hb-dur-fast, 120ms) ease,
-    color var(--hb-dur-fast, 120ms) ease,
-    opacity var(--hb-dur-fast, 120ms) ease;
+  transition: opacity var(--hb-dur-fast, 120ms) ease;
 }
-.hb-toast[data-desc] .hb-toast-action,
-.hb-toast[data-desc] .hb-toast-close {
+.hb-toast[data-desc] .hb-toast-action {
   align-self: center;
 }
 /* Akce = akcentové textové tlačítko (výrazné „Vrátit“), jemný podklad až při najetí. */
@@ -1115,7 +1115,8 @@ svg[data-hb-icon] :is(path, circle, line, polyline, polygon, rect, ellipse) {
   font-size: 14px;
   font-weight: 650;
   letter-spacing: 0.005em;
-  white-space: nowrap;
+  max-width: 45%;
+  overflow-wrap: anywhere;
 }
 .hb-toast-action:hover {
   background: color-mix(in srgb, var(--hb-ac) 14%, transparent);
@@ -1127,35 +1128,41 @@ svg[data-hb-icon] :is(path, circle, line, polyline, polygon, rect, ellipse) {
 .hb-toast[data-kind='error'] .hb-toast-action:hover {
   background: color-mix(in srgb, var(--hb-crit) 26%, transparent);
 }
-/* Křížek plave v rohu (mimo tok obsahu) – žádná mrtvá mezera vpravo. */
+/* Křížek sedí vpravo nahoře uvnitř oznámení, až za akcí. Tlačítko je dotyková plocha 44×44;
+   záporné okraje ji drží mimo rozměry řádku a viditelný kroužek (24px) kreslí ::before. */
 .hb-toast-close {
-  position: absolute;
-  top: -7px;
-  left: -7px;
+  position: relative;
   display: grid;
   place-items: center;
-  width: 22px;
-  height: 22px;
+  align-self: flex-start;
+  width: 44px;
+  height: 44px;
+  margin: -7px -10px -7px -8px;
   padding: 0;
   border-radius: 50%;
-  color: var(--hb-t2);
-  background: var(--hb-s1);
-  box-shadow:
-    0 0 0 1px color-mix(in srgb, var(--hb-t1) 14%, transparent),
-    0 2px 6px rgb(0 0 0 / 18%);
+  color: var(--hb-t1);
+  background: transparent;
 }
-.hb-toast-close::after {
+.hb-toast[data-desc] .hb-toast-close {
+  margin-top: -12px;
+  margin-bottom: -12px;
+}
+.hb-toast-close::before {
   content: '';
   position: absolute;
-  inset: -11px;
+  inset: 10px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--hb-t1) 14%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--hb-t1) 24%, transparent);
 }
 .hb-toast-close svg {
-  width: 11px;
-  height: 11px;
+  position: relative;
+  width: 12px;
+  height: 12px;
   stroke-width: 2.6;
 }
-.hb-toast-close:hover {
-  color: var(--hb-t1);
+.hb-toast-close:hover::before {
+  background: color-mix(in srgb, var(--hb-t1) 22%, transparent);
 }
 /* Zavírací křížek jen při najetí / fokusu (myš); na dotyku jen u chyb a „Vrátit“. */
 @media (hover: hover) {
@@ -1173,10 +1180,13 @@ svg[data-hb-icon] :is(path, circle, line, polyline, polygon, rect, ellipse) {
   }
 }
 .hb-toast-action:focus-visible,
-.hb-toast-close:focus-visible,
+.hb-toast-close:focus-visible::before,
 .hb-save-retry:focus-visible {
   outline: 2px solid var(--hb-ac);
   outline-offset: 2px;
+}
+.hb-toast-close:focus-visible {
+  outline: none;
 }
 .hb-toast-track {
   position: absolute;
@@ -1271,7 +1281,6 @@ svg[data-hb-icon] :is(path, circle, line, polyline, polygon, rect, ellipse) {
   color: var(--hb-t2);
   font-size: 13px;
   font-weight: 500;
-  transition: color var(--hb-dur-base, 200ms) ease;
 }
 .hb-save[data-status='idle'] {
   min-height: 0;
@@ -1279,17 +1288,6 @@ svg[data-hb-icon] :is(path, circle, line, polyline, polygon, rect, ellipse) {
 .hb-save[data-status='saved'] {
   color: var(--hb-ok);
   animation: hb-save-in var(--hb-dur-base, 200ms) var(--hb-ease-out, ease-out);
-}
-.hb-save[data-status='error'] {
-  color: var(--hb-crit);
-}
-.hb-save-spinner {
-  width: 12px;
-  height: 12px;
-  border: 2px solid color-mix(in srgb, currentColor 25%, transparent);
-  border-top-color: currentColor;
-  border-radius: 50%;
-  animation: hb-spin 0.8s linear infinite;
 }
 .hb-save-retry {
   padding: 0;
@@ -1316,13 +1314,16 @@ svg[data-hb-icon] :is(path, circle, line, polyline, polygon, rect, ellipse) {
 @media (prefers-reduced-motion: reduce) {
   .hb-toast,
   .hb-save,
-  .hb-save-spinner {
+  .hb-toast-action,
+  .hb-toast-close {
     animation: none !important;
     transition: none !important;
   }
+  .hb-toast-track {
+    display: none;
+  }
   .hb-toast-progress {
     animation: none !important;
-    transform: scaleX(0.5);
   }
 }
 
@@ -2707,6 +2708,8 @@ button.hb-cell-main:focus-visible {
   padding: var(--hb-sp-3) var(--hb-sp-4);
   border-radius: var(--hb-radius-md);
   background: color-mix(in srgb, var(--hb-tone) 10%, var(--hb-s1));
+  /* Every tone carries the same hairline in its own colour, so no severity looks heavier. */
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--hb-tone) 28%, transparent);
   color: var(--hb-t1);
   font-size: 14px;
   line-height: 1.45;

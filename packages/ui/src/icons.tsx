@@ -87,6 +87,13 @@ const PATHS = {
       <circle cx="12" cy="16.9" r=".6" fill="currentColor" />
     </>
   ),
+  // Critical: an octagon with a cross, so it differs from `alert` by shape and not only by colour.
+  critical: (
+    <>
+      <path d="M8.3 3.5h7.4l4.8 4.8v7.4l-4.8 4.8H8.3l-4.8-4.8V8.3z" />
+      <path d="m9.4 9.4 5.2 5.2m0-5.2-5.2 5.2" />
+    </>
+  ),
   sun: (
     <>
       <circle cx="12" cy="12" r="3.75" />

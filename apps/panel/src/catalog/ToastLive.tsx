@@ -1,4 +1,4 @@
-import { toast } from '@homebrain/ui';
+import { notify, toast } from '@homebrain/ui';
 
 /** Sekce „Oznámení naživo“: spouští skutečný toast do <Toaster /> katalogu. */
 export function ToastLive() {
@@ -7,7 +7,7 @@ export function ToastLive() {
       <h2 id="toast-live-h">Oznámení naživo</h2>
       <p className="cat-summary">
         Spouští skutečný <code>toast</code> → <code>&lt;Toaster /&gt;</code> (max 3, pauza při
-        najetí myší, Esc/Tab dosáhne na akce).
+        najetí myší, při dotyku a při zaměření klávesou Tab).
       </p>
       <div className="cat-row">
         <button type="button" className="cat-btn" onClick={() => toast.success('Uloženo')}>
@@ -30,6 +30,20 @@ export function ToastLive() {
           onClick={() => toast.info('Import dokončen', { description: 'Přidáno 12 vín' })}
         >
           toast.info
+        </button>
+        <button
+          type="button"
+          className="cat-btn"
+          onClick={() =>
+            notify.show({
+              placement: 'toast',
+              severity: 'warn',
+              title: 'Část dat se nepřenesla',
+              dedupeKey: 'import',
+            })
+          }
+        >
+          notify.show · Upozornění
         </button>
         <button
           type="button"

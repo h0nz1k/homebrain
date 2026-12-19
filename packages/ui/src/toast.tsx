@@ -1,5 +1,18 @@
-import { useSyncExternalStore } from 'react';
-import type { CSSProperties, ReactNode } from 'react';
+import { useRef, useSyncExternalStore } from 'react';
+import type { CSSProperties } from 'react';
+import {
+  announcement,
+  NotificationContent,
+  tones,
+  type NotificationMessage,
+  type NotificationSeverity,
+  type ToastAction,
+} from './notification-content.js';
+export type {
+  NotificationMessage,
+  NotificationSeverity,
+  ToastAction,
+} from './notification-content.js';
 
 /**
  * Jednotný systém oznámení HomeBrainu (toast / snackbar).
@@ -13,14 +26,20 @@ import type { CSSProperties, ReactNode } from 'react';
  *   `assertive`. Regiony záměrně nemají role status/alert – stránka (a testy modulů) tak
  *   nemají navíc prázdné `alert` prvky.
  */
-export type ToastKind = 'success' | 'error' | 'info' | 'undo';
-
-export interface ToastAction {
-  label: string;
-  onAction: () => void;
-}
+export type ToastKind = 'success' | 'error' | 'info' | 'undo' | 'warn';
+const severityOf = {
+  success: 'ok',
+  error: 'crit',
+  undo: 'info',
+  info: 'info',
+  warn: 'warn',
+} as const;
+export type ToastCloseReason = 'action' | 'expired' | 'dismissed' | 'evicted' | 'replaced';
 
 export interface ToastOptions {
+  dedupeKey?: string;
+  /** Called once when the action window ends, before any exit animation finishes. */
+  onClose?: (reason: ToastCloseReason) => void;
   /** Stejné id nahradí existující oznámení místo přidání dalšího. */
   id?: string;
   description?: string;
@@ -29,7 +48,7 @@ export interface ToastOptions {
   action?: ToastAction;
 }
 
-export interface ToastRecord {
+export interface ToastRecord extends Pick<ToastOptions, 'dedupeKey' | 'onClose'> {
   id: string;
   kind: ToastKind;
   message: string;
@@ -64,6 +83,7 @@ function defaultDuration(kind: ToastKind): number {
   return kind === 'error' || kind === 'undo' ? TOAST_LONG_DURATION_MS : TOAST_DURATION_MS;
 }
 
+/** One queue per host. Only toast records have a lifetime, in-flow notices only use announce. */
 export function createToastStore() {
   let snapshot: ToastSnapshot = {
     toasts: [],
@@ -79,6 +99,32 @@ export function createToastStore() {
     snapshot = { ...snapshot, ...next };
     listeners.forEach((listener) => listener());
   };
+  // Serialize both live regions. React may batch a burst of writes into a single render.
+  const pending = new Map<string, { severity: NotificationSeverity; text: string }>();
+  let currentKey: string | undefined;
+  let speaking: ReturnType<typeof setTimeout> | undefined;
+  function publish() {
+    speaking = undefined;
+    currentKey = undefined;
+    const entry = pending.entries().next().value;
+    if (!entry) return;
+    const [key, { severity, text }] = entry;
+    currentKey = key;
+    pending.delete(key);
+    const channel = severity === 'crit' ? 'assertive' : 'polite';
+    speaking = setTimeout(publish, 500);
+    emit({ [channel]: { text, n: snapshot[channel].n + 1 } });
+  }
+  function announce(key: string, severity: NotificationSeverity, text: string) {
+    const channel = severity === 'crit' ? 'assertive' : 'polite';
+    if (currentKey === key && snapshot[channel].text === text) return;
+    const message = { severity, text };
+    pending.set(key, message);
+    if (!speaking) publish();
+    return () => {
+      if (pending.get(key) === message) pending.delete(key);
+    };
+  }
   const patch = (id: string, change: Partial<ToastRecord>) =>
     emit({ toasts: snapshot.toasts.map((t) => (t.id === id ? { ...t, ...change } : t)) });
 
@@ -87,23 +133,28 @@ export function createToastStore() {
     if (timer?.handle) clearTimeout(timer.handle);
     timers.delete(id);
   };
-  const arm = (id: string, ms: number) => {
+  const arm = (id: string, ms: number, paused = false) => {
     clearTimer(id);
     if (ms <= 0) return;
     timers.set(id, {
-      handle: setTimeout(() => dismiss(id), ms),
+      handle: paused ? null : setTimeout(() => dismiss(id, 'expired'), ms),
       remaining: ms,
       startedAt: Date.now(),
     });
   };
 
-  function dismiss(id?: string) {
+  function dismiss(id?: string, reason: ToastCloseReason = 'dismissed') {
     const targets = snapshot.toasts.filter(
       (t) => t.state === 'open' && (id === undefined || t.id === id),
     );
     if (!targets.length) return;
+    const instant =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     for (const t of targets) {
+      pending.delete(t.dedupeKey ?? t.id);
       clearTimer(t.id);
+      if (instant) continue;
       exits.set(
         t.id,
         setTimeout(() => {
@@ -114,44 +165,74 @@ export function createToastStore() {
     }
     const ids = new Set(targets.map((t) => t.id));
     emit({
-      toasts: snapshot.toasts.map((t) =>
-        ids.has(t.id) ? { ...t, state: 'closing' as const, paused: false } : t,
-      ),
+      toasts: instant
+        ? snapshot.toasts.filter((t) => !ids.has(t.id))
+        : snapshot.toasts.map((t) =>
+            ids.has(t.id) ? { ...t, state: 'closing' as const, paused: false } : t,
+          ),
     });
+    for (const target of targets) target.onClose?.(reason);
   }
 
   function show(kind: ToastKind, message: string, options: ToastOptions = {}): string {
-    const id = options.id ?? `t${++seq}`;
+    const { dedupeKey, onClose } = options;
+    const existing =
+      snapshot.toasts.find((t) => t.id === options.id) ??
+      snapshot.toasts.find((t) => dedupeKey !== undefined && t.dedupeKey === dedupeKey);
+    let id = existing?.id ?? options.id;
+    while (!id || (!existing && snapshot.toasts.some((t) => t.id === id))) id = `t${++seq}`;
     const duration = options.duration ?? defaultDuration(kind);
-    const announce =
-      kind === 'error'
-        ? { assertive: { text: message, n: snapshot.assertive.n + 1 } }
-        : { polite: { text: message, n: snapshot.polite.n + 1 } };
     const exit = exits.get(id);
     if (exit) {
       clearTimeout(exit);
       exits.delete(id);
     }
-    const existing = snapshot.toasts.find((t) => t.id === id);
+    const paused = !!existing?.paused && duration > 0;
+    let activated = false;
+    const action = options.action && {
+      label: options.action.label,
+      onAction() {
+        const current = () =>
+          snapshot.toasts.some((t) => t.action === action && t.state === 'open');
+        if (activated || !current()) return;
+        activated = true;
+        // Undo handlers must run before close observers (deferred writes), and may replace this id.
+        try {
+          options.action?.onAction();
+        } finally {
+          if (current()) dismiss(id, 'action');
+        }
+      },
+    };
     const record: ToastRecord = {
       id,
       kind,
       message,
       ...(options.description !== undefined && { description: options.description }),
-      ...(options.action && { action: options.action }),
+      action,
+      dedupeKey,
+      onClose: onClose && ((reason) => onClose(activated ? 'action' : reason)),
       duration,
       version: (existing?.version ?? 0) + 1,
       state: 'open',
-      paused: false,
+      paused,
     };
     const toasts = existing
       ? snapshot.toasts.map((t) => (t.id === id ? record : t))
       : [...snapshot.toasts, record];
-    emit({ toasts, ...announce });
-    arm(id, duration);
+    if (existing) pending.delete(existing.dedupeKey ?? id);
+    arm(id, duration, paused);
+    emit({ toasts });
+    const severity = severityOf[kind];
+    announce(
+      dedupeKey ?? id,
+      severity,
+      announcement({ severity, title: message, description: options.description, action }),
+    );
+    if (existing?.state === 'open') existing.onClose?.('replaced');
     const open = snapshot.toasts.filter((t) => t.state === 'open');
     if (open.length > TOAST_MAX_VISIBLE)
-      open.slice(0, open.length - TOAST_MAX_VISIBLE).forEach((t) => dismiss(t.id));
+      open.slice(0, open.length - TOAST_MAX_VISIBLE).forEach((t) => dismiss(t.id, 'evicted'));
     return id;
   }
 
@@ -164,7 +245,8 @@ export function createToastStore() {
     },
     getSnapshot: () => snapshot,
     show,
-    dismiss,
+    announce,
+    dismiss: (id?: string) => dismiss(id),
     /** Pozastaví odpočet (hover / fokus). */
     pause(id: string) {
       const timer = timers.get(id);
@@ -189,6 +271,10 @@ export function createToastStore() {
     reset() {
       timers.forEach((t) => t.handle && clearTimeout(t.handle));
       exits.forEach((handle) => clearTimeout(handle));
+      clearTimeout(speaking);
+      speaking = undefined;
+      currentKey = undefined;
+      pending.clear();
       timers.clear();
       exits.clear();
       emit({ toasts: [], polite: { text: '', n: 0 }, assertive: { text: '', n: 0 } });
@@ -233,32 +319,19 @@ function bindToast(store: ToastStore): ToastFn {
 
 export const toast: ToastFn = bindToast(toastStore);
 
+/** Imperative results only. Undo runs solely on activation. Use onClose for expiry or dismissal. */
+export const notify = {
+  show(message: NotificationMessage & ToastOptions & { placement: 'toast' }) {
+    return toastStore.show(tones[message.severity].kind, message.title, message);
+  },
+  undo: toast.undo,
+  dismiss: toast.dismiss,
+};
+
 /** Hook varianta pro komponenty; vrací stejné API jako `toast`. */
 export function useToast(): ToastFn {
   return toast;
 }
-
-const icons: Record<ToastKind, ReactNode> = {
-  success: <path d="M5 12.5l4.2 4.2L19 7" />,
-  error: (
-    <>
-      <path d="M12 6.5v6.5" />
-      <path d="M12 17.5v.1" />
-    </>
-  ),
-  info: (
-    <>
-      <path d="M12 11v6.5" />
-      <path d="M12 6.5v.1" />
-    </>
-  ),
-  undo: (
-    <>
-      <path d="M9 7L5 11l4 4" />
-      <path d="M5.5 11H14a5 5 0 010 10h-2" />
-    </>
-  ),
-};
 
 export interface ToastCardProps {
   kind: ToastKind;
@@ -267,6 +340,7 @@ export interface ToastCardProps {
   action?: ToastAction;
   /** Ms – délka ukazatele průběhu u `undo`. */
   duration?: number;
+  version?: number;
   paused?: boolean;
   closing?: boolean;
   /** Statický náhled v katalogu (bez animací, průběh zastavený v polovině). */
@@ -283,6 +357,7 @@ export function ToastCard({
   description,
   action,
   duration = TOAST_LONG_DURATION_MS,
+  version,
   paused,
   closing,
   preview,
@@ -290,45 +365,46 @@ export function ToastCard({
   onPause,
   onResume,
 }: ToastCardProps) {
+  const holds = useRef(new Set<string>());
+  function hold(reason: string, active: boolean) {
+    if (active) holds.current.add(reason);
+    else holds.current.delete(reason);
+    if (holds.current.size) onPause?.();
+    else onResume?.();
+  }
+  const severity = severityOf[kind];
   return (
     <div
       className="hb-toast"
       data-kind={kind}
+      data-tone={tones[severity].tone}
+      inert={closing}
       data-state={closing ? 'closing' : 'open'}
       data-paused={paused || undefined}
       data-preview={preview || undefined}
       data-desc={description ? '' : undefined}
       data-testid="hb-toast"
-      onMouseEnter={onPause}
-      onMouseLeave={onResume}
-      onFocus={onPause}
-      onBlur={onResume}
+      onMouseEnter={() => hold('mouse', true)}
+      onMouseLeave={() => hold('mouse', false)}
+      onTouchStart={() => hold('touch', true)}
+      onTouchEnd={() => hold('touch', false)}
+      onTouchCancel={() => hold('touch', false)}
+      onFocus={() => hold('focus', true)}
+      onBlur={() => hold('focus', false)}
       style={{ '--hb-toast-d': `${duration}ms` } as CSSProperties}
     >
-      <span className="hb-toast-icon" aria-hidden="true">
-        <svg viewBox="0 0 24 24" width="13" height="13" focusable="false">
-          {icons[kind]}
-        </svg>
-      </span>
-      <div className="hb-toast-body">
-        <p className="hb-toast-msg">{message}</p>
-        {description && <p className="hb-toast-desc">{description}</p>}
-      </div>
-      {action && (
-        <button
-          type="button"
-          className="hb-toast-action"
-          onClick={() => {
-            action.onAction();
-            onDismiss?.();
-          }}
-        >
-          {action.label}
-        </button>
-      )}
+      <NotificationContent
+        placement="toast"
+        preview={preview}
+        severity={severity}
+        title={message}
+        description={description}
+        action={action}
+      />
       <button
         type="button"
         className="hb-toast-close"
+        disabled={preview}
         aria-label="Zavřít oznámení"
         onClick={onDismiss}
       >
@@ -338,7 +414,7 @@ export function ToastCard({
       </button>
       {kind === 'undo' && duration > 0 && (
         <span className="hb-toast-track" aria-hidden="true">
-          <span className="hb-toast-progress" />
+          <span key={version} className="hb-toast-progress" />
         </span>
       )}
     </div>
@@ -354,9 +430,10 @@ export function Toaster({ store = toastStore }: { store?: ToastStore }) {
         <section className="hb-toast-stack" aria-label="Oznámení">
           <ol>
             {snap.toasts.map((t) => (
-              <li key={`${t.id}:${t.version}`}>
+              <li key={t.id}>
                 <ToastCard
                   kind={t.kind}
+                  version={t.version}
                   message={t.message}
                   {...(t.description !== undefined && { description: t.description })}
                   {...(t.action && { action: t.action })}
