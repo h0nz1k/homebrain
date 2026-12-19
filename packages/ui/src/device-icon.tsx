@@ -1436,20 +1436,20 @@ function Dehumidifier({ simple, gradId, active = false }: DeviceProps): ReactEle
 
 /** Bottle rows of the wine cooler: [row centre y, zone] per shelf, both details. */
 const WINE_ROWS: Record<'full' | 'simple', ReadonlyArray<readonly [number, 'top' | 'bottom']>> = {
-  // Upper zone 4 shelves, lower zone 3 (the real appliance: ~49 / ~28 bottles).
+  // As in the real appliance: the smaller upper zone (zone 1, ~28 bottles) under the display,
+  // the larger lower zone (zone 2, ~49 bottles) below the divider.
   full: [
-    [14.6, 'top'],
-    [20.6, 'top'],
-    [26.6, 'top'],
-    [32.6, 'top'],
-    [42.8, 'bottom'],
-    [47.8, 'bottom'],
-    [52.8, 'bottom'],
+    [14.8, 'top'],
+    [20.8, 'top'],
+    [32, 'bottom'],
+    [38, 'bottom'],
+    [44, 'bottom'],
+    [50, 'bottom'],
   ],
   simple: [
-    [16, 'top'],
-    [27.5, 'top'],
-    [46.5, 'bottom'],
+    [14.5, 'top'],
+    [32, 'bottom'],
+    [45.5, 'bottom'],
   ],
 };
 
@@ -1457,8 +1457,8 @@ function WineCooler({ simple, gradId, active = false }: DeviceProps): ReactEleme
   // Freestanding two-zone wine cooler: tall black body, full glass door with a black frame
   // (hinges right, integrated handle left), a small display on the glass at the top, wooden
   // shelves with bottles lying neck-forward (seen as round necks), a divider between the
-  // larger upper and the smaller lower zone. Running = interior LED light on: warm glow
-  // behind the glass, white-wine reflections up (zone 1), red down (zone 2), a soft halo round the
+  // smaller upper and the larger lower zone. Running = interior LED light on: warm glow
+  // behind the glass, red-wine reflections up (zone 1), white down (zone 2), a soft halo round the
   // door. Off = dark glass, bottles as silhouettes. The light layer is always drawn and only
   // faded (inline opacity + CSS transition in components.css, off under reduced motion), so
   // switching the light reads as a smooth change, not a swap.
@@ -1470,7 +1470,7 @@ function WineCooler({ simple, gradId, active = false }: DeviceProps): ReactEleme
   const xs = simple ? [24.5, 32, 39.5] : [23.2, 29.4, 35.6, 41.8];
   const r = simple ? 3.2 : 2.3;
   const shelf = simple ? 1.6 : 0.9;
-  const divider = simple ? { y: 36, h: 3 } : { y: 37.4, h: 2 };
+  const divider = simple ? { y: 20.6, h: 3 } : { y: 24.8, h: 2 };
   return (
     <>
       <defs>
@@ -1563,7 +1563,7 @@ function WineCooler({ simple, gradId, active = false }: DeviceProps): ReactEleme
               cx={cx}
               cy={cy}
               r={r}
-              fill={zone === 'top' ? C.wineWhite : C.wineRed}
+              fill={zone === 'top' ? C.wineRed : C.wineWhite}
             />
           )),
         )}

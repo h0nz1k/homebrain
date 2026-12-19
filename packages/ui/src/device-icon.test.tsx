@@ -428,15 +428,21 @@ describe('DeviceIcon — state prop', () => {
       expect(light.getAttribute('data-light')).toBe('on');
       expect((light as SVGGElement).style.opacity).toBe('1');
       expect(light.getAttribute('class')).toBe('hb-dev-light');
-      // as in the appliance: white wine in the upper zone (zone 1), red in the lower (zone 2)
+      // as in the appliance: red wine in the smaller upper zone (zone 1), white in the lower (zone 2)
       for (const [zone, token] of [
-        ['top', '--hb-dev-wine-white'],
-        ['bottom', '--hb-dev-wine-red'],
+        ['top', '--hb-dev-wine-red'],
+        ['bottom', '--hb-dev-wine-white'],
       ]) {
         const bottles = [...light.querySelectorAll(`[data-bottle="${zone}"]`)];
         expect(bottles.length).toBeGreaterThan(0);
         for (const bottle of bottles) expect(bottle.getAttribute('fill')).toContain(token);
       }
+      // the upper zone is the smaller one: fewer bottles, divider above the middle of the glass
+      const top = light.querySelectorAll('[data-bottle="top"]').length;
+      expect(top).toBeLessThan(light.querySelectorAll('[data-bottle="bottom"]').length);
+      const glass = svg.querySelector('[data-glass]')!;
+      const mid = Number(glass.getAttribute('y')) + Number(glass.getAttribute('height')) / 2;
+      expect(Number(svg.querySelector('[data-divider]')!.getAttribute('y'))).toBeLessThan(mid);
       expect(light.innerHTML).toContain('--hb-dev-glow');
       // a lit interior is not an animation
       expect(svg.getAttribute('data-animated')).toBeNull();
