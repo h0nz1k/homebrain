@@ -4,6 +4,14 @@
 
 ## Nevydáno
 
+## 2026.12.0-rc.2 · 2026-12-19
+
+Karta chladničky ve vinotéce je ve výchozím stavu tenký pruh s teplotami a stavem; plná karta se otevře po rozkliknutí.
+
+### Vylepšené
+
+- Víno: Karta chladničky je ve výchozím stavu tenký pruh s teplotami, plná karta se otevře po rozkliknutí. ([#242](https://github.com/h0nz1k/homebrain/pull/242), [#241](https://github.com/h0nz1k/homebrain/issues/241))
+
 ## 2026.12.0-rc.1 · 2026-12-18
 
 První vydání s kalendářním číslováním: stránka s historií vydání v panelu a nová karta chladničky na víno.
