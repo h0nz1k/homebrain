@@ -417,3 +417,198 @@ it('dotykové plochy dialogu: značka cíle na škále i „Vypnout“ mají asp
   expect(document.querySelector('.wine-scale-target')).toBeTruthy();
   expect(document.querySelector('.wine-light-tile-pill')).toBeTruthy();
 });
+
+/* ---------- collapsed strip (default state) ---------- */
+const stripEl = () => el('wine-cooler-strip');
+const label = (id: string) =>
+  (screen.getByTestId(id).getAttribute('aria-label') ?? '').replace(/\u00a0/g, ' ');
+const signal = (id: string) => ({ id, title: `Upozornění ${id}`, context: 'kontext' });
+
+it('výchozí stav je sbalený pruh; klik rozbalí plnou kartu a další ji sbalí', () => {
+  mount(FULL, states(), { expand: false });
+  const strip = stripEl();
+  expect(strip.tagName).toBe('BUTTON');
+  expect(strip.getAttribute('type')).toBe('button');
+  expect(strip.getAttribute('aria-expanded')).toBe('false');
+  // The controlled region exists but is hidden and empty: nothing of the full card is in the DOM.
+  const region = document.getElementById(strip.getAttribute('aria-controls')!)!;
+  expect(region.hidden).toBe(true);
+  expect(region.childElementCount).toBe(0);
+  expect(body()).toBeNull();
+  for (const id of ['wine-zone-1-open', 'wine-cooler-light-switch', 'wine-zone-1-temp'])
+    expect(screen.queryByTestId(id)).toBeNull();
+  // Zone names are the short form of the labels from the data, values as HA reports them.
+  expect(text('wine-strip-zone-z1')).toBe('Horní11,8 °C');
+  expect(text('wine-strip-zone-z2')).toBe('Dolní15,6 °C');
+  expect(label('wine-cooler-strip')).toBe(
+    'Chladnička na víno: horní 11,8 °C, dolní 15,6 °C, v pořádku. Rozbalit.',
+  );
+  fireEvent.click(strip);
+  expect(strip.getAttribute('aria-expanded')).toBe('true');
+  expect(region.hidden).toBe(false);
+  expect(body()).toBeTruthy();
+  expect(region.contains(body())).toBe(true);
+  expect(text('wine-zone-1-temp')).toBe('11,8 °C');
+  expect(label('wine-cooler-strip')).toMatch(/v pořádku\. Sbalit\.$/);
+  // The name is in the strip only – the expanded card does not repeat it.
+  expect(body()!.querySelector('.wine-cooler-head')!.textContent).toBe('V pořádku');
+  fireEvent.click(strip);
+  expect(strip.getAttribute('aria-expanded')).toBe('false');
+  expect(body()).toBeNull();
+});
+
+it('pruh je nativní tlačítko: fokus a aktivace z klávesnice přepínají', () => {
+  mount(FULL, states(), { expand: false });
+  const strip = stripEl();
+  strip.focus();
+  expect(document.activeElement).toBe(strip);
+  expect(strip.disabled).toBe(false);
+  // Enter / Space on a native <button> arrive as a click (the browser part is covered by e2e).
+  act(() => strip.click());
+  expect(strip.getAttribute('aria-expanded')).toBe('true');
+  act(() => strip.click());
+  expect(strip.getAttribute('aria-expanded')).toBe('false');
+  expect(document.activeElement).toBe(strip);
+});
+
+it('pruh: v pořádku jen ikona; Pozor, Mimo rozsah a Chyba ikona se slovem', () => {
+  mount(FULL, states(), { expand: false });
+  const state = () => screen.getByTestId('wine-strip-state');
+  expect(state().getAttribute('data-tone')).toBe('ok');
+  expect(state().querySelector('svg')).toBeTruthy();
+  expect(state().textContent).toBe('');
+  expect(label('wine-strip-state')).toBe('V pořádku');
+  expect(screen.getByTestId('wine-cellar-chip').getAttribute('data-tone')).toBe('ok');
+  expect(stripEl().querySelector('.wine-strip-zl svg')).toBeNull();
+  cleanup();
+  // Zone 1 is 2.2 °C off its target → „Pozor“; the zone itself carries an icon, zone 2 does not.
+  mount(FULL, states(14), { expand: false });
+  expect(state().textContent).toBe('Pozor');
+  expect(state().getAttribute('data-tone')).toBe('warn');
+  expect(state().querySelector('svg')).toBeTruthy();
+  expect(screen.getByTestId('wine-strip-zone-z1').querySelector('svg')).toBeTruthy();
+  expect(screen.getByTestId('wine-strip-zone-z2').querySelector('svg')).toBeNull();
+  expect(label('wine-cooler-strip')).toContain('horní 11,8 °C (pozor), dolní 15,6 °C, pozor.');
+  cleanup();
+  mount(FULL, states(16), { expand: false });
+  expect(state().textContent).toBe('Mimo rozsah');
+  expect(state().getAttribute('data-tone')).toBe('crit');
+  expect(screen.getByTestId('wine-cellar-chip').getAttribute('data-tone')).toBe('crit');
+  cleanup();
+  // Appliance error: short word in the strip, the code in its name and in the expanded card.
+  mount(
+    { ...FULL, wine_error: 'sensor.demo_wine_error' },
+    { ...states(), 'sensor.demo_wine_error': entity('sensor.demo_wine_error', 'E5') },
+    { expand: false },
+  );
+  expect(state().textContent).toBe('Chyba');
+  expect(label('wine-strip-state')).toBe('Chyba: E5');
+  expect(state().getAttribute('title')).toBe('Chyba: E5');
+  expect(label('wine-cooler-strip')).toContain('chyba: E5. Rozbalit.');
+  toggle();
+  expect(body()!.textContent).toContain('Chyba: E5');
+});
+
+it('pruh: zastaralá data nejsou zelený stav', () => {
+  const old = new Date(Date.now() - 3 * 3600_000).toISOString();
+  const stale = states();
+  for (const id of ['sensor.demo_wine_zone_1_temperature', 'sensor.demo_wine_zone_2_temperature'])
+    stale[id] = { ...stale[id]!, last_updated: old };
+  mount(FULL, stale, { expand: false });
+  const state = screen.getByTestId('wine-strip-state');
+  expect(state.textContent).toBe('Zastaralé');
+  expect(state.getAttribute('data-tone')).toBe('neutral');
+  toggle();
+  expect(body()!.textContent).toContain('V pořádku · zastaralé');
+});
+
+it('pruh nenakonfigurované chladničky; rozbalení ukáže nápovědu', () => {
+  mount({}, {}, { expand: false });
+  const strip = stripEl();
+  expect(strip.textContent).toBe('Chladnička nenakonfigurována');
+  expect(strip.querySelector('svg[data-kind="wine-cooler"]')).toBeTruthy();
+  expect(screen.queryByTestId('wine-strip-state')).toBeNull();
+  expect(label('wine-cooler-strip')).toBe('Chladnička na víno: nenakonfigurována. Rozbalit.');
+  expect(screen.getByTestId('wine-cellar-chip').getAttribute('data-tone')).toBe('neutral');
+  expect(screen.queryByTestId('wine-cooler-unconfigured')).toBeNull();
+  toggle();
+  expect(text('wine-cooler-unconfigured')).toContain('není připojená');
+  expect(body()!.textContent).toContain('Nenakonfigurováno');
+});
+
+it('pruh: odznak s počtem upozornění, samotná upozornění až po rozbalení', () => {
+  mount(FULL, states(), { expand: false });
+  expect(screen.queryByTestId('wine-strip-signals')).toBeNull();
+  cleanup();
+  mount(FULL, states(), {
+    expand: false,
+    signals: [signal('a'), signal('b')] as unknown as Signals,
+  });
+  const badge = screen.getByTestId('wine-strip-signals');
+  expect(badge.textContent).toBe('2');
+  expect(badge.getAttribute('aria-label')).toBe('2 upozornění');
+  expect(badge.querySelector('svg')).toBeTruthy();
+  expect(label('wine-cooler-strip')).toContain('v pořádku, 2 upozornění. Rozbalit.');
+  expect(screen.queryByTestId('wine-signals')).toBeNull();
+  toggle();
+  expect(text('wine-signals')).toContain('Upozornění a');
+  expect(screen.getByTestId('wine-strip-signals')).toBeTruthy();
+});
+
+it('pruh: malá ilustrace svítí podle stavu světla z HA', () => {
+  const view = mount(FULL, states(12, 16, 'on'), { expand: false });
+  const art = () => stripEl().querySelector('.wine-strip-art')!;
+  const icon = () => art().querySelector('svg[data-kind="wine-cooler"]')!;
+  // Size 32 → the simplified drawing of the DeviceIcon.
+  expect(icon().getAttribute('width')).toBe('32');
+  expect(icon().getAttribute('data-detail')).toBe('simple');
+  expect(lit(stripEl())).toBe('on');
+  expect(art().hasAttribute('data-lit')).toBe(true);
+  view.update(states(12, 16, 'off'));
+  expect(lit(stripEl())).toBe('off');
+  expect(art().hasAttribute('data-lit')).toBe(false);
+  // An unavailable light is not shown as lit.
+  view.update({ ...states(), [LIGHT]: entity(LIGHT, 'unavailable') });
+  expect(lit(stripEl())).toBe('off');
+});
+
+it('varování po světle sbalením nezmizí a „Vrátit“ funguje i pod pruhem', async () => {
+  const view = mount();
+  fireEvent.click(el('wine-cooler-light-switch'));
+  await view.ok();
+  // Collapsed while the appliance is still reacting: the warning appears under the strip.
+  toggle();
+  expect(body()).toBeNull();
+  view.update(states(5, 16, 'on'));
+  expect(stripEl().getAttribute('aria-expanded')).toBe('false');
+  expect(text('wine-cooler-reset-1')).toContain('Zóna 1: 12 → 5 °C');
+  expect(screen.getAllByTestId('wine-cooler-resets')).toHaveLength(1);
+  // Expanding and collapsing keeps the one warning.
+  toggle();
+  expect(body()).toBeTruthy();
+  expect(screen.getAllByTestId('wine-cooler-resets')).toHaveLength(1);
+  toggle();
+  expect(screen.getAllByTestId('wine-cooler-resets')).toHaveLength(1);
+  fireEvent.click(el('wine-cooler-restore-1'));
+  expect(view.sent[1]).toMatchObject({ action: 'set_temperature', zone: 1, temperature: 12 });
+  await view.ok();
+  view.update(states(12, 16, 'on'));
+  expect(screen.queryByTestId('wine-cooler-resets')).toBeNull();
+  expect(body()).toBeNull();
+});
+
+it('styl pruhu: dotykový cíl, otočení šipky a vypnutí animací při reduced-motion', () => {
+  const rule = (selector: string) =>
+    wineStyles.split('\n').find((line) => line.startsWith(`${selector}{`)) ?? '';
+  expect(rule('.wine-cooler-strip')).toContain('min-height:48px');
+  expect(rule('.wine-cooler-strip')).toContain('width:100%');
+  expect(rule('.wine-cooler-body[hidden]')).toContain('display:none');
+  expect(rule('.wine-cooler-body')).toContain('animation:wine-cooler-open .2s');
+  expect(rule('.wine-cooler-strip[aria-expanded=true] .wine-strip-chev')).toContain('rotate(');
+  const reduced = wineStyles
+    .split('\n')
+    .find((line) => line.startsWith('@media (prefers-reduced-motion:reduce){.wine-zone-spin'))!;
+  expect(reduced).toContain('.wine-cooler-body');
+  expect(reduced).toContain('animation:none');
+  expect(reduced).toContain('.wine-strip-chev{transition:none}');
+});

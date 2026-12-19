@@ -110,6 +110,225 @@ async function barContrast(block: Locator) {
   });
 }
 
+/** Geometry of the collapsed strip: its box, the card's box, overflow and the zone columns. */
+async function stripGeometry(page: Page) {
+  return strip(page).evaluate((node) => {
+    const box = (element: Element) => {
+      const r = element.getBoundingClientRect();
+      return { left: r.left, right: r.right, width: r.width, height: r.height };
+    };
+    const zones = Array.from(node.querySelectorAll('.wine-strip-zone'));
+    return {
+      strip: box(node),
+      card: box(node.closest('.wine-cooler')!),
+      art: box(node.querySelector('.wine-strip-art')!),
+      zoneRow: box(node.querySelector('.wine-strip-zones')!),
+      state: box(node.querySelector('.wine-strip-state')!),
+      chevron: box(node.querySelector('.wine-strip-chev')!),
+      zones: zones.map((zone) => ({
+        ...box(zone),
+        valueRight: zone.querySelector('strong')!.getBoundingClientRect().right,
+      })),
+      clipped: node.scrollWidth > node.clientWidth + 1,
+      pageOverflow: document.documentElement.scrollWidth > innerWidth,
+      titleShown: getComputedStyle(node.querySelector('.wine-strip-title')!).display !== 'none',
+    };
+  });
+}
+/** Limits of the strip: ≤ 56 px from 600 px up, ≤ 64 px on a phone; always a 44 px target. */
+function expectThinStrip(g: Awaited<ReturnType<typeof stripGeometry>>, width: number) {
+  const limit = width < 600 ? 64 : 56;
+  expect(g.strip.height, `výška pruhu ${width}`).toBeLessThanOrEqual(limit);
+  expect(g.card.height, `výška sbalené karty ${width}`).toBeLessThanOrEqual(limit);
+  expect(g.strip.height).toBeGreaterThanOrEqual(44);
+  expect(g.pageOverflow, `přetečení stránky ${width}`).toBe(false);
+  expect(g.clipped, `přetečení pruhu ${width}`).toBe(false);
+  // The whole card is the button (only the card's own border is outside it).
+  expect(g.strip.width).toBeGreaterThanOrEqual(g.card.width - 6);
+  expect(g.titleShown).toBe(width >= 600);
+  // Zone values never run into the next column or the state icon.
+  g.zones.forEach((zone, i) => {
+    const next = g.zones[i + 1]?.left ?? g.state.left;
+    expect(zone.valueRight, `hodnota zóny ${i + 1} na ${width}`).toBeLessThanOrEqual(next + 0.5);
+  });
+  expect(g.chevron.right).toBeLessThanOrEqual(g.strip.right + 0.5);
+}
+
+test('Chladnička: výchozí je tenký pruh, klik i klávesnice ho rozbalí a sbalí', async ({
+  page,
+}) => {
+  await openCooler(page, '', { expand: false });
+  const bar = strip(page);
+  const full = page.getByTestId('wine-cooler-body');
+  await expect(full).toHaveCount(0);
+  await expect(card(page).getByTestId('wine-zone-1-open')).toHaveCount(0);
+  await expect(bar.getByTestId('wine-strip-zone-z1')).toContainText('11,8 °C');
+  await expect(bar.getByTestId('wine-strip-zone-z1')).toContainText('Horní');
+  await expect(bar.getByTestId('wine-strip-zone-z2')).toContainText('15,6 °C');
+  await expect(bar.getByTestId('wine-strip-zone-cellar')).toContainText('16,4 °C');
+  await expect(bar).toHaveAttribute(
+    'aria-label',
+    /^Chladnička na víno: horní 11,8 °C, .*Rozbalit\.$/,
+  );
+  // The cellar of the mock is above the ideal range: icon at the zone, icon + word as the state.
+  await expect(bar.getByTestId('wine-strip-zone-cellar').locator('svg')).toBeVisible();
+  await expect(bar.getByTestId('wine-strip-zone-z1').locator('svg')).toHaveCount(0);
+  const state = bar.getByTestId('wine-strip-state');
+  await expect(state).toHaveAttribute('aria-label', 'Pozor');
+  await expect(state).toHaveAttribute('title', 'Pozor');
+  await expect(state.locator('svg')).toBeVisible();
+  const width = page.viewportSize()!.width;
+  // The word is shown from 600 px up; a phone keeps the icon (the name stays in aria-label).
+  if (width >= 600) await expect(state.locator('.wine-strip-state-t')).toBeVisible();
+  else await expect(state.locator('.wine-strip-state-t')).toBeHidden();
+  const badge = bar.getByTestId('wine-strip-signals');
+  await expect(badge).toHaveAttribute('aria-label', /^\d+ upozornění$/);
+  if (width >= 600) await expect(badge).toBeVisible();
+  else await expect(badge).toBeHidden();
+  expect(await lit(bar)).toBe('off');
+  expectThinStrip(await stripGeometry(page), width);
+
+  const chevron = () =>
+    bar.locator('.wine-strip-chev').evaluate((node) => getComputedStyle(node).transform);
+  const down = await chevron();
+  // Keyboard: Enter expands, Space collapses, the focus ring is visible.
+  await bar.focus();
+  await page.keyboard.press('Enter');
+  await expect(bar).toHaveAttribute('aria-expanded', 'true');
+  await expect(full).toBeVisible();
+  await expect(bar).toBeFocused();
+  const ring = await bar.evaluate((node) => {
+    const style = getComputedStyle(node);
+    return [style.outlineStyle, parseFloat(style.outlineWidth)];
+  });
+  expect(ring[0]).toBe('solid');
+  expect(ring[1]).toBeGreaterThanOrEqual(2);
+  await expect(bar).toHaveAttribute('aria-label', /Sbalit\.$/);
+  await expect(card(page).getByTestId('wine-zone-1-temp')).toHaveText('11,8 °C');
+  await expect(card(page).getByTestId('wine-cooler-light-switch')).toBeVisible();
+  // The name is not repeated under the strip.
+  await expect(full.locator('.wine-cooler-head')).toHaveText('Pozor');
+  await expect.poll(chevron).not.toBe(down);
+  // The strip stays on top as the header and keeps its height.
+  const header = await stripGeometry(page);
+  expect(header.strip.height).toBeLessThanOrEqual(width < 600 ? 64 : 57);
+  expect(header.pageOverflow).toBe(false);
+  await page.keyboard.press('Space');
+  await expect(bar).toHaveAttribute('aria-expanded', 'false');
+  await expect(full).toHaveCount(0);
+  await bar.click();
+  await expect(full).toBeVisible();
+
+  // Reduced motion: neither the expansion nor the chevron animate.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  expect(
+    await full.evaluate((node) => [
+      getComputedStyle(node.parentElement!).animationName,
+      getComputedStyle(node).animationName,
+    ]),
+  ).toEqual(['none', 'none']);
+  expect(
+    await bar
+      .locator('.wine-strip-chev')
+      .evaluate((node) => parseFloat(getComputedStyle(node).transitionDuration)),
+  ).toBe(0);
+});
+
+for (const [width, height] of [
+  [360, 800],
+  [390, 844],
+  [800, 1280],
+  [1280, 800],
+] as const) {
+  test(`Chladnička: pruh na ${width} px – výška, bez přetečení, zóny přes celou šířku`, async ({
+    page,
+  }, testInfo) => {
+    test.skip(testInfo.project.name !== 'desktop', 'Šířky si test nastavuje sám.');
+    test.setTimeout(120_000); // Four panel loads.
+    await page.setViewportSize({ width, height });
+    for (const query of ['', '?cellar=13', '?cooler=fault', '?cooler=lightreset']) {
+      await openCooler(page, query, { expand: false });
+      const g = await stripGeometry(page);
+      expectThinStrip(g, width);
+      if (width >= 600) continue;
+      // Phone: the zone columns fill everything between the illustration and the state icon…
+      expect(g.zoneRow.left - g.art.right, query).toBeLessThanOrEqual(12);
+      expect(g.state.left - g.zoneRow.right, query).toBeLessThanOrEqual(12);
+      expect(g.strip.right - g.chevron.right, query).toBeLessThanOrEqual(12);
+      expect(g.zoneRow.width / g.strip.width, query).toBeGreaterThanOrEqual(0.6);
+      // …as equal columns.
+      const widths = g.zones.map((zone) => zone.width);
+      expect(Math.max(...widths) - Math.min(...widths), query).toBeLessThanOrEqual(1);
+    }
+    // All well: the state is a bare check, no word.
+    await openCooler(page, '?cellar=13', { expand: false });
+    const state = strip(page).getByTestId('wine-strip-state');
+    await expect(state).toHaveAttribute('aria-label', 'V pořádku');
+    await expect(state).toHaveText('');
+    await expect(state.locator('svg')).toBeVisible();
+    await expect(card(page)).toHaveAttribute('data-tone', 'ok');
+  });
+}
+
+test('Chladnička: pruh při chybě spotřebiče a bez konfigurace', async ({ page }) => {
+  test.setTimeout(90_000); // Two cold panel loads.
+  await openCooler(page, '?cooler=fault', { expand: false });
+  const state = strip(page).getByTestId('wine-strip-state');
+  await expect(state).toHaveAttribute('aria-label', 'Chyba: E5');
+  await expect(state).toHaveAttribute('data-tone', 'crit');
+  await expect(state.locator('svg')).toBeVisible();
+  if (page.viewportSize()!.width >= 600) await expect(state).toHaveText('Chyba');
+  await strip(page).click();
+  await expect(page.getByTestId('wine-cooler-body')).toContainText('Chyba: E5');
+
+  await openCooler(page, '?cooler=unconfigured', { expand: false });
+  await expect(strip(page)).toHaveText('Chladnička nenakonfigurována');
+  await expect(strip(page).locator('svg[data-kind="wine-cooler"]')).toBeVisible();
+  const box = (await strip(page).boundingBox())!;
+  expect(box.height).toBeLessThanOrEqual(page.viewportSize()!.width < 600 ? 64 : 56);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await strip(page).click();
+  await expect(page.getByTestId('wine-cooler-unconfigured')).toBeVisible();
+});
+
+test('Chladnička: varování po světle zůstane vidět i pod sbaleným pruhem', async ({ page }) => {
+  await openCooler(page, '?cooler=lightreset');
+  await card(page).getByTestId('wine-cooler-light-switch').click();
+  await expect(card(page).getByTestId('wine-cooler-reset-1')).toBeVisible();
+  await strip(page).click();
+  await expect(strip(page)).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.getByTestId('wine-cooler-body')).toHaveCount(0);
+  await expect(card(page).getByTestId('wine-cooler-resets')).toBeVisible();
+  // The lit illustration of the strip follows the light as well.
+  expect(await lit(strip(page))).toBe('on');
+  await card(page).getByRole('button', { name: 'Vrátit 12 °C' }).click();
+  await expect(card(page).getByTestId('wine-cooler-reset-1')).toHaveCount(0);
+  await expect(card(page).getByTestId('wine-cooler-reset-2')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+for (const theme of ['light', 'dark']) {
+  test(`Chladnička: texty pruhu mají kontrast aspoň 4,5:1 (${theme})`, async ({ page }) => {
+    await openCooler(page, `?theme=${theme}`, { expand: false });
+    const bar = strip(page);
+    const wide = page.viewportSize()!.width >= 600;
+    const texts = [
+      bar.locator('.wine-strip-zl').first(),
+      bar.locator('.wine-strip-zone strong').first(),
+      ...(wide ? [bar.locator('.wine-strip-title'), bar.locator('.wine-strip-state-t')] : []),
+      ...(wide ? [bar.getByTestId('wine-strip-signals')] : []),
+    ];
+    for (const item of texts) expect(await contrast(item)).toBeGreaterThanOrEqual(4.5);
+    // Icons (state, zone alert, chevron) against the card: at least 3:1.
+    for (const icon of [
+      bar.getByTestId('wine-strip-state').locator('svg'),
+      bar.locator('.wine-strip-zl svg').first(),
+      bar.locator('.wine-strip-chev'),
+    ])
+      expect(await contrast(icon)).toBeGreaterThanOrEqual(3);
+  });
+}
+
 test('Chladnička: karta je přehled, dialog mění cíl, předvolbu a světlo až podle stavu HA', async ({
   page,
 }) => {
@@ -469,7 +688,9 @@ for (const theme of ['light', 'dark']) {
         });
       const open = (scenario: string) => openCooler(page, `?cooler=${scenario}&theme=${theme}`);
 
-      await open('normal');
+      await openCooler(page, `?cooler=normal&theme=${theme}`, { expand: false });
+      await shotCard('pruh');
+      await strip(page).click();
       await expect(cooler.getByTestId('wine-zone-1-goal')).toHaveText('cíl 12 °C');
       await shotCard('svetlo-vyp');
       await cooler.getByTestId('wine-cooler-light-switch').click();
