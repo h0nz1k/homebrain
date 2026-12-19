@@ -30,3 +30,30 @@ test('katalog: všechny sdílené prvky, tokeny a oznámení naživo', async ({ 
   );
   expect(errors).toEqual([]);
 });
+
+test('oznámení: všechny tóny v obou motivech, bez pohybu a bez čtení náhledů', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/catalog.html');
+  const matrix = page.locator('#notifications');
+  const labels = ['Informace', 'V pořádku', 'Upozornění', 'Kritické'];
+  for (const theme of ['light', 'dark']) {
+    const pane = matrix.locator(`[data-theme="${theme}"]`);
+    for (const placement of ['.hb-toast', '.hb-inline', '[role="region"]']) {
+      await expect(pane.locator(placement + ' .hb-notice-label')).toHaveText(labels);
+    }
+  }
+  await expect(page.locator('[data-hb-live]')).toHaveText(['', '']);
+  const trigger = page.getByRole('button', { name: 'notify.show · Upozornění' });
+  await trigger.click();
+  await trigger.click();
+  const toast = page.locator('.cat-toaster .hb-toast');
+  await expect(toast).toHaveCount(1);
+  await expect(page.locator('[data-hb-live="polite"]')).toHaveText(
+    'Upozornění. Část dat se nepřenesla',
+  );
+  await expect(toast).toHaveCSS('animation-name', 'none');
+  await expect(toast).toHaveCSS('transition-duration', '0s');
+  await toast.getByRole('button', { name: 'Zavřít oznámení' }).click();
+  await expect(toast).toHaveCount(0);
+  await expect(matrix.getByRole('region')).toHaveCount(8);
+});

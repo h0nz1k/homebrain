@@ -1,15 +1,24 @@
 import type { ReactNode } from 'react';
 import { Icon, type IconName } from './icons.js';
 
-/** Inline notice inside a card: tinted surface, icon, one or two sentences, optional action. */
+const defaultIcon = { info: 'info', ok: 'check', warn: 'alert', critical: 'critical' } as const;
+
+/**
+ * In-flow surface for a note or named persistent region. Does not announce or auto-dismiss.
+ * The default icon follows the tone and differs by shape: critical never reuses the warning triangle.
+ */
 export function Callout({
+  id,
+  regionLabel,
   tone = 'info',
   title,
   children,
   action,
   icon,
 }: {
-  tone?: 'info' | 'warn' | 'critical';
+  id?: string;
+  regionLabel?: string;
+  tone?: 'info' | 'ok' | 'warn' | 'critical';
   title?: ReactNode;
   children: ReactNode;
   action?: ReactNode;
@@ -18,18 +27,17 @@ export function Callout({
   return (
     <div
       className="hb-callout"
-      data-tone={tone === 'critical' ? 'crit' : tone === 'warn' ? 'warn' : 'accent'}
-      role="note"
+      id={id}
+      data-tone={tone === 'critical' ? 'crit' : tone === 'info' ? 'accent' : tone}
+      role={regionLabel ? 'region' : 'note'}
+      aria-label={regionLabel}
     >
       <span className="hb-callout-icon">
-        <Icon
-          name={icon ?? (tone === 'warn' || tone === 'critical' ? 'alert' : 'info')}
-          size={20}
-        />
+        <Icon name={icon ?? defaultIcon[tone]} size={20} />
       </span>
       <div className="hb-callout-body">
         {title && <strong>{title}</strong>}
-        <span>{children}</span>
+        {children != null && <span>{children}</span>}
         {action && <div className="hb-callout-action">{action}</div>}
       </div>
     </div>

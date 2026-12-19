@@ -10,7 +10,9 @@ test('odpady: přepnutí připomínky potvrdí sdílené oznámení', async ({ p
   const toast = page.getByTestId('hb-toast').last();
   await expect(toast).toContainText('Večerní připomínka vypnuta');
   await expect(toast).toHaveAttribute('data-kind', 'success');
-  await expect(page.locator('[data-hb-live="polite"]')).toHaveText('Večerní připomínka vypnuta');
+  await expect(page.locator('[data-hb-live="polite"]')).toHaveText(
+    'V pořádku. Večerní připomínka vypnuta',
+  );
   await reminders.getByRole('switch').first().check();
   // Stejné id nahradí předchozí oznámení – nehromadí se.
   await expect(page.getByTestId('hb-toast')).toHaveCount(1);
