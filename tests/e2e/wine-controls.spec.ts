@@ -1,7 +1,8 @@
 /**
  * Wine cooler card and its settings dialog (WIN-018, WIN-028) against the synthetic cooler of
- * the dev mock (`?cooler=`): the card is the overview with the light quick toggle, the zone
- * tile opens the dialog with target −/+, presets and the light tile.
+ * the dev mock (`?cooler=`): the card starts as a thin strip, expanded it is the overview
+ * with the light quick toggle, the zone tile opens the dialog with target −/+, presets and
+ * the light tile.
  */
 import { expect as baseExpect, test, type Locator, type Page } from '@playwright/test';
 import { PANEL_PATHS_BY_MODULE } from '../../packages/ha-client/src/panels.generated.js';
@@ -23,10 +24,19 @@ async function openSheet(page: Page, zone: 1 | 2) {
   await expect(sheet(page)).toBeVisible();
   return sheet(page);
 }
-/** Open the wine page in a mock scenario and wait for the cooler card (cold dev server is slow). */
-async function openCooler(page: Page, query = '') {
+const strip = (page: Page) => page.getByTestId('wine-cooler-strip');
+/**
+ * Open the wine page in a mock scenario and wait for the cooler card (cold dev server is slow).
+ * The card starts collapsed into its strip; the scenarios of the full card expand it first.
+ */
+async function openCooler(page: Page, query = '', { expand = true } = {}) {
   await page.goto(`${URL}${query}`);
   await expect(card(page)).toBeVisible({ timeout: 20_000 });
+  await expect(strip(page)).toHaveAttribute('aria-expanded', 'false');
+  if (!expand) return;
+  await strip(page).click();
+  await expect(strip(page)).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByTestId('wine-cooler-body')).toBeVisible();
 }
 
 /**
@@ -186,10 +196,11 @@ test('Chladnička: na 390 px karta i dialog bez vodorovného přetečení, dlaž
   const cooler = card(page);
   const noOverflow = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
   expect(await noOverflow()).toBe(true);
-  // Zone tiles use the card's content width (no empty space on the right).
+  // Zone tiles use the content width of the expanded card (no empty space on the right).
+  const full = page.getByTestId('wine-cooler-body');
   const [box, padding, tiles] = (await Promise.all([
-    cooler.boundingBox(),
-    cooler.evaluate((node) => {
+    full.boundingBox(),
+    full.evaluate((node) => {
       const style = getComputedStyle(node);
       return parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
     }),

@@ -48,16 +48,28 @@ const states = (z1 = 12, z2 = 16, light = 'off'): States => ({
   [ZONE(2)]: climate(2, z2),
 });
 
+type Signals = Parameters<typeof CoolerCard>[0]['signals'];
 function Harness(props: {
   store: ReturnType<typeof createEntityStore>;
   bindings: Record<string, string>;
   connection?: ConnectionLike;
+  signals?: Signals;
 }) {
   const cooler = useCooler(props);
-  return <CoolerCard cooler={cooler} signals={[]} connection={props.connection} />;
+  return <CoolerCard cooler={cooler} signals={props.signals ?? []} connection={props.connection} />;
 }
 
-function mount(bindings: Record<string, string> = FULL, initial: States = states()) {
+/** Toggle the card between the collapsed strip and the full overview. */
+const toggle = () => fireEvent.click(screen.getByTestId('wine-cooler-strip'));
+/** The expanded part of the card (absent while collapsed). */
+const body = () => screen.queryByTestId('wine-cooler-body');
+
+/** Render the card; the tests of the full card start with it expanded (`expand`). */
+function mount(
+  bindings: Record<string, string> = FULL,
+  initial: States = states(),
+  { expand = true, signals = [] as Signals }: { expand?: boolean; signals?: Signals } = {},
+) {
   const store = createEntityStore();
   store.update(initial);
   const sent: Array<Record<string, unknown>> = [];
@@ -70,7 +82,8 @@ function mount(bindings: Record<string, string> = FULL, initial: States = states
       });
     },
   };
-  render(<Harness store={store} bindings={bindings} connection={connection} />);
+  render(<Harness store={store} bindings={bindings} connection={connection} signals={signals} />);
+  if (expand) toggle();
   return {
     sent,
     update: (next: States) => act(() => store.update(next)),
@@ -204,13 +217,15 @@ it('bez bindingu termostatu je zóna jen pro čtení, bez spojení se dialog neo
   );
   expect(text('wine-cooler-light')).toContain('zapnuto');
   expect(lit(screen.getByTestId('wine-cellar-chip'))).toBe('on');
-  expect(document.querySelector('button')).toBeNull();
+  // The strip is the only button; the full card has nothing to press.
+  expect(body()!.querySelector('button')).toBeNull();
   cleanup();
   // No connection (kiosk, read-only roles): values only, no dialog, no buttons.
   const store = createEntityStore();
   store.update(states());
   render(<Harness store={store} bindings={FULL} />);
-  expect(document.querySelector('button, select')).toBeNull();
+  toggle();
+  expect(body()!.querySelector('button, select')).toBeNull();
   expect(screen.queryByTestId('wine-zone-1-open')).toBeNull();
   expect(text('wine-cellar-chip')).toContain('cíl 12 °C');
   expect(view.sent).toHaveLength(0);
