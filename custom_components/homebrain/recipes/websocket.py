@@ -19,7 +19,6 @@ import logging
 import re
 from collections.abc import Callable
 from datetime import timedelta
-from functools import wraps
 from http import HTTPStatus
 from pathlib import Path
 from typing import Any
@@ -30,12 +29,12 @@ from homeassistant.components import websocket_api
 from homeassistant.components.http import HomeAssistantView
 from homeassistant.components.http.auth import async_sign_path
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.exceptions import HomeAssistantError, Unauthorized
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 
 from ..bindings import get_bindings
 from ..const import DOMAIN
-from ..roles import RECIPES_DEVICE_ROLES, entry_roles, resolve_role
+from ..roles import require_access, user_allowed
 from ..wine.domain import WineError
 from . import fryer, media
 from .parser import RecipeParseError, parse_recipe_page
@@ -115,26 +114,6 @@ def _recipe_bindings(hass: HomeAssistant) -> dict[str, str]:
     return get_bindings(entries[0]).get("recipes", {}) if entries else {}
 
 
-def _role(hass: HomeAssistant, connection) -> str:
-    return resolve_role(connection.user, entry_roles(hass))
-
-
-def require_role(roles: frozenset[str] | None = None) -> Callable:
-    """Mapped roles (not guest); with ``roles`` only those (admins resolve to owner)."""
-
-    def decorator(func: Callable) -> Callable:
-        @wraps(func)
-        def wrapper(hass, connection, msg):
-            role = _role(hass, connection)
-            if role == "guest" or (roles is not None and role not in roles):
-                raise Unauthorized
-            return func(hass, connection, msg)
-
-        return wrapper
-
-    return decorator
-
-
 def _sign(hass: HomeAssistant, connection, recipe: dict[str, Any]) -> dict[str, Any]:
     """``<img>`` cannot send a bearer: attach short-lived signed URLs to local photos."""
     if recipe.get("photo"):
@@ -173,7 +152,7 @@ _RID = vol.All(str, vol.Length(min=32, max=32))
         vol.Optional("favourite"): bool,
     }
 )
-@require_role()
+@require_access
 @websocket_api.async_response
 async def ws_list(hass, connection, msg):
     query = {k: msg[k] for k in ("search", "tag", "favourite") if k in msg}
@@ -183,14 +162,14 @@ async def ws_list(hass, connection, msg):
 @websocket_api.websocket_command(
     {vol.Required("type"): "homebrain/recipes/get", vol.Required("recipe_id"): str}
 )
-@require_role()
+@require_access
 @websocket_api.async_response
 async def ws_get(hass, connection, msg):
     await _run(hass, connection, msg, lambda s: s.get(msg["recipe_id"]), sign="recipe")
 
 
 @websocket_api.websocket_command({vol.Required("type"): "homebrain/recipes/tags"})
-@require_role()
+@require_access
 @websocket_api.async_response
 async def ws_tags(hass, connection, msg):
     await _run(hass, connection, msg, lambda s: {"tags": s.tags()})
@@ -253,7 +232,7 @@ def _user_patch(command: str, schema: dict, build: Callable[[dict], dict]):
     @websocket_api.websocket_command(
         {vol.Required("type"): command, vol.Required("recipe_id"): str, **schema}
     )
-    @require_role()
+    @require_access
     @websocket_api.async_response
     async def handler(hass, connection, msg):
         changes = build(msg)
@@ -358,7 +337,7 @@ async def _notify_service(hass: HomeAssistant) -> str | None:
 
 
 @websocket_api.websocket_command({vol.Required("type"): "homebrain/recipes/config"})
-@require_role()
+@require_access
 @websocket_api.async_response
 async def ws_config(hass, connection, msg):
     """What the cooking mode may show: music bar and airfryer only when fully configured."""
@@ -373,7 +352,6 @@ async def ws_config(hass, connection, msg):
     if method_entity := bindings.get("recipes_airfryer_method"):
         state = hass.states.get(method_entity)
         methods = list(state.attributes.get("options", [])) if state else []
-    role = _role(hass, connection)
     connection.send_result(
         msg["id"],
         {
@@ -383,7 +361,7 @@ async def ws_config(hass, connection, msg):
             },
             "airfryer": {
                 "configured": all(k in bindings for k in AIRFRYER_REQUIRED),
-                "allowed": role in RECIPES_DEVICE_ROLES,
+                "allowed": user_allowed(hass, connection.user, "homebrain/recipes/airfryer"),
                 "entities": airfryer,
                 "methods": methods,
             },
@@ -474,7 +452,7 @@ async def _timer_call(connection, msg, job) -> None:
 
 
 @websocket_api.websocket_command({vol.Required("type"): "homebrain/recipes/timers/subscribe"})
-@require_role()
+@require_access
 @websocket_api.async_response
 async def ws_timers_subscribe(hass, connection, msg):
     """Full timer list now and after every change (start/pause/+1 min/expiry/cancel)."""
@@ -498,7 +476,7 @@ async def ws_timers_subscribe(hass, connection, msg):
         vol.Optional("step_index"): vol.Any(None, vol.All(int, vol.Range(min=0, max=500))),
     }
 )
-@require_role()
+@require_access
 @websocket_api.async_response
 async def ws_timers_start(hass, connection, msg):
     timers = await async_get_timers(hass)
@@ -519,7 +497,7 @@ async def ws_timers_start(hass, connection, msg):
         vol.Optional("seconds", default=60): vol.All(int, vol.Range(min=1, max=3600)),
     }
 )
-@require_role()
+@require_access
 @websocket_api.async_response
 async def ws_timers_update(hass, connection, msg):
     timers = await async_get_timers(hass)
@@ -534,7 +512,7 @@ async def ws_timers_update(hass, connection, msg):
         vol.Required("timer_id"): vol.All(str, vol.Length(min=1, max=64)),
     }
 )
-@require_role()
+@require_access
 @websocket_api.async_response
 async def ws_timers_cancel(hass, connection, msg):
     timers = await async_get_timers(hass)
@@ -549,7 +527,7 @@ async def ws_timers_cancel(hass, connection, msg):
         vol.Optional("level"): vol.All(int, vol.Range(min=0, max=15)),
     }
 )
-@require_role()
+@require_access
 @websocket_api.async_response
 async def ws_music(hass, connection, msg):
     """YouTube Music on the tablet via a Companion notification command (allow-listed)."""
@@ -588,7 +566,7 @@ async def ws_music(hass, connection, msg):
         vol.Optional("confirmed", default=False): bool,
     }
 )
-@require_role(RECIPES_DEVICE_ROLES)
+@require_access
 @websocket_api.async_response
 async def ws_airfryer(hass, connection, msg):
     """Set temperature/time(/method) and press start – ONLY with ``confirmed: true``.
@@ -667,7 +645,7 @@ def fryer_status_entity(hass: HomeAssistant, bindings: dict[str, str]) -> str | 
         vol.Optional("confirmed", default=False): bool,
     }
 )
-@require_role(RECIPES_DEVICE_ROLES)
+@require_access
 @websocket_api.async_response
 async def ws_airfryer_control(hass, connection, msg):
     """Pause / stop / keep warm a RUNNING fryer. Stop needs ``confirmed: true``.
@@ -776,7 +754,7 @@ def fryer_program_name(hass: HomeAssistant, status_id: str, program: int) -> str
         vol.Required("program"): vol.All(int, vol.Range(min=1, max=100000)),
     }
 )
-@require_role(RECIPES_DEVICE_ROLES)
+@require_access
 @websocket_api.async_response
 async def ws_airfryer_program(hass, connection, msg):
     """AutoCook program id -> display name from the fryer integration (``None`` = unknown)."""
@@ -802,7 +780,7 @@ class RecipePhotoView(HomeAssistantView):
         if not is_recipe_id(recipe_id) or variant not in media.VARIANTS:
             return web.Response(status=HTTPStatus.NOT_FOUND)
         user = request.get("hass_user")
-        if user is not None and resolve_role(user, entry_roles(hass)) == "guest":
+        if user is not None and not user_allowed(hass, user, "homebrain/recipes/get"):
             return web.Response(status=HTTPStatus.FORBIDDEN)
         path = media.photo_path(hass.config.config_dir, recipe_id, variant)
         if not await hass.async_add_executor_job(path.is_file):

@@ -1,7 +1,11 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it } from 'vitest';
-import { createEntityStore, type ConnectionLike } from '@homebrain/ha-client';
+import {
+  createEntityStore,
+  type ConnectionLike,
+  type HomeBrainSession,
+} from '@homebrain/ha-client';
 import { createRobotsDemo, type RobotsScenario } from '../demo.js';
 import { createSchedulesDemo } from '../schedules.js';
 import { demoVectorMap } from '../map/demo.js';
@@ -48,10 +52,64 @@ it('Údržba: díl po termínu má prázdný kroužek (ne plný) a souhrn rozli�
   expect(screen.getByTestId('robots-part-dirty_water').textContent).toContain('Vylít');
 });
 
+const SESSION: HomeBrainSession = {
+  role: 'custom',
+  visibleModules: ['robots'],
+  modules: { robots: 'write' },
+  robotSlots: null,
+  sidebarLock: false,
+  isAdmin: false,
+  kiosk: false,
+  unavailableModules: [],
+};
+
+it('jen pro čtení: stav je vidět, ovládací a zápisové prvky jsou skryté nebo zakázané', async () => {
+  const { sent } = setup('off', undefined, 'default', { ...SESSION, modules: { robots: 'read' } });
+  expect((await screen.findByTestId('robots-readonly')).textContent).toContain('Jen pro čtení');
+  expect(screen.getByTestId('robots-state').textContent).toBe('Uklízí místnosti');
+  fireEvent.click(await screen.findByTestId('robots-room-2'));
+  expect((screen.getByTestId('robots-start') as HTMLButtonElement).disabled).toBe(true);
+  for (const id of [
+    'robots-preset-add',
+    'robots-defaults-edit',
+    'robots-presets-manage',
+    'robots-schedule-add',
+    'robots-schedules-settings',
+  ])
+    expect(screen.queryByTestId(id)).toBeNull();
+  await screen.findByTestId('robots-schedules');
+  for (const toggle of screen.queryAllByTestId('robots-schedule-toggle'))
+    expect((toggle as HTMLInputElement).disabled).toBe(true);
+  expect(sent).toEqual([]);
+});
+
+it('zápis s omezením na robota 1: ostatní roboti nejsou vidět, společná pauza také ne', async () => {
+  setup('off', undefined, 'default', { ...SESSION, robotSlots: [1] });
+  expect(await screen.findByTestId('robots-floor-1')).toBeTruthy();
+  expect(screen.queryByTestId('robots-floor-2')).toBeNull();
+  expect(screen.queryByTestId('robots-floor-3')).toBeNull();
+  expect(screen.queryByTestId('robots-readonly')).toBeNull();
+  expect(screen.getByTestId('robots-preset-add')).toBeTruthy();
+  expect(await screen.findByTestId('robots-schedule-add')).toBeTruthy();
+  expect(screen.queryByTestId('robots-schedules-settings')).toBeNull();
+});
+
+it('zápis bez omezení: pauza plánů ano, noční klid a upozornění jen s úrovní „full“', async () => {
+  const write = setup('off', undefined, 'default', SESSION);
+  fireEvent.click(await screen.findByTestId('robots-schedules-settings'));
+  expect(screen.getByTestId('robots-schedules-pause-until')).toBeTruthy();
+  expect(screen.queryByTestId('robots-quiet-start')).toBeNull();
+  write.unmount();
+  setup('off', undefined, 'default', { ...SESSION, modules: { robots: 'full' } });
+  fireEvent.click(await screen.findByTestId('robots-schedules-settings'));
+  expect(screen.getByTestId('robots-quiet-start')).toBeTruthy();
+});
+
 function setup(
   vector: 'demo' | 'broken' | 'off' = 'off',
   hold?: Promise<void>,
   scenario: RobotsScenario = 'default',
+  session?: HomeBrainSession,
 ) {
   const demo = createRobotsDemo(Date.now(), scenario);
   const store = createEntityStore();
@@ -90,13 +148,18 @@ function setup(
       return undefined as T;
     },
   };
-  render(
+  const view = render(
     <>
-      <RobotsView store={store} bindings={demo.bindings} connection={connection} />
+      <RobotsView
+        store={store}
+        bindings={demo.bindings}
+        connection={connection}
+        session={session}
+      />
       <Toaster />
     </>,
   );
-  return { sent, store, demo };
+  return { sent, store, demo, unmount: view.unmount };
 }
 
 it('switches floors and shows the Czech fix for a robot error', async () => {

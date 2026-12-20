@@ -315,10 +315,29 @@
       },
       "roles": {
         "title": "Uživatelé a role",
-        "description": "Role HomeBrainu pro uživatele Home Assistantu bez administrátorských práv. Správci HA jsou vždy vlastník. Dospělý: Dnes, Počasí, Odpady, Rodina (schvalování povinností), Energie jen ke čtení, Recepty, souhrn Sítě. Dítě: Dnes, Počasí, Odpady, vlastní povinnosti. Kiosk: kuchyňský tablet (uživateli zapněte „Může se přihlásit pouze z místní sítě“). Host nebo bez role: „Nemáte přístup“ ve všech panelech HomeBrainu.",
+        "description": "Role HomeBrainu pro uživatele Home Assistantu bez administrátorských práv. Správci HA jsou vždy vlastník. Dospělý: Dnes, Počasí, Odpady, Rodina (schvalování povinností), Energie jen ke čtení, Recepty, souhrn Sítě. Dítě: Dnes, Počasí, Odpady, vlastní povinnosti. Kiosk: kuchyňský tablet (uživateli zapněte „Může se přihlásit pouze z místní sítě“). Host nebo bez role: „Nemáte přístup“ ve všech panelech HomeBrainu. Vlastní: žádný výchozí přístup, panely povolíte v dalším kroku.",
         "data": {
           "user": "Uživatel",
           "role": "Role"
+        }
+      },
+      "module_access": {
+        "title": "Přístup k panelům",
+        "description": "Přístup uživatele {user} k jednotlivým panelům. „Podle role“ nic nemění. „Plný“ odemkne i správu daného panelu (u Energie faktury a tarif, u Topení import historie, u Robotů společné nastavení plánů, u Odpadů datový horizont). Zámek postranního panelu jen skrývá položky, není to zabezpečení.",
+        "data": {
+          "access_today": "Dnes",
+          "access_weather": "Počasí",
+          "access_energy": "Energie",
+          "access_heating": "Topení",
+          "access_waste": "Odpady",
+          "access_robots": "Roboti",
+          "access_family": "Rodina",
+          "access_recipes": "Recepty",
+          "access_network": "Síť",
+          "access_kitchen": "Kuchyň",
+          "access_anomaly": "Hlídání domu",
+          "robots": "Povolení roboti",
+          "sidebar_lock": "Zamknout postranní panel HA na povolené panely"
         }
       },
       "coffee": {
@@ -435,6 +454,7 @@
         "adult": "Dospělý",
         "child": "Dítě",
         "kiosk": "Kiosk (kuchyňský tablet)",
+        "custom": "Vlastní (jen povolené panely)",
         "guest": "Host (bez přístupu)",
         "none": "Odebrat roli"
       }
@@ -457,6 +477,15 @@
         "orange": "Oranžová",
         "indigo": "Indigová",
         "slate": "Šedomodrá"
+      }
+    },
+    "module_access": {
+      "options": {
+        "role": "Podle role",
+        "none": "Žádný",
+        "read": "Čtení",
+        "write": "Zápis",
+        "full": "Plný (jako správce)"
       }
     }
   },

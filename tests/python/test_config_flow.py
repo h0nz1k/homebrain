@@ -261,13 +261,18 @@ async def test_options_roles_maps_non_admin_user(hass: HomeAssistant, hass_admin
         "adult",
         "child",
         "kiosk",
+        "custom",
         "guest",
         "none",
     ]
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"user": wife.id, "role": "adult"}
+    )
+    # The role is followed by „Přístup k panelům“; its defaults store no override.
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "module_access"
     with patch("custom_components.homebrain.async_setup_entry"):
-        result = await hass.config_entries.options.async_configure(
-            result["flow_id"], {"user": wife.id, "role": "adult"}
-        )
+        result = await hass.config_entries.options.async_configure(result["flow_id"], {})
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert entry.options == {
         "demo_option": True,

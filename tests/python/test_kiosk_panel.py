@@ -11,7 +11,7 @@ from custom_components.homebrain.const import DOMAIN
 # A schema-valid payload for every homebrain/* command, so the handler (not voluptuous)
 # answers. A new command without an entry here fails test_matrix_covers_every_command.
 from custom_components.homebrain.kitchen.model import defaults
-from custom_components.homebrain.roles import KIOSK_WS_COMMANDS, role_ws_commands
+from custom_components.homebrain.roles import COMMAND_ACCESS, role_ws_commands
 
 PAYLOADS: dict[str, dict] = {
     "homebrain/kitchen/get": {},
@@ -251,7 +251,8 @@ async def _code(client, command: str) -> str | None:
 
 async def test_matrix_covers_every_command(hass: HomeAssistant, setup):
     assert _homebrain_commands(hass) == set(PAYLOADS)
-    assert KIOSK_WS_COMMANDS <= set(PAYLOADS)
+    # Every registered command is classified (module + class); nothing stale in the table.
+    assert _homebrain_commands(hass) == set(COMMAND_ACCESS)
 
 
 @pytest.mark.parametrize("role", ["kiosk", "adult", "child", None])
@@ -317,10 +318,15 @@ async def test_roles_set_get(hass: HomeAssistant, setup, hass_ws_client):
         {"type": "homebrain/roles/set", "user_id": "tablet-user", "role": "kiosk"}
     )
     msg = await client.receive_json()
-    assert msg["result"] == {"roles": {"tablet-user": "kiosk"}}
+    assert msg["result"]["roles"] == {"tablet-user": "kiosk"}
     assert setup.options["roles"] == {"tablet-user": "kiosk"}
     await client.send_json_auto_id({"type": "homebrain/roles/get"})
-    assert (await client.receive_json())["result"] == {"roles": {"tablet-user": "kiosk"}}
+    assert (await client.receive_json())["result"] == {
+        "roles": {"tablet-user": "kiosk"},
+        "module_access": {},
+        "robot_slots": {},
+        "sidebar_lock": {},
+    }
     # owner is reserved for HA admins; unknown roles are rejected by the schema.
     for bad in ("owner", "superuser"):
         await client.send_json_auto_id(
@@ -330,4 +336,4 @@ async def test_roles_set_get(hass: HomeAssistant, setup, hass_ws_client):
     await client.send_json_auto_id(
         {"type": "homebrain/roles/set", "user_id": "tablet-user", "role": None}
     )
-    assert (await client.receive_json())["result"] == {"roles": {}}
+    assert (await client.receive_json())["result"]["roles"] == {}

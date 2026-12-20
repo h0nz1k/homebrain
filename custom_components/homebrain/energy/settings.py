@@ -10,6 +10,7 @@ from homeassistant.core import Context, HomeAssistant
 
 from ..bindings import get_bindings
 from ..const import DOMAIN
+from ..roles import require_access, user_access
 from .pv_forecast import DEFAULT_AZIMUTH, DEFAULT_PERFORMANCE_RATIO, DEFAULT_TILT, OPTION_KEY
 from .ws import _require_energy
 
@@ -684,7 +685,9 @@ async def websocket_settings_get(hass, connection, msg):
     if not entries:
         connection.send_error(msg["id"], "not_found", "HomeBrain není nastaven.")
         return
-    connection.send_result(msg["id"], snapshot(hass, entries[0], connection.user.is_admin))
+    # Editing the tariff and plant settings is module administration (``full``).
+    manage = user_access(hass, connection.user).can_manage("energy")
+    connection.send_result(msg["id"], snapshot(hass, entries[0], manage))
 
 
 @websocket_api.websocket_command(
@@ -694,7 +697,7 @@ async def websocket_settings_get(hass, connection, msg):
         vol.Required("value"): vol.Any(int, float, str),
     }
 )
-@websocket_api.require_admin
+@require_access
 @websocket_api.async_response
 async def websocket_settings_set(hass, connection, msg):
     entries = hass.config_entries.async_entries(DOMAIN)

@@ -17,7 +17,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 
 from ..const import DOMAIN
-from ..roles import HEATING_DETAIL_ROLES, HEATING_GET_ROLES, entry_roles, resolve_role
+from ..roles import Access, require_access, user_access
 from .advisor import DATA_KEY as ADVISOR_KEY
 from .entities import TOTAL_KEYS, unique_id
 from .keys import COUNTER_KEYS, key_from_object_id, object_id, spec_of
@@ -53,15 +53,12 @@ def _poller(hass: HomeAssistant) -> HeatingPoller | None:
     return hass.data.get(DOMAIN, {}).get(DATA_KEY)
 
 
-def _role(hass: HomeAssistant, connection: Any) -> str:
-    return resolve_role(connection.user, entry_roles(hass))
-
-
-def _require(hass: HomeAssistant, connection: Any, roles: frozenset[str]) -> str:
-    role = _role(hass, connection)
-    if role != "owner" and role not in roles:
+def _require(hass: HomeAssistant, connection: Any, msg: dict[str, Any]) -> Access:
+    """The caller's access, or ``Unauthorized`` when it does not include this command."""
+    access = user_access(hass, connection.user)
+    if not access.allows(msg["type"]):
         raise Unauthorized
-    return role
+    return access
 
 
 def _payload(hass: HomeAssistant) -> dict[str, Any]:
@@ -82,16 +79,18 @@ def _statistic_id(hass: HomeAssistant, key: str) -> str | None:
 @websocket_api.websocket_command({vol.Required("type"): "homebrain/heating/get"})
 @callback
 def websocket_heating_get(hass: HomeAssistant, connection: Any, msg: dict[str, Any]) -> None:
-    role = _require(hass, connection, HEATING_GET_ROLES)
+    access = _require(hass, connection, msg)
     payload = _payload(hass)
-    connection.send_result(msg["id"], kiosk_subset(payload) if role == "kiosk" else payload)
+    # The wall tablet only needs the Dnes signals, unless it was given Topení explicitly.
+    reduced = access.role == "kiosk" and not access.overridden("heating")
+    connection.send_result(msg["id"], kiosk_subset(payload) if reduced else payload)
 
 
 @websocket_api.websocket_command({vol.Required("type"): "homebrain/heating/subscribe"})
 @callback
 def websocket_heating_subscribe(hass: HomeAssistant, connection: Any, msg: dict[str, Any]) -> None:
     """Push the ``get`` payload now and whenever it changes (``updated_at`` alone is ignored)."""
-    _require(hass, connection, HEATING_DETAIL_ROLES)
+    _require(hass, connection, msg)
     last: dict[str, Any] = {}
 
     @callback
@@ -173,7 +172,7 @@ def _ms(start: Any) -> int:
 async def websocket_heating_history(
     hass: HomeAssistant, connection: Any, msg: dict[str, Any]
 ) -> None:
-    _require(hass, connection, HEATING_DETAIL_ROLES)
+    _require(hass, connection, msg)
     rng = msg["range"]
     lookback, period, resolution = RANGES[rng]
     now = dt_util.utcnow()
@@ -213,7 +212,7 @@ async def websocket_heating_history(
 async def websocket_heating_seasons(
     hass: HomeAssistant, connection: Any, msg: dict[str, Any]
 ) -> None:
-    _require(hass, connection, HEATING_DETAIL_ROLES)
+    _require(hass, connection, msg)
     poller = _poller(hass)
     ids = {
         "runtime_h": _statistic_id(hass, "compressor_runtime_h"),
@@ -268,7 +267,7 @@ def _start_ms(value: Any) -> int | None:
         vol.Required("rows"): vol.All([_ROW], vol.Length(max=MAX_IMPORT_ROWS)),
     }
 )
-@websocket_api.require_admin
+@require_access
 @websocket_api.async_response
 async def websocket_heating_import_history(
     hass: HomeAssistant, connection: Any, msg: dict[str, Any]
@@ -378,7 +377,7 @@ async def websocket_heating_import_history(
 @websocket_api.websocket_command({vol.Required("type"): "homebrain/heating/changes"})
 @callback
 def websocket_heating_changes(hass: HomeAssistant, connection: Any, msg: dict[str, Any]) -> None:
-    _require(hass, connection, HEATING_DETAIL_ROLES)
+    _require(hass, connection, msg)
     poller = _poller(hass)
     rows = poller.changes() if poller else []
     connection.send_result(msg["id"], rows)

@@ -85,6 +85,8 @@ export interface ModuleViewProps {
   connection?: ConnectionLike;
   /** Authenticated `fetch` for HomeBrain HTTP views (file uploads); absent in tests. */
   fetchWithAuth?: (path: string, init?: RequestInit) => Promise<Response>;
+  /** The caller's HomeBrain session (module levels, robot slots); null/absent = unknown. */
+  session?: HomeBrainSession | null;
 }
 export function useEntity(store: EntityStore, entityId: string) {
   const subscribe = useCallback(
@@ -158,16 +160,25 @@ export async function getBindings(connection: ConnectionLike): Promise<BindingsB
   );
 }
 
-export type HomeBrainRole = 'owner' | 'adult' | 'child' | 'guest' | 'kiosk';
+export type HomeBrainRole = 'owner' | 'adult' | 'child' | 'guest' | 'kiosk' | 'custom';
+/** Effective access to one module (issue #249); a module without access is simply absent. */
+export type ModuleAccessLevel = 'read' | 'write' | 'full';
 export type HomeBrainSession = {
   role: HomeBrainRole;
   visibleModules: string[];
+  /** Visible modules with their level: role defaults overridden per user by the admin. */
+  modules: Record<string, ModuleAccessLevel>;
+  /** Robots the user may see and control; null = every robot. */
+  robotSlots: number[] | null;
+  /** UX only: the panel hides the other Home Assistant sidebar items for this user. */
+  sidebarLock: boolean;
   isAdmin: boolean;
   kiosk: boolean;
   /** Modules whose backend failed to start (#28): the panel shows "Modul nedostupný". */
   unavailableModules: string[];
 };
-const SESSION_ROLES: HomeBrainRole[] = ['owner', 'adult', 'child', 'guest', 'kiosk'];
+const SESSION_ROLES: HomeBrainRole[] = ['owner', 'adult', 'child', 'guest', 'kiosk', 'custom'];
+const ACCESS_LEVELS: ModuleAccessLevel[] = ['read', 'write', 'full'];
 
 /**
  * Effective HomeBrain role of the signed-in HA user (ADR-0002, `homebrain/session/get`).
@@ -180,12 +191,27 @@ export async function getSession(connection: ConnectionLike): Promise<HomeBrainS
       type: 'homebrain/session/get',
     });
     if (!isRecord(response) || !SESSION_ROLES.includes(response.role as HomeBrainRole)) return null;
+    const isAdmin = response.is_admin === true;
+    const visibleModules = Array.isArray(response.visible_modules)
+      ? response.visible_modules.filter((m): m is string => typeof m === 'string')
+      : [];
+    // A backend without `modules` (before #249): what the role sees, it may also use.
+    const modules: Record<string, ModuleAccessLevel> = isRecord(response.modules)
+      ? Object.fromEntries(
+          Object.entries(response.modules).filter((entry): entry is [string, ModuleAccessLevel] =>
+            ACCESS_LEVELS.includes(entry[1] as ModuleAccessLevel),
+          ),
+        )
+      : Object.fromEntries(visibleModules.map((m) => [m, isAdmin ? 'full' : 'write']));
     return {
       role: response.role as HomeBrainRole,
-      visibleModules: Array.isArray(response.visible_modules)
-        ? response.visible_modules.filter((m): m is string => typeof m === 'string')
-        : [],
-      isAdmin: response.is_admin === true,
+      visibleModules,
+      modules,
+      robotSlots: Array.isArray(response.robot_slots)
+        ? response.robot_slots.filter((slot): slot is number => Number.isInteger(slot))
+        : null,
+      sidebarLock: response.sidebar_lock === true,
+      isAdmin,
       kiosk: response.kiosk === true,
       unavailableModules: Array.isArray(response.unavailable_modules)
         ? response.unavailable_modules.filter((m): m is string => typeof m === 'string')
@@ -194,6 +220,22 @@ export async function getSession(connection: ConnectionLike): Promise<HomeBrainS
   } catch {
     return null;
   }
+}
+
+/**
+ * Whether the write controls of `module` should be offered. Without a session (tests, an
+ * older backend) nothing is hidden – the server authorises every call anyway; this is UX.
+ */
+export function canWrite(session: HomeBrainSession | null | undefined, module: string): boolean {
+  if (!session || session.isAdmin) return true;
+  const level = session.modules[module];
+  return level === 'write' || level === 'full';
+}
+
+/** Whether the administration of `module` should be offered: HA admins and level `full`. */
+export function canManage(session: HomeBrainSession | null | undefined, module: string): boolean {
+  if (!session || session.isAdmin) return true;
+  return session.modules[module] === 'full';
 }
 
 export {

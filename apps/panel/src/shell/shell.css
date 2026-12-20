@@ -235,6 +235,50 @@ homebrain-panel {
   box-shadow: 0 0 0 8px color-mix(in srgb, var(--hb-warn) 22%, transparent);
 }
 
+/* Navigation of a restricted user (#249): one scrollable row of the allowed modules. */
+.hb-module-nav {
+  box-sizing: border-box;
+  flex: none;
+  display: flex;
+  gap: var(--hb-sp-1);
+  padding: var(--hb-sp-1) var(--hb-sp-4);
+  overflow-x: auto;
+  scrollbar-width: none;
+  border-bottom: 1px solid var(--hb-edge, var(--hb-b1));
+  background: var(--hb-color-bg);
+}
+.hb-module-nav::-webkit-scrollbar {
+  display: none;
+}
+.hb-shell[data-narrow='true'] .hb-module-nav,
+.hb-shell[data-layout-mobile='true'] .hb-module-nav {
+  padding-inline: var(--hb-sp-2);
+}
+.hb-module-nav > a {
+  box-sizing: border-box;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 var(--hb-sp-3);
+  border-radius: var(--hb-radius-nested);
+  color: var(--hb-t2);
+  font-size: var(--hb-type-body, 15px);
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.hb-module-nav > a:hover {
+  background: var(--hb-s2);
+}
+.hb-module-nav > a[aria-current='page'] {
+  background: var(--hb-s2);
+  color: var(--hb-t1);
+}
+.hb-module-nav > a:focus-visible {
+  outline: 2px solid var(--hb-ac);
+  outline-offset: -2px;
+}
 .hb-changelog-nav {
   flex: none;
 }

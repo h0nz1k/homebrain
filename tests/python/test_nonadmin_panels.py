@@ -28,8 +28,10 @@ NON_ADMIN_MODULES = {
     "network",
     "heating",
     "anomaly",
+    # Open since per-module access (#249); no role gets Roboti without an override.
+    "robots",
 }
-ADMIN_ONLY_MODULES = {"communication", "wine", "health", "robots", "access", "server", "agents"}
+ADMIN_ONLY_MODULES = {"communication", "wine", "health", "access", "server", "agents"}
 
 
 def _panels() -> dict:

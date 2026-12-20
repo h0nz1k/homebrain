@@ -8,18 +8,15 @@
 from __future__ import annotations
 
 import time
-from collections.abc import Callable
 from datetime import UTC, datetime
-from functools import wraps
 from typing import Any, Final
 
 import voluptuous as vol
 from homeassistant.components import websocket_api
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.exceptions import Unauthorized
 
 from ..const import DOMAIN
-from ..roles import NETWORK_QR_ROLES, NETWORK_SUMMARY_ROLES, entry_roles, resolve_role
+from ..roles import require_access
 from . import rules
 from .discovery import FlapTracker, build_snapshot
 from .enrich import enrich_snapshot
@@ -67,20 +64,6 @@ def wifi_qr_payload(ssid: str, password: str | None, security: str = "WPA") -> s
     if security == "nopass" or not password:
         return f"WIFI:T:nopass;S:{_escape(ssid)};;"
     return f"WIFI:T:{security};S:{_escape(ssid)};P:{_escape(password)};;"
-
-
-def _require(roles: frozenset[str]) -> Callable:
-    def decorator(func: Callable) -> Callable:
-        @wraps(func)
-        def wrapper(hass: HomeAssistant, connection: Any, msg: dict[str, Any]) -> Any:
-            role = resolve_role(connection.user, entry_roles(hass))
-            if role != "owner" and role not in roles:
-                raise Unauthorized
-            return func(hass, connection, msg)
-
-        return wrapper
-
-    return decorator
 
 
 def _snapshot(hass: HomeAssistant, now: float) -> dict[str, Any]:
@@ -176,7 +159,7 @@ def websocket_network_topology(hass: HomeAssistant, connection: Any, msg: dict[s
 
 
 @websocket_api.websocket_command({vol.Required("type"): "homebrain/network/summary"})
-@_require(NETWORK_SUMMARY_ROLES)
+@require_access
 @callback
 def websocket_network_summary(hass: HomeAssistant, connection: Any, msg: dict[str, Any]) -> None:
     now = time.time()
@@ -186,7 +169,7 @@ def websocket_network_summary(hass: HomeAssistant, connection: Any, msg: dict[st
 
 
 @websocket_api.websocket_command({vol.Required("type"): "homebrain/network/guest_qr"})
-@_require(NETWORK_QR_ROLES)
+@require_access
 @callback
 def websocket_network_guest_qr(hass: HomeAssistant, connection: Any, msg: dict[str, Any]) -> None:
     guest = network_options(hass).get("guest") or {}

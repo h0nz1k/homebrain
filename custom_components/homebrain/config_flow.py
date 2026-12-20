@@ -50,7 +50,14 @@ from .robots.config import (
     valid_image,
 )
 from .robots.discovery import discover_bindings, discover_floor, missing_bindings
-from .roles import ASSIGNABLE_ROLES, CONF_ROLES
+from .roles import (
+    ACCESS_LEVELS,
+    ACCESS_MODULE_ORDER,
+    ASSIGNABLE_ROLES,
+    CONF_ROLES,
+    access_overview,
+    with_user_access,
+)
 from .server.rules import BACKUP_MAX_AGE, BACKUP_MAX_AGE_DAYS, BACKUP_MAX_AGE_RANGE, GUEST_DISKS
 from .server.rules import OPTION as SERVER_OPTION
 from .today import coffee
@@ -76,7 +83,9 @@ OPTIONS_FLOW_EXTRA = (
 # „none“ in the roles step removes the mapping (the user falls back to guest = no access).
 ROLE_NONE = "none"
 # Order shown in the roles step (most common first).
-ASSIGNABLE_ROLES_ORDER = ("adult", "child", "kiosk", "guest")
+ASSIGNABLE_ROLES_ORDER = ("adult", "child", "kiosk", "custom", "guest")
+# „Podle role“: no per-user override for the module.
+ACCESS_BY_ROLE = "role"
 
 
 class HomeBrainConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
@@ -106,6 +115,8 @@ class HomeBrainOptionsFlow(config_entries.OptionsFlow):
         """Remember per robot slot which vacuum was already offered its discovered entities."""
         self._prefilled: dict[int, str] = {}
         self._people: dict[str, Any] = {}
+        self._access_user = ""
+        self._access_role = ""
         self._people_entities: list[str] = []
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> FlowResult:
@@ -912,12 +923,15 @@ class HomeBrainOptionsFlow(config_entries.OptionsFlow):
             if role in ASSIGNABLE_ROLES
         }
         if user_input is not None:
-            if user_input["role"] == ROLE_NONE:
-                roles.pop(user_input["user"], None)
-            else:
-                roles[user_input["user"]] = user_input["role"]
-            options = {**self.config_entry.options, CONF_ROLES: roles}
-            return self.async_create_entry(title="", data=options)
+            if user_input["role"] in (ROLE_NONE, "guest"):
+                # No access either way: nothing to fine-tune, overrides are dropped.
+                options = with_user_access(self.config_entry.options, user_input["user"], role=None)
+                if user_input["role"] == "guest":
+                    options = with_user_access(options, user_input["user"], role="guest")
+                return self.async_create_entry(title="", data=options)
+            self._access_user = user_input["user"]
+            self._access_role = user_input["role"]
+            return await self.async_step_module_access()
         users = [
             user
             for user in await self.hass.auth.async_get_users()
@@ -947,6 +961,66 @@ class HomeBrainOptionsFlow(config_entries.OptionsFlow):
             }
         )
         return self.async_show_form(step_id="roles", data_schema=schema)
+
+    async def async_step_module_access(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Per-user panel access after the role: module levels, robots, HA sidebar lock.
+
+        „Podle role“ stores no override. The step only writes options; the server
+        resolves and enforces the access on every call (``roles.user_access``).
+        """
+        user_id, role = self._access_user, self._access_role
+        if user_input is not None:
+            module_access = {
+                module: level
+                for module in ACCESS_MODULE_ORDER
+                if (level := user_input.get(f"access_{module}")) in ACCESS_LEVELS
+            }
+            slots = [int(slot) for slot in user_input.get("robots") or ()]
+            options = with_user_access(
+                self.config_entry.options,
+                user_id,
+                role=role,
+                module_access=module_access,
+                robot_slots=slots,
+                sidebar_lock=bool(user_input.get("sidebar_lock")),
+            )
+            return self.async_create_entry(title="", data=options)
+        stored = access_overview(self.config_entry.options)
+        current = stored["module_access"].get(user_id, {})
+        levels = selector.SelectSelector(
+            selector.SelectSelectorConfig(
+                options=[ACCESS_BY_ROLE, *ACCESS_LEVELS],
+                mode=selector.SelectSelectorMode.DROPDOWN,
+                translation_key="module_access",
+            )
+        )
+        fields: dict[Any, Any] = {
+            vol.Required(f"access_{module}", default=current.get(module, ACCESS_BY_ROLE)): levels
+            for module in ACCESS_MODULE_ORDER
+        }
+        slot_options = [
+            selector.SelectOptionDict(
+                value=str(slot), label=slot_settings(self.config_entry.options, slot)["name"]
+            )
+            for slot in ROBOT_SLOTS
+        ]
+        allowed = stored["robot_slots"].get(user_id, list(ROBOT_SLOTS))
+        fields[vol.Optional("robots", default=[str(slot) for slot in allowed])] = (
+            selector.SelectSelector(
+                selector.SelectSelectorConfig(
+                    options=slot_options, multiple=True, mode=selector.SelectSelectorMode.LIST
+                )
+            )
+        )
+        fields[vol.Optional("sidebar_lock", default=user_id in stored["sidebar_lock"])] = bool
+        user = await self.hass.auth.async_get_user(user_id)
+        return self.async_show_form(
+            step_id="module_access",
+            data_schema=vol.Schema(fields),
+            description_placeholders={"user": str(user.name) if user else user_id},
+        )
 
     async def async_step_modules(self, user_input: dict[str, Any] | None = None) -> FlowResult:
         """Switch modules on/off; a disabled module registers no WS commands nor panel."""

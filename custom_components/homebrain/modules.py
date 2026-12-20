@@ -26,6 +26,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import issue_registry as ir
 
 from .const import DOMAIN
+from .roles import access_gated
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -111,10 +112,10 @@ def gated(module: str, handler: Any) -> Any:
 
 
 def registrar(module: str) -> Registrar:
-    """``websocket_api.async_register_command`` replacement that gates by module."""
+    """``websocket_api.async_register_command`` replacement gating by module and access."""
 
     def _register(hass: HomeAssistant, handler: Any) -> None:
-        websocket_api.async_register_command(hass, gated(module, handler))
+        websocket_api.async_register_command(hass, access_gated(gated(module, handler)))
 
     return _register
 

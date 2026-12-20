@@ -320,3 +320,57 @@ it('an HA admin is never shown the no-access state', async () => {
   expect(await screen.findByText('Každá nádoba má svůj den', {}, { timeout: 10000 })).toBeDefined();
   expect(screen.queryByTestId('hb-no-access')).toBeNull();
 });
+
+const DEDA = {
+  role: 'custom',
+  visible_modules: ['energy', 'heating', 'robots', 'waste', 'weather'],
+  modules: { energy: 'full', heating: 'full', robots: 'full', waste: 'full', weather: 'full' },
+  robot_slots: [1],
+  is_admin: false,
+};
+
+it('„Vlastní“ user (Děda): HomeBrain navigation lists only the allowed modules', async () => {
+  const { connection, sent } = sessionConnection(DEDA);
+  render(<App store={createEntityStore()} connection={connection} moduleId="waste" />);
+  const nav = await screen.findByTestId('hb-module-nav');
+  expect(nav.getAttribute('aria-label')).toBe('Hlavní navigace');
+  expect(
+    [...nav.querySelectorAll('a')].map((a) => [a.textContent, a.getAttribute('href')]),
+  ).toEqual([
+    ['Počasí', '/homebrain-pocasi'],
+    ['Energie', '/homebrain-energie'],
+    ['Topení', '/homebrain-topeni'],
+    ['Odpady', '/homebrain-odpady'],
+    ['Roboti', '/homebrain-roboti'],
+  ]);
+  expect(screen.getByTestId('hb-module-nav-waste').getAttribute('aria-current')).toBe('page');
+  expect(screen.queryByTestId('hb-no-access')).toBeNull();
+  // No sidebar lock in the session: Home Assistant's user data is never touched.
+  expect(sent.filter((type) => type.startsWith('frontend/') || type === 'get_panels')).toEqual([]);
+});
+
+it('Děda outside his modules gets „Nemáte přístup“ and still the navigation', async () => {
+  const { connection, sent } = sessionConnection(DEDA);
+  render(<App store={createEntityStore()} connection={connection} moduleId="family" />);
+  expect((await screen.findByTestId('hb-no-access')).textContent).toContain('Nemáte přístup');
+  expect(screen.getByTestId('hb-module-nav').querySelectorAll('a')).toHaveLength(5);
+  expect(screen.queryByTestId('hb-module-nav-family')).toBeNull();
+  expect(sent).not.toContain('homebrain/family/get');
+});
+
+it('role-based users and admins keep the Home Assistant sidebar as their only navigation', async () => {
+  for (const session of [
+    { role: 'adult', visible_modules: ['waste', 'weather'], is_admin: false },
+    { role: 'owner', visible_modules: ['waste'], is_admin: true },
+  ]) {
+    const { connection } = sessionConnection(session);
+    const view = render(
+      <App store={createEntityStore()} connection={connection} moduleId="waste" />,
+    );
+    expect(
+      await screen.findByText('Každá nádoba má svůj den', {}, { timeout: 10000 }),
+    ).toBeDefined();
+    expect(screen.queryByTestId('hb-module-nav')).toBeNull();
+    view.unmount();
+  }
+});

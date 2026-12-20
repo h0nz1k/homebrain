@@ -9,14 +9,14 @@ from homeassistant.core import HomeAssistant, callback
 from .bindings import get_bindings, is_valid_key, validate_binding
 from .const import BINDING_MODULES, DOMAIN
 from .modules import entry_disabled_modules, unavailable_modules
+from .robots.config import ROBOT_SLOTS
 from .robots.discovery import add_dock_action_bindings
 from .roles import (
     ASSIGNABLE_ROLES,
-    CONF_ROLES,
-    entry_roles,
+    access_overview,
     require_dnes_access,
-    resolve_role,
-    visible_modules,
+    user_access,
+    with_user_access,
 )
 
 
@@ -29,13 +29,21 @@ def websocket_get_session(
     if connection.user is None:
         connection.send_error(msg["id"], "unauthorized", "Authentication required")
         return
-    role = resolve_role(connection.user, entry_roles(hass))
+    access = user_access(hass, connection.user)
+    role = access.role
     disabled = entry_disabled_modules(hass)
+    modules = {m: level for m, level in access.modules().items() if m not in disabled}
     connection.send_result(
         msg["id"],
         {
             "role": role,
-            "visible_modules": [m for m in visible_modules(role) if m not in disabled],
+            "visible_modules": sorted(modules),
+            # Effective level per visible module: read / write / full (HA admin: full).
+            "modules": modules,
+            # Robots the user may see and control; null = every robot.
+            "robot_slots": None if access.robot_slots is None else list(access.robot_slots),
+            # UX only: the panel hides other HA sidebar items for this user.
+            "sidebar_lock": access.sidebar_lock,
             # Module isolation (#28): failed modules render "modul nedostupný" in the panel.
             "unavailable_modules": unavailable_modules(hass),
             "disabled_modules": sorted(disabled),
@@ -68,7 +76,13 @@ def websocket_get_bindings(
     if not (entries := hass.config_entries.async_entries(DOMAIN)):
         connection.send_error(msg["id"], "not_found", "HomeBrain is not configured")
         return
-    connection.send_result(msg["id"], _panel_bindings(hass, get_bindings(entries[0])))
+    bindings = _panel_bindings(hass, get_bindings(entries[0]))
+    access = user_access(hass, connection.user)
+    if access.robot_slots is not None and (robots := bindings.get("robots")):
+        # A slot-restricted user does not learn the entities of the other robots.
+        hidden = tuple(f"robot{s}_" for s in ROBOT_SLOTS if not access.slot_allowed(s))
+        bindings["robots"] = {k: v for k, v in robots.items() if not k.startswith(hidden)}
+    connection.send_result(msg["id"], bindings)
 
 
 @websocket_api.websocket_command(
@@ -121,8 +135,9 @@ def websocket_set_bindings(
 def websocket_get_roles(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
 ) -> None:
-    """Return the ``user_id -> role`` mapping (admin only)."""
-    connection.send_result(msg["id"], {"roles": entry_roles(hass)})
+    """Return roles, module overrides, robot slots and sidebar locks (admin only)."""
+    entries = hass.config_entries.async_entries(DOMAIN)
+    connection.send_result(msg["id"], access_overview(entries[0].options if entries else {}))
 
 
 @websocket_api.websocket_command(
@@ -131,23 +146,31 @@ def websocket_get_roles(
         vol.Required("user_id"): vol.All(str, vol.Length(min=1, max=64)),
         # ``None`` removes the mapping (the user falls back to ``guest``).
         vol.Required("role"): vol.Any(None, vol.In(ASSIGNABLE_ROLES)),
+        # Lenient on purpose: unknown modules, levels and slots are ignored, not stored.
+        vol.Optional("module_access"): vol.Any(None, dict),
+        vol.Optional("robot_slots"): vol.Any(None, list),
+        vol.Optional("sidebar_lock"): bool,
     }
 )
 @websocket_api.require_admin
-@callback
-def websocket_set_roles(
+@websocket_api.async_response
+async def websocket_set_roles(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
 ) -> None:
-    """Map a HA user to a HomeBrain role, e.g. the tablet account to ``kiosk`` (admin only)."""
+    """Map a HA user to a HomeBrain role and set their access (admin only).
+
+    ``module_access`` / ``robot_slots`` / ``sidebar_lock`` replace the user's record when
+    present; they are ignored for a ``user_id`` Home Assistant does not know.
+    """
     if not (entries := hass.config_entries.async_entries(DOMAIN)):
         connection.send_error(msg["id"], "not_found", "HomeBrain is not configured")
         return
     user_id = msg["user_id"]
-    roles = entry_roles(hass)
-    if msg["role"] is None:
-        roles.pop(user_id, None)
-    else:
-        roles[user_id] = msg["role"]
+    extra = {k: msg[k] for k in ("module_access", "robot_slots", "sidebar_lock") if k in msg}
+    if extra and await hass.auth.async_get_user(user_id) is None:
+        extra = {}
     entry = entries[0]
-    hass.config_entries.async_update_entry(entry, options={**entry.options, CONF_ROLES: roles})
-    connection.send_result(msg["id"], {"roles": entry_roles(hass)})
+    hass.config_entries.async_update_entry(
+        entry, options=with_user_access(entry.options, user_id, role=msg["role"], **extra)
+    )
+    connection.send_result(msg["id"], access_overview(entry.options))

@@ -34,7 +34,7 @@ from homeassistant.helpers.storage import Store
 
 from ..bindings import get_bindings
 from ..const import DOMAIN
-from ..roles import FRYER_CONTROL_ROLES, entry_roles, resolve_role
+from ..roles import entry_roles, resolve_role, user_allowed
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -291,7 +291,7 @@ def _guard(*, control: bool, starts: bool = False) -> Callable:
         @wraps(func)
         async def wrapper(hass, connection, msg):
             role = _role(hass, connection)
-            if role == "guest" or (control and role not in FRYER_CONTROL_ROLES):
+            if not user_allowed(hass, connection.user, msg["type"]):
                 raise Unauthorized
             try:
                 if starts:
@@ -339,7 +339,7 @@ def _payload(hass: HomeAssistant, connection, role: str, entities: dict[str, str
     programs = _autocook_options(hass, entities)
     return {
         "configured": all(r in entities for r in REQUIRED),
-        "canControl": role in FRYER_CONTROL_ROLES,
+        "canControl": user_allowed(hass, connection.user, "homebrain/fryer/start"),
         "entities": entities,
         "capabilities": caps,
         "limits": limits(hass, entities),

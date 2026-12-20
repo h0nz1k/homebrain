@@ -8,9 +8,7 @@ role) read the list and the comparison; kiosk and other roles get nothing.
 from __future__ import annotations
 
 import secrets
-from collections.abc import Callable
 from datetime import datetime, timedelta
-from functools import wraps
 from http import HTTPStatus
 from pathlib import Path
 from typing import Any, Final
@@ -20,13 +18,12 @@ from aiohttp import web
 from homeassistant.components import websocket_api
 from homeassistant.components.http import HomeAssistantView
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import Unauthorized
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from ...bindings import get_bindings
 from ...const import DOMAIN
-from ...roles import ENERGY_DETAIL_ROLES, entry_roles, resolve_role
+from ...roles import require_access, user_access, user_allowed
 from ..compare import _Series, statistic_ids
 from .compare import compare_invoice, estimate_cost, tariff_check
 from .parser import MAX_PDF_BYTES, InvoiceError, parse_invoice_text, pdf_text, sanitize_fields
@@ -167,7 +164,10 @@ def public(record: dict[str, Any]) -> dict[str, Any]:
 
 
 class InvoiceUploadView(HomeAssistantView):
-    """``POST`` multipart ``file`` (PDF with a text layer, or a photo/scan); admin only."""
+    """``POST`` multipart ``file`` (PDF with a text layer, or a photo/scan).
+
+    Same rule as WS ``invoices/save``: HA admins and users with ``full`` on Energie.
+    """
 
     url = UPLOAD_URL
     name = "api:homebrain:energy:invoices"
@@ -176,7 +176,7 @@ class InvoiceUploadView(HomeAssistantView):
     async def post(self, request: web.Request) -> web.Response:
         hass: HomeAssistant = request.app["hass"]
         user = request.get("hass_user")
-        if user is None or not user.is_admin:
+        if not user_allowed(hass, user, "homebrain/energy/invoices/save"):
             return self.json_message("admin only", HTTPStatus.FORBIDDEN)
         if (request.content_length or 0) > MAX_PDF_BYTES + 64 * 1024:
             return self.json_message("too_large", HTTPStatus.REQUEST_ENTITY_TOO_LARGE)
@@ -207,7 +207,7 @@ class InvoiceUploadView(HomeAssistantView):
 
 
 class InvoiceFileView(HomeAssistantView):
-    """The original upload (admin only, private cache headers)."""
+    """The original upload (invoice administration only, private cache headers)."""
 
     url = FILE_URL
     name = "api:homebrain:energy:invoices:file"
@@ -216,7 +216,7 @@ class InvoiceFileView(HomeAssistantView):
     async def get(self, request: web.Request, invoice_id: str) -> web.StreamResponse:
         hass: HomeAssistant = request.app["hass"]
         user = request.get("hass_user")
-        if user is None or not user.is_admin:
+        if not user_allowed(hass, user, "homebrain/energy/invoices/save"):
             return web.Response(status=HTTPStatus.FORBIDDEN)
         record = await get_store(hass).async_get(invoice_id) if _is_id(invoice_id) else None
         if record is None:
@@ -234,15 +234,7 @@ class InvoiceFileView(HomeAssistantView):
         )
 
 
-def _require_detail(func: Callable[..., Any]) -> Callable[..., Any]:
-    @wraps(func)
-    def with_role(hass: HomeAssistant, connection: Any, msg: dict[str, Any]) -> Any:
-        role = resolve_role(connection.user, entry_roles(hass))
-        if role != "owner" and role not in ENERGY_DETAIL_ROLES:
-            raise Unauthorized
-        return func(hass, connection, msg)
-
-    return with_role
+_require_detail = require_access
 
 
 def _bindings(hass: HomeAssistant) -> dict[str, str]:
@@ -277,7 +269,7 @@ async def ws_list(
         msg["id"],
         {
             "invoices": [public(r) for r in records],
-            "can_edit": bool(connection.user and connection.user.is_admin),
+            "can_edit": user_access(hass, connection.user).can_manage("energy"),
             "tariff": current_tariff(hass, _bindings(hass)),
         },
     )
@@ -290,7 +282,7 @@ async def ws_list(
         vol.Required("fields"): dict,
     }
 )
-@websocket_api.require_admin
+@require_access
 @websocket_api.async_response
 async def ws_save(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
@@ -306,7 +298,7 @@ async def ws_save(
 @websocket_api.websocket_command(
     {vol.Required("type"): "homebrain/energy/invoices/delete", vol.Required("invoice_id"): str}
 )
-@websocket_api.require_admin
+@require_access
 @websocket_api.async_response
 async def ws_delete(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]

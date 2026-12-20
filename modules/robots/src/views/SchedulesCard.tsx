@@ -37,10 +37,19 @@ export function SchedulesCard({
   robot,
   connection,
   presets,
+  canEdit = true,
+  canPause = true,
+  canSettings = true,
 }: {
   robot: RobotModel;
   connection: ConnectionLike;
   presets: PresetsBySlot;
+  /** Level `write`: create, change, switch and delete this robot's schedules. */
+  canEdit?: boolean;
+  /** The global pause stops every robot: not for a user restricted to some robots. */
+  canPause?: boolean;
+  /** Quiet hours and the notify service (module administration, level `full`). */
+  canSettings?: boolean;
 }) {
   const [data, setData] = useState<SchedulesOverview | null>(null);
   const [editing, setEditing] = useState<ScheduleView | 'new' | null>(null);
@@ -83,17 +92,21 @@ export function SchedulesCard({
       <div className="rb-card-head">
         <h3>Plány úklidu</h3>
         <div className="rb-card-head-side">
-          <Button
-            size="sm"
-            variant="ghost"
-            data-testid="robots-schedules-settings"
-            onClick={() => setSettingsOpen(true)}
-          >
-            {paused ? 'Pozastaveno' : 'Pozastavit plány'}
-          </Button>
-          <Button size="sm" data-testid="robots-schedule-add" onClick={() => setEditing('new')}>
-            + Plán
-          </Button>
+          {canPause && (
+            <Button
+              size="sm"
+              variant="ghost"
+              data-testid="robots-schedules-settings"
+              onClick={() => setSettingsOpen(true)}
+            >
+              {paused ? 'Pozastaveno' : 'Pozastavit plány'}
+            </Button>
+          )}
+          {canEdit && (
+            <Button size="sm" data-testid="robots-schedule-add" onClick={() => setEditing('new')}>
+              + Plán
+            </Button>
+          )}
         </div>
       </div>
       {paused && (
@@ -120,7 +133,8 @@ export function SchedulesCard({
                 <button
                   type="button"
                   className="rb-sched-main"
-                  aria-label={`Upravit plán ${schedule.name}`}
+                  aria-label={canEdit ? `Upravit plán ${schedule.name}` : `Plán ${schedule.name}`}
+                  disabled={!canEdit}
                   onClick={() => setEditing(schedule)}
                 >
                   <span className="rb-sched-time">{schedule.time}</span>
@@ -156,7 +170,7 @@ export function SchedulesCard({
                   <Switch
                     checked={schedule.enabled}
                     label={`Plán ${schedule.name} zapnutý`}
-                    disabled={busy}
+                    disabled={busy || !canEdit}
                     data-testid="robots-schedule-toggle"
                     onChange={(next) => toggle(schedule, next)}
                   />
@@ -198,10 +212,11 @@ export function SchedulesCard({
         <ScheduleSettingsSheet
           overview={data}
           busy={busy}
+          canSettings={canSettings}
           onClose={() => !busy && setSettingsOpen(false)}
           onSave={async (patch, pause) => {
             const ok = await act(async () => {
-              await saveScheduleSettings(connection, patch);
+              if (canSettings) await saveScheduleSettings(connection, patch);
               await pauseSchedules(connection, pause);
             }, 'Nastavení plánů uloženo.');
             if (ok) setSettingsOpen(false);
@@ -403,11 +418,13 @@ export function ScheduleSheet({
 function ScheduleSettingsSheet({
   overview,
   busy,
+  canSettings,
   onClose,
   onSave,
 }: {
   overview: SchedulesOverview;
   busy: boolean;
+  canSettings: boolean;
   onClose: () => void;
   onSave: (
     patch: { quiet_start: string; quiet_end: string; notify_service: string | null },
@@ -421,7 +438,7 @@ function ScheduleSettingsSheet({
   const [service, setService] = useState(overview.notify_service ?? '');
   return (
     <Sheet
-      title="Pozastavení a noční klid"
+      title={canSettings ? 'Pozastavení a noční klid' : 'Pozastavení plánů'}
       onClose={onClose}
       stickyFooter
       data-testid="robots-schedules-settings-sheet"
@@ -472,43 +489,47 @@ function ScheduleSettingsSheet({
             onChange={(event) => setPause(event.target.value)}
           />
         </label>
-        <div className="rb-sched-row">
-          <label className="rb-field">
-            <span className="rb-micro">Noční klid od</span>
-            <input
-              type="time"
-              data-testid="robots-quiet-start"
-              value={quietStart}
-              onChange={(event) => setQuietStart(event.target.value)}
-            />
-          </label>
-          <label className="rb-field">
-            <span className="rb-micro">do</span>
-            <input
-              type="time"
-              data-testid="robots-quiet-end"
-              value={quietEnd}
-              onChange={(event) => setQuietEnd(event.target.value)}
-            />
-          </label>
-        </div>
-        <div className="rb-field">
-          <span className="rb-micro">Upozornění na chyby navíc do telefonu</span>
-          <div className="rb-chips rb-chips-wrap" role="radiogroup" aria-label="Telefon">
-            {['', ...overview.available_notify_services].map((name) => (
-              <Chip
-                key={name || 'none'}
-                className="rb-chip"
-                look="soft"
-                pressed={service === name}
-                data-testid={`robots-notify-${name || 'none'}`}
-                onPress={() => setService(name)}
-              >
-                {name ? name.replace(/^mobile_app_/, '') : 'Jen v Home Assistantu'}
-              </Chip>
-            ))}
-          </div>
-        </div>
+        {canSettings && (
+          <>
+            <div className="rb-sched-row">
+              <label className="rb-field">
+                <span className="rb-micro">Noční klid od</span>
+                <input
+                  type="time"
+                  data-testid="robots-quiet-start"
+                  value={quietStart}
+                  onChange={(event) => setQuietStart(event.target.value)}
+                />
+              </label>
+              <label className="rb-field">
+                <span className="rb-micro">do</span>
+                <input
+                  type="time"
+                  data-testid="robots-quiet-end"
+                  value={quietEnd}
+                  onChange={(event) => setQuietEnd(event.target.value)}
+                />
+              </label>
+            </div>
+            <div className="rb-field">
+              <span className="rb-micro">Upozornění na chyby navíc do telefonu</span>
+              <div className="rb-chips rb-chips-wrap" role="radiogroup" aria-label="Telefon">
+                {['', ...overview.available_notify_services].map((name) => (
+                  <Chip
+                    key={name || 'none'}
+                    className="rb-chip"
+                    look="soft"
+                    pressed={service === name}
+                    data-testid={`robots-notify-${name || 'none'}`}
+                    onPress={() => setService(name)}
+                  >
+                    {name ? name.replace(/^mobile_app_/, '') : 'Jen v Home Assistantu'}
+                  </Chip>
+                ))}
+              </div>
+            </div>
+          </>
+        )}
       </div>
     </Sheet>
   );

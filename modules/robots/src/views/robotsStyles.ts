@@ -61,6 +61,10 @@ export const robotsStyles = `
 .rb-eyebrow { color: var(--hb-t2); font-size: 14px; font-weight: 500; }
 .rb-micro { color: var(--hb-t2); font-size: 13px; }
 .rb-note { color: var(--hb-t2); font-size: 14px; }
+.rb-readonly {
+  margin: 0 0 12px; padding: 10px 14px; border: 1px solid var(--hb-edge, var(--hb-b1));
+  border-radius: var(--hb-radius-sm); color: var(--hb-t1);
+}
 
 /* Floor switcher: soft segmented pills, the active one lifts. */
 .rb-floors {
@@ -921,6 +925,7 @@ export const robotsStyles = `
   display: flex; align-items: center; gap: 14px; border-radius: var(--hb-radius-sm);
 }
 .rb-sched-main:focus-visible { outline: 2px solid var(--hb-ac); outline-offset: 2px; }
+.rb-sched-main:disabled { cursor: default; }
 .rb-sched-time {
   font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums;
   letter-spacing: -0.02em; color: var(--hb-t1); min-width: 62px;
