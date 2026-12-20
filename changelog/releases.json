@@ -2054,6 +2054,36 @@
           "issues": [130]
         }
       ]
+    },
+    {
+      "version": "2026.12.0-rc.6",
+      "tag": "v2026.12.0-rc.6",
+      "date": "2026-12-20",
+      "prerelease": true,
+      "summary": "Oprávnění po panelech: každý modul má úroveň přístupu (čtení / zápis / plný), nová role Vlastní a modul Roboti dostupný i ne-adminům s omezením na vybrané sloty.",
+      "entries": [
+        {
+          "type": "new",
+          "module": "general",
+          "text": "Správce může ne-admin uživateli povolit jen vybrané panely s úrovní čtení, zápis nebo plný přístup.",
+          "pr": 250,
+          "issues": [249]
+        },
+        {
+          "type": "new",
+          "module": "robots",
+          "text": "Panel Roboti lze zpřístupnit i ne-admin uživateli, případně jen pro vybrané roboty.",
+          "pr": 250,
+          "issues": [249]
+        },
+        {
+          "type": "new",
+          "module": "general",
+          "text": "Volitelný zámek postranního panelu Home Assistantu na povolené panely.",
+          "pr": 250,
+          "issues": [249]
+        }
+      ]
     }
   ],
   "unreleased": { "entries": [] }

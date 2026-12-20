@@ -4,6 +4,16 @@
 
 ## Nevydáno
 
+## 2026.12.0-rc.6 · 2026-12-20
+
+Oprávnění po panelech: každý modul má úroveň přístupu (čtení / zápis / plný), nová role Vlastní a modul Roboti dostupný i ne-adminům s omezením na vybrané sloty.
+
+### Nové
+
+- Obecné: Správce může ne-admin uživateli povolit jen vybrané panely s úrovní čtení, zápis nebo plný přístup. ([#250](https://github.com/h0nz1k/homebrain/pull/250), [#249](https://github.com/h0nz1k/homebrain/issues/249))
+- Roboti: Panel Roboti lze zpřístupnit i ne-admin uživateli, případně jen pro vybrané roboty. ([#250](https://github.com/h0nz1k/homebrain/pull/250), [#249](https://github.com/h0nz1k/homebrain/issues/249))
+- Obecné: Volitelný zámek postranního panelu Home Assistantu na povolené panely. ([#250](https://github.com/h0nz1k/homebrain/pull/250), [#249](https://github.com/h0nz1k/homebrain/issues/249))
+
 ## 2026.12.0-rc.5 · 2026-12-20
 
 Energie: nová karta Hlídání výroby FVE. Sjednocení UI, vlna 1: jednotný vzhled oznámení (toasty, bannery, hlášky u polí).
