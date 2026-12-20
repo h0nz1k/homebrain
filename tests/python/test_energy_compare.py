@@ -12,8 +12,10 @@ from custom_components.homebrain.const import DOMAIN
 from custom_components.homebrain.energy.compare import (
     Tariff,
     compare_periods,
+    history_statistic_ids,
     parse_hdo_schedule,
     statistic_ids,
+    stitch_rows,
 )
 
 PRAGUE = ZoneInfo("Europe/Prague")
@@ -183,3 +185,97 @@ def test_card_values_equal_chart_months_on_real_shaped_data():
     )
     # plausible daily rate of a running November
     assert 30 < house["month"]["current"] / (6 + 16 / 24) < 60
+
+
+def test_stitch_rows_uses_history_only_before_the_first_main_hour():
+    main = [(3.0, None), (4.0, 1.0), (5.0, None), (6.0, 2.0)]
+    history = [(1.0, 10.0), (2.0, 10.0), (3.0, 10.0), (4.0, 10.0), (6.0, 10.0)]
+    # hour 4 is the first main hour with data: history up to 3, main from 4 (gaps stay gaps)
+    assert stitch_rows(main, history) == [
+        (1.0, 10.0),
+        (2.0, 10.0),
+        (3.0, 10.0),
+        (4.0, 1.0),
+        (5.0, None),
+        (6.0, 2.0),
+    ]
+    assert stitch_rows(main, []) == [(4.0, 1.0), (5.0, None), (6.0, 2.0)]
+    # no data in the main statistic at all → history alone
+    assert stitch_rows([(3.0, None)], history) == history
+    assert stitch_rows([], []) == []
+
+
+def test_history_statistic_ids_need_a_main_binding_and_another_entity():
+    bindings = {
+        "energy_grid_import_energy_today": "sensor.demo_import_today",
+        "energy_grid_import_energy_history": " sensor.demo_import_total ",
+        "energy_house_energy_today": "sensor.demo_house",
+        "energy_house_energy_history": "sensor.demo_house",  # same entity adds nothing
+        "energy_pv_energy_history": "sensor.demo_pv_total",  # main PV binding missing
+        "energy_grid_export_energy_today": "sensor.demo_export_today",
+        "energy_grid_export_energy_history": "",
+    }
+    assert history_statistic_ids(bindings) == {"import": "sensor.demo_import_total"}
+
+
+def test_ytd_from_stitched_history_counts_every_hour_once():
+    now = local(2026, 11, 7, 14, 23)
+    switch = local(2026, 11, 1)
+    main = hourly(switch, now, 0.5)
+    history = hourly(local(2025, 1, 1), now, 2.0)  # keeps counting after the main one appears
+    plain = compare_periods({"import": main}, now, PRAGUE)["series"]["import"]
+    assert plain["ytd"] == {"current": None, "last_year": None}
+    res = compare_periods({"import": stitch_rows(main, history)}, now, PRAGUE)
+    series = res["series"]["import"]
+    before = (switch - local(2026, 1, 1)).total_seconds() / 3600
+    assert series["ytd"]["current"] == pytest.approx(2.0 * before + 0.5 * 158)
+    assert series["ytd"]["last_year"] == pytest.approx(2.0 * 7454)
+    assert series["month"]["current"] == pytest.approx(0.5 * 158)  # main only
+    assert series["first"] == "2025-01-01T00:00:00+01:00"
+
+
+async def test_hourly_rows_reads_history_in_the_same_query(hass: HomeAssistant, monkeypatch):
+    from homeassistant.components import recorder
+    from homeassistant.components.recorder import statistics
+
+    from custom_components.homebrain.energy.ws import _hourly_rows
+
+    calls = []
+
+    def fake(_hass, start, end, ids, period, units, types):
+        calls.append((set(ids), period, units, set(types)))
+        return {
+            "sensor.demo_import_today": [
+                {"start": 7200.0, "change": 1.0},
+                {"start": 10800.0, "change": 2.0},
+            ],
+            "sensor.demo_import_total": [
+                {"start": 0.0, "change": 5.0},
+                {"start": 3600.0, "change": 5.0},
+                {"start": 7200.0, "change": 5.0},
+                {"start": 10800.0, "change": 5.0},
+            ],
+            "sensor.demo_house": [{"start": 7200.0, "change": 3.0}],
+        }
+
+    class Instance:
+        async def async_add_executor_job(self, func, *args):
+            return func(*args)
+
+    monkeypatch.setattr(statistics, "statistics_during_period", fake)
+    monkeypatch.setattr(recorder, "get_instance", lambda _hass: Instance())
+    ids = {"import": "sensor.demo_import_today", "house": "sensor.demo_house"}
+    history = {"import": "sensor.demo_import_total", "pv": "sensor.demo_pv_total"}
+    rows = await _hourly_rows(hass, ids, datetime(1970, 1, 1, tzinfo=UTC), history)
+    assert calls == [
+        (
+            {"sensor.demo_import_today", "sensor.demo_import_total", "sensor.demo_house"},
+            "hour",
+            {"energy": "kWh"},
+            {"change"},
+        )
+    ]
+    assert rows == {
+        "import": [(0.0, 5.0), (3600.0, 5.0), (7200.0, 1.0), (10800.0, 2.0)],
+        "house": [(7200.0, 3.0)],
+    }

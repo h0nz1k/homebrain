@@ -29,6 +29,7 @@ Přehled s omezenou konfigurací (ENE-017) hybridní FVE (GoodWe), třífázové
 | `energy_battery_cell_voltage_max` | sensor | V | ne | rozptyl napětí článků (vyvážení, mV) |
 | `energy_battery_cell_voltage_min` | sensor | V | ne |  |
 | `energy_battery_soh` | sensor | % | ne |  |
+| `energy_grid_import_energy_history`, `energy_grid_export_energy_history`, `energy_house_energy_history`, `energy_pv_energy_history` | sensor | kWh (`total` / `total_increasing`) | ne | Historie: kumulativní čítač téže veličiny s dlouhou historií statistik (např. celkový import elektroměru střídače). Použije se jen pro dobu před první hodinou hlavní vazby `*_energy_today` |
 | `energy_tariff_price_vt` | input_number | Kč/kWh | ne | Cena odběru VT s DPH (vše za kWh) |
 | `energy_tariff_price_nt` | input_number | Kč/kWh | ne | Cena odběru NT s DPH |
 | `energy_tariff_fixed_monthly` | input_number | Kč/měs. | ne | Stálé měsíční platby s DPH (jistič, stálá platba, OTE) – rozpočítají se poměrně |
@@ -249,6 +250,8 @@ výchozí 25 A), tečkovaná značka na 80 %. Zdroj: `energy_grid_l1…l3_power`
 ## Náklady (od rc.19)
 
 - Karta **Náklady na elektřinu** (Dnes / Měsíc / Rok): odběr ze sítě po hodinách (statistiky recorderu) × cena VT/NT podle rozvrhu HDO + stálé měsíční platby rozpočítané poměrně podle uplynulého času v každém měsíci (DST: den má 23/25 h). Jde o odhad podle měření střídače; volitelná korekce `energy_meter_correction` (výchozí 1).
+- **Vazby historie:** denní čítač (`*_energy_today`) může být mladší než počítané období (např. entita vytvořená 1. 11.). Hodinové řady se proto sešívají: hodiny před první hodinou s daty hlavní statistiky se doplní z vazby historie (`*_energy_history`), od první hodiny hlavní statistiky dál platí jen hlavní – žádná hodina se nepočítá dvakrát. Stejné pravidlo má frontend (`stitchHistory` v `costs.ts`) i backend (`stitch_rows` v `energy/compare.py`: srovnání období, faktury, nabídky). Čítače se vzájemně nepřepočítávají.
+- **Neúplné období:** když data začínají víc než den po začátku období a historie není nastavená, karta místo „Letos zatím“ ukáže „od 1. 11. (starší data chybí)“ – u nákladů, úspory i srovnání se spotem – a v „Jak to počítáme“ odkáže na vazbu historie (`PeriodCost.complete`, `savingsComplete`).
 - **Úspora FVE + baterie** = Σ (spotřeba domu − odběr) × cena VT/NT dané hodiny. Bez příjmu za přetoky.
 - **Srovnání se spotem** je jen informativní: Σ odběr × ((spot + přirážka) × DPH + distribuce VT/NT) + stálé platby spotového produktu. Nikdy se nezobrazuje jako doporučení.
 - Doporučení „kdy pustit spotřebiče“ a signál „Levný proud“ jsou odstraněné.

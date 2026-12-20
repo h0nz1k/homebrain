@@ -75,6 +75,10 @@
           "energy_house_energy_today": "House energy today (kWh)",
           "energy_battery_charge_energy_today": "Battery charge energy today (kWh)",
           "energy_battery_discharge_energy_today": "Battery discharge energy today (kWh)",
+          "energy_grid_import_energy_history": "Grid import history (kWh, optional)",
+          "energy_grid_export_energy_history": "Grid export history (kWh, optional)",
+          "energy_house_energy_history": "House consumption history (kWh, optional)",
+          "energy_pv_energy_history": "PV production history (kWh, optional)",
           "energy_pv_forecast_today": "PV forecast today (kWh)",
           "energy_pv_forecast_tomorrow": "PV forecast tomorrow (kWh)",
           "energy_spot_price_electricity": "Electricity spot price now, with price series attributes",
@@ -119,6 +123,12 @@
           "energy_appliance_dehumidifier_power": "Dehumidifier – power (W/kW)",
           "energy_appliance_dehumidifier_energy": "Dehumidifier – total energy (kWh, total_increasing)",
           "energy_appliance_dehumidifier_switch": "Dehumidifier – switch (read-only, optional)"
+        },
+        "data_description": {
+          "energy_grid_import_energy_history": "Cumulative counter with a long statistics history. Used only for the time before the first hour of the main binding.",
+          "energy_grid_export_energy_history": "Cumulative counter with a long statistics history. Used only for the time before the first hour of the main binding.",
+          "energy_house_energy_history": "Cumulative counter with a long statistics history. Used only for the time before the first hour of the main binding.",
+          "energy_pv_energy_history": "Cumulative counter with a long statistics history. Used only for the time before the first hour of the main binding."
         }
       },
       "family": {

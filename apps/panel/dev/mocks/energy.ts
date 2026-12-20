@@ -9,6 +9,7 @@ import {
   pvWatchDemo,
   settingsDemo,
   type CompareScenario,
+  type CostHistoryScenario,
   type DishwasherScenario,
   type EnergyScenario,
   type FlowScenario,
@@ -18,7 +19,8 @@ import { devQuery, type DevHass, type WsHandlers } from './shared.js';
 
 /**
  * Energie: synthetic meters, PV forecast, invoices, offers and settings.
- * `?energy=<scenario>`, `?dishwasher=<scenario>`, `?flow=<scenario>`, `?pv=<scenario>`.
+ * `?energy=<scenario>`, `?dishwasher=<scenario>`, `?flow=<scenario>`, `?pv=<scenario>`,
+ * `?naklady=full|partial|history` (statistics history behind the cost card).
  */
 export function addEnergyDemo({ hass, now }: DevHass) {
   const energyDemo = createEnergyDemo(
@@ -27,6 +29,8 @@ export function addEnergyDemo({ hass, now }: DevHass) {
     'Europe/Prague',
     (new URLSearchParams(location.search).get('dishwasher') as DishwasherScenario | null) ??
       'running',
+    (['partial', 'history'] as const).find((s) => s === devQuery.get('naklady')) ??
+      ('full' satisfies CostHistoryScenario),
   );
   const flowScenario = new URLSearchParams(location.search).get('flow') as FlowScenario | null;
   if (flowScenario && flowScenario in FLOW_SCENARIOS)

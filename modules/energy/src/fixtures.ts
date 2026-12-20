@@ -37,6 +37,11 @@ export const DEMO_ENERGY_BINDINGS: Record<EnergyBindingKey, string> = {
   energy_house_energy_today: 'sensor.demo_energy_house_today',
   energy_battery_charge_energy_today: 'sensor.demo_energy_battery_charge_today',
   energy_battery_discharge_energy_today: 'sensor.demo_energy_battery_discharge_today',
+  // History counters are optional and unbound by default (see `CostHistoryScenario`).
+  energy_grid_import_energy_history: '',
+  energy_grid_export_energy_history: '',
+  energy_house_energy_history: '',
+  energy_pv_energy_history: '',
   energy_pv_forecast_today: 'sensor.demo_energy_forecast_today',
   energy_pv_forecast_tomorrow: 'sensor.demo_energy_forecast_tomorrow',
   energy_spot_price_electricity: 'sensor.demo_energy_spot_price',
@@ -166,6 +171,16 @@ export function createPvForecastDemo(
 }
 /** Dishwasher demo: mid-program, program finished 25 min ago, or idle all day. */
 export type DishwasherScenario = 'running' | 'finished' | 'idle';
+/**
+ * Statistics history of the daily counters (`?naklady=` in the panel dev server): `full` = whole
+ * year, `partial` = the import and house counters exist only since the 1st of the previous month
+ * (the year is incomplete), `history` = like `partial` plus bound long-history counters.
+ */
+export type CostHistoryScenario = 'full' | 'partial' | 'history';
+export const DEMO_ENERGY_HISTORY_BINDINGS = {
+  energy_grid_import_energy_history: 'sensor.demo_energy_import_total',
+  energy_house_energy_history: 'sensor.demo_energy_house_total',
+} as const;
 const HOUR = 3_600_000;
 
 /** Bell-shaped PV curve (kW) for a given local hour. */
@@ -228,8 +243,12 @@ export function createEnergyDemo(
   scenario: EnergyScenario = 'day',
   timeZone = 'Europe/Prague',
   dishwasher: DishwasherScenario = 'running',
+  costHistory: CostHistoryScenario = 'full',
 ) {
-  const b = DEMO_ENERGY_BINDINGS;
+  const b: Record<EnergyBindingKey, string> =
+    costHistory === 'history'
+      ? { ...DEMO_ENERGY_BINDINGS, ...DEMO_ENERGY_HISTORY_BINDINGS }
+      : DEMO_ENERGY_BINDINGS;
   const dayStart = startOfLocalDay(now, timeZone);
   const hour = (now - dayStart) / HOUR;
   const night = scenario === 'night';
@@ -478,11 +497,22 @@ export function createEnergyDemo(
         [b.energy_grid_export_energy_today]: (h, d) =>
           Math.max(0, demoPvKw(h) * (0.6 + 0.08 * ((d * 7) % 5)) - demoHouseKw(h) - 1.2),
       };
+      // History counters follow the curve of their daily counter over the whole range.
+      if (b.energy_grid_import_energy_history)
+        curves[b.energy_grid_import_energy_history] = curves[b.energy_grid_import_energy_today]!;
+      if (b.energy_house_energy_history)
+        curves[b.energy_house_energy_history] = curves[b.energy_house_energy_today]!;
+      // 'partial' / 'history': the daily import and house counters are young entities.
+      const young = [b.energy_grid_import_energy_today, b.energy_house_energy_today];
+      const [y, m] = localParts(now, timeZone).day.split('-').map(Number) as [number, number];
+      const youngFrom =
+        costHistory === 'full' ? -Infinity : startOfLocalDay(Date.UTC(y, m - 2, 1, 12), timeZone);
       for (const id of message.statistic_ids ?? []) {
         const curve = curves[id];
         if (!curve) continue;
         const rows = [];
         for (let t = start; t < now; t += step) {
+          if (young.includes(id) && t < youngFrom) continue;
           const d = Math.round((dayStart - dayOf(t)) / (24 * HOUR));
           let change = 0;
           if (daily) {

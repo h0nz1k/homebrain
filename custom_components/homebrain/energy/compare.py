@@ -6,6 +6,10 @@ month is compared over the same day-and-hour range (``1. – 7. 11. do 14:00`` v
 year ago / a month ago). Only complete hours are used. A window whose start lies before the first
 recorded hour of a series (beyond one day of slack) has no value (``None``), never 0.
 
+A series may be stitched from two counters (``stitch_rows``): an optional long-history cumulative
+counter (``*_energy_history`` binding) supplies the hours before the first hour with data of the
+main ``*_energy_today`` statistic; from that hour on only the main statistic counts.
+
 Cost (Kč) is optional: grid import × the CURRENT VT/NT price (NT share of each hour from the HDO
 schedule) + the fixed monthly fee prorated by elapsed time. It is an estimate by today's tariff,
 which the UI says.
@@ -24,6 +28,13 @@ SERIES_BINDINGS: Final = {
     "import": "energy_grid_import_energy_today",
     "export": "energy_grid_export_energy_today",
     "pv": "energy_pv_energy_today",
+}
+# series key -> optional binding of a long-history cumulative kWh counter of the same quantity
+HISTORY_BINDINGS: Final = {
+    "house": "energy_house_energy_history",
+    "import": "energy_grid_import_energy_history",
+    "export": "energy_grid_export_energy_history",
+    "pv": "energy_pv_energy_history",
 }
 COVERAGE_SLACK: Final = timedelta(hours=24)
 HOUR: Final = timedelta(hours=1)
@@ -51,6 +62,40 @@ def statistic_ids(bindings: Mapping[str, Any]) -> dict[str, str]:
         if isinstance(value, str) and value.strip():
             out[key] = value.strip()
     return out
+
+
+def history_statistic_ids(bindings: Mapping[str, Any]) -> dict[str, str]:
+    """Bound history statistic ids per series key.
+
+    Only for series whose main binding is set, and only when the history counter is a different
+    entity (the same id would add nothing).
+    """
+    main = statistic_ids(bindings)
+    out: dict[str, str] = {}
+    for key, binding in HISTORY_BINDINGS.items():
+        value = bindings.get(binding)
+        if key in main and isinstance(value, str) and value.strip() not in ("", main[key]):
+            out[key] = value.strip()
+    return out
+
+
+def stitch_rows(
+    main: Iterable[tuple[float, float | None]],
+    history: Iterable[tuple[float, float | None]],
+) -> list[tuple[float, float | None]]:
+    """One hourly series from the main statistic and a long-history counter (pure).
+
+    Hours before the first hour with data of ``main`` come from ``history``; from that hour on
+    only ``main`` is used, so no hour is ever counted from both. Without any data in ``main`` the
+    result is ``history`` alone. Same rules as the frontend ``stitchHistory`` (costs.ts). It does
+    not align or rescale the two counters.
+    """
+    main = list(main)
+    first = min((t for t, v in main if v is not None), default=None)
+    if first is None:
+        return sorted(history, key=lambda row: row[0])
+    older = [row for row in history if row[0] < first]
+    return sorted(older + [row for row in main if row[0] >= first], key=lambda row: row[0])
 
 
 def _minutes(value: Any) -> int | None:

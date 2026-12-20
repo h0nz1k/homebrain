@@ -60,6 +60,9 @@ export function CostCard({ cost, model }: { cost: CostView | null; model: Energy
   const p = costs?.[period];
   const fromLabel =
     p && period !== 'day' ? `od ${dateOf(p.from, tz)}` : p ? `do ${clockOf(model.now, tz)}` : '';
+  // Statistics younger than the period: say since when instead of „Letos zatím“.
+  const partial = !!p && !p.complete;
+  const sinceLabel = p ? `od ${dateOf(p.from, tz)}` : '';
   const spot = p?.spot ?? null;
   const dig = period === 'day' ? 1 : 0;
   const round = (v: number) =>
@@ -105,14 +108,21 @@ export function CostCard({ cost, model }: { cost: CostView | null; model: Energy
         <div className="en-cost-grid">
           <div className="en-cost-col" data-testid="energy-cost-total">
             <strong className="en-cost-v">{kc(p.total, dig)}</strong>
-            <span className="en-sub">
-              {PERIOD_LABEL[period].toLocaleLowerCase('cs-CZ')} {fromLabel} · {kwh(p.importKwh)} ze
-              sítě
+            <span className="en-sub" data-complete={p.complete ? 'true' : 'false'}>
+              {partial
+                ? `${sinceLabel} (starší data chybí)`
+                : `${PERIOD_LABEL[period].toLocaleLowerCase('cs-CZ')} ${fromLabel}`}{' '}
+              · {kwh(p.importKwh)} ze sítě
             </span>
             {p.savings !== null && (
               <span className="en-cost-save" data-testid="energy-cost-savings">
                 <b>FVE a baterie ušetřily {kc(p.savings, dig)}</b>
-                <span>dům nemusel odebrat ze sítě {kwh(p.coveredKwh)}</span>
+                <span>
+                  {!p.savingsComplete && p.savingsFrom !== null
+                    ? `od ${dateOf(p.savingsFrom, tz)} (starší data chybí) · `
+                    : ''}
+                  dům nemusel odebrat ze sítě {kwh(p.coveredKwh)}
+                </span>
               </span>
             )}
           </div>
@@ -153,7 +163,8 @@ export function CostCard({ cost, model }: { cost: CostView | null; model: Energy
         <div className="en-cost-spot" data-testid="energy-cost-spot">
           {spot ? (
             <p className="en-cost-spot-line" data-testid="energy-cost-spot-diff">
-              Se spotovým tarifem by to vyšlo <b>{kc(spot.total, dig)}</b>
+              Se spotovým tarifem by to {partial ? `${sinceLabel} ` : ''}vyšlo{' '}
+              <b>{kc(spot.total, dig)}</b>
               {diff !== null &&
                 (Math.abs(diff) < 0.5
                   ? ' – stejně jako teď'
@@ -176,6 +187,14 @@ export function CostCard({ cost, model }: { cost: CostView | null; model: Energy
           {s.correction !== 1 ? ` (použitá korekce ×${fmt(s.correction, 2)})` : ''}. Ceny podle
           aktuálního tarifu.
         </p>
+        {p && (partial || (p.savings !== null && !p.savingsComplete)) && (
+          <p data-testid="energy-cost-coverage">
+            Statistiky hodinového odběru nebo spotřeby nesahají na začátek období
+            {partial ? `, náklady se počítají až ${sinceLabel}` : ''}. Pro starší období lze ve
+            vazbách modulu Energie nastavit vazbu historie (kumulativní čítač kWh s dlouhou historií
+            statistik); použije se jen pro dobu před první hodinou hlavní vazby.
+          </p>
+        )}
         <p>
           Úspora = energie, kterou pokryla FVE a baterie, oceněná cenou VT/NT dané hodiny; bez
           příjmu za přetoky.
