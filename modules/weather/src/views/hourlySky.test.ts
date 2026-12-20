@@ -162,6 +162,8 @@ describe('obloha hodinového pásu', () => {
     expect(stops[1]!.light).toMatch(
       /^color-mix\(in srgb,color-mix\(.+\) var\(--wx-night-alpha,48%\),transparent\)$/,
     );
+    // Blue unless the stylesheet names another tint (the light fog card does).
+    expect(stops[1]!.light).toContain(' 62%,var(--wx-night-tint,#4a6cd0))');
     expect(stops[1]!.dark).toBe(stops[1]!.scene.top);
   });
 

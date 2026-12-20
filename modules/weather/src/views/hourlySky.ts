@@ -50,6 +50,11 @@ const HEAVY_LIGHT_ALPHA = '48%';
  * strip: the pale fog card lowers it so the band stays a tint of the card.
  */
 const NIGHT_LIGHT_ALPHA = `var(--wx-night-alpha,${HEAVY_LIGHT_ALPHA})`;
+/**
+ * What the night palette is mixed with on the light page: a clear blue by default. The stylesheet
+ * swaps it through `--wx-night-tint` on the light fog card, where a blue band reads as overcast.
+ */
+const NIGHT_LIGHT_TINT = 'var(--wx-night-tint,#4a6cd0)';
 const fair = (scene: SkyScene) => scene.group === 'clear' || scene.group === 'partly';
 const daylight = (scene: SkyScene) => scene.phase === 'day' || scene.phase === 'low';
 
@@ -64,7 +69,8 @@ const daylight = (scene: SkyScene) => scene.phase === 'day' || scene.phase === '
  * the same fog or overcast across daylight phases, or fair weather in the same light.
  * Only fair neighbours pick up the warm edges of a sunrise or sunset, muted while the shown sky
  * is fog or overcast (`duskGlow`). On the light page night, twilight and storm stay translucent
- * (≤ 30 % coverage, less through `--wx-night-alpha`); a picked later day opens on glass.
+ * (≤ 30 % coverage, less through `--wx-night-alpha`, blue unless `--wx-night-tint` says
+ * otherwise); a picked later day opens on glass.
  * Colours only: the vertical fade and the opacity per theme live in weatherStyles.
  */
 export function hourlySky(
@@ -117,7 +123,7 @@ export function hourlySky(
     // instead of putting the unmodified night palette behind that ink.
     const base = dusk
       ? glow.light
-      : (scene.light?.top ?? `color-mix(in srgb,${scene.top} 62%,#4a6cd0)`);
+      : (scene.light?.top ?? `color-mix(in srgb,${scene.top} 62%,${NIGHT_LIGHT_TINT})`);
     // Night, twilight and storm come from the dark palette. Cap them so they never form a slab.
     const heavy = !dusk && (!scene.light || scene.group === 'storm');
     const alpha = scene.light ? HEAVY_LIGHT_ALPHA : NIGHT_LIGHT_ALPHA;

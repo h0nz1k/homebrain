@@ -344,8 +344,11 @@ ${bright}:not([data-sky='day-rain'],[data-sky='day-storm']){--wx-scrim-rgb:246,2
 /* The pale fog card keeps the night a tint of the card: at most 0.12 of relative luminance
    under it, and as close to that as the cap allows, so the band still reads as a tone of its
    own. It also thins the whole wash, so a brighter hour ahead never reads darker than the
-   night. Other light cards keep the 48 % cap. */
-${bright}[data-sky$='-fog']{--wx-night-alpha:22%}
+   night. Other light cards keep the 48 % cap. The night is mixed with a warm brown instead of
+   the clear blue, which cancels the blue of the night palette: the band is a neutral grey of the
+   pane, not the blue-grey of an overcast card. The scrim under the pane is a near-neutral white
+   for the same reason; other light cards keep theirs blue. */
+${bright}[data-sky$='-fog']{--wx-night-alpha:22%;--wx-night-tint:#8a6630;--wx-scrim-rgb:247,247,245}
 ${bright}[data-sky$='-fog'] .wx-hour-sky{opacity:calc(.34 * var(--wx-wash,1))}
 /* Light fog: a milky, near-neutral pane (not the blue of overcast) under a white veil that thins
    out over the top third, behind the hero rather than in an empty strip above it. The veil stays
