@@ -2015,6 +2015,45 @@
           "issues": [244]
         }
       ]
+    },
+    {
+      "version": "2026.12.0-rc.4",
+      "tag": "v2026.12.0-rc.4",
+      "date": "2026-12-20",
+      "prerelease": true,
+      "summary": "Počasí: mlha a teplotní inverze mají vlastní světlou mléčnou kartu, zřetelně odlišnou od zataženo i bouřky. Selektivní vydání: z main nejsou zahrnuty #223 (hlídání výroby FVE) a #232 (sjednocení UI, vlna 1).",
+      "entries": [
+        {
+          "type": "improved",
+          "module": "weather",
+          "text": "Mlha a teplotní inverze mají vlastní světlou mléčnou kartu, zřetelně odlišnou od zataženo i bouřky, s neutrálním nočním pásem.",
+          "pr": 247,
+          "issues": [64]
+        }
+      ]
+    },
+    {
+      "version": "2026.12.0-rc.5",
+      "tag": "v2026.12.0-rc.5",
+      "date": "2026-12-20",
+      "prerelease": true,
+      "summary": "Energie: nová karta Hlídání výroby FVE. Sjednocení UI, vlna 1: jednotný vzhled oznámení (toasty, bannery, hlášky u polí).",
+      "entries": [
+        {
+          "type": "new",
+          "module": "energy",
+          "text": "Karta Hlídání výroby na stránce Energie hlídá, že FVE ve dne posílá data a vyrábí, a hlásí mrtvý řetězec, poruchu i ostrovní režim.",
+          "pr": 223,
+          "issues": [222]
+        },
+        {
+          "type": "improved",
+          "module": "general",
+          "text": "Oznámení mají jednotný vzhled: zavírací tlačítko vpravo, barevný proužek podle závažnosti, vlastní ikona pro kritické hlášky a lepší kontrast v tmavém režimu.",
+          "pr": 232,
+          "issues": [130]
+        }
+      ]
     }
   ],
   "unreleased": { "entries": [] }

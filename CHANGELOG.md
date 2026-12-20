@@ -4,6 +4,26 @@
 
 ## Nevydáno
 
+## 2026.12.0-rc.5 · 2026-12-20
+
+Energie: nová karta Hlídání výroby FVE. Sjednocení UI, vlna 1: jednotný vzhled oznámení (toasty, bannery, hlášky u polí).
+
+### Nové
+
+- Energie: Karta Hlídání výroby na stránce Energie hlídá, že FVE ve dne posílá data a vyrábí, a hlásí mrtvý řetězec, poruchu i ostrovní režim. ([#223](https://github.com/h0nz1k/homebrain/pull/223), [#222](https://github.com/h0nz1k/homebrain/issues/222))
+
+### Vylepšené
+
+- Obecné: Oznámení mají jednotný vzhled: zavírací tlačítko vpravo, barevný proužek podle závažnosti, vlastní ikona pro kritické hlášky a lepší kontrast v tmavém režimu. ([#232](https://github.com/h0nz1k/homebrain/pull/232), [#130](https://github.com/h0nz1k/homebrain/issues/130))
+
+## 2026.12.0-rc.4 · 2026-12-20
+
+Počasí: mlha a teplotní inverze mají vlastní světlou mléčnou kartu, zřetelně odlišnou od zataženo i bouřky. Selektivní vydání: z main nejsou zahrnuty #223 (hlídání výroby FVE) a #232 (sjednocení UI, vlna 1).
+
+### Vylepšené
+
+- Počasí: Mlha a teplotní inverze mají vlastní světlou mléčnou kartu, zřetelně odlišnou od zataženo i bouřky, s neutrálním nočním pásem. ([#247](https://github.com/h0nz1k/homebrain/pull/247), [#64](https://github.com/h0nz1k/homebrain/issues/64))
+
 ## 2026.12.0-rc.3 · 2026-12-19
 
 Obrázek vinotéky odpovídá přístroji: horní zóna je menší a s červeným vínem, dolní větší s bílým.
