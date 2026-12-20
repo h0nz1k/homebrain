@@ -1,7 +1,10 @@
 /**
  * Tests for deviceKind() helper and nasBays() — table-driven, no jest-dom.
  */
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, it, expect } from 'vitest';
+import { DeviceIcon } from './device-icon.js';
 import { applianceKind, deviceKind, nasBays } from './device-kind.js';
 import type { DeviceKind } from './device-kind.js';
 
@@ -142,6 +145,15 @@ describe('nasBays', () => {
 });
 
 describe('printer kinds', () => {
+  it('renders the printer alias as a simple icon with a status dot at 24 px', () => {
+    const kind = deviceKind({ role: 'appliance', appliance: 'printer' });
+    expect(kind).toBe('printer');
+    const icon = renderToStaticMarkup(createElement(DeviceIcon, { kind, size: 24 }));
+    expect(icon).toContain('data-detail="simple"');
+    expect(icon).toContain('hb-dev-printer-dot');
+    expect(icon).not.toContain('var(--hb-dev-cyan)');
+  });
+
   it.each(['printer', 'mfp', 'Laser Printer', 'laser_printer', 'ipp'])(
     'resolves alias %s',
     (alias) => expect(applianceKind(alias)).toBe('printer'),

@@ -29,7 +29,7 @@ export type DeviceKind =
   | 'tv' // large flat-panel TV on a pedestal foot
   | 'dehumidifier' // portable dehumidifier: louvres, drop emblem, water tank
   | 'wine-cooler' // two-zone wine cooler: tall black body, glass door, bottles on shelves
-  | 'printer'; // multifunction laser printer with scanner and paper output
+  | 'printer'; // multifunction laser printer, with a compact silhouette for small icons
 
 /** model/label substring patterns, case-insensitive */
 const SW_LARGE_PAT = /16|24|48|pro|enterprise|lite\s*16/i;
