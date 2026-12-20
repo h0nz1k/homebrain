@@ -2031,6 +2031,29 @@
           "issues": [64]
         }
       ]
+    },
+    {
+      "version": "2026.12.0-rc.5",
+      "tag": "v2026.12.0-rc.5",
+      "date": "2026-12-20",
+      "prerelease": true,
+      "summary": "Energie: nová karta Hlídání výroby FVE. Sjednocení UI, vlna 1: jednotný vzhled oznámení (toasty, bannery, hlášky u polí).",
+      "entries": [
+        {
+          "type": "new",
+          "module": "energy",
+          "text": "Karta Hlídání výroby na stránce Energie hlídá, že FVE ve dne posílá data a vyrábí, a hlásí mrtvý řetězec, poruchu i ostrovní režim.",
+          "pr": 223,
+          "issues": [222]
+        },
+        {
+          "type": "improved",
+          "module": "general",
+          "text": "Oznámení mají jednotný vzhled: zavírací tlačítko vpravo, barevný proužek podle závažnosti, vlastní ikona pro kritické hlášky a lepší kontrast v tmavém režimu.",
+          "pr": 232,
+          "issues": [130]
+        }
+      ]
     }
   ],
   "unreleased": { "entries": [] }
