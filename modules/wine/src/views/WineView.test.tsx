@@ -60,7 +60,7 @@ async function open(card: HTMLElement) {
   return screen.findByTestId('wine-detail');
 }
 
-it('přehled: metriky, zóny chladničky, hledání, drawer filtrů a prázdné hledání', async () => {
+it('přehled: metriky, zóny vinotéky, hledání, drawer filtrů a prázdné hledání', async () => {
   await mount();
   expect(screen.getAllByTestId('wine-card')).toHaveLength(50);
   const total = createSyntheticWines(2026).reduce((s, w) => s + w.quantity, 0);
@@ -107,7 +107,7 @@ it('zóny z bindingů s cílovou teplotou; bez bindingů stav nenakonfigurováno
   cleanup();
   await mount({});
   expect(screen.getByTestId('wine-cooler-strip').textContent).toContain(
-    'Chladnička nenakonfigurována',
+    'Vinotéka nenakonfigurována',
   );
   fireEvent.click(screen.getByTestId('wine-cooler-strip'));
   expect(screen.getByTestId('wine-cooler-unconfigured').textContent).toContain('není připojená');

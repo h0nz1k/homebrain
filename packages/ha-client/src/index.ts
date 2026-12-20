@@ -96,17 +96,43 @@ export function useEntity(store: EntityStore, entityId: string) {
   const snapshot = useCallback(() => store.getSnapshot(entityId), [store, entityId]);
   return useSyncExternalStore(subscribe, snapshot, snapshot);
 }
+/**
+ * When a source (one appliance, one inverter) was last heard from: the newest `last_updated`
+ * across its entities, as epoch ms; null when none has a usable time. Integrations re-send a
+ * value only when it changes, so one entity's own timestamp says nothing about the device.
+ * `unavailable` / `unknown` entities are no sign of life. It only dates the source – pass the
+ * result as `heartbeat` to `deriveQuality`, which still decides whether a value is usable.
+ */
+export function newestUpdate(states: ReadonlyArray<EntityStateLike | undefined>): number | null {
+  let newest: number | null = null;
+  for (const state of states) {
+    if (!state || state.state === 'unavailable' || state.state === 'unknown') continue;
+    const at = Date.parse(state.last_updated);
+    if (Number.isFinite(at) && (newest === null || at > newest)) newest = at;
+  }
+  return newest;
+}
+/**
+ * Quality of one entity reading. `stale` means older than `maxAgeMs`; with a `heartbeat` (epoch
+ * ms the source was last heard from, see `newestUpdate`) only when the heartbeat is that old
+ * too. `unavailable` / `unknown` and a wrong unit are never rescued by the heartbeat.
+ */
 export function deriveQuality(
   state: EntityStateLike | undefined,
   options: {
     maxAgeMs: number;
     expectedUnit?: string;
     now: number;
+    heartbeat?: number | null;
   },
 ): DataQuality {
   if (!state || state.state === 'unavailable' || state.state === 'unknown') return 'unavailable';
   const updatedAt = Date.parse(state.last_updated);
-  if (!Number.isFinite(updatedAt) || options.now - updatedAt > options.maxAgeMs) return 'stale';
+  const freshAt = Math.max(
+    Number.isFinite(updatedAt) ? updatedAt : Number.NEGATIVE_INFINITY,
+    options.heartbeat ?? Number.NEGATIVE_INFINITY,
+  );
+  if (!(options.now - freshAt <= options.maxAgeMs)) return 'stale';
   if (
     options.expectedUnit !== undefined &&
     state.attributes.unit_of_measurement !== options.expectedUnit

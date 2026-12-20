@@ -1607,7 +1607,7 @@ export function EnergyFlowHero({
         <div className="ef-head-r">
           {head.ownPercent !== null && (
             <span className="ef-own" data-testid="energy-flow-own">
-              <b>{head.ownPercent} %</b> z vlastních zdrojů
+              <b>{head.ownPercent}&nbsp;%</b> z vlastních zdrojů právě&nbsp;teď
             </span>
           )}
         </div>

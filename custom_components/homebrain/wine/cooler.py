@@ -102,7 +102,7 @@ def check_allowlist(step: ServiceStep, bindings: Mapping[str, str]) -> None:
         or step.entity_id not in bound
         or step.entity_id.split(".", 1)[0] != step.domain
     ):
-        raise CoolerError(NOT_ALLOWED, "Tento příkaz není pro chladničku povolen.")
+        raise CoolerError(NOT_ALLOWED, "Tento příkaz není pro vinotéku povolen.")
 
 
 def _zone_state(hass: HomeAssistant, bindings: Mapping[str, str], zone: Any):
@@ -113,7 +113,7 @@ def _zone_state(hass: HomeAssistant, bindings: Mapping[str, str], zone: Any):
         raise CoolerError(NOT_BOUND, f"Zóna {zone} nemá přiřazený termostat.")
     state = hass.states.get(entity_id)
     if state is None or state.state in ("unavailable", "unknown"):
-        raise CoolerError(UNAVAILABLE, "Chladnička není dostupná.")
+        raise CoolerError(UNAVAILABLE, "Vinotéka není dostupná.")
     return entity_id, state
 
 
@@ -125,10 +125,10 @@ def build_step(hass: HomeAssistant, bindings: Mapping[str, str], msg: Mapping[st
             raise CoolerError(INVALID, "Chybí požadovaný stav světla.")
         entity_id = bindings.get(LIGHT_KEY)
         if not entity_id:
-            raise CoolerError(NOT_BOUND, "Světlo chladničky není přiřazené.")
+            raise CoolerError(NOT_BOUND, "Světlo vinotéky není přiřazené.")
         state = hass.states.get(entity_id)
         if state is None or state.state in ("unavailable", "unknown"):
-            raise CoolerError(UNAVAILABLE, "Chladnička není dostupná.")
+            raise CoolerError(UNAVAILABLE, "Vinotéka není dostupná.")
         return ServiceStep("light", "turn_on" if msg["on"] else "turn_off", entity_id)
     if action == "set_temperature":
         entity_id, state = _zone_state(hass, bindings, msg.get("zone"))
@@ -139,7 +139,7 @@ def build_step(hass: HomeAssistant, bindings: Mapping[str, str], msg: Mapping[st
         if value is None:
             raise CoolerError(INVALID, "Chybí cílová teplota.")
         if low is None or high is None or step is None or step <= 0 or low > high:
-            raise CoolerError(UNAVAILABLE, "Chladnička neuvádí rozsah teplot.")
+            raise CoolerError(UNAVAILABLE, "Vinotéka neuvádí rozsah teplot.")
         if value < low - _EPS or value > high + _EPS:
             raise CoolerError(
                 OUT_OF_RANGE, f"Teplota musí být mezi {_cs(low)} a {_cs(high)}\u00a0°C."
@@ -157,7 +157,7 @@ def build_step(hass: HomeAssistant, bindings: Mapping[str, str], msg: Mapping[st
             or not isinstance(modes, (list, tuple))
             or preset not in modes
         ):
-            raise CoolerError(UNKNOWN_PRESET, "Tuto předvolbu chladnička nenabízí.")
+            raise CoolerError(UNKNOWN_PRESET, "Tuto předvolbu vinotéka nenabízí.")
         return ServiceStep("climate", "set_preset_mode", entity_id, {"preset_mode": preset})
     raise CoolerError(INVALID, "Neznámý příkaz.")
 
@@ -198,7 +198,7 @@ async def async_command(
                 )
         except (HomeAssistantError, TimeoutError, vol.Invalid) as err:
             _LOGGER.warning("Wine cooler %s failed (%s)", msg.get("action"), type(err).__name__)
-            raise CoolerError(DEVICE_FAILED, "Chladnička příkaz nepřijala.") from err
+            raise CoolerError(DEVICE_FAILED, "Vinotéka příkaz nepřijala.") from err
         done[request_id] = None
         while len(done) > _DONE_MAX:
             done.popitem(last=False)

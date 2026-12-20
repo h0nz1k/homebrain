@@ -54,7 +54,7 @@ export function CoolerSheet({
   const lit = cooler.lightOn === true && cooler.lightAvailable;
   return (
     <Sheet
-      title="Chladnička na víno"
+      title="Vinotéka"
       onClose={onClose}
       closeLabel="Zavřít"
       dismissOnScrim
@@ -71,8 +71,8 @@ export function CoolerSheet({
                 state={lit ? 'running' : 'idle'}
                 title={
                   cooler.lightOn === null
-                    ? 'Chladnička na víno'
-                    : `Chladnička na víno, světlo ${lightText(cooler.lightOn, cooler.lightAvailable)}`
+                    ? 'Vinotéka'
+                    : `Vinotéka, světlo ${lightText(cooler.lightOn, cooler.lightAvailable)}`
                 }
               />
             </div>

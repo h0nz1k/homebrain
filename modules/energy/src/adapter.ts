@@ -1,5 +1,10 @@
 import type { DataQuality } from '@homebrain/contracts';
-import { deriveQuality, type ConnectionLike, type EntityStateLike } from '@homebrain/ha-client';
+import {
+  deriveQuality,
+  newestUpdate,
+  type ConnectionLike,
+  type EntityStateLike,
+} from '@homebrain/ha-client';
 import { plausibleTemp } from './thermal.js';
 import {
   ENERGY_BINDING_KEYS,
@@ -22,9 +27,16 @@ const MIN = 60_000;
 const HOUR = 60 * MIN;
 /*
  * HA bumps last_updated only when the value changes, so constant readings (PV 0 W at night,
- * SoC parked at the reserve) look old. Limits are therefore generous per kind.
+ * SoC parked at the reserve) look old. Limits are therefore generous per kind, and `power`
+ * readings are additionally kept fresh by the heartbeat of the plant (`POWER_HEARTBEAT_KEYS`):
+ * they go stale only when no power entity has reported within the limit either.
  */
 const MAX_AGE = { power: 2 * HOUR, energy: 12 * HOUR, soc: 12 * HOUR, price: 3 * HOUR };
+/** Power entities of the plant itself (PV, grid, battery, house, phases, inverter); appliances
+ * are separate devices and say nothing about the inverter being alive. */
+const POWER_HEARTBEAT_KEYS = ENERGY_BINDING_KEYS.filter(
+  (key) => key.endsWith('_power') && !key.startsWith('energy_appliance_'),
+);
 
 export const POWER_UNITS: Record<string, number> = { W: 0.001, kW: 1, MW: 1000 };
 export const CURRENT_UNITS: Record<string, number> = { A: 1, mA: 0.001 };
@@ -50,13 +62,19 @@ function unbound(): Reading {
   return { value: null, quality: 'unavailable', updatedAt: null, bound: false };
 }
 
+/**
+ * One bound entity as a numeric reading in the module's base unit. `heartbeat` (epoch ms the
+ * source was last heard from) keeps a steady value from going `stale`; it never revives an
+ * unavailable or wrongly-united one. `updatedAt` stays the entity's own time.
+ */
 export function readNumber(
   state: EntityStateLike | undefined,
   units: Record<string, number> | null,
   maxAgeMs: number,
   now: number,
+  heartbeat: number | null = null,
 ): Reading {
-  const quality = deriveQuality(state, { now, maxAgeMs });
+  const quality = deriveQuality(state, { now, maxAgeMs, heartbeat });
   const updatedAt = state?.last_updated ?? null;
   if (!state || quality === 'unavailable') return { value: null, quality, updatedAt, bound: true };
   const raw = Number(state.state);
@@ -311,8 +329,12 @@ export function adaptEnergyEntities(input: AdaptEnergyInput): EnergyModel {
   const state = (key: EnergyBindingKey) =>
     bindings[key]?.trim() ? getState(bindings[key].trim()) : undefined;
   const isBound = (key: EnergyBindingKey) => !!bindings[key]?.trim();
+  // A steady power (PV 0 W at night) is as fresh as the newest power entity of the plant.
+  const powerHeartbeat = newestUpdate(POWER_HEARTBEAT_KEYS.map(state));
   const read = (key: EnergyBindingKey, units: Record<string, number> | null, maxAge: number) =>
-    isBound(key) ? readNumber(state(key), units, maxAge, now) : unbound();
+    isBound(key)
+      ? readNumber(state(key), units, maxAge, now, maxAge === MAX_AGE.power ? powerHeartbeat : null)
+      : unbound();
   const notices: string[] = [];
 
   const pv = read('energy_pv_power', POWER_UNITS, MAX_AGE.power);

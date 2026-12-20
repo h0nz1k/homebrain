@@ -4,6 +4,7 @@ import {
   navigatePanel,
   createEntityStore,
   deriveQuality,
+  newestUpdate,
   createServiceClient,
   ServiceNotAllowedError,
   type EntityStateLike,
@@ -60,6 +61,34 @@ it.each([
       now: Date.parse('2026-10-31T10:00:00Z'),
     }),
   ).toBe(expected);
+});
+it('heartbeat keeps a steady reading fresh, but never an unusable one', () => {
+  const now = Date.parse('2026-10-31T10:00:00Z');
+  const old = state({ last_updated: '2026-10-31T05:00:00Z' });
+  const quality = (value: EntityStateLike, heartbeat?: number | null, expectedUnit?: string) =>
+    deriveQuality(value, { maxAgeMs: 2 * 3600_000, now, heartbeat, expectedUnit });
+  expect(quality(old)).toBe('stale');
+  expect(quality(old, null)).toBe('stale');
+  expect(quality(old, now - 5 * 60_000)).toBe('ok');
+  expect(quality(old, now - 3 * 3600_000)).toBe('stale');
+  expect(quality(state({ last_updated: 'invalid' }), now)).toBe('ok');
+  expect(quality(state({ state: 'unavailable' }), now)).toBe('unavailable');
+  expect(quality(old, now, 'kW')).toBe('invalid_unit');
+});
+it('newestUpdate takes the newest usable entity time', () => {
+  const at = (iso: string, overrides: Partial<EntityStateLike> = {}) =>
+    state({ last_updated: iso, ...overrides });
+  expect(newestUpdate([])).toBeNull();
+  expect(newestUpdate([undefined, at('invalid')])).toBeNull();
+  expect(
+    newestUpdate([
+      at('2026-10-31T05:00:00Z'),
+      undefined,
+      at('2026-10-31T09:55:00Z'),
+      at('2026-10-31T09:59:00Z', { state: 'unavailable' }),
+      at('2026-10-31T09:58:00Z', { state: 'unknown' }),
+    ]),
+  ).toBe(Date.parse('2026-10-31T09:55:00Z'));
 });
 it('rejects by default and forwards only allowed services', async () => {
   const connection = { callService: vi.fn().mockResolvedValue(undefined) };

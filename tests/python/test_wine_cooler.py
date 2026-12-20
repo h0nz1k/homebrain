@@ -259,7 +259,7 @@ async def test_service_failure_is_a_czech_error(hass, setup, hass_ws_client):
     fake.fail = True
     client = await hass_ws_client(hass)
     error = await _send(client, action="light", on=True)
-    assert error == {"code": cooler.DEVICE_FAILED, "message": "Chladnička příkaz nepřijala."}
+    assert error == {"code": cooler.DEVICE_FAILED, "message": "Vinotéka příkaz nepřijala."}
     # A failed request id is not remembered: the retry is sent again.
     fake.fail = False
     assert await _send(client, action="light", on=True) == {"ok": True}

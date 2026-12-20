@@ -128,6 +128,93 @@ describe('adaptEnergyEntities', () => {
     ).toBeNull();
   });
 
+  describe('power freshness (heartbeat of the plant)', () => {
+    const b = {
+      energy_pv_power: 'sensor.pv',
+      energy_grid_power: 'sensor.grid',
+      energy_battery_power: 'sensor.bat',
+      energy_house_power: 'sensor.house',
+      energy_battery_soc: 'sensor.soc',
+    };
+    const soc = s('sensor.soc', 10, { unit_of_measurement: '%' });
+
+    it('PV steady at 0 W for 5 h is not stale while house and grid keep reporting', () => {
+      const m = adapt(
+        [
+          s('sensor.pv', 0, W, 5 * HOUR),
+          s('sensor.bat', 0, W, 5 * HOUR),
+          s('sensor.grid', 420),
+          s('sensor.house', 420),
+          soc,
+        ],
+        b,
+      );
+      expect(m.power.pv).toMatchObject({ value: 0, quality: 'ok' });
+      expect(m.power.battery.quality).toBe('ok');
+      // The reading keeps its own time; only the quality follows the heartbeat.
+      expect(m.power.pv.updatedAt).toBe(new Date(NOW - 5 * HOUR).toISOString());
+      expect(m.quality).toBe('ok');
+    });
+
+    it('is stale when every power entity is older than the limit', () => {
+      const m = adapt(
+        [
+          s('sensor.pv', 0, W, 5 * HOUR),
+          s('sensor.bat', 0, W, 4 * HOUR),
+          s('sensor.grid', 420, W, 3 * HOUR),
+          s('sensor.house', 420, W, 3 * HOUR),
+          soc,
+        ],
+        b,
+      );
+      expect(m.power.pv.quality).toBe('stale');
+      expect(m.power.house.quality).toBe('stale');
+      expect(m.quality).toBe('stale');
+    });
+
+    it('an unavailable power stays unavailable next to fresh neighbours', () => {
+      const m = adapt(
+        [s('sensor.pv', 'unavailable'), s('sensor.grid', 420), s('sensor.house', 420), soc],
+        b,
+      );
+      expect(m.power.pv).toMatchObject({ value: null, quality: 'unavailable' });
+      expect(m.quality).toBe('unavailable');
+    });
+
+    it('energy counters, SoC and appliances do not vouch for the power readings', () => {
+      const m = adapt(
+        [
+          s('sensor.pv', 0, W, 5 * HOUR),
+          s('sensor.grid', 420, W, 5 * HOUR),
+          soc,
+          s('sensor.pv_today', 4.2, { unit_of_measurement: 'kWh' }),
+          s('sensor.pump', 600),
+        ],
+        {
+          ...b,
+          energy_pv_energy_today: 'sensor.pv_today',
+          energy_appliance_heat_pump_power: 'sensor.pump',
+        },
+      );
+      expect(m.power.pv.quality).toBe('stale');
+      expect(m.quality).toBe('stale');
+    });
+
+    it('the heartbeat does not extend the limits of SoC and energy counters', () => {
+      const m = adapt(
+        [
+          s('sensor.pv', 0),
+          s('sensor.grid', 420),
+          s('sensor.soc', 10, { unit_of_measurement: '%' }, 13 * HOUR),
+          s('sensor.pv_today', 4.2, { unit_of_measurement: 'kWh' }, 13 * HOUR),
+        ],
+        { ...b, energy_pv_energy_today: 'sensor.pv_today' },
+      );
+      expect(m.batterySoc.quality).toBe('stale');
+      expect(m.today.pv.quality).toBe('stale');
+    });
+  });
+
   it('reports unavailable without bindings', () => {
     const m = adapt([], {});
     expect(m.quality).toBe('unavailable');
