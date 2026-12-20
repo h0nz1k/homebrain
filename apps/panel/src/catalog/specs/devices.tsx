@@ -26,6 +26,7 @@ const KINDS: DeviceKind[] = [
   'tv',
   'dehumidifier',
   'wine-cooler',
+  'printer',
 ];
 
 /** Appliance kinds shown in the state matrix (the TV has no animation, only a lit screen). */
@@ -169,6 +170,23 @@ export const deviceSpecs: Spec[] = [
             </div>
           )),
         )}
+        <div data-testid="printer-icon-states">
+          <div style={{ ...LABEL_STYLE, textAlign: 'left', marginBottom: 10 }}>Tiskárna</div>
+          {SIZES.map((size) => (
+            <div
+              key={size}
+              style={{ display: 'flex', flexWrap: 'wrap', gap: 12, marginBottom: 12 }}
+            >
+              <span style={{ ...LABEL_STYLE, minWidth: 42, textAlign: 'left' }}>{size} px</span>
+              {STATES.filter(({ state }) => state !== 'heating').map(({ state, label }) => (
+                <div key={state} style={CELL_STYLE}>
+                  <DeviceIcon kind="printer" size={size} state={state} title={`printer ${label}`} />
+                  <span style={LABEL_STYLE}>{label}</span>
+                </div>
+              ))}
+            </div>
+          ))}
+        </div>
       </div>
     ),
   },

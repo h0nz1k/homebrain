@@ -140,3 +140,19 @@ describe('nasBays', () => {
   it('4 → 4', () => expect(nasBays(4)).toBe(4));
   it('8 → 4', () => expect(nasBays(8)).toBe(4));
 });
+
+describe('printer kinds', () => {
+  it.each(['printer', 'mfp', 'Laser Printer', 'laser_printer', 'ipp'])(
+    'resolves alias %s',
+    (alias) => expect(applianceKind(alias)).toBe('printer'),
+  );
+  it.each([
+    'Color LaserJet Pro 3302',
+    'OfficeJet Pro',
+    'DeskJet 2700',
+    'Label printer',
+    'Demo MFP',
+  ])('resolves model %s', (model) =>
+    expect(deviceKind({ role: 'appliance', model })).toBe('printer'),
+  );
+});

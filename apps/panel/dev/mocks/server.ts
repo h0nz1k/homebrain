@@ -12,6 +12,8 @@ import { devQuery } from './shared.js';
  *   full-nas-warn   – svazek NAS 88 %, hero ukazuje NAS jako hlavní problém
  *   full-guest-warn – ha-vm na 93 % RAM, hero ukazuje varování hosta
  *
+ * IPP tiskárna vedle NAS: printer-ok a printer-low (nízká hladina azurové).
+ *
  * Disk VM ze senzoru uvnitř VM (ha-vm a web mají senzor, v `proxmox-ok` pod prahem):
  *   proxmox-guest-disk-warn – web na 87 % disku, varování i v hlavičce
  *   proxmox-vm-no-assign    – navíc běžící VM worker bez senzoru: disk „neznámé“

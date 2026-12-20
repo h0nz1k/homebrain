@@ -15,7 +15,10 @@ export interface Reason {
     | 'nas_drive'
     | 'nas_security'
     | 'nas_temp'
-    | 'nas_drive_temp';
+    | 'nas_drive_temp'
+    | 'printer_supply';
+  target?: string;
+  supply_type?: string | null;
   label: string;
   value: number | null;
   level: Level;
@@ -172,6 +175,41 @@ export interface NasSnapshot {
   items: NasItem[];
 }
 
+/** Registry-backed printer data for the admin dashboard. */
+export type PrinterColor = 'black' | 'cyan' | 'magenta' | 'yellow' | 'neutral';
+export type TonerSeries = `marker_${number}`;
+export type PrinterCounters = Partial<Record<'total' | 'mono' | 'color', number | null>>;
+
+export interface PrinterToner {
+  id: TonerSeries;
+  color: PrinterColor;
+  label: string;
+  level: number | null;
+  low: number | null;
+  high: number | null;
+  type: string | null;
+  is_low: boolean;
+}
+
+export interface PrinterItem {
+  id: string;
+  name: string;
+  model: string | null;
+  state: 'idle' | 'printing' | 'stopped' | null;
+  message: string | null;
+  toners: PrinterToner[];
+  low: boolean;
+  counters: PrinterCounters;
+  uptime: string | null;
+  info: {
+    serial: string | null;
+    formats: string[];
+    host: string | null;
+    description: string | null;
+    firmware: string | null;
+  };
+}
+
 export interface ServerSnapshot {
   available: boolean;
   state: 'ok' | 'down' | 'unconfigured';
@@ -206,10 +244,21 @@ export interface ServerSnapshot {
   vms?: { status: 'ok' | 'down' | 'off'; items: Vm[] };
   proxmox?: ProxmoxSnapshot;
   nas?: NasSnapshot;
+  printers?: PrinterItem[];
   thresholds?: { memory: [number, number]; disk: [number, number]; backup_days?: number };
 }
-export type SeriesKey = 'cpu' | 'memory' | 'temperature' | 'rx' | 'tx' | 'net_up' | 'net_down';
+export type SeriesKey =
+  | 'cpu'
+  | 'memory'
+  | 'temperature'
+  | 'rx'
+  | 'tx'
+  | 'net_up'
+  | 'net_down'
+  | TonerSeries
+  | keyof PrinterCounters;
 export interface ServerHistory {
   hours: number;
+  pages?: { days_7: PrinterCounters; days_30: PrinterCounters };
   series: Partial<Record<SeriesKey, Array<[number, number]>>>;
 }

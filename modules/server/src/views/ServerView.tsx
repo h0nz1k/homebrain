@@ -20,6 +20,7 @@ import {
   Pill,
   Skeleton,
   czCount,
+  type DeviceIconState,
   type DeviceKind,
 } from '@homebrain/ui';
 import { getServerApi, type ServerApi } from '../api.js';
@@ -51,6 +52,7 @@ import {
 } from '../format.js';
 import type { Level, NasItem, ProxmoxSnapshot, ServerHistory, ServerSnapshot } from '../types.js';
 import { Bar, revealCard, Trend, worst } from './parts.js';
+import { PrinterCard, printerStatus } from './PrinterCard.js';
 import { NasCard } from './NasCard.js';
 import { ProxmoxGuests } from './ProxmoxGuests.js';
 import { ProxmoxStorages } from './ProxmoxHost.js';
@@ -154,7 +156,9 @@ function toneLabel(t: BarTone): string {
 function hostTone(snap: ServerSnapshot): BarTone {
   const proxmox = snap.proxmox?.status === 'ok' ? snap.proxmox : undefined;
   if (proxmox?.node?.status === 'offline') return 'crit';
-  const reasons = snap.verdict.reasons.filter((r) => !NAS_KINDS.has(r.kind));
+  const reasons = snap.verdict.reasons.filter(
+    (r) => !NAS_KINDS.has(r.kind) && r.kind !== 'printer_supply',
+  );
   if (reasons.some((r) => r.level === 'critical')) return 'crit';
   if (reasons.some((r) => r.level === 'warning')) return 'warn';
   return 'ok';
@@ -182,12 +186,17 @@ function deviceCounts(snap: ServerSnapshot): { total: number; warn: number } {
   const hasGlancesVms = (snap.vms?.items ?? []).length > 0;
   const hasGuests = (proxmox?.guests.length ?? 0) > 0 || hasGlancesVms;
 
-  const total = 1 + (hasGuests ? 1 : 0) + nasItems.length;
+  const hasHost = snap.state === 'ok' || !!proxmox;
+  const printers = snap.printers ?? [];
+  const total = Number(hasHost) + Number(hasGuests && hasHost) + nasItems.length + printers.length;
   const ht = hostTone(snap);
   const gt = hasGuests ? guestsTone(snap) : 'ok';
   const nasWarn = nasItems.filter((i) => i.status === 'warn' || i.status === 'crit').length;
   const warn =
-    (ht === 'warn' || ht === 'crit' ? 1 : 0) + (gt === 'warn' || gt === 'crit' ? 1 : 0) + nasWarn;
+    Number(hasHost && (ht === 'warn' || ht === 'crit')) +
+    Number(hasHost && (gt === 'warn' || gt === 'crit')) +
+    nasWarn +
+    printers.filter((item) => item.low || item.state === 'stopped').length;
   return { total, warn };
 }
 
@@ -277,6 +286,8 @@ type TileValue = { text: string; tone?: 'warn' | 'crit' };
 
 interface DeviceTileProps {
   kind: DeviceKind;
+  iconState?: DeviceIconState;
+  statusLabel?: string;
   bays?: 1 | 2 | 4;
   name: string;
   role: string;
@@ -286,8 +297,19 @@ interface DeviceTileProps {
   testId?: string;
 }
 
-function DeviceTile({ kind, bays, name, role, tone, values, targetId, testId }: DeviceTileProps) {
-  const statusText = toneLabel(tone);
+function DeviceTile({
+  kind,
+  iconState,
+  statusLabel,
+  bays,
+  name,
+  role,
+  tone,
+  values,
+  targetId,
+  testId,
+}: DeviceTileProps) {
+  const statusText = statusLabel ?? toneLabel(tone);
   return (
     <button
       type="button"
@@ -298,7 +320,7 @@ function DeviceTile({ kind, bays, name, role, tone, values, targetId, testId }: 
       onClick={() => revealCard(targetId)}
     >
       <span className="srv-dt-icon">
-        <DeviceIcon kind={kind} bays={bays} size={48} />
+        <DeviceIcon kind={kind} bays={bays} size={48} state={iconState} />
       </span>
       <span className="srv-dt-body">
         <span className="srv-dt-name">{name}</span>
@@ -325,7 +347,7 @@ function DeviceTile({ kind, bays, name, role, tone, values, targetId, testId }: 
   );
 }
 
-/** Zařízení card: one tile per device, stable order host → guests → NAS. */
+/** Link the Server overview to the visible device sections. */
 function DevicesCard({ snap }: { snap: ServerSnapshot }) {
   const proxmox = snap.proxmox?.status === 'ok' ? snap.proxmox : undefined;
   const node = proxmox?.node ?? null;
@@ -333,6 +355,7 @@ function DevicesCard({ snap }: { snap: ServerSnapshot }) {
   const hasGlancesVms = (snap.vms?.items ?? []).length > 0;
   const hasProxmoxGuests = (proxmox?.guests.length ?? 0) > 0;
   const hasGuests = hasProxmoxGuests || hasGlancesVms;
+  const hasHost = snap.state === 'ok' || !!proxmox;
   const limits = snap.thresholds ?? { memory: DEFAULT_LIMITS, disk: DEFAULT_LIMITS };
 
   // Helper: sort values so warning/crit come first
@@ -391,17 +414,19 @@ function DevicesCard({ snap }: { snap: ServerSnapshot }) {
       <h3 className="srv-devices-heading">Zařízení</h3>
       <div className="srv-device-tiles">
         {/* Host tile */}
-        <DeviceTile
-          kind="minipc"
-          name={hostName}
-          role={proxmox ? 'Proxmox VE' : 'Server'}
-          tone={ht}
-          values={prioritize(hostValues).slice(0, 3)}
-          targetId={SERVER_ANCHORS.host}
-          testId="server-device-tile-host"
-        />
+        {hasHost && (
+          <DeviceTile
+            kind="minipc"
+            name={hostName}
+            role={proxmox ? 'Proxmox VE' : 'Server'}
+            tone={ht}
+            values={prioritize(hostValues).slice(0, 3)}
+            targetId={SERVER_ANCHORS.host}
+            testId="server-device-tile-host"
+          />
+        )}
         {/* Guests tile */}
-        {hasGuests && (
+        {hasHost && hasGuests && (
           <DeviceTile
             kind="vm"
             name="Virtuální stroje"
@@ -454,6 +479,37 @@ function DevicesCard({ snap }: { snap: ServerSnapshot }) {
               values={prioritize(nasVals).slice(0, 3)}
               targetId={idx === 0 ? SERVER_ANCHORS.nas : `server-nas-${item.serial ?? idx}`}
               testId={`server-device-tile-nas-${idx}`}
+            />
+          );
+        })}
+        {snap.printers?.map((item) => {
+          const status = printerStatus(item.state);
+          const lowest = item.toners.reduce<(typeof item.toners)[number] | undefined>(
+            (current, toner) =>
+              toner.level != null && toner.level < (current?.level ?? Infinity) ? toner : current,
+            undefined,
+          );
+          return (
+            <DeviceTile
+              key={item.id}
+              kind="printer"
+              name={item.name}
+              role="Tiskárna"
+              tone={item.low ? 'warn' : status.tone}
+              iconState={status.icon}
+              statusLabel={status.label}
+              values={
+                lowest
+                  ? [
+                      {
+                        text: `${lowest.label} ${fmtPct(lowest.level)}`,
+                        tone: lowest.is_low ? 'warn' : undefined,
+                      },
+                    ]
+                  : []
+              }
+              targetId={`server-printer-${item.id}`}
+              testId="server-device-tile-printer"
             />
           );
         })}
@@ -1023,7 +1079,7 @@ export default function ServerView({ connection }: ModuleViewProps) {
     // Show host/guests sections when Glances is ok OR Proxmox is ok (proxmox-noglances case)
     const showSections = snap.state === 'ok' || !!proxmoxOk;
     // Show devices card when there are multiple devices visible (including proxmox-noglances)
-    const showDevicesCard = total >= 2 && showSections;
+    const showDevicesCard = (total >= 2 && showSections) || !!snap.printers?.length;
 
     // Consumers block (5d): computed here and passed into ProxmoxGuests
     const consumers: HostConsumer[] = proxmoxOk ? hostConsumers(snap) : [];
@@ -1078,9 +1134,10 @@ export default function ServerView({ connection }: ModuleViewProps) {
             objeví sám.
           </EmptyState>
         )}
-        {(!glancesMissing || snap.verdict.reasons.length > 0 || proxmox?.status === 'ok') && (
-          <Hero snap={snap} />
-        )}
+        {(!glancesMissing ||
+          snap.verdict.reasons.length > 0 ||
+          proxmox?.status === 'ok' ||
+          !!snap.printers?.length) && <Hero snap={snap} />}
         {showDevicesCard && <DevicesCard snap={snap} />}
         {showSections && (
           <section
@@ -1124,6 +1181,9 @@ export default function ServerView({ connection }: ModuleViewProps) {
             updatedAt={snap.updated_at}
             anchorId={idx === 0 ? SERVER_ANCHORS.nas : `server-nas-${item.serial ?? idx}`}
           />
+        ))}
+        {snap.printers?.map((item) => (
+          <PrinterCard key={item.id} item={item} api={api} updatedAt={snap.updated_at} />
         ))}
       </>
     );

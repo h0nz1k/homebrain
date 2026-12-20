@@ -1646,6 +1646,48 @@ function ErrorBadge({ simple }: { simple: boolean }): ReactElement {
   );
 }
 
+/** Draw the scanner, output tray and paper drawer of a multifunction printer. */
+function Printer({ simple, active }: DeviceProps): ReactElement {
+  const sw = simple ? 2 : 1.25;
+  return (
+    <g strokeLinejoin="round">
+      <path d="M47 25l12-8v32l-12 9Z" fill={C.face} stroke={C.edge} strokeWidth={sw} />
+      <rect
+        x="5"
+        y="23"
+        width="44"
+        height="35"
+        rx="3"
+        fill={C.body}
+        stroke={C.edge}
+        strokeWidth={sw}
+      />
+      <path d="M5 24v-6L17 9h40l2 8-12 9H8Z" fill={C.body} stroke={C.edge} strokeWidth={sw} />
+      <path d="M6 18h40l11-8M46 18v7" fill="none" stroke={C.edge} strokeWidth={sw} />
+      <path d="M16 15l7-9h24l7 6-7 3Z" fill={C.face} stroke={C.edge} strokeWidth={sw} />
+      <rect x="10" y="29" width="33" height="15" rx="2" fill={C.darkBody} />
+      <path d="M13 44l4-5h22l4 5Z" fill={C.detail} />
+      <g data-anim={active ? 'paper' : undefined} className={active ? 'hb-dev-paper' : undefined}>
+        <path d="M19 36h17l3 9H16Z" fill={C.body} stroke={C.edge} strokeWidth="1" />
+        {!simple && <path d="M21 39h12M20 42h15" stroke={C.detail} strokeLinecap="round" />}
+      </g>
+      <path d="M10 19h15l4 9H12Z" fill={C.darkFace} stroke={C.edge} strokeWidth={sw} />
+      <path d="M14 21h9l2 4H15Z" fill={C.accent} />
+      <rect x="10" y="48" width="33" height="6" rx="1.5" fill={C.face} stroke={C.edge} />
+      <path d="M22 50h10" stroke={C.port} strokeWidth={sw} strokeLinecap="round" />
+      <circle cx="39" cy="26.5" r="1.3" fill={C.led} />
+      {!simple && (
+        <g strokeWidth="1.6" transform="translate(52 31) skewY(-33)">
+          <path d="M0 0h4" stroke="var(--hb-dev-cyan)" />
+          <path d="M0 3h4" stroke="var(--hb-dev-magenta)" />
+          <path d="M0 6h4" stroke="var(--hb-dev-yellow)" />
+          <path d="M0 9h4" stroke={C.darkBody} />
+        </g>
+      )}
+    </g>
+  );
+}
+
 // ─── renderer map ────────────────────────────────────────────────────────────
 
 type KindRenderer = (props: {
@@ -1677,6 +1719,7 @@ const RENDERERS: Record<import('./device-kind.js').DeviceKind, KindRenderer> = {
   tv: (p) => <TV {...p} />,
   dehumidifier: (p) => <Dehumidifier {...p} />,
   'wine-cooler': (p) => <WineCooler {...p} />,
+  printer: (p) => <Printer {...p} />,
 };
 
 /** What a device is doing; drives the gentle state animation and the error badge. */
@@ -1689,6 +1732,7 @@ const ANIMATED_KINDS: ReadonlySet<string> = new Set([
   'dishwasher',
   'heat-pump',
   'dehumidifier',
+  'printer',
 ]);
 
 // data-ports counts for switch kinds in simple variant (item 12)

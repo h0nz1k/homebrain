@@ -12,9 +12,14 @@ export interface NasRef {
   nas: string;
 }
 
+/** Select a printer by its opaque device ID for 30-day recorder history. */
+export interface PrinterRef {
+  printer: string;
+}
+
 export interface ServerApi {
   get(): Promise<ServerSnapshot>;
-  history(hours?: number, opts?: GuestRef | NasRef): Promise<ServerHistory>;
+  history(hours?: number, opts?: GuestRef | NasRef | PrinterRef): Promise<ServerHistory>;
 }
 
 export function createWsServerApi(connection: ConnectionLike): ServerApi {
@@ -22,9 +27,10 @@ export function createWsServerApi(connection: ConnectionLike): ServerApi {
     connection.sendMessagePromise<T>({ type, ...extra } as { type: string });
   return {
     get: () => call<ServerSnapshot>('homebrain/server/get'),
-    history: (hours = 24, opts?: GuestRef | NasRef) => {
+    history: (hours = 24, opts?: GuestRef | NasRef | PrinterRef) => {
       const extra: Record<string, unknown> = { hours };
       if (opts && 'nas' in opts) extra['nas'] = opts.nas;
+      else if (opts && 'printer' in opts) extra['printer'] = opts.printer;
       else if (opts) extra['guest'] = opts;
       return call<ServerHistory>('homebrain/server/history', extra);
     },

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { chartScaleMax, fmtPct, NB, seriesMax, smoothSeries, type BarTone } from '../format.js';
-import type { Level, SeriesKey, ServerHistory } from '../types.js';
+import type { Level, PrinterColor, SeriesKey, ServerHistory } from '../types.js';
 
 export const worst = (levels: Level[]): Level =>
   levels.includes('critical')
@@ -12,7 +12,17 @@ export const worst = (levels: Level[]): Level =>
         : 'unknown';
 
 /** Display a bounded percentage and expose it as a meter when named. */
-export function Bar({ value, tone, label }: { value: number; tone: BarTone; label?: string }) {
+export function Bar({
+  value,
+  tone,
+  label,
+  threshold,
+}: {
+  value: number;
+  tone: BarTone;
+  label?: string;
+  threshold?: number | null;
+}) {
   const pct = Math.max(0, Math.min(100, value));
   return (
     <span
@@ -25,6 +35,9 @@ export function Bar({ value, tone, label }: { value: number; tone: BarTone; labe
       aria-valuemax={label ? 100 : undefined}
     >
       <i style={{ width: `${pct}%` }} />
+      {threshold != null && (
+        <b className="srv-bar-threshold" style={{ left: `${threshold}%` }} aria-hidden="true" />
+      )}
     </span>
   );
 }
@@ -49,18 +62,24 @@ const BOTTOM = CHART_HEIGHT - 4;
 type Sample = [time: number, value: number];
 const RATE_SERIES = new Set<SeriesKey>(['rx', 'tx', 'net_up', 'net_down']);
 /** `short` replaces `label` in the legend of narrow charts, so it stays on one line. */
-type TrendMetric = { series: SeriesKey; current?: number | null; label?: string; short?: string };
+export type TrendMetric = {
+  series: SeriesKey;
+  current?: number | null;
+  label?: string;
+  short?: string;
+  color?: PrinterColor;
+};
 
 function timestampMs(time: number) {
   // HA recorder uses Unix seconds, whereas the mock uses milliseconds.
   return Math.abs(time) < 1e11 ? time * 1000 : time;
 }
 
-function segments(samples: Sample[]): Sample[][] {
+function segments(samples: Sample[], maxGap = MAX_GAP_MS): Sample[][] {
   const result: Sample[][] = [];
   let previous: number | undefined;
   for (const sample of samples) {
-    if (previous == null || sample[0] - previous > MAX_GAP_MS) result.push([]);
+    if (previous == null || sample[0] - previous > maxGap) result.push([]);
     result.at(-1)!.push(sample);
     previous = sample[0];
   }
@@ -72,7 +91,7 @@ function niceMax(value: number) {
   return ([1, 2, 5, 10].find((step) => step * power >= value) ?? 10) * power;
 }
 
-/** Plot the last 24 hours of recorder samples, preserving times and outages. */
+/** Plot recorder samples using the resolution of the selected history window. */
 export function Trend({
   history,
   metrics,
@@ -82,6 +101,7 @@ export function Trend({
   testId = `server-trend-${metrics[0].series}`,
   updatedAt,
   warnLimit,
+  monthly = false,
 }: {
   history: ServerHistory | null;
   metrics: [TrendMetric, ...TrendMetric[]];
@@ -91,13 +111,17 @@ export function Trend({
   testId?: string;
   updatedAt?: string;
   warnLimit?: number;
+  monthly?: boolean;
 }) {
   const [mountedAt] = useState(Date.now);
   if (!history) return <span className="srv-trend" data-empty="" aria-hidden="true" />;
   const snapshotTime = updatedAt ? Date.parse(updatedAt) : NaN;
   const end = Number.isFinite(snapshotTime) ? snapshotTime : mountedAt;
-  const start = end - DAY_MS;
-  const traces = metrics.map(({ series, current, label, short }) => {
+  const windowMs = monthly ? 30 * DAY_MS : DAY_MS;
+  const start = end - windowMs;
+  const period = monthly ? `30${NB}dní` : `24${NB}h`;
+  const halfPeriod = monthly ? `15${NB}dny` : `12${NB}h`;
+  const traces = metrics.map(({ series, current, label, short, color }) => {
     let samples = (history.series[series] ?? [])
       .map(([time, value]): Sample => [timestampMs(time), value])
       .filter(([time, value]) => Number.isFinite(value) && time >= start && time <= end)
@@ -109,7 +133,8 @@ export function Trend({
       series,
       label,
       short,
-      runs: segments(samples),
+      color,
+      runs: segments(samples, monthly ? 2 * 60 * 60_000 : MAX_GAP_MS),
       peak: seriesMax(
         samples.map(([, v]) => v),
         current,
@@ -119,7 +144,7 @@ export function Trend({
   const hasLegend = traces.length > 1;
   const heading = showTitle && (
     <b>
-      {title} · 24{NB}h
+      {title} · {period}
     </b>
   );
   if (!traces.some(({ runs }) => runs.length))
@@ -131,14 +156,14 @@ export function Trend({
     );
 
   const peak = Math.max(0, ...traces.map((trace) => trace.peak ?? 0));
-  const isPercent = metrics[0].series === 'cpu' || metrics[0].series === 'memory';
+  const isPercent = monthly || metrics[0].series === 'cpu' || metrics[0].series === 'memory';
   const max = isPercent
     ? 100
     : RATE_SERIES.has(metrics[0].series)
       ? chartScaleMax(peak)
       : niceMax(Math.max(peak, warnLimit ?? 0));
   const limitLabel = warnLimit != null ? `limit ${format(warnLimit)}` : null;
-  const x = (time: number) => ((time - start) / DAY_MS) * CHART_WIDTH;
+  const x = (time: number) => ((time - start) / windowMs) * CHART_WIDTH;
   const y = (value: number) => BOTTOM - (Math.max(0, Math.min(max, value)) / max) * (BOTTOM - TOP);
   const coords = ([time, value]: Sample) => `${x(time).toFixed(2)},${y(value).toFixed(2)}`;
   const summary = traces.map(({ label, runs, peak }) => {
@@ -150,7 +175,7 @@ export function Trend({
     <span className="srv-trend srv-chart" data-testid={testId}>
       <span className="srv-chart-row">
         {heading}
-        <small className="srv-chart-peak">špička {format(peak)}</small>
+        {!monthly && <small className="srv-chart-peak">špička {format(peak)}</small>}
       </span>
       <small className="srv-chart-row" aria-hidden="true">
         <span>{format(max)}</span>
@@ -172,7 +197,7 @@ export function Trend({
           viewBox={`0 0 ${CHART_WIDTH} ${CHART_HEIGHT}`}
           preserveAspectRatio="none"
           role="img"
-          aria-label={`${title}, vývoj za 24${NB}h. ${[...summary, limitLabel].filter(Boolean).join('. ')}.`}
+          aria-label={`${title}, vývoj za ${period}. ${[...summary, limitLabel].filter(Boolean).join('. ')}.`}
           focusable="false"
         >
           {[max, max / 2, 0].map((value) => (
@@ -195,11 +220,12 @@ export function Trend({
               y2={y(warnLimit)}
             />
           )}
-          {traces.map(({ series, runs }, index) => (
+          {traces.map(({ series, runs, color }, index) => (
             <g
               key={series}
               className="srv-chart-trace"
               data-series={series}
+              data-supply-color={color}
               data-secondary={index > 0 || undefined}
             >
               {runs.map((run) => (
@@ -217,14 +243,19 @@ export function Trend({
         </svg>
       </span>
       <small className="srv-chart-times" aria-hidden="true">
-        <span>před 24{NB}h</span>
-        <span>před 12{NB}h</span>
+        <span>před {period}</span>
+        <span>před {halfPeriod}</span>
         <span>teď</span>
       </small>
       {hasLegend && (
         <small className="srv-chart-legend" aria-hidden="true">
-          {traces.map(({ series, label, short }, index) => (
-            <span key={series} data-secondary={index > 0 || undefined} data-short={short}>
+          {traces.map(({ series, label, short, color }, index) => (
+            <span
+              key={series}
+              data-secondary={index > 0 || undefined}
+              data-short={short}
+              data-supply-color={color}
+            >
               {label}
             </span>
           ))}
