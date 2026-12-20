@@ -24,28 +24,43 @@ test('IPP karta, historie a varování v souhrnu', async ({ page }) => {
   await expect(monthlyCount).toBeVisible();
   await expect(counts.locator(':scope > div:not([data-wide])')).toHaveCount(4);
   const viewport = page.viewportSize()!;
+  // The tile click starts a smooth scroll to the card, so separate boundingBox() calls can see
+  // different scroll offsets. One evaluate reads every rect in the same frame, relative to the grid.
+  const measureCounts = () =>
+    counts.evaluate((grid) => {
+      const origin = grid.getBoundingClientRect();
+      const rect = (el: Element) => {
+        const box = el.getBoundingClientRect();
+        return { x: box.x - origin.x, y: box.y - origin.y, width: box.width };
+      };
+      return {
+        width: origin.width,
+        tiles: Array.from(grid.querySelectorAll(':scope > div'), (tile) => ({
+          ...rect(tile),
+          wide: tile.hasAttribute('data-wide'),
+        })),
+        monthlyValue: rect(grid.querySelector('[data-wide] dd')!),
+      };
+    });
   for (const width of [viewport.width, 390]) {
     await page.setViewportSize({ width, height: viewport.height });
-    const countsBox = await counts.boundingBox();
-    const monthlyBox = await monthlyCount.boundingBox();
+    const grid = await measureCounts();
+    const monthly = grid.tiles.find((tile) => tile.wide)!;
     if (width >= 1280) {
       // Desktop: five equal tiles fill the row, the 30-day one is no longer full width.
-      expect(monthlyBox!.width).toBeLessThan(countsBox!.width * 0.4);
-      const tiles = counts.locator(':scope > div');
-      await expect(tiles).toHaveCount(5);
-      for (const tile of await tiles.all()) {
-        const tileBox = await tile.boundingBox();
-        expect(Math.abs(tileBox!.width - (countsBox!.width - 4 * 8) / 5)).toBeLessThan(1);
-        expect(tileBox!.y).toBeCloseTo(monthlyBox!.y, 0);
+      expect(monthly.width).toBeLessThan(grid.width * 0.4);
+      expect(grid.tiles).toHaveLength(5);
+      for (const tile of grid.tiles) {
+        expect(Math.abs(tile.width - (grid.width - 4 * 8) / 5)).toBeLessThan(1);
+        expect(tile.y).toBeCloseTo(monthly.y, 0);
       }
-      const last = await tiles.last().boundingBox();
-      expect(last!.x + last!.width).toBeCloseTo(countsBox!.x + countsBox!.width, 0);
+      const last = grid.tiles.at(-1)!;
+      expect(last.x + last.width).toBeCloseTo(grid.width, 0);
       continue;
     }
     if (width > 390) continue;
-    expect(monthlyBox!.width).toBeCloseTo(countsBox!.width, 1);
-    const valueBox = await monthlyCount.locator('dd').boundingBox();
-    expect(valueBox!.x + valueBox!.width).toBeGreaterThan(countsBox!.x + countsBox!.width * 0.75);
+    expect(monthly.width).toBeCloseTo(grid.width, 1);
+    expect(grid.monthlyValue.x + grid.monthlyValue.width).toBeGreaterThan(grid.width * 0.75);
   }
   // Magenta and yellow share a level here, cyan does not: only the pair is called out.
   await expect(trend.locator('.srv-chart-note')).toHaveText(
