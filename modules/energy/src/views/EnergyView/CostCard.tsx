@@ -190,9 +190,10 @@ export function CostCard({ cost, model }: { cost: CostView | null; model: Energy
         {p && (partial || (p.savings !== null && !p.savingsComplete)) && (
           <p data-testid="energy-cost-coverage">
             Statistiky hodinového odběru nebo spotřeby nesahají na začátek období
-            {partial ? `, náklady se počítají až ${sinceLabel}` : ''}. Pro starší období lze ve
-            vazbách modulu Energie nastavit vazbu historie (kumulativní čítač kWh s dlouhou historií
-            statistik); použije se jen pro dobu před první hodinou hlavní vazby.
+            {partial ? `; náklady se počítají až ${sinceLabel} a starší část chybí` : ''}. Pro
+            starší období lze ve vazbách modulu Energie nastavit vazbu historie (kumulativní čítač
+            kWh s dlouhou historií statistik); použije se jen pro dobu před první hodinou hlavní
+            vazby.
           </p>
         )}
         <p>
