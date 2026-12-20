@@ -2,7 +2,7 @@ import { Card, DeviceIcon, Icon, Pill } from '@homebrain/ui';
 import { useEffect, useState } from 'react';
 import type { ServerApi } from '../api.js';
 import { fmtNum, fmtPct, NB, printerSupplyWarning, uptimeLabel } from '../format.js';
-import type { PrinterItem, ServerHistory } from '../types.js';
+import type { PrinterColor, PrinterItem, ServerHistory } from '../types.js';
 import { Bar, Trend } from './parts.js';
 
 const states = {
@@ -11,6 +11,15 @@ const states = {
   stopped: { label: 'Zastavená', tone: 'warn', icon: 'error' },
 } as const;
 
+/** Paint wider toner traces first so coincident series each retain visible edges. */
+const tonerTraceOrder: Record<PrinterColor, number> = {
+  neutral: 0,
+  black: 1,
+  cyan: 2,
+  magenta: 3,
+  yellow: 4,
+};
+
 /** Use the same IPP status in the card and the device overview. */
 export function printerStatus(state: PrinterItem['state']) {
   return state
@@ -18,7 +27,7 @@ export function printerStatus(state: PrinterItem['state']) {
     : ({ label: 'Stav nedostupný', tone: 'neutral', icon: undefined } as const);
 }
 
-/** Present one read-only IPP snapshot and load its toner and impression history. */
+/** Present a read-only IPP snapshot and load its toner and page-count history. */
 export function PrinterCard({
   item,
   api,
@@ -56,10 +65,10 @@ export function PrinterCard({
   const status = printerStatus(item.state);
   const pageCounts = [
     { label: 'Celkem', value: counters.total },
-    { label: 'Černobíle', value: counters.mono },
+    { label: 'Černobílé', value: counters.mono },
     { label: 'Barevně', value: counters.color },
     { label: `Za 7${NB}dní`, value: history?.pages?.days_7.total },
-    { label: `Za 30${NB}dní`, value: history?.pages?.days_30.total },
+    { label: `Za 30${NB}dní`, value: history?.pages?.days_30.total, wide: true },
   ].filter(({ value }) => value != null);
   const details = [
     { label: 'Model', value: item.model },
@@ -70,7 +79,9 @@ export function PrinterCard({
     { label: 'Doba běhu', value: uptimeLabel(item.uptime)?.replace(/^běží /, '') },
     { label: 'Hostitel', value: info.host },
   ].filter(({ value }) => value);
-  const [first, ...rest] = toners;
+  const [first, ...rest] = [...toners].sort(
+    (a, b) => tonerTraceOrder[a.color] - tonerTraceOrder[b.color],
+  );
   const metric = ({ id, color, label }: PrinterItem['toners'][number]) => ({
     series: id,
     color,
@@ -115,8 +126,12 @@ export function PrinterCard({
         <section>
           <h3>Náplně</h3>
           <ul className="srv-printer-toners">
-            {toners.map(({ id, color, label, level, low }) => (
-              <li key={id} data-supply-color={color}>
+            {toners.map(({ id, color, label, level, low, is_low }) => (
+              <li
+                key={id}
+                data-supply-color={color}
+                data-warning={is_low || (level != null && level <= 15) || undefined}
+              >
                 <span>{label}</span>
                 <strong>{fmtPct(level)}</strong>
                 {level != null && (
@@ -132,8 +147,8 @@ export function PrinterCard({
         <section>
           <h3>Vytištěné strany</h3>
           <dl className="srv-printer-counts">
-            {pageCounts.map(({ label, value }) => (
-              <div key={label}>
+            {pageCounts.map(({ label, value, wide }) => (
+              <div key={label} data-wide={wide}>
                 <dt>{label}</dt>
                 <dd>{fmtNum(value, 0)}</dd>
               </div>

@@ -9,9 +9,21 @@ test('IPP karta, historie a varování v souhrnu', async ({ page }) => {
   await expect(tile).toContainText('Azurová 8\u00a0%');
   await tile.click();
   await expect(card).toBeFocused();
-  await expect(card.getByTestId('server-printer-trend')).toBeVisible();
+  const trend = card.getByTestId('server-printer-trend');
+  await expect(trend.getByRole('img')).toHaveCSS('height', '160px');
+  const startLabel = trend.locator('.srv-chart-times > :first-child');
+  expect(await startLabel.evaluate((label) => getComputedStyle(label, '::before').content)).toBe(
+    '"před 30 dny"',
+  );
   await expect(card.getByText('142', { exact: true })).toBeVisible();
   await expect(card.getByRole('meter')).toHaveCount(4);
+  await expect(card.locator('.srv-printer-toners [data-warning]')).toHaveText(/Azurová/);
+  await expect(card.locator('.srv-printer-head')).toHaveCSS('align-items', 'center');
+  const counts = card.locator('.srv-printer-counts');
+  const monthlyCount = counts.locator('[data-wide]');
+  const countsBox = await counts.boundingBox();
+  const monthlyBox = await monthlyCount.boundingBox();
+  expect(monthlyBox?.width).toBe(countsBox?.width);
   await card.getByText('Podrobnosti').click();
   await expect(card.getByText('…0001')).toBeVisible();
   await expect(card.getByText('printer.example')).toBeVisible();
@@ -28,7 +40,18 @@ for (const width of [390, 1280]) {
       await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
       await page.goto(`/homebrain-server?server=printer-ok&theme=${theme}`);
       const card = page.getByTestId('server-printer-card');
-      await expect(card.getByTestId('server-printer-trend')).toBeVisible();
+      const trend = card.getByTestId('server-printer-trend');
+      await expect(trend).toBeVisible();
+      const cyan = trend.locator('[data-supply-color="cyan"] polyline');
+      const magenta = trend.locator('[data-supply-color="magenta"] polyline');
+      const yellow = trend.locator('[data-supply-color="yellow"] polyline');
+      const points = await cyan.getAttribute('points');
+      expect(points).toBeTruthy();
+      await expect(magenta).toHaveAttribute('points', points!);
+      await expect(yellow).toHaveAttribute('points', points!);
+      await expect(cyan).toHaveCSS('stroke-width', '4.5px');
+      await expect(magenta).toHaveCSS('stroke-dasharray', '8px, 5px');
+      await expect(yellow).toHaveCSS('stroke-dasharray', '1px, 4px');
       await card.scrollIntoViewIfNeeded();
       expect(
         await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
@@ -74,7 +97,20 @@ test('snímky katalogu tiskárny v obou motivech', async ({ browser, baseURL }, 
         .locator(`#device-icon-state [data-theme="${theme}"]`)
         .getByTestId('printer-icon-states');
       await expect(matrix.locator('svg[data-kind="printer"]')).toHaveCount(12);
+      const idle = matrix.locator('svg[data-state="idle"][width="24"]');
+      const running = matrix.locator('svg[data-state="running"][width="24"]');
+      await expect(running).toHaveAttribute('data-detail', 'simple');
+      const paper = running.locator('[data-anim="paper"]');
+      await expect(paper).toHaveCSS('animation-name', 'none');
+      await expect(idle.locator('[data-anim="paper"]')).toHaveCount(0);
+      const idleDotFill = await idle.locator('.hb-dev-printer-dot').evaluate((dot) => {
+        return getComputedStyle(dot).fill;
+      });
+      await expect(running.locator('.hb-dev-printer-dot')).not.toHaveCSS('fill', idleDotFill);
       await matrix.screenshot({ path: `test-results/printer/katalog-${theme}.png` });
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
+      await expect(paper).toHaveCSS('animation-name', 'hb-dev-paper');
+      await page.emulateMedia({ reducedMotion: 'reduce' });
       const full = page.locator(
         `#device-icon [data-theme="${theme}"] svg[data-kind="printer"][width="64"]`,
       );

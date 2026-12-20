@@ -33,11 +33,20 @@ it('ukáže shodné varování v kartě i souhrnu, historii a maskované údaje'
   expect(within(card).getByRole('meter', { name: 'Azurová' }).getAttribute('aria-valuenow')).toBe(
     '8',
   );
+  expect(card.querySelector('[data-supply-color="cyan"][data-warning]')).toBeTruthy();
+  expect(card.querySelector('[data-supply-color="magenta"][data-warning]')).toBeNull();
   expect(await within(card).findByText(/Za 30\s+dní/)).toBeTruthy();
   expect(within(card).getByText('142')).toBeTruthy();
   expect(within(card).getByTestId('server-printer-trend')).toBeTruthy();
   expect(within(card).getByText('…0001')).toBeTruthy();
   expect(within(card).queryByText('TEST0001')).toBeNull();
+});
+
+it('zvýrazní hladinu 15 % v dlaždici i bez varování tiskárny', () => {
+  const item = createMockSnapshot('printer-ok').printers![0]!;
+  const toner = { ...item.toners[0]!, level: 15, is_low: false };
+  const { container } = render(<PrinterCard item={{ ...item, toners: [toner] }} api={null} />);
+  expect(container.querySelector('.srv-printer-toners li[data-warning]')).toBeTruthy();
 });
 
 it('skryje chybějící počítadla a dobu běhu', () => {
