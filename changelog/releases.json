@@ -2015,6 +2015,22 @@
           "issues": [244]
         }
       ]
+    },
+    {
+      "version": "2026.12.0-rc.4",
+      "tag": "v2026.12.0-rc.4",
+      "date": "2026-12-20",
+      "prerelease": true,
+      "summary": "Počasí: mlha a teplotní inverze mají vlastní světlou mléčnou kartu, zřetelně odlišnou od zataženo i bouřky. Selektivní vydání: z main nejsou zahrnuty #223 (hlídání výroby FVE) a #232 (sjednocení UI, vlna 1).",
+      "entries": [
+        {
+          "type": "improved",
+          "module": "weather",
+          "text": "Mlha a teplotní inverze mají vlastní světlou mléčnou kartu, zřetelně odlišnou od zataženo i bouřky, s neutrálním nočním pásem.",
+          "pr": 247,
+          "issues": [64]
+        }
+      ]
     }
   ],
   "unreleased": { "entries": [] }
