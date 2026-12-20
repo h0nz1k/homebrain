@@ -245,6 +245,7 @@ test('Mlha: lehký noční pás, opar přes horní čtvrtinu a okraj karty', asy
   };
   const band: Record<string, Record<string, number>> = {};
   let haze: Record<string, number> = {};
+  let centreTone: { rgb: number[]; chroma: number } = { rgb: [], chroma: Infinity };
   let edge: Record<string, number> = {};
   let veil: Record<string, number> = {};
   let fogVsGrey: Record<string, number> = {};
@@ -335,6 +336,10 @@ test('Mlha: lehký noční pás, opar přes horní čtvrtinu a okraj karty', asy
     band[theme] = {
       cardLuminance: +plain.lum[middle * w + Math.round(column)]!.toFixed(4),
       bandLuminance: +washed.lum[middle * w + Math.round(column)]!.toFixed(4),
+      // The tone of the band itself: a 9 × 5 px patch in the middle of a night column.
+      bandChroma: +oklchChroma(
+        meanRgb(washed, column - 4, column + 5, middle - 2, middle + 3),
+      ).toFixed(4),
       deltaMax: +deltaMax.toFixed(4),
       deltaMean: +(deltaSum / count).toFixed(4),
       // The wash at the top edge of the hour labels, still inside its 16 px rise.
@@ -382,6 +387,12 @@ test('Mlha: lehký noční pás, opar přes horní čtvrtinu a okraj karty', asy
       maxStepY: +Math.max(...smooth.slice(1).map((v, i) => Math.abs(v - smooth[i]!))).toFixed(4),
     };
     const hero = (await measure(page, 'light-low-fog', 390)).filter((r) => r.part === 'souhrn');
+    // The middle of the card as it is shown behind the content, night band included.
+    const middleRgb = meanRgb(washed, 24, w - 24, washed.h * 0.4, washed.h * 0.7);
+    centreTone = {
+      rgb: middleRgb.map((v) => +v.toFixed(1)),
+      chroma: +oklchChroma(middleRgb).toFixed(4),
+    };
     haze = {
       cardHeight: plain.h,
       top25Luminance: +top.toFixed(4),
@@ -470,7 +481,7 @@ test('Mlha: lehký noční pás, opar přes horní čtvrtinu a okraj karty', asy
       viewport: '390x844',
       at: FOG_AT,
       nightBand: band,
-      haze,
+      haze: { ...haze, middleRgb: centreTone.rgb, middleChroma: centreTone.chroma },
       veil,
       fogVsGrey,
       cardEdge: edge,
@@ -497,6 +508,9 @@ test('Mlha: lehký noční pás, opar přes horní čtvrtinu a okraj karty', asy
   expect(haze.gain).toBeGreaterThanOrEqual(0.08);
   expect(haze.gain).toBeLessThanOrEqual(0.12);
   expect(haze.heroTextContrastMin).toBeGreaterThanOrEqual(7);
+  // Milky, not overcast: neither the middle of the card nor the night band carries a blue cast.
+  expect(centreTone.chroma, 'neutrální střed karty').toBeLessThanOrEqual(0.01);
+  expect(light.bandChroma, 'neutrální noční pás').toBeLessThanOrEqual(0.015);
   // At least half white at the top, a quarter through the top tenth, gone below the hero.
   expect(veil.top, 'závoj nahoře').toBeGreaterThanOrEqual(0.5);
   expect(veil.top10Min, 'závoj v horní desetině').toBeGreaterThanOrEqual(0.25);
@@ -1170,6 +1184,34 @@ function composite(
 function channel(c: number): number {
   const x = c / 255;
   return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+}
+
+/** Mean sRGB (0–255) of a rectangle of a decoded capture; the bounds are rounded to pixels. */
+function meanRgb(
+  image: { w: number; data: Uint8Array },
+  x0: number,
+  x1: number,
+  y0: number,
+  y1: number,
+): number[] {
+  const sum = [0, 0, 0];
+  let count = 0;
+  for (let y = Math.round(y0); y < Math.round(y1); y++)
+    for (let x = Math.round(x0); x < Math.round(x1); x++, count++)
+      for (let c = 0; c < 3; c++) sum[c]! += image.data[(y * image.w + x) * 4 + c]!;
+  return sum.map((v) => v / count);
+}
+
+/** OKLCH chroma of an sRGB colour (0–255): 0 is a neutral grey, the fog pane sits near 0.006. */
+function oklchChroma([r, g, b]: number[]): number {
+  const [R, G, B] = [channel(r!), channel(g!), channel(b!)];
+  const l = Math.cbrt(0.4122214708 * R + 0.5363325363 * G + 0.0514459929 * B);
+  const m = Math.cbrt(0.2119034982 * R + 0.6806995451 * G + 0.1073969566 * B);
+  const s = Math.cbrt(0.0883024619 * R + 0.2817188376 * G + 0.6299787005 * B);
+  return Math.hypot(
+    1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
+    0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
+  );
 }
 
 function luminance(rgb: { r: number; g: number; b: number }): number {
