@@ -4,6 +4,14 @@
 
 ## Nevydáno
 
+## 2026.12.0-rc.4 · 2026-12-20
+
+Počasí: mlha a teplotní inverze mají vlastní světlou mléčnou kartu, zřetelně odlišnou od zataženo i bouřky. Selektivní vydání: z main nejsou zahrnuty #223 (hlídání výroby FVE) a #232 (sjednocení UI, vlna 1).
+
+### Vylepšené
+
+- Počasí: Mlha a teplotní inverze mají vlastní světlou mléčnou kartu, zřetelně odlišnou od zataženo i bouřky, s neutrálním nočním pásem. ([#247](https://github.com/h0nz1k/homebrain/pull/247), [#64](https://github.com/h0nz1k/homebrain/issues/64))
+
 ## 2026.12.0-rc.3 · 2026-12-19
 
 Obrázek vinotéky odpovídá přístroji: horní zóna je menší a s červeným vínem, dolní větší s bílým.
