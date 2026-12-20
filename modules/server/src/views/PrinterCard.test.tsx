@@ -4,7 +4,7 @@ import { afterEach, expect, it } from 'vitest';
 import { setServerApiFactory } from '../api.js';
 import { fmtPct, printerSupplyWarning } from '../format.js';
 import { createMockServerApi, createMockSnapshot } from '../mock.js';
-import { PrinterCard } from './PrinterCard.js';
+import { coincidentTonerNote, PrinterCard } from './PrinterCard.js';
 import ServerView from './ServerView.js';
 
 afterEach(cleanup);
@@ -68,4 +68,16 @@ it('formátuje procenta s nezlomitelnou mezerou a rozlišuje inkoust', () => {
   expect(printerSupplyWarning('Černá', 0, 'ink-cartridge')).toBe(
     'Dochází inkoust: Černá (0\u00a0%)',
   );
+});
+
+it('pojmenuje náplně se shodnou hladinou a různé hladiny nechá bez poznámky', () => {
+  const { toners } = createMockSnapshot('printer-ok').printers![0]!;
+  const levels = (values: (number | null)[]) =>
+    toners.map((toner, index) => ({ ...toner, level: values[index] ?? null }));
+  const labels = toners.map(({ label }) => label);
+  expect(coincidentTonerNote(levels([40, 70, 70, 70]))).toBe(
+    `${labels[1]}, ${labels[2]} a ${labels[3]}: shodně ${fmtPct(70)}`,
+  );
+  expect(coincidentTonerNote(levels([40, 8, 70, 60]))).toBeUndefined();
+  expect(coincidentTonerNote(levels([null, null, 70, 60]))).toBeUndefined();
 });

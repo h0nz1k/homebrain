@@ -41,6 +41,8 @@ const C = {
   darkFin: 'var(--hb-dev-dark-fin)',
   /** Heat waves of an actively heating appliance (warm orange, not a status colour). */
   heat: 'var(--hb-dev-heat)',
+  /** Running badge of the full printer — the same success green as its status dot. */
+  ok: 'var(--hb-ok)',
   /** Error badge fill + its separating ring (card surface). */
   err: 'var(--hb-dev-err)',
   badgeRing: 'var(--hb-dev-badge-ring)',
@@ -1621,6 +1623,9 @@ function WineCooler({ simple, gradId, active = false }: DeviceProps): ReactEleme
 /** Compact printer's running/error dot radius: stays at least 4 px wide on a 24 px icon. */
 const PRINTER_STATUS_DOT_R = 5.5;
 
+/** Full printer's running badge radius: about 8 px wide on a 40 px icon, in the error badge's corner. */
+const PRINTER_RUNNING_BADGE_R = 6.5;
+
 /** Mark an error with a corner badge or the compact printer's status dot. */
 function ErrorBadge({
   simple,
@@ -1660,7 +1665,10 @@ function ErrorBadge({
   );
 }
 
-/** Draw the compact printer silhouette or the full scanner, output tray and drawer. */
+/**
+ * Draw the compact printer silhouette or the full scanner, output tray and drawer.
+ * While running, the full variant adds a green corner badge; the error badge stays in ErrorBadge.
+ */
 function Printer({ simple, active }: DeviceProps): ReactElement {
   const paperClass = active ? 'hb-dev-paper' : undefined;
   const paperAnimation = active ? 'paper' : undefined;
@@ -1713,6 +1721,18 @@ function Printer({ simple, active }: DeviceProps): ReactElement {
       <rect x="10" y="48" width="33" height="6" rx="1.5" fill={C.face} stroke={C.edge} />
       <path d="M22 50h10" stroke={C.port} strokeWidth={sw} strokeLinecap="round" />
       <circle className="hb-dev-printer-dot" cx="39" cy="26.5" r="1.5" fill={C.detail} />
+      {active && (
+        <g data-badge="running">
+          <circle
+            cx="56"
+            cy="8"
+            r={PRINTER_RUNNING_BADGE_R}
+            fill={C.ok}
+            stroke={C.badgeRing}
+            strokeWidth="1.8"
+          />
+        </g>
+      )}
       <g strokeWidth="1.6" transform="translate(52 31) skewY(-33)">
         <path d="M0 0h4" stroke="var(--hb-dev-cyan)" />
         <path d="M0 3h4" stroke="var(--hb-dev-magenta)" />

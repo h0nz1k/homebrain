@@ -102,6 +102,7 @@ export function Trend({
   updatedAt,
   warnLimit,
   monthly = false,
+  note,
 }: {
   history: ServerHistory | null;
   metrics: [TrendMetric, ...TrendMetric[]];
@@ -112,6 +113,8 @@ export function Trend({
   updatedAt?: string;
   warnLimit?: number;
   monthly?: boolean;
+  /** Plain-text remark under the legend, e.g. which overlapping traces share a value. */
+  note?: string;
 }) {
   const [mountedAt] = useState(Date.now);
   if (!history) return <span className="srv-trend" data-empty="" aria-hidden="true" />;
@@ -261,6 +264,7 @@ export function Trend({
           ))}
         </small>
       )}
+      {note && <small className="srv-chart-note">{note}</small>}
     </span>
   );
 }

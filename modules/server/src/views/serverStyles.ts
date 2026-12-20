@@ -183,6 +183,13 @@ export const serverStyles = `
 }
 .srv-printer-counts > [data-wide] dd { margin: 0; }
 .srv-printer-counts dd { font-weight: 650; font-variant-numeric: tabular-nums; }
+/* Room for five tiles: the 30-day tile joins the row and all share its width evenly. */
+.srv-printer-pages { container-type: inline-size; }
+@container (width >= 620px) {
+  .srv-printer-counts { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+  .srv-printer-counts > [data-wide] { grid-column: auto; display: block; }
+  .srv-printer-counts > [data-wide] dd { margin: 2px 0 0; }
+}
 .srv-printer-card .srv-chart-plot svg { height: 160px; }
 .srv-printer-card .srv-trend small.srv-chart-zero { bottom: calc(100% * 4 / 68); }
 .srv-printer-card .srv-chart-times[aria-hidden] > :first-child { font-size: 0; }
@@ -202,6 +209,7 @@ export const serverStyles = `
 .srv-printer-card .srv-chart-trace[data-supply-color] .srv-chart-dot {
   stroke-width: var(--srv-dot-width, 9.5px);
 }
+.srv-trend small.srv-chart-note { justify-content: flex-start; font-size: 11px; line-height: 1.3; }
 .srv-printer-card .srv-chart-legend span[data-supply-color]::before {
   border-color: var(--srv-supply-color);
   border-top-style: var(--srv-legend-style, solid);

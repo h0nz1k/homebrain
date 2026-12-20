@@ -20,6 +20,25 @@ const tonerTraceOrder: Record<PrinterColor, number> = {
   yellow: 4,
 };
 
+/**
+ * Name the supplies whose levels coincide, because their chart traces overlap into one stripe.
+ * Returns undefined when every known level is distinct; unknown levels are never grouped.
+ */
+export function coincidentTonerNote(toners: PrinterItem['toners']): string | undefined {
+  const groups = new Map<number, string[]>();
+  for (const { label, level } of toners) {
+    if (level == null) continue;
+    groups.set(level, [...(groups.get(level) ?? []), label]);
+  }
+  const notes = [...groups]
+    .filter(([, labels]) => labels.length > 1)
+    .map(
+      ([level, labels]) =>
+        `${labels.slice(0, -1).join(', ')} a ${labels.at(-1)}: shodně ${fmtPct(level)}`,
+    );
+  return notes.length ? notes.join(' · ') : undefined;
+}
+
 /** Use the same IPP status in the card and the device overview. */
 export function printerStatus(state: PrinterItem['state']) {
   return state
@@ -144,7 +163,7 @@ export function PrinterCard({
         </section>
       )}
       {pageCounts.length > 0 && (
-        <section>
+        <section className="srv-printer-pages">
           <h3>Vytištěné strany</h3>
           <dl className="srv-printer-counts">
             {pageCounts.map(({ label, value, wide }) => (
@@ -165,6 +184,7 @@ export function PrinterCard({
           updatedAt={updatedAt}
           monthly
           showTitle
+          note={coincidentTonerNote(toners)}
           testId="server-printer-trend"
         />
       )}

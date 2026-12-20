@@ -28,10 +28,29 @@ test('IPP karta, historie a varování v souhrnu', async ({ page }) => {
     await page.setViewportSize({ width, height: viewport.height });
     const countsBox = await counts.boundingBox();
     const monthlyBox = await monthlyCount.boundingBox();
+    if (width >= 1280) {
+      // Desktop: five equal tiles fill the row, the 30-day one is no longer full width.
+      expect(monthlyBox!.width).toBeLessThan(countsBox!.width * 0.4);
+      const tiles = counts.locator(':scope > div');
+      await expect(tiles).toHaveCount(5);
+      for (const tile of await tiles.all()) {
+        const tileBox = await tile.boundingBox();
+        expect(Math.abs(tileBox!.width - (countsBox!.width - 4 * 8) / 5)).toBeLessThan(1);
+        expect(tileBox!.y).toBeCloseTo(monthlyBox!.y, 0);
+      }
+      const last = await tiles.last().boundingBox();
+      expect(last!.x + last!.width).toBeCloseTo(countsBox!.x + countsBox!.width, 0);
+      continue;
+    }
+    if (width > 390) continue;
     expect(monthlyBox!.width).toBeCloseTo(countsBox!.width, 1);
     const valueBox = await monthlyCount.locator('dd').boundingBox();
     expect(valueBox!.x + valueBox!.width).toBeGreaterThan(countsBox!.x + countsBox!.width * 0.75);
   }
+  // Magenta and yellow share a level here, cyan does not: only the pair is called out.
+  await expect(trend.locator('.srv-chart-note')).toHaveText(
+    /^Purpurová a Žlutá: shodně \d+\u00a0%$/,
+  );
   await page.setViewportSize(viewport);
   await card.getByText('Podrobnosti').click();
   await expect(card.getByText('…0001')).toBeVisible();
@@ -63,10 +82,14 @@ for (const width of [390, 1280]) {
       await expect(magenta).toHaveCSS('stroke-dashoffset', '0px');
       await expect(yellow).toHaveCSS('stroke-dasharray', '8px, 16px');
       await expect(yellow).toHaveCSS('stroke-dashoffset', '-8px');
+      await expect(trend.locator('.srv-chart-note')).toHaveText(
+        /^Azurová, Purpurová a Žlutá: shodně \d+\u00a0%$/,
+      );
       const counts = card.locator('.srv-printer-counts');
       const countsBox = await counts.boundingBox();
       const monthlyBox = await counts.locator('[data-wide]').boundingBox();
-      expect(monthlyBox!.width).toBeCloseTo(countsBox!.width, 1);
+      if (width === 390) expect(monthlyBox!.width).toBeCloseTo(countsBox!.width, 1);
+      else expect(monthlyBox!.width).toBeLessThan(countsBox!.width * 0.4);
       await card.scrollIntoViewIfNeeded();
       expect(
         await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
@@ -124,6 +147,19 @@ test('snímky katalogu tiskárny v obou motivech', async ({ browser, baseURL }, 
       await expect(running.locator('.hb-dev-printer-dot')).not.toHaveCSS('fill', idleDotFill);
       const runningDotBox = await running.locator('.hb-dev-printer-dot').boundingBox();
       expect(runningDotBox!.width).toBeGreaterThanOrEqual(4);
+      for (const size of [40, 64]) {
+        const detailed = (state: string) =>
+          matrix.locator(`svg[data-state="${state}"][width="${size}"]`);
+        const badge = detailed('running').locator('[data-badge="running"] circle');
+        const errorBadge = detailed('error').locator('[data-badge="error"] circle').first();
+        await expect(badge).toBeVisible();
+        const badgeFill = await badge.evaluate((circle) => getComputedStyle(circle).fill);
+        await expect(errorBadge).not.toHaveCSS('fill', badgeFill);
+        expect((await badge.boundingBox())!.width).toBeGreaterThanOrEqual(7);
+        await expect(detailed('idle').locator('[data-badge]')).toHaveCount(0);
+        await expect(detailed('error').locator('[data-badge="running"]')).toHaveCount(0);
+      }
+      await expect(running.locator('[data-badge="running"]')).toHaveCount(0);
       await matrix.screenshot({ path: `test-results/printer/katalog-${theme}.png` });
       await page.emulateMedia({ reducedMotion: 'no-preference' });
       await expect(paper).toHaveCSS('animation-name', 'hb-dev-paper');
