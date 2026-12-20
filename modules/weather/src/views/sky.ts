@@ -312,7 +312,7 @@ export function moonPhaseText(m: MoonIllumination): string {
 }
 
 export type SkyPhase = 'night' | 'twilight' | 'low' | 'day';
-export type SkyGroup = 'clear' | 'partly' | 'grey' | 'rain' | 'snow' | 'storm';
+export type SkyGroup = 'clear' | 'partly' | 'fog' | 'grey' | 'rain' | 'snow' | 'storm';
 
 export function skyPhase(elevation: number): SkyPhase {
   if (elevation < -6) return 'night';
@@ -320,22 +320,33 @@ export function skyPhase(elevation: number): SkyPhase {
   if (elevation < 15) return 'low';
   return 'day';
 }
+
+/** Keep observed fog distinct from ordinary cloud cover, regardless of solar elevation. */
 export function skyGroup(c: Condition): SkyGroup {
   if (c === 'clear') return 'clear';
   if (c === 'partly') return 'partly';
+  if (c === 'fog') return 'fog';
   if (c === 'rain' || c === 'heavy_rain') return 'rain';
   if (c === 'snow') return 'snow';
   if (c === 'thunder') return 'storm';
   return 'grey';
 }
 
-/**
- * File name of the light-theme daytime sky photo, or null when the forecast uses its gradient.
- * A photo exists only while the page is light (or `system` and the OS prefers light), the sun is
- * in phase `day`, and the group is clear, partly, grey, rain or storm. Snow, low sun, twilight,
- * night, the dark theme and any other group stay on the gradient. `heroAspect` is the forecast box
- * width/height; partly uses the portrait file when that ratio is below 1. Does not load pixels.
- */
+/** Shared by the file picker and CSS. Fog diffuses the existing cloud photo with a veil. */
+export const SKY_PHOTOS: Partial<
+  Record<`${SkyPhase}-${SkyGroup}`, 'clear' | 'partly' | 'grey' | 'rain' | 'storm'>
+> = {
+  'day-clear': 'clear',
+  'day-partly': 'partly',
+  'day-grey': 'grey',
+  'day-rain': 'rain',
+  'day-storm': 'storm',
+  'day-fog': 'grey',
+  'low-grey': 'grey',
+  'low-fog': 'grey',
+};
+
+/** Resolve the light sky file without loading pixels. Only partly cloudy skies have a portrait crop. */
 export function lightDaySkyPhoto(
   theme: 'light' | 'dark' | 'system',
   phase: SkyPhase,
@@ -344,35 +355,36 @@ export function lightDaySkyPhoto(
   prefersLight = false,
 ): string | null {
   const light = theme === 'light' || (theme === 'system' && prefersLight);
-  if (!light || phase !== 'day') return null;
-  if (group === 'partly')
-    return heroAspect < 1 ? 'sky-light-partly-mobile.webp' : 'sky-light-partly.webp';
-  if (group === 'clear' || group === 'grey' || group === 'rain' || group === 'storm')
-    return `sky-light-${group}.webp`;
-  return null;
+  const photo = SKY_PHOTOS[`${phase}-${group}`];
+  if (!light || !photo) return null;
+  if (photo === 'partly' && heroAspect < 1) return 'sky-light-partly-mobile.webp';
+  return `sky-light-${photo}.webp`;
 }
 
-// [top, bottom, glow] – every bottom stop keeps white body text ≥ 3:1 (large text ≥ 4.5:1 at the top).
-const PALETTE: Record<SkyPhase, Record<SkyGroup, [string, string, string]>> = {
-  day: {
-    clear: ['#1d5aa8', '#3f7cc4', 'rgba(255,214,120,.55)'],
-    partly: ['#28599a', '#557fb4', 'rgba(255,220,150,.36)'],
-    grey: ['#34506f', '#6a809b', 'rgba(255,244,222,.2)'],
-    rain: ['#2d3b4f', '#536379', 'rgba(160,190,230,.16)'],
-    snow: ['#55698a', '#7d8fa8', 'rgba(255,255,255,.22)'],
-    storm: ['#29263f', '#47425f', 'rgba(180,160,255,.18)'],
-  },
+type Palette = Record<SkyGroup, [top: string, bottom: string, glow: string]>;
+
+// Continuous cover diffuses low sunlight. Only clear and partly cloudy skies take on sunset colours.
+const DAY: Palette = {
+  clear: ['#1d5aa8', '#3f7cc4', 'rgba(255,214,120,.55)'],
+  partly: ['#28599a', '#557fb4', 'rgba(255,220,150,.36)'],
+  fog: ['#7a8e97', '#919fa6', 'transparent'],
+  grey: ['#34506f', '#6a809b', 'transparent'],
+  rain: ['#2d3b4f', '#536379', 'rgba(160,190,230,.16)'],
+  snow: ['#55698a', '#7d8fa8', 'rgba(255,255,255,.22)'],
+  storm: ['#29263f', '#47425f', 'rgba(180,160,255,.18)'],
+};
+
+const PALETTE: Record<SkyPhase, Palette> = {
+  day: DAY,
   low: {
+    ...DAY,
     clear: ['#2a5796', '#c07a55', 'rgba(255,170,90,.6)'],
     partly: ['#32518a', '#a97262', 'rgba(255,170,110,.45)'],
-    grey: ['#3c485c', '#74697a', 'rgba(255,190,140,.18)'],
-    rain: ['#2b374a', '#585b6a', 'rgba(255,190,140,.12)'],
-    snow: ['#4f5f79', '#8a8394', 'rgba(255,210,170,.22)'],
-    storm: ['#262438', '#4b3f55', 'rgba(255,150,120,.18)'],
   },
   twilight: {
     clear: ['#1a2446', '#9c5662', 'rgba(255,140,110,.5)'],
     partly: ['#1d2646', '#83536a', 'rgba(255,150,120,.38)'],
+    fog: ['#222939', '#504e62', 'transparent'],
     grey: ['#222939', '#504e62', 'rgba(255,170,140,.14)'],
     rain: ['#1c2332', '#3d4454', 'rgba(200,160,160,.1)'],
     snow: ['#2b344e', '#67667c', 'rgba(255,200,180,.16)'],
@@ -381,6 +393,7 @@ const PALETTE: Record<SkyPhase, Record<SkyGroup, [string, string, string]>> = {
   night: {
     clear: ['#070d1f', '#1a2a4d', 'rgba(190,210,255,.16)'],
     partly: ['#0b1224', '#22304d', 'rgba(190,210,255,.12)'],
+    fog: ['#11161f', '#262e3b', 'transparent'],
     grey: ['#11161f', '#262e3b', 'rgba(255,255,255,.05)'],
     rain: ['#0d121b', '#202a38', 'rgba(140,170,220,.08)'],
     snow: ['#151c2a', '#323c50', 'rgba(220,230,255,.1)'],
@@ -393,26 +406,28 @@ const PALETTE: Record<SkyPhase, Record<SkyGroup, [string, string, string]>> = {
  * day and low sun get it – twilight and night stay dark in both themes (it IS dark outside).
  * Daytime rain and storm photos retain the dark glass with light ink.
  */
-const LIGHT_PALETTE: Partial<Record<SkyPhase, Record<SkyGroup, [string, string, string]>>> = {
-  day: {
-    clear: ['#6fb3f0', '#cde5fa', 'rgba(255,226,140,.7)'],
-    partly: ['#95cbf7', '#d4e7f9', 'rgba(255,232,170,.55)'],
-    grey: ['#9cb6cf', '#d9e8f8', 'rgba(255,248,225,.65)'],
-    rain: ['#6499c7', '#d6e3f2', 'rgba(205,225,250,.5)'],
-    snow: ['#cddff2', '#eef3f8', 'rgba(255,255,255,.6)'],
-    storm: ['#665181', '#dad9e8', 'rgba(220,210,255,.4)'],
-  },
+const LIGHT_DAY: Palette = {
+  clear: ['#6fb3f0', '#cde5fa', 'rgba(255,226,140,.7)'],
+  partly: ['#95cbf7', '#d4e7f9', 'rgba(255,232,170,.55)'],
+  fog: ['#e3e8ea', '#f6f7f7', 'transparent'],
+  grey: ['#9cb6cf', '#d9e8f8', 'transparent'],
+  rain: ['#6499c7', '#d6e3f2', 'rgba(205,225,250,.5)'],
+  snow: ['#cddff2', '#eef3f8', 'rgba(255,255,255,.6)'],
+  storm: ['#665181', '#dad9e8', 'rgba(220,210,255,.4)'],
+};
+
+const LIGHT_PALETTE: Partial<Record<SkyPhase, Palette>> = {
+  day: LIGHT_DAY,
   low: {
+    ...LIGHT_DAY,
     clear: ['#93bdec', '#c6d9f6', 'rgba(255,186,110,.6)'],
     partly: ['#a3c0e3', '#c9dbf2', 'rgba(255,196,140,.5)'],
-    grey: ['#9bb3cc', '#e9dfd8', 'rgba(255,214,180,.4)'],
-    rain: ['#5d91be', '#ddd9dd', 'rgba(255,214,180,.3)'],
-    snow: ['#d3e4f3', '#edf5ff', 'rgba(255,224,200,.45)'],
-    storm: ['#6a5786', '#dacfd8', 'rgba(255,190,170,.35)'],
   },
 };
 
 export interface SkyScene {
+  /** The observation or forecast that supplies both the sky and its condition glyph. */
+  condition: Condition;
   phase: SkyPhase;
   group: SkyGroup;
   top: string;
@@ -497,6 +512,7 @@ export function skyScene(condition: Condition, at: Date): SkyScene {
   const l = LIGHT_PALETTE[phase]?.[group];
   const light = l ? { top: l[0], bottom: l[1], glow: l[2] } : null;
   return {
+    condition,
     phase,
     group,
     top,

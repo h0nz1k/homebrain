@@ -1476,7 +1476,7 @@ function ScoreCard({ d }: { d: WeatherSnapshot }) {
   );
 }
 
-/** Interactive hourly forecast. The selected day changes the samples, not their resolution. */
+/** Interactive hourly forecast. Match the current icon and label to the observation while retaining hourly totals. */
 function MeteogramCard({
   hours,
   currentSky,
@@ -1671,7 +1671,7 @@ function MeteogramCard({
                       data-now={current || undefined}
                       data-wx-night={nights[i] || undefined}
                       aria-pressed={i === selected}
-                      aria-label={`${hourlyDetailTime(time, now)}, ${CONDITION_CS[hour.condition]}, ${hour.t2m == null ? 'teplota nedostupná' : `${nf(hour.t2m, 0)} °C`}${probability == null ? '' : `, pravděpodobnost srážek ${probability} %`}`}
+                      aria-label={`${hourlyDetailTime(time, now)}, ${CONDITION_CS[scene.condition]}, ${hour.t2m == null ? 'teplota nedostupná' : `${nf(hour.t2m, 0)} °C`}${probability == null ? '' : `, pravděpodobnost srážek ${probability} %`}`}
                       tabIndex={i === selected ? 0 : -1}
                       onClick={() => setPicked(hour.t)}
                       onKeyDown={(event) => keyboard(event, i)}
@@ -1684,9 +1684,12 @@ function MeteogramCard({
                           {hourlyColumnTime(time, now, previous)}
                         </span>
                         <HourIcon
-                          c={hour.condition}
+                          c={scene.condition}
                           night={nights[i]}
-                          shower={isDaytimeShower(hour, nights[i] === true)}
+                          shower={
+                            scene.condition === hour.condition &&
+                            isDaytimeShower(hour, nights[i] === true)
+                          }
                         />
                         <span className="wx-hour-pop">
                           {showProbability && probability != null ? `${probability} %` : ''}

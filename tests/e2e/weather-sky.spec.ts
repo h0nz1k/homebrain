@@ -1,6 +1,6 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { inflateSync } from 'node:zlib';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Browser, type Page } from '@playwright/test';
 
 /** Local, opt-in evidence for the unified sky. CI keeps all pixel probes in memory. */
 const OUT = process.env.HB_WEATHER_UNIFIED_DIR;
@@ -11,6 +11,7 @@ const LOW = '2026-10-31T14:30:00Z';
 const GROUPS = [
   { sky: 'clear', group: 'clear', file: 'sky-light-clear' },
   { sky: 'partly', group: 'partly', file: 'sky-light-partly' },
+  { sky: 'fog', group: 'fog', file: 'sky-light-grey' },
   { sky: 'cloudy', group: 'grey', file: 'sky-light-grey' },
   { sky: 'rain', group: 'rain', file: 'sky-light-rain' },
   { sky: 'thunder', group: 'storm', file: 'sky-light-storm' },
@@ -55,7 +56,7 @@ test('Počasí: fotka oblohy ve světlém dni, jinak dnešní přechod', async (
       if (expected) {
         expect(bg, row.group).toContain(expected);
         expect(bg).toMatch(/^url\("[^"]+"\)$/);
-        await expectPhotoLayers(page, width === 390);
+        await expectPhotoLayers(page, width === 390, row.group === 'fog');
         const summary = hero.locator('.wx-hero-summary');
         const darkScrim = row.group === 'rain' || row.group === 'storm';
         await expect(summary).toHaveCSS('--wx-scrim-alpha', darkScrim ? '.66' : '.48');
@@ -145,6 +146,457 @@ test('Počasí: fotka oblohy ve světlém dni, jinak dnešní přechod', async (
   expect(failed, JSON.stringify(failed, null, 2)).toEqual([]);
 });
 
+/** Exercise the real composite, including the photo animation, secondary ink and night columns. */
+test('Fog stays readable through winter afternoons and daylight', async ({ page }) => {
+  test.setTimeout(180_000);
+  const width = page.viewportSize()!.width;
+  const results: ProbeResult[] = [];
+  for (const theme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme: theme, reducedMotion: 'no-preference' });
+    for (const [phase, sky, at] of [
+      ['day', 'fog', '2026-06-21T11:00:00Z'],
+      ['low', 'fog', '2026-12-17T13:00:00Z'],
+      ['low', 'overcast', '2026-12-17T13:00:00Z'],
+    ] as const) {
+      const group = sky === 'fog' ? 'fog' : 'grey';
+      const scene = `${phase}-${group}`;
+      const block = page.getByTestId('weather-forecast');
+      await page.goto(`/homebrain-pocasi?weatherat=${at}&sky=${sky}&theme=${theme}`);
+      await expect(block).toHaveAttribute('data-sky', scene);
+      await expect(page.getByTestId('weather-hero')).toHaveAttribute('data-sky', scene);
+      await expect(block.locator('.wx-hour-column').first()).toHaveAttribute('data-sky', scene);
+      await page.evaluate(() => document.fonts.ready);
+      const bg = await beforeImage(page);
+      if (theme === 'light') {
+        expect(bg).toContain('sky-light-grey');
+        expect(await naturalWidth(page, bg)).toBeGreaterThan(0);
+        const opacity = await page.locator('.wx-sky').evaluate(async (el) => {
+          await Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished));
+          return Number(getComputedStyle(el, '::before').opacity);
+        });
+        expect(opacity).toBe(group === 'fog' ? 0.22 : 1);
+      } else {
+        expect(bg).toBe('none');
+      }
+      const label = `${theme}-${scene}`;
+      if (OUT && group === 'fog') {
+        mkdirSync(OUT, { recursive: true });
+        await page.screenshot({ path: `${OUT}/${label}-${width}.png`, animations: 'disabled' });
+      }
+      results.push(...(await measure(page, label, width)));
+      const rows = await measure(page, label, width, true);
+      for (const part of ['souhrn', 'hodiny', 'teploty', 'detail', 'dny'])
+        expect(
+          rows.some((r) => r.part === part),
+          `${label} ${part}`,
+        ).toBe(true);
+      if (scene === 'low-fog') expect(rows.some((r) => r.part === 'noční ikona')).toBe(true);
+      results.push(...rows);
+    }
+  }
+  if (OUT) {
+    mkdirSync(OUT, { recursive: true });
+    writeFileSync(`${OUT}/fog-contrast-${width}.json`, JSON.stringify(results, null, 2) + '\n');
+  }
+  const failed = results.filter((r) => r.ratio < r.min);
+  expect(failed, JSON.stringify(failed.slice(0, 12))).toEqual([]);
+});
+
+/** Opt-in evidence for the fog card: `metrics.json` (keyed by run) and PNGs. CI measures in memory. */
+const FOG_OUT = process.env.HB_WEATHER_FOG_DIR;
+const FOG_RUN = process.env.HB_WEATHER_FOG_RUN ?? 'after';
+/** 14:00 on a December day: low sun, sunset inside the first visible hours of the strip. */
+const FOG_AT = '2026-12-17T13:00:00Z';
+
+/**
+ * The light fog card on a phone: a light night wash with soft edges and a sunset that comes in
+ * without a seam, a veil over the top third of the card instead of an empty strip, an edge that
+ * separates the card from the page on every side (the bottom one below the faded tail of the
+ * sky), and a pane clearly paler than the overcast card. Every value is read from rendered pixels; the wash and the veil with its strata
+ * are each isolated by diffing against a capture without them. It does not compare rain or
+ * storm: the order of all four palettes is a unit test (sky.test.ts).
+ */
+test('Mlha: lehký noční pás, opar přes horní čtvrtinu a okraj karty', async ({
+  page,
+  browser,
+  baseURL,
+}, info) => {
+  test.skip(info.project.name !== 'desktop', 'viewport se nastavuje v testu');
+  test.setTimeout(480_000);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const block = page.getByTestId('weather-forecast');
+  /** Backgrounds only: the sky, its glass and (optionally) the hourly wash. */
+  const backdrop = async (wash: boolean, extra = '') => {
+    const png = await block.screenshot({
+      scale: 'css',
+      animations: 'disabled',
+      style:
+        staticShell +
+        '.wx-forecast *{visibility:hidden!important}.wx-sky,.wx-sky *' +
+        (wash ? ',.wx-hour-sky' : '') +
+        '{visibility:visible!important}' +
+        extra,
+    });
+    const { w, h, data } = decodePng(png)!;
+    const lum = new Float64Array(w * h);
+    for (let i = 0; i < w * h; i++)
+      lum[i] = luminance({ r: data[i * 4]!, g: data[i * 4 + 1]!, b: data[i * 4 + 2]! });
+    return { w, h, lum, data };
+  };
+  const band: Record<string, Record<string, number>> = {};
+  let haze: Record<string, number> = {};
+  let centreTone: { rgb: number[]; chroma: number } = { rgb: [], chroma: Infinity };
+  let edge: Record<string, number> = {};
+  let veil: Record<string, number> = {};
+  let fogVsGrey: Record<string, number> = {};
+  for (const theme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: theme });
+    await page.goto(`/homebrain-pocasi?weatherat=${FOG_AT}&sky=fog&theme=${theme}`);
+    await expect(block).toHaveAttribute('data-sky', 'low-fog');
+    await page.evaluate(() => document.fonts.ready);
+    if (theme === 'light')
+      expect(await naturalWidth(page, await beforeImage(page))).toBeGreaterThan(0);
+    const geo = await block.evaluate((root) => {
+      const o = root.getBoundingClientRect();
+      const box = (el: Element) => {
+        const r = el.getBoundingClientRect();
+        return {
+          left: r.left - o.left,
+          right: r.right - o.left,
+          top: r.top - o.top,
+          bottom: r.bottom - o.top,
+        };
+      };
+      const view = box(root.querySelector('.wx-hour-scroll')!);
+      const columns = Array.from(root.querySelectorAll('.wx-hour-column'), (el) => ({
+        ...box(el),
+        night: el.hasAttribute('data-wx-night'),
+      })).filter((c) => c.right <= view.right);
+      const sunset = box(root.querySelector(".wx-hour-sun-label[data-sun='set']")!);
+      return {
+        sky: box(root.querySelector('.wx-hour-sky')!),
+        plot: box(root.querySelector('.wx-hour-chart')!),
+        time: box(root.querySelector('.wx-hour-time')!),
+        detail: box(root.querySelector('.wx-hour-detail')!),
+        summary: box(root.querySelector('.wx-hero-summary')!),
+        sunset: (sunset.left + sunset.right) / 2,
+        view,
+        columns,
+      };
+    });
+    expect(geo.sky.bottom).toBeLessThanOrEqual(geo.detail.top);
+    const plain = await backdrop(false);
+    const washed = await backdrop(true);
+    const { w } = plain;
+    const tint = (x: number, y: number) =>
+      washed.lum[Math.round(y) * w + Math.round(x)]! -
+      plain.lum[Math.round(y) * w + Math.round(x)]!;
+    const nights = geo.columns.filter((c) => c.night && c.left >= geo.sunset + 12);
+    expect(nights.length).toBeGreaterThanOrEqual(2);
+    const from = Math.ceil(nights[0]!.left);
+    const to = Math.floor(Math.min(nights.at(-1)!.right, geo.view.right - 20));
+    let deltaMax = 0;
+    let deltaSum = 0;
+    let count = 0;
+    for (let y = Math.ceil(geo.sky.top); y < geo.sky.bottom; y++)
+      for (let x = from; x < to; x++) {
+        const d = Math.abs(tint(x, y));
+        deltaMax = Math.max(deltaMax, d);
+        deltaSum += d;
+        count++;
+      }
+    // Steepest change of the wash per CSS pixel: along three rows and down one night column.
+    let stepX = 0;
+    for (const y of [(geo.time.top + geo.time.bottom) / 2, geo.plot.top + 56, geo.plot.bottom - 16])
+      for (let x = Math.ceil(geo.view.left) + 1; x < geo.view.right - 1; x++)
+        stepX = Math.max(stepX, Math.abs(tint(x + 1, y) - tint(x, y)));
+    let stepY = 0;
+    const column = (nights[1]!.left + nights[1]!.right) / 2;
+    for (let y = Math.floor(geo.sky.top) - 4; y < geo.sky.bottom + 4; y++)
+      stepY = Math.max(stepY, Math.abs(tint(column, y + 1) - tint(column, y)));
+    const middle = Math.round(geo.plot.top + 56);
+    // The sunset itself: the largest change of colour (sRGB distance, 0–255) across any 10 px
+    // within an hour and a half of the marker. The former 10 px ramp measured 8.5 here.
+    const columnWidth = geo.columns[1]!.left - geo.columns[0]!.left;
+    let duskStep = 0;
+    for (
+      let x = Math.round(geo.sunset - 1.5 * columnWidth);
+      x < geo.sunset + 1.5 * columnWidth;
+      x++
+    ) {
+      const rgb = (at: number) => [0, 1, 2].map((c) => washed.data[(middle * w + at) * 4 + c]!);
+      const [here, ahead] = [rgb(x), rgb(x + 10)];
+      duskStep = Math.max(duskStep, Math.hypot(...here.map((v, c) => v - ahead[c]!)));
+    }
+    const rows = (await measure(page, `${theme}-low-fog`, 390, true)).filter(
+      (r) => r.x >= geo.sunset && ['hodiny', 'teploty', 'noční ikona'].includes(r.part),
+    );
+    const worst = (icon: boolean) =>
+      Math.min(...rows.filter((r) => (r.part === 'noční ikona') === icon).map((r) => r.ratio));
+    band[theme] = {
+      cardLuminance: +plain.lum[middle * w + Math.round(column)]!.toFixed(4),
+      bandLuminance: +washed.lum[middle * w + Math.round(column)]!.toFixed(4),
+      // The tone of the band itself: a 9 × 5 px patch in the middle of a night column.
+      bandChroma: +oklchChroma(
+        meanRgb(washed, column - 4, column + 5, middle - 2, middle + 3),
+      ).toFixed(4),
+      deltaMax: +deltaMax.toFixed(4),
+      deltaMean: +(deltaSum / count).toFixed(4),
+      // The wash at the top edge of the hour labels, still inside its 16 px rise.
+      atHourLabelTop: +Math.abs(tint(column, geo.time.top)).toFixed(4),
+      maxStepX: +stepX.toFixed(4),
+      maxStepY: +stepY.toFixed(4),
+      sunsetStep10: +duskStep.toFixed(1),
+      textContrastMin: worst(false),
+      iconContrastMin: worst(true),
+    };
+    if (theme === 'dark') continue;
+
+    // The veil: mean luminance of the top quarter against the middle fifth, without the wash.
+    const mean = (y0: number, y1: number, from = plain) => {
+      let sum = 0;
+      for (let y = Math.round(y0); y < Math.round(y1); y++)
+        for (let x = 24; x < w - 24; x++) sum += from.lum[y * w + x]!;
+      return sum / ((Math.round(y1) - Math.round(y0)) * (w - 48));
+    };
+    const top = mean(0, plain.h * 0.25);
+    const centre = mean(plain.h * 0.4, plain.h * 0.6);
+    // The veil alone: the share of white it adds to each pixel row of the pane under it.
+    const bare = await backdrop(
+      false,
+      '.wx-forecast{--wx-veil:none!important}.wx-glass::before,.wx-glass::after{display:none!important}',
+    );
+    // Rows 0 and 1 carry the card edge.
+    const white: number[] = [];
+    for (let y = 2; y < plain.h * 0.45; y++) {
+      const under = mean(y, y + 1, bare);
+      white.push((mean(y, y + 1) - under) / (1 - under));
+    }
+    const tenth = white.slice(0, Math.round(plain.h * 0.1) - 2);
+    // The blurred photo under the pane moves single rows by a few percent: judge the fade on
+    // a 9 px running mean, where a hard seam of a fifth still shows as 0.022 per row.
+    const smooth = white
+      .slice(8)
+      .map((_, i) => white.slice(i, i + 9).reduce((sum, v) => sum + v, 0) / 9);
+    veil = {
+      top: +white[0]!.toFixed(3),
+      top10Min: +Math.min(...tenth).toFixed(3),
+      top10Mean: +(tenth.reduce((sum, v) => sum + v, 0) / tenth.length).toFixed(3),
+      at25: +white[Math.round(plain.h * 0.25) - 2]!.toFixed(3),
+      end: +white.at(-1)!.toFixed(3),
+      maxStepY: +Math.max(...smooth.slice(1).map((v, i) => Math.abs(v - smooth[i]!))).toFixed(4),
+    };
+    const hero = (await measure(page, 'light-low-fog', 390)).filter((r) => r.part === 'souhrn');
+    // The middle of the card as it is shown behind the content, night band included.
+    const middleRgb = meanRgb(washed, 24, w - 24, washed.h * 0.4, washed.h * 0.7);
+    centreTone = {
+      rgb: middleRgb.map((v) => +v.toFixed(1)),
+      chroma: +oklchChroma(middleRgb).toFixed(4),
+    };
+    haze = {
+      cardHeight: plain.h,
+      top25Luminance: +top.toFixed(4),
+      middleLuminance: +centre.toFixed(4),
+      gain: +(top / centre - 1).toFixed(4),
+      heroTextContrastMin: Math.min(...hero.map((r) => r.ratio)),
+      heroTopOffset: Math.round(geo.summary.top),
+    };
+
+    // The card edge against the page, down the left side of the hero.
+    await page.evaluate(() => window.scrollTo(0, 0));
+    const origin = (await block.boundingBox())!;
+    const shot = decodePng(await page.screenshot({ scale: 'css', animations: 'disabled' }))!;
+    const at = (x: number, y: number) => {
+      const i = (Math.round(y) * shot.w + Math.round(x)) * 4;
+      return luminance({ r: shot.data[i]!, g: shot.data[i + 1]!, b: shot.data[i + 2]! });
+    };
+    const ratios: number[] = [];
+    let darkest = 1;
+    const pageLuminance = at(origin.x / 2, origin.y + 200);
+    const probe = (line: number, shadow: number[]) => {
+      ratios.push((pageLuminance + 0.05) / (line + 0.05));
+      darkest = Math.min(darkest, ...shadow);
+    };
+    // Left side of the hero, then the top edge between the rounded corners.
+    for (let y = origin.y + 40; y < origin.y + 400; y += 12)
+      probe(Math.min(at(origin.x, y), at(origin.x + 1, y)), [
+        at(origin.x - 1, y),
+        at(origin.x - 2, y),
+      ]);
+    for (let x = origin.x + 40; x < origin.x + origin.width - 40; x += 12)
+      probe(Math.min(at(x, origin.y), at(x, origin.y + 1)), [
+        at(x, origin.y - 1),
+        at(x, origin.y - 2),
+      ]);
+    ratios.sort((a, b) => a - b);
+    // The bottom edge lies below the fold and below the tail of the sky: its last four rows.
+    const foot = decodePng(
+      await page.screenshot({
+        scale: 'css',
+        animations: 'disabled',
+        fullPage: true,
+        style: staticShell,
+        clip: { x: origin.x, y: origin.y + origin.height - 4, width: origin.width, height: 4 },
+      }),
+    )!;
+    let bottom = Infinity;
+    for (let x = 40; x < foot.w - 40; x += 12) {
+      const line = Math.min(
+        ...[2, 3].map((y) => {
+          const i = (y * foot.w + x) * 4;
+          return luminance({ r: foot.data[i]!, g: foot.data[i + 1]!, b: foot.data[i + 2]! });
+        }),
+      );
+      bottom = Math.min(bottom, (pageLuminance + 0.05) / (line + 0.05));
+    }
+    edge = {
+      pageLuminance: +pageLuminance.toFixed(4),
+      edgeContrastMin: +ratios[0]!.toFixed(3),
+      bottomContrastMin: +bottom.toFixed(3),
+      edgeContrastMedian: +ratios[ratios.length >> 1]!.toFixed(3),
+      // Outside the card: how far its shadow darkens the page.
+      shadowBelowPage: +(1 - darkest / pageLuminance).toFixed(4),
+    };
+
+    // Fog against overcast without the icon: the top 60 % of each card, backgrounds only.
+    await page.goto(`/homebrain-pocasi?weatherat=${FOG_AT}&sky=overcast&theme=light`);
+    await expect(block).toHaveAttribute('data-sky', 'low-grey');
+    await page.evaluate(() => document.fonts.ready);
+    expect(await naturalWidth(page, await beforeImage(page))).toBeGreaterThan(0);
+    const grey = await backdrop(false);
+    const fogTop = mean(0, plain.h * 0.6);
+    const greyTop = mean(0, grey.h * 0.6, grey);
+    fogVsGrey = {
+      fogTop60Luminance: +fogTop.toFixed(4),
+      greyTop60Luminance: +greyTop.toFixed(4),
+      fogOverGrey: +(fogTop / greyTop - 1).toFixed(4),
+    };
+  }
+
+  if (FOG_OUT) {
+    mkdirSync(FOG_OUT, { recursive: true });
+    const file = `${FOG_OUT}/metrics.json`;
+    const all = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {};
+    all[FOG_RUN] = {
+      viewport: '390x844',
+      at: FOG_AT,
+      nightBand: band,
+      haze: { ...haze, middleRgb: centreTone.rgb, middleChroma: centreTone.chroma },
+      veil,
+      fogVsGrey,
+      cardEdge: edge,
+    };
+    writeFileSync(file, JSON.stringify(all, null, 2) + '\n');
+    await fogShots(browser, baseURL!, FOG_RUN === 'before' ? `${FOG_OUT}/before` : FOG_OUT);
+  }
+
+  const light = band.light!;
+  expect(light.deltaMax, 'noční pás proti kartě').toBeLessThanOrEqual(0.12);
+  expect(light.deltaMax, 'noční pás je vidět').toBeGreaterThanOrEqual(0.03);
+  expect(light.sunsetStep10, 'plynulý západ').toBeLessThanOrEqual(7);
+  for (const [theme, b] of Object.entries(band)) {
+    expect(b.textContrastMin, `${theme} text v pásu`).toBeGreaterThanOrEqual(4.5);
+    expect(b.iconContrastMin, `${theme} ikony v pásu`).toBeGreaterThanOrEqual(3);
+    // An 8 px ramp changes by an eighth of the wash per pixel; a 3 px seam by a third.
+    const limit = b.deltaMax! / 4 + 0.004;
+    expect(b.maxStepX, `${theme} svislý šev`).toBeLessThanOrEqual(limit);
+    expect(b.maxStepY, `${theme} vodorovná hrana`).toBeLessThanOrEqual(limit);
+    expect(b.atHourLabelTop, `${theme} hrana v popiscích hodin`).toBeLessThanOrEqual(
+      b.deltaMax! / 2,
+    );
+  }
+  expect(haze.gain).toBeGreaterThanOrEqual(0.08);
+  expect(haze.gain).toBeLessThanOrEqual(0.12);
+  expect(haze.heroTextContrastMin).toBeGreaterThanOrEqual(7);
+  // Milky, not overcast: neither the middle of the card nor the night band carries a blue cast.
+  expect(centreTone.chroma, 'neutrální střed karty').toBeLessThanOrEqual(0.01);
+  expect(light.bandChroma, 'neutrální noční pás').toBeLessThanOrEqual(0.015);
+  // At least half white at the top, a quarter through the top tenth, gone below the hero.
+  expect(veil.top, 'závoj nahoře').toBeGreaterThanOrEqual(0.5);
+  expect(veil.top10Min, 'závoj v horní desetině').toBeGreaterThanOrEqual(0.25);
+  expect(veil.end, 'závoj končí').toBeLessThanOrEqual(0.01);
+  expect(veil.maxStepY, 'plynulý závoj').toBeLessThanOrEqual(0.02);
+  expect(fogVsGrey.fogOverGrey, 'mlha světlejší než zataženo').toBeGreaterThanOrEqual(0.15);
+  // No empty strip above the summary: the same 18 px inset as a card without a photo.
+  expect(haze.heroTopOffset).toBeLessThanOrEqual(24);
+  expect(edge.edgeContrastMin).toBeGreaterThanOrEqual(1.25);
+  expect(edge.bottomContrastMin, 'okraj karty dole').toBeGreaterThanOrEqual(1.25);
+});
+
+/** Review PNGs at 2× : the fog card per theme and width, fog beside grey and storm, the hourly strip. */
+async function fogShots(browser: Browser, baseURL: string, out: string) {
+  mkdirSync(out, { recursive: true });
+  for (const theme of ['light', 'dark'] as const) {
+    for (const width of [390, 800, 1280] as const) {
+      const context = await browser.newContext({
+        baseURL,
+        viewport: { width, height: width === 390 ? 844 : width === 800 ? 1280 : 800 },
+        deviceScaleFactor: 2,
+        timezoneId: 'Europe/Prague',
+        locale: 'cs-CZ',
+        colorScheme: theme,
+        reducedMotion: 'reduce',
+      });
+      const page = await context.newPage();
+      const cards: string[] = [];
+      for (const [name, sky] of [
+        ['fog', 'fog'],
+        ['grey', 'overcast'],
+        ['storm', 'thunder'],
+      ] as const) {
+        if (name !== 'fog' && width === 800) continue;
+        await page.goto(`/homebrain-pocasi?weatherat=${FOG_AT}&sky=${sky}&theme=${theme}`);
+        const block = page.getByTestId('weather-forecast');
+        await expect(block).toHaveAttribute('data-sky', `low-${name}`);
+        await page.evaluate(() => document.fonts.ready);
+        const fixed = await page.addStyleTag({ content: staticShell });
+        await page.evaluate(() => window.scrollTo(0, 0));
+        // The card with the page around it, so its edge and the tail of the sky stay in view.
+        const box = (await block.boundingBox())!;
+        const margin = Math.min(16, box.x);
+        const png = await page.screenshot({
+          fullPage: true,
+          animations: 'disabled',
+          clip: {
+            x: box.x - margin,
+            y: box.y - margin,
+            width: box.width + 2 * margin,
+            height: box.height + margin,
+          },
+        });
+        cards.push(png.toString('base64'));
+        if (name === 'fog') {
+          writeFileSync(`${out}/${theme}-${width}-fog.png`, png);
+          if (width === 390)
+            await page
+              .getByTestId('weather-hourly')
+              .screenshot({ path: `${out}/${theme}-390-hourly.png`, animations: 'disabled' });
+        }
+        await fixed.evaluate((el) => el.parentNode?.removeChild(el));
+      }
+      if (cards.length === 3) {
+        // Side by side on a phone, stacked on a wide screen.
+        await page.setContent(
+          `<body style="margin:0;display:flex;gap:8px;background:#777;width:max-content;flex-direction:${width === 390 ? 'row' : 'column'}">` +
+            cards
+              .map(
+                (c) =>
+                  `<img style="display:block;width:${width + 32}px" src="data:image/png;base64,${c}">`,
+              )
+              .join('') +
+            '</body>',
+        );
+        for (const img of await page.locator('img').all())
+          await img.evaluate((el: HTMLImageElement) => el.decode());
+        await page
+          .locator('body')
+          .screenshot({ path: `${out}/${theme}-${width}-fog-grey-storm.png` });
+      }
+      await context.close();
+    }
+  }
+}
+
 async function openSky(
   page: Page,
   opts: { theme: string; sky: string; at?: string; colorScheme: 'light' | 'dark' },
@@ -199,7 +651,7 @@ function firstUrl(background: string): string | null {
 }
 
 /** Check the photo layers and the scrim layout at each breakpoint. */
-async function expectPhotoLayers(page: Page, narrow: boolean) {
+async function expectPhotoLayers(page: Page, narrow: boolean, fog = false) {
   const hero = page.getByTestId('weather-hero');
   const summary = hero.locator('.wx-hero-summary');
   const sky = page.locator('.wx-sky');
@@ -213,7 +665,9 @@ async function expectPhotoLayers(page: Page, narrow: boolean) {
   const photo = await sky.boundingBox();
   const block = await page.getByTestId('weather-forecast').boundingBox();
   expect(photo).toEqual(block);
-  if (narrow) expect(bounds!.y - photo!.y).toBeGreaterThan(60);
+  // A phone keeps a strip of open sky above the summary; fog has none to show and veils the hero.
+  if (narrow && fog) expect(bounds!.y - photo!.y).toBeLessThanOrEqual(24);
+  else if (narrow) expect(bounds!.y - photo!.y).toBeGreaterThan(60);
   const first = page.locator('.wx-hour-column').first();
   await expect(first).toHaveAttribute('data-sky', (await hero.getAttribute('data-sky'))!);
   await expect(page.locator('.wx-hour-sky')).toHaveCSS(
@@ -598,6 +1052,25 @@ async function measure(
     const plot = root.querySelector('.wx-hour-chart');
     if (plot) {
       const clip = root.querySelector('.wx-hour-scroll')!.getBoundingClientRect();
+      if (root.matches('[data-sky$="-fog"]')) {
+        const nightIcons = root.querySelectorAll(
+          '.wx-hour-column:not([data-clipped]) .wx-hi--night :is(path,circle)',
+        );
+        for (const el of Array.from(nightIcons)) {
+          const rect = relative(el.getBoundingClientRect(), clip);
+          if (rect.right - rect.left < 1 || rect.bottom - rect.top < 1) continue;
+          const { fill, stroke } = getComputedStyle(el);
+          runs.push({
+            text: el.getAttribute('class') ?? '',
+            part: 'noční ikona',
+            line: 0,
+            large: false,
+            graphic: true,
+            rect,
+            color: fill === 'none' ? stroke : fill,
+          });
+        }
+      }
       const curve = plot.querySelector('.wx-hour-curve')!;
       for (const [line, el] of Array.from(
         plot.querySelectorAll('.wx-hour-dot,.wx-hour-bar'),
@@ -625,7 +1098,7 @@ async function measure(
       staticShell +
       `
       .wx-forecast *{-webkit-text-fill-color:transparent!important;text-shadow:none!important;text-decoration-color:transparent!important}
-      .wx-hour-curve,.wx-hour-bar,.wx-hour-dot,.wx-hour-guide,.wx-hour-sun{visibility:hidden!important}
+      .wx-hour-curve,.wx-hour-bar,.wx-hour-dot,.wx-hour-guide,.wx-hour-sun,.wx-hi--night{visibility:hidden!important}
     `,
   });
   const bitmap = decodePng(png);
@@ -681,7 +1154,7 @@ async function measure(
       p10: +low.lum.toFixed(5),
       p90: +high.lum.toFixed(5),
       ratio: Math.floor(ratio * 100) / 100,
-      min: large || graphic ? 3 : 4.5,
+      min: graphic || (large && !group.includes('fog')) ? 3 : 4.5,
     };
   });
 }
@@ -711,6 +1184,34 @@ function composite(
 function channel(c: number): number {
   const x = c / 255;
   return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+}
+
+/** Mean sRGB (0–255) of a rectangle of a decoded capture; the bounds are rounded to pixels. */
+function meanRgb(
+  image: { w: number; data: Uint8Array },
+  x0: number,
+  x1: number,
+  y0: number,
+  y1: number,
+): number[] {
+  const sum = [0, 0, 0];
+  let count = 0;
+  for (let y = Math.round(y0); y < Math.round(y1); y++)
+    for (let x = Math.round(x0); x < Math.round(x1); x++, count++)
+      for (let c = 0; c < 3; c++) sum[c]! += image.data[(y * image.w + x) * 4 + c]!;
+  return sum.map((v) => v / count);
+}
+
+/** OKLCH chroma of an sRGB colour (0–255): 0 is a neutral grey, the fog pane sits near 0.006. */
+function oklchChroma([r, g, b]: number[]): number {
+  const [R, G, B] = [channel(r!), channel(g!), channel(b!)];
+  const l = Math.cbrt(0.4122214708 * R + 0.5363325363 * G + 0.0514459929 * B);
+  const m = Math.cbrt(0.2119034982 * R + 0.6806995451 * G + 0.1073969566 * B);
+  const s = Math.cbrt(0.0883024619 * R + 0.2817188376 * G + 0.6299787005 * B);
+  return Math.hypot(
+    1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
+    0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
+  );
 }
 
 function luminance(rgb: { r: number; g: number; b: number }): number {

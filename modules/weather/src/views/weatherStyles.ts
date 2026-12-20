@@ -1,5 +1,23 @@
 import { lightSkyPhotoCss } from './skyPhoto.js';
 
+/** Keep text, icons and hourly tints together whenever the displayed sky needs dark ink. */
+function darkInk(selector: string, hourlyOpacity = 0.62): string {
+  return `
+${selector}{
+  --wx-ink:#031326;--wx-ink2:#0a1d36;--wx-ink3:#223952;--wx-line:rgb(12 38 68 / .18);
+  --wx-pill:rgb(22 64 105 / .09);--wx-sun:#d57a00;--wx-drop:#003d73;--wx-moon:#273e70;
+  --wx-ok:#00865a;--wx-snow-ink:#4a7fbf;--wx-cloud:#425d7e;--wx-cloud-night:#2d4669;
+  --wx-accent:#031831;--wx-selected:rgb(250 253 255 / .5);
+  --wx-bolt:var(--wx-sun);--wx-bolt-scale:1;--wx-bolt-glow:drop-shadow(0 1px 1px rgb(5 15 50 / .16))
+}
+${selector} .wx-hour-sky{background:var(--wx-hours-light);opacity:calc(${hourlyOpacity} * var(--wx-wash,1))}
+${selector} .wx-hi--night{
+  --wx-moon:#122e56;--wx-cloud-night:#203552;--wx-cloud:var(--wx-cloud-night);
+  --wx-drop:#002f53;--wx-snow-ink:var(--wx-ink2);--wx-bolt:#552c00
+}
+`;
+}
+
 /** Weather layout and palette using shared UI tokens. Daytime photo rules are appended below. */
 export const weatherStyles = `
 .wx{--wx-best:#fbbf24;--wx-best-ink:#fbbf24;--wx-rain-ink:var(--hb-weather-rain);--wx-m-arome:#FB923C;--wx-m-icon-eu:#818CF8;--wx-m-ukmo:#94A3B8;--wx-m-aifs:#E879F9;font-family:Inter,system-ui,sans-serif;font-feature-settings:"tnum","cv11","ss03";font-variant-numeric:tabular-nums;color:var(--hb-t1);min-width:0}
@@ -285,7 +303,8 @@ export const weatherStyles = `
 .wx-tip-dot{position:absolute;width:9px;height:9px;margin:-4.5px 0 0 -4.5px;border-radius:50%;box-shadow:0 0 0 2px var(--hb-s1);pointer-events:none}
 .wx-tip{position:absolute;top:6px;z-index:3;margin-left:14px;min-width:160px;padding:10px 12px;border-radius:12px;background:color-mix(in srgb,var(--hb-s1) 90%,transparent);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);box-shadow:var(--hb-elev-2),inset 0 0 0 1px var(--hb-edge,var(--hb-b1));font-size:13px;display:flex;flex-direction:column;gap:4px;pointer-events:none;animation:wx-fade 140ms var(--hb-ease-out,ease-out) both}
 .wx-tip--l{margin-left:0;transform:translateX(calc(-100% - 14px))}
-@keyframes wx-fade{from{opacity:0}to{opacity:1}}
+/* Fade to the element’s own opacity so the fog veil survives the photo animation. */
+@keyframes wx-fade{from{opacity:0}}
 .wx-tip b{font-weight:600;margin-bottom:2px}
 .wx-tip-r{display:flex;align-items:center;gap:8px;color:var(--hb-t2);white-space:nowrap}
 .wx-tip-r i{width:8px;height:8px;border-radius:50%;flex:none}
@@ -305,6 +324,12 @@ export const weatherStyles = `
 .wx-lg-btn:focus-visible,.wx-lg-all:focus-visible{outline:2px solid var(--hb-ac);outline-offset:1px}
 .wx-sw{display:inline-block;width:14px;height:3px;border-radius:2px;background:currentColor}
 .wx-sw--blend{background:var(--hb-ac);height:4px}.wx-sw--obs{background:var(--hb-weather-measured)}.wx-sw--band{background:color-mix(in srgb,var(--hb-ac) 28%,transparent);height:10px}
+/* Daytime fog stays silver even on a dark page. Match the solid fallback to the
+   midpoint and soften the night tint so hourly temperatures stay legible. */
+${darkInk(".wx-forecast[data-wx-bright][data-sky$='-fog']", 0.36)}
+.wx-forecast[data-wx-bright][data-sky$='-fog']{--wx-scrim-rgb:134,151,159;--wx-opacity:.2;--wx-ink3:#0f2339}
+.wx-forecast[data-wx-bright][data-sky$='-fog'] .wx-sky{background:linear-gradient(165deg,var(--sky-a),var(--sky-b))}
+.wx-forecast[data-wx-bright][data-sky$='-grey']{--wx-opacity:.32}
 /* Resolve ink from the displayed scene. Scrolling across midnight cannot flip it. */
 ${(['light', 'system'] as const)
   .map((theme) => {
@@ -314,15 +339,58 @@ ${(['light', 'system'] as const)
 ${theme === 'system' ? '@media (prefers-color-scheme:light){' : ''}
 ${scope} .wx{--sky-mid:color-mix(in srgb,var(--sky-la,var(--sky-a)),var(--sky-lb,var(--sky-b)))}
 ${bright} .wx-sky{background:radial-gradient(ellipse at var(--sky-x) var(--sky-y),var(--sky-lglow),transparent 52%),linear-gradient(165deg,var(--sky-la),var(--sky-lb))}
-${bright}:not([data-sky='day-rain'],[data-sky='day-storm']){
-  --wx-ink:#031326;--wx-ink2:#0a1d36;--wx-ink3:#223952;--wx-line:rgb(12 38 68 / .18);
-  --wx-scrim-rgb:246,251,255;--wx-opacity:.48;
-  --wx-pill:rgb(22 64 105 / .09);--wx-sun:#d57a00;--wx-drop:#003d73;--wx-moon:#273e70;
-  --wx-ok:#00865a;--wx-snow-ink:#4a7fbf;--wx-cloud:#425d7e;--wx-cloud-night:#2d4669;
-  --wx-accent:#031831;--wx-selected:rgb(250 253 255 / .5);
-  --wx-bolt:var(--wx-sun);--wx-bolt-scale:1;--wx-bolt-glow:drop-shadow(0 1px 1px rgb(5 15 50 / .16))
+${darkInk(`${bright}:not([data-sky='day-rain'],[data-sky='day-storm'])`)}
+${bright}:not([data-sky='day-rain'],[data-sky='day-storm']){--wx-scrim-rgb:246,251,255;--wx-opacity:.48}
+/* The pale fog card keeps the night a tint of the card: at most 0.12 of relative luminance
+   under it, and as close to that as the cap allows, so the band still reads as a tone of its
+   own. It also thins the whole wash, so a brighter hour ahead never reads darker than the
+   night. Other light cards keep the 48 % cap. The night is mixed with a warm brown instead of
+   the clear blue, which cancels the blue of the night palette: the band is a neutral grey of the
+   pane, not the blue-grey of an overcast card. The scrim under the pane is a near-neutral white
+   for the same reason; other light cards keep theirs blue. */
+${bright}[data-sky$='-fog']{--wx-night-alpha:22%;--wx-night-tint:#8a6630;--wx-scrim-rgb:247,247,245}
+${bright}[data-sky$='-fog'] .wx-hour-sky{opacity:calc(.34 * var(--wx-wash,1))}
+/* Light fog: a milky, near-neutral pane (not the blue of overcast) under a white veil that thins
+   out over the top third, behind the hero rather than in an empty strip above it. The veil stays
+   under the text, so the ink keeps its full contrast. It starts above half white, holds a
+   quarter through the top tenth of the card and is gone below the hero; it is a variable of its
+   own so a capture can drop it and measure it. */
+${bright}[data-sky$='-fog']{
+  border-radius:var(--hb-radius-card,20px);box-shadow:0 1px 4px rgb(0 0 0 / .08);
+  --wx-veil:linear-gradient(rgb(255 255 255 / .64),rgb(255 255 255 / .52) 10%,rgb(255 255 255 / .3) 20%,rgb(255 255 255 / .1) 29%,transparent 38%)
 }
-${bright}:not([data-sky='day-rain'],[data-sky='day-storm']) .wx-hour-sky{background:var(--wx-hours-light);opacity:calc(.62 * var(--wx-wash,1))}
+/* A 1px edge and a soft shadow lift the pale card off the page. The edge is drawn on the card,
+   not on the glass: the sky and its glass fade out over the tail, and an edge inside them would
+   fade with them and leave the card open at the bottom. */
+${bright}[data-sky$='-fog']::after{
+  content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;pointer-events:none;
+  box-shadow:inset 0 0 0 1px rgb(44 70 96 / .3)
+}
+${bright}[data-sky$='-fog'] .wx-sky{border-radius:inherit}
+${bright}[data-sky$='-fog'] .wx-glass{
+  border-radius:inherit;
+  background-image:var(--wx-veil),
+    linear-gradient(color-mix(in srgb,var(--sky-la) 88%,transparent),color-mix(in srgb,var(--sky-la) 88%,transparent))
+}
+/* Strata in the veil: two sets of soft white bands, tilted a degree either way so they thicken
+   and thin across the card instead of ruling it. They lie on the glass, because its blur would
+   erase them on the photo below, and end with the veil. 1px lines at 2.5 % white do not show on
+   a pane this pale; the bands are wider than the 9px mean the veil's smoothness is judged on.
+   16 % and 12 % white is as far as they go: above that the top quarter of the card gains more
+   than 12 % over its middle. */
+${bright}[data-sky$='-fog'] .wx-glass::before{
+  content:"";position:absolute;inset:0 0 58%;
+  background:repeating-linear-gradient(178.6deg,transparent,rgb(255 255 255 / .16) 7px,transparent 15px,transparent 23px),
+    repeating-linear-gradient(181.2deg,transparent,rgb(255 255 255 / .12) 14px,transparent 30px,transparent 41px);
+  --wx-strata-end:linear-gradient(#000 40%,transparent);
+  -webkit-mask-image:var(--wx-strata-end);mask-image:var(--wx-strata-end)
+}
+${bright}[data-sky$='-fog'] .wx-glass::after{
+  content:"";position:absolute;inset:0;
+  background:radial-gradient(ellipse 70% 7% at 38% 10%,rgb(255 255 255 / .2),transparent),
+    radial-gradient(ellipse 85% 6% at 64% 23%,rgb(255 255 255 / .12),transparent),
+    radial-gradient(ellipse 80% 12% at 55% 66%,rgb(255 255 255 / .06),transparent)
+}
 ${theme === 'system' ? '}' : ''}
 `;
   })
@@ -405,7 +473,6 @@ ${theme === 'system' ? '}' : ''}
 .wx-hour-card{
   position:relative;container-type:inline-size;display:flex;flex-direction:column;
   --wx-hour-gutter:16px;--wx-hour-inset:14px;--wx-hour-tile:90px;--wx-hour-plot:112px;
-  --wx-hour-above:176px;--wx-hour-below:176px;--wx-detail-height:48px;
   --wx-hour-hairline:color-mix(in srgb,var(--wx-accent) 55%,transparent)
 }
 .wx-hour-card>.wx-ch,.wx-hour-card>.wx-empty,.wx-hour-detail{position:relative;z-index:1}
@@ -435,23 +502,21 @@ ${theme === 'system' ? '}' : ''}
 .wx-hour-scroll{overflow-x:auto;overflow-y:hidden;scrollbar-width:none;overscroll-behavior-x:contain;scroll-snap-type:x mandatory}
 .wx-hour-scroll::-webkit-scrollbar{display:none}
 
-/* Only the sky extends behind the header and detail. The chart and sky share the tile centres. */
-.wx-hour-viewport{margin-block:calc(-1 * var(--wx-hour-above)) calc(-1 * var(--wx-hour-below))}
+/* The scroll clip ends at the plot, above the detail. */
 .wx-hour-scroll{scroll-padding-inline:var(--wx-hour-inset)}
 .wx-hour-track{
   position:relative;display:grid;grid-template-columns:repeat(var(--wx-hour-count),minmax(var(--wx-hour-step),1fr));
-  width:max-content;min-width:100%;padding:var(--wx-hour-above) var(--wx-hour-inset) var(--wx-hour-below)
+  width:max-content;min-width:100%;padding-inline:var(--wx-hour-inset)
 }
 /* Keep the picked scene dominant even when the visible hours start at midnight. */
 .wx-forecast[data-wx-moment='picked']{--wx-wash:.68}
-/* Ramp from the hero's glass to the hourly colours, then back to the same glass by the
-   bottom of the detail. Soften the track ends, including when all hours fit the viewport. */
+/* Confine the wash to the columns and plot. It rises over 16px through the hour labels, so no
+   edge crosses that row, and ends on the plot boundary with a 10px ramp. */
 .wx-hour-sky{
-  --wx-column-width:calc((100% - 2 * var(--wx-hour-inset)) / var(--wx-hour-count));
-  position:absolute;pointer-events:none;inset:0;background:var(--wx-hours-dark);
-  --wx-vertical:linear-gradient(transparent calc(var(--wx-hour-above) - 24px),#000 calc(var(--wx-hour-above) + 72px),
-    #000 calc(100% - var(--wx-hour-below) - 18px),transparent calc(100% - var(--wx-hour-below) + var(--wx-detail-height)));
-  --wx-ends:linear-gradient(90deg,transparent,#000 24px,#000 calc(100% - 24px),transparent);
+  --wx-column-width:calc(100% / var(--wx-hour-count));
+  position:absolute;pointer-events:none;inset:0 var(--wx-hour-inset);background:var(--wx-hours-dark);
+  --wx-vertical:linear-gradient(transparent,#000 16px,#000 calc(100% - 10px),transparent);
+  --wx-ends:linear-gradient(90deg,transparent,#000 3px,#000 calc(100% - 3px),transparent);
   -webkit-mask-image:var(--wx-vertical),var(--wx-ends);-webkit-mask-composite:source-in;
   mask-image:var(--wx-vertical),var(--wx-ends);mask-composite:intersect;opacity:calc(.78 * var(--wx-wash,1))
 }
@@ -483,7 +548,7 @@ ${theme === 'system' ? '}' : ''}
 .wx-hour-column:focus-visible .wx-hour-tile{outline:2px solid var(--wx-ink);outline-offset:-4px}
 @media (hover:hover){.wx-hour-column:hover:not([aria-pressed='true']) .wx-hour-tile{background:var(--wx-pill)}}
 /* Labels near either end of the track must never widen the scroll area. */
-.wx-hour-chart{position:absolute;inset:auto var(--wx-hour-inset) var(--wx-hour-below);height:var(--wx-hour-plot);pointer-events:none;overflow-x:clip}
+.wx-hour-chart{position:absolute;inset:auto var(--wx-hour-inset) 0;height:var(--wx-hour-plot);pointer-events:none;overflow-x:clip}
 .wx-hour-chart svg{position:relative;display:block;width:100%;height:100%}
 .wx-hour-sun{fill:none;vector-effect:non-scaling-stroke;stroke:var(--wx-sun);stroke-opacity:.6;stroke-dasharray:2 3}
 .wx-hour-sun-label{position:absolute;z-index:1;transform:translateX(-50%);font-size:11px;line-height:16px;font-weight:650;font-variant-numeric:tabular-nums;white-space:nowrap;color:#ffe7a8;background:#121a2e;border-radius:999px;padding:0 6px}
@@ -501,7 +566,7 @@ ${theme === 'system' ? '}' : ''}
 .wx-hour-zero-level{position:absolute;inset-inline:0;transform:translateY(calc(-100% - 1px));display:flow-root}
 .wx-hour-zero-label{position:sticky;left:max(2px,var(--wx-hour-fade-left));display:table;margin-left:2px;color:#fff}
 /* Detail row: time, then three fixed slots with a glyph each (temperature, wind, precipitation). */
-.wx-hour-detail{display:flex;align-items:center;flex-wrap:wrap;gap:3px 18px;min-height:var(--wx-detail-height);font-size:13px;line-height:1.4;font-variant-numeric:tabular-nums}
+.wx-hour-detail{display:flex;align-items:center;flex-wrap:wrap;gap:3px 18px;min-height:48px;font-size:13px;line-height:1.4;font-variant-numeric:tabular-nums}
 .wx-hour-detail>strong{font-weight:650}
 .wx-hour-slot{display:inline-flex;align-items:center;gap:5px;min-width:0;white-space:nowrap}
 .wx-hour-slot svg{width:16px;height:16px;flex:none;fill:none;stroke:var(--wx-ink2);stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
