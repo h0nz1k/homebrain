@@ -326,7 +326,6 @@ for (const theme of ['light', 'dark']) {
         const chart = el.querySelector('.wx-hour-chart')!;
         const plot = chart.getBoundingClientRect();
         const cols = Array.from(el.querySelectorAll('button'));
-        const track = el.querySelector('.wx-hour-track')!.getBoundingClientRect();
         const tint = el.querySelector('.wx-hour-sky')!;
         const sky = tint.getBoundingClientRect();
         const center = (col: Element) => {
@@ -361,20 +360,26 @@ for (const theme of ['light', 'dark']) {
           gradient: getComputedStyle(tint).backgroundImage,
           mask: getComputedStyle(tint).maskImage,
           behind: Boolean(tint.compareDocumentPosition(chart) & Node.DOCUMENT_POSITION_FOLLOWING),
+          skyBottom: sky.bottom,
           covers:
-            sky.top <= cols[0]!.getBoundingClientRect().top &&
-            sky.bottom >= plot.bottom &&
-            Math.abs(sky.width - track.width) < 1,
+            Math.abs(sky.top - cols[0]!.getBoundingClientRect().top) < 1 &&
+            Math.abs(sky.bottom - plot.bottom) < 1 &&
+            Math.abs(sky.left - plot.left) < 1 &&
+            Math.abs(sky.right - plot.right) < 1,
           labels,
           lines: el.querySelectorAll('.wx-hour-sun').length,
           nights: cols.map((col) => col.hasAttribute('data-wx-night')),
           firstMoon: cols.findIndex((col) => col.querySelector('.wx-hi--night')),
           firstAfterDusk: cols.findIndex((col) => center(col) >= edges[0]!),
-          day: { x: center(cols[4]!), y: plot.bottom - 6 },
-          night: { x: center(cols[10]!), y: plot.bottom - 6 },
+          // Above the 10 px ramp that ends the wash on the plot boundary.
+          day: { x: center(cols[4]!), y: plot.bottom - 16 },
+          night: { x: center(cols[10]!), y: plot.bottom - 16 },
         };
       });
       expect(night.covers).toBe(true);
+      // The night tint must cover the plot but stop before the selected hour's detail.
+      expect(night.skyBottom).toBeLessThanOrEqual((await detail.boundingBox())!.y);
+      await expect(scroll).toHaveCSS('overflow-y', 'hidden');
       expect(night.behind).toBe(true);
       expect(night.groups).toContain(
         await page.getByTestId('weather-hero').getAttribute('data-sky'),

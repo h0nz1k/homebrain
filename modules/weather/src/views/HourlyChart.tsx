@@ -1,6 +1,12 @@
 import type { BlendPoint } from '../contract.js';
 import { smoothPath, type Pt } from './curve.js';
-import { hourlyClock, hourlyMillimetres, plottedTemperature, temperatureAxis } from './hourly.js';
+import {
+  hourlyClock,
+  hourlyMillimetres,
+  hourPosition,
+  plottedTemperature,
+  temperatureAxis,
+} from './hourly.js';
 import type { SunEvent } from './sky.js';
 
 const STEP = 100;
@@ -39,7 +45,6 @@ function series(
   return runs;
 }
 
-const HOUR = 3_600_000;
 /** Height of a chart label line and the room a sun label needs around the curve. */
 const LABEL_HEIGHT = 13;
 /** The sunrise/sunset chip is a 16 px pill, taller than the plain amount label. */
@@ -90,14 +95,7 @@ export function HourlyChart({
   const zero = axis && axis.min < 0 && axis.max > 0 ? tempY(0) : null;
   const temperature = series(hours, (hour) => hour.t2m, tempY);
   const x = (index: number) => `${(index / hours.length) * 100}%`;
-  // The timestamp of each column is at its centre, including across a gap in the feed.
-  const marks = sun.map((event) => {
-    const next = hours.findIndex((h) => Date.parse(h.t) >= event.time);
-    const i = Math.max(0, next < 0 ? hours.length - 1 : next - 1);
-    const t = Date.parse(hours[i]!.t);
-    const step = hours[i + 1] ? Date.parse(hours[i + 1]!.t) - t : HOUR;
-    return { ...event, x: center(i) + ((event.time - t) / step) * STEP };
-  });
+  const marks = sun.map((event) => ({ ...event, x: hourPosition(hours, event.time) * STEP }));
   const dots = hours.flatMap(({ t2m }, i) => (t2m == null ? [] : [[center(i), tempY(t2m)] as Pt]));
   /** Vertical extent of the curve's dots around a label centred on `labelX`. */
   const curveNear = (labelX: number) => {
