@@ -81,6 +81,17 @@ async def test_session_get_kiosk_user(hass: HomeAssistant, hass_ws_client, hass_
     assert msg["result"] == {
         "role": "kiosk",
         "visible_modules": ["energy", "family", "kitchen", "recipes", "today", "waste", "weather"],
+        "modules": {
+            "energy": "read",
+            "family": "write",
+            "kitchen": "write",
+            "recipes": "write",
+            "today": "write",
+            "waste": "read",
+            "weather": "read",
+        },
+        "robot_slots": None,
+        "sidebar_lock": False,
         "is_admin": False,
         "kiosk": True,
         "unavailable_modules": [],

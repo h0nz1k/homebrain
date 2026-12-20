@@ -17,6 +17,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from ...const import DOMAIN
+from ...roles import require_access, user_access
 from ..compare import statistic_ids
 from .calc import compare_offers, month_windows
 from .model import (
@@ -94,7 +95,7 @@ async def _payload(hass: HomeAssistant, connection: Any) -> dict[str, Any]:
     return {
         "offers": data["offers"],
         "regulated": await _regulated(hass, data["regulated"]),
-        "can_edit": bool(connection.user and connection.user.is_admin),
+        "can_edit": user_access(hass, connection.user).can_manage("energy"),
         "tariff": current_tariff(hass, _bindings(hass)),
     }
 
@@ -121,7 +122,7 @@ async def ws_get(
         vol.Optional("regulated"): dict,
     }
 )
-@websocket_api.require_admin
+@require_access
 @websocket_api.async_response
 async def ws_save(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
@@ -154,7 +155,7 @@ async def ws_save(
 @websocket_api.websocket_command(
     {vol.Required("type"): "homebrain/energy/offers/delete", vol.Required("offer_id"): str}
 )
-@websocket_api.require_admin
+@require_access
 @websocket_api.async_response
 async def ws_delete(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]

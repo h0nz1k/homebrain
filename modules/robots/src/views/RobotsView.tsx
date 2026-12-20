@@ -8,7 +8,7 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
-import type { ModuleViewProps } from '@homebrain/ha-client';
+import { canManage, canWrite, type ModuleViewProps } from '@homebrain/ha-client';
 import {
   Button,
   Card,
@@ -163,7 +163,20 @@ function summary(robots: RobotModel[]): string {
   return parts.join(' · ') || 'Všichni roboti jsou v klidu';
 }
 
-export default function RobotsView({ store, bindings, connection }: ModuleViewProps) {
+/** Shown instead of a block reason when the user's access to Roboti is read-only. */
+export const READ_ONLY_REASON = 'Jen pro čtení';
+
+/**
+ * Roboti panel. Access comes from the session (issue #249): with level `read` every control
+ * that starts, stops or stores something is disabled or hidden, and a user restricted to
+ * robot slots only gets those robots. This is UX – the integration authorises each command;
+ * robot entities themselves stay readable through Home Assistant.
+ */
+export default function RobotsView({ store, bindings, connection, session }: ModuleViewProps) {
+  const readOnly = !canWrite(session, 'robots');
+  const allowedSlots = session?.robotSlots ?? null;
+  // Pause, quiet hours and the notify service apply to every robot.
+  const allRobots = allowedSlots === null;
   const version = useSyncExternalStore(
     store.subscribeAll,
     () => store.lastUpdatedAt() ?? 0,
@@ -199,7 +212,9 @@ export default function RobotsView({ store, bindings, connection }: ModuleViewPr
   useEffect(() => {
     loadPresets();
   }, [loadPresets]);
-  const slots = configuredSlots(bindings, metas);
+  const slots = configuredSlots(bindings, metas).filter(
+    (slot) => !allowedSlots || allowedSlots.includes(slot),
+  );
   const slotKey = slots.join(',');
   // `version` ticks on every entity store update, so the models follow live HA states.
   const robots = useMemo(
@@ -275,9 +290,15 @@ export default function RobotsView({ store, bindings, connection }: ModuleViewPr
           Seznam místností se nepodařilo načíst. Stav robotů je aktuální.
         </p>
       )}
+      {readOnly && (
+        <p className="rb-note rb-readonly" role="status" data-testid="robots-readonly">
+          {READ_ONLY_REASON}. Roboty můžete sledovat, ovládání nemáte povolené.
+        </p>
+      )}
       <RobotPanel
         key={active.slot}
         robot={active}
+        readOnly={readOnly}
         connection={connection}
         hasEntity={(id) => {
           const state = store.getSnapshot(id);
@@ -294,6 +315,9 @@ export default function RobotsView({ store, bindings, connection }: ModuleViewPr
           robot={active}
           connection={connection}
           presets={presets}
+          canEdit={!readOnly}
+          canPause={!readOnly && allRobots}
+          canSettings={allRobots && canManage(session, 'robots')}
         />
       )}
       <HistoryCard
@@ -307,6 +331,7 @@ export default function RobotsView({ store, bindings, connection }: ModuleViewPr
 
 function RobotPanel({
   robot,
+  readOnly,
   connection,
   hasEntity,
   onReloadRooms,
@@ -315,6 +340,7 @@ function RobotPanel({
   history,
 }: {
   robot: RobotModel;
+  readOnly: boolean;
   connection: ModuleViewProps['connection'];
   hasEntity: (entityId: string) => boolean;
   onReloadRooms: () => void;
@@ -466,11 +492,14 @@ function RobotPanel({
     robot.status.tone === 'cleaning' || robot.status.tone === 'returning',
     vectorOn,
   );
-  const canAct = !!connection && robot.available;
+  const canAct = !!connection && robot.available && !readOnly;
   const dockReasonId = useId();
   const dockControls = dockActions.map((action) => ({
     action,
-    reason: dockActionBlockReason(robot, action) ?? (!canAct ? 'Akce není dostupná' : null),
+    reason:
+      (readOnly ? READ_ONLY_REASON : null) ??
+      dockActionBlockReason(robot, action) ??
+      (!canAct ? 'Akce není dostupná' : null),
   }));
   const dockReasons = [...new Set(dockControls.flatMap(({ reason }) => (reason ? [reason] : [])))];
   const vmap = vector?.available ? vector.map : null;
@@ -1261,6 +1290,7 @@ function RobotPanel({
                       look="soft"
                       data-testid={`robots-preset-${preset.id}`}
                       disabled={!managePresets && (!canAct || Boolean(robot.error))}
+                      title={readOnly ? READ_ONLY_REASON : undefined}
                       aria-label={
                         managePresets
                           ? `Upravit předvolbu ${preset.name}`
@@ -1282,7 +1312,7 @@ function RobotPanel({
                       </span>
                     </Chip>
                   ))}
-                  {presetList.length > 0 && (
+                  {!readOnly && presetList.length > 0 && (
                     <Chip
                       className="rb-chip"
                       data-testid="robots-presets-manage"
@@ -1292,27 +1322,31 @@ function RobotPanel({
                       {managePresets ? 'Hotovo' : 'Upravit'}
                     </Chip>
                   )}
-                  <Chip
-                    className="rb-chip"
-                    data-testid="robots-preset-add"
-                    pressed={false}
-                    onPress={() => setEditor({ kind: 'preset', preset: null })}
-                  >
-                    <PlusIcon />
-                    Předvolba
-                  </Chip>
-                  <Chip
-                    className="rb-chip"
-                    data-testid="robots-defaults-edit"
-                    pressed={false}
-                    aria-label="Výchozí nastavení úklidu"
-                    onPress={() => setEditor({ kind: 'defaults' })}
-                  >
-                    Výchozí
-                    {defaults
-                      ? `: ${settingsSummary(defaults).slice(0, 2).join(' · ') || 'beze změn'}`
-                      : ''}
-                  </Chip>
+                  {!readOnly && (
+                    <>
+                      <Chip
+                        className="rb-chip"
+                        data-testid="robots-preset-add"
+                        pressed={false}
+                        onPress={() => setEditor({ kind: 'preset', preset: null })}
+                      >
+                        <PlusIcon />
+                        Předvolba
+                      </Chip>
+                      <Chip
+                        className="rb-chip"
+                        data-testid="robots-defaults-edit"
+                        pressed={false}
+                        aria-label="Výchozí nastavení úklidu"
+                        onPress={() => setEditor({ kind: 'defaults' })}
+                      >
+                        Výchozí
+                        {defaults
+                          ? `: ${settingsSummary(defaults).slice(0, 2).join(' · ') || 'beze změn'}`
+                          : ''}
+                      </Chip>
+                    </>
+                  )}
                 </div>
               </div>
             )}

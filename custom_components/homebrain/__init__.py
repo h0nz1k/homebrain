@@ -74,6 +74,7 @@ from .robots.ws import (
     websocket_robots_get,
     websocket_robots_map,
 )
+from .roles import access_gated
 from .server import ws as server_ws
 from .today import coffee
 from .waste.history import WasteHistoryManager
@@ -124,19 +125,20 @@ def _commands(*handlers: Any) -> Callable[[HomeAssistant], Callable[[Registrar],
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """Register WebSocket commands once; each module in isolation (disabled -> skipped)."""
     # Core: bindings, session and roles are always available (Settings, kiosk, Dnes).
-    websocket_api.async_register_command(hass, websocket_get_bindings)
-    websocket_api.async_register_command(hass, websocket_set_bindings)
-    websocket_api.async_register_command(hass, websocket_get_session)
-    websocket_api.async_register_command(hass, websocket_get_roles)
-    websocket_api.async_register_command(hass, websocket_set_roles)
-    # Dnes uses core commands for its optional dashboard features.
+    # Dnes uses core commands for its optional dashboard features. Every command goes
+    # through the allowlist gate (roles.access_gated), like the module registrars.
     for command in (
+        websocket_get_bindings,
+        websocket_set_bindings,
+        websocket_get_session,
+        websocket_get_roles,
+        websocket_set_roles,
         *meals_ws.COMMANDS,
         *people_ws.COMMANDS,
         *cooking_ws.COMMANDS,
         *coffee.COMMANDS,
     ):
-        websocket_api.async_register_command(hass, command)
+        websocket_api.async_register_command(hass, access_gated(command))
 
     def weather_reg(reg: Registrar) -> None:
         _commands(websocket_weather_get, websocket_weather_alerts, websocket_weather_history)(hass)(
@@ -244,7 +246,7 @@ async def _async_setup_panels(
             else {"module": panel["module"], "version": version},
         )
     # Wall tablet: same bundle, always Dnes in kiosk layout. Non-admin users may open it;
-    # the server only answers them the kiosk WS commands (roles.KIOSK_WS_COMMANDS).
+    # the server only answers them the commands of their role (roles.COMMAND_ACCESS).
     await _async_register_panel(
         hass,
         KIOSK_PANEL_URL_PATH,

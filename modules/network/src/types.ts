@@ -1,6 +1,6 @@
 /** Síť snapshot as returned by `homebrain/network/get` (no MAC/IP; times = epoch seconds). */
 export type NetSeverity = 'critical' | 'warning' | 'notice' | 'info';
-export type NetRole = 'owner' | 'adult' | 'child' | 'guest' | 'kiosk';
+export type NetRole = 'owner' | 'adult' | 'child' | 'guest' | 'kiosk' | 'custom';
 
 export interface NetProblem {
   id: string;

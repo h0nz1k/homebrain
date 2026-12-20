@@ -40,8 +40,10 @@ export function communicationHandlers(): WsHandlers {
   };
 }
 
-// `?session=adult|child|kiosk|guest`: answer `homebrain/session/get` like the integration does for
-// a non-admin HA user with that role (guest = unmapped -> „Nemáte přístup“). Absent = no session.
+// `?session=adult|child|kiosk|guest|custom|custom-read`: answer `homebrain/session/get` like the
+// integration does for a non-admin HA user with that role (guest = unmapped -> „Nemáte přístup“).
+// `custom` = „Děda“ (issue #249): five panels with `full`, only robot 1. `custom-read` = the
+// same user with Roboti and Počasí read-only. Absent = no session.
 const DEV_VISIBLE: Record<string, string[]> = {
   // HA admin owner (e.g. „Otevřít zařízení“ in Hlídání domu opens the HA device page).
   owner: Object.keys(PANEL_PATHS_BY_MODULE),
@@ -60,19 +62,35 @@ const DEV_VISIBLE: Record<string, string[]> = {
   kiosk: ['kitchen', 'energy', 'family', 'recipes', 'today', 'waste', 'weather'],
   guest: ['about'],
 };
+const DEV_CUSTOM: Record<
+  string,
+  { modules: Record<string, string>; robot_slots: number[] | null }
+> = {
+  custom: {
+    modules: { energy: 'full', heating: 'full', weather: 'full', waste: 'full', robots: 'full' },
+    robot_slots: [1],
+  },
+  'custom-read': { modules: { weather: 'read', robots: 'read' }, robot_slots: null },
+};
 
 export function devSessionHandlers(): WsHandlers {
-  const devSessionRole = new URLSearchParams(location.search).get('session');
-  return devSessionRole && DEV_VISIBLE[devSessionRole]
-    ? {
-        'homebrain/session/get': {
-          role: devSessionRole,
-          visible_modules: DEV_VISIBLE[devSessionRole],
-          unavailable_modules: [],
-          disabled_modules: [],
-          is_admin: devSessionRole === 'owner',
-          kiosk: devSessionRole === 'kiosk',
-        },
-      }
-    : {};
+  const devSession = new URLSearchParams(location.search).get('session') ?? '';
+  const custom = DEV_CUSTOM[devSession];
+  const visible = custom ? Object.keys(custom.modules) : DEV_VISIBLE[devSession];
+  if (!visible) return {};
+  const admin = devSession === 'owner';
+  return {
+    'homebrain/session/get': {
+      role: custom ? 'custom' : devSession,
+      visible_modules: visible,
+      modules:
+        custom?.modules ?? Object.fromEntries(visible.map((m) => [m, admin ? 'full' : 'write'])),
+      robot_slots: custom?.robot_slots ?? null,
+      sidebar_lock: false,
+      unavailable_modules: [],
+      disabled_modules: [],
+      is_admin: admin,
+      kiosk: devSession === 'kiosk',
+    },
+  };
 }

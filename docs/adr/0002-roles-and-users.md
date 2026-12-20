@@ -141,3 +141,21 @@ Zdraví je **per osoba** (data vázaná na `user_id`); ani `owner` nevidí cizí
 - Options flow má krok **Uživatelé a role** (§6 bod 4); varování u kiosku bez `local_only`
   je zatím jen v popisu kroku.
 - Matice a testy: [docs/modules/roles.md](../modules/roles.md).
+
+## 9. Dodatek: přístup po panelech (issue #249)
+
+- **Úrovně na modul.** K rolím přibyla úroveň `none` / `read` / `write` / `full` na modul.
+  Efektivní přístup = výchozí matice role, přepsaná na uživatele v options (`module_access`).
+  Výchozí matice dává přesně allowlist z §8; žádná role nedává `full`.
+- **Role `custom` („Vlastní“).** Prázdná výchozí matice, přístup jen z přepsání. Neznámý
+  uživatel, modul nebo úroveň se ignoruje (default deny). Správce HA je vždy `owner`.
+- **Jedna klasifikace příkazů.** `roles.COMMAND_ACCESS` řadí každý `homebrain/*` příkaz do
+  modulu a třídy `read` / `write` / `manage` / `admin`. `manage` (správa modulu) odemyká `full`,
+  `admin` zůstává jen správci HA. Vynucení je v jednom místě při registraci (`access_gated`),
+  HTTP pohledy kontrolují totéž co příslušný WS příkaz. Nahrazuje bod 3 z §3 (dekorátor rolí).
+- **Roboti.** Panel je otevřený ne-adminům (`require_admin: false`), výchozí role ho nedávají.
+  `robot_slots` omezí uživatele na vybrané roboty; společná nastavení plánů smí jen uživatel
+  bez omezení.
+- **Postranní panel HA.** `sidebar_lock` je UX: panel si přes `frontend/set_user_data` skryje
+  cizí položky. Hrozba T1 trvá – ne-admin dál čte stavy a volá služby přes Home Assistant.
+- Podrobnosti a matice: [docs/modules/roles.md](../modules/roles.md).

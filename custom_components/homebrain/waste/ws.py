@@ -9,7 +9,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
 from ..const import DOMAIN
-from ..roles import require_dnes_access
+from ..roles import require_dnes_access, user_access
 from .horizon import WARN_DAYS, compute_horizon
 
 # Opening the panel re-reads the sources when the last pass is older than this.
@@ -32,7 +32,7 @@ async def websocket_waste_history(
     Every mapped role (Odpady is open to the family, ADR-0002 §3.1) gets the history.
     ``horizon`` = last known pickup overall and per type (incl. future ones), so the admin panel
     can warn before the published schedule runs out (``warn_days``, default 30); it is an admin
-    task („Co s tím“), so non-admins get ``None``.
+    task („Co s tím“): only admins and users with ``full`` on Odpady get it, others ``None``.
     """
     manager = hass.data.get(DOMAIN, {}).get("waste_history")
     if manager is None:
@@ -49,7 +49,7 @@ async def websocket_waste_history(
             "updated_at": manager.last_refresh.isoformat() if manager.last_refresh else None,
             "horizon": (
                 compute_horizon(manager.store.records(), dt_util.now(), msg["warn_days"])
-                if connection.user is not None and connection.user.is_admin
+                if user_access(hass, connection.user).can_manage("waste")
                 else None
             ),
         },

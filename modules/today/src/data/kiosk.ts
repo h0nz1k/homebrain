@@ -2,7 +2,7 @@ import type { ModuleId, Signal } from '@homebrain/signals';
 import type { TodayData } from './types.js';
 
 /** HomeBrain roles (ADR-0002). The role always comes from the server (`homebrain/session/get`). */
-export type HomeBrainRole = 'owner' | 'adult' | 'child' | 'guest' | 'kiosk';
+export type HomeBrainRole = 'owner' | 'adult' | 'child' | 'guest' | 'kiosk' | 'custom';
 
 /**
  * Signal modules each role may see on Dnes (ADR-0002 §3.1). Health is per person and never
@@ -37,6 +37,8 @@ const SIGNAL_VISIBILITY: Record<HomeBrainRole, ReadonlySet<ModuleId>> = {
   // Síť: only the summary headline („Internet nefunguje“), never a device list.
   kiosk: new Set(['weather', 'energy', 'waste', 'calendar', 'recipes', 'network', 'heating']),
   guest: new Set(),
+  // „Vlastní“ (#249): access is granted per panel; Dnes shows no module signals for it.
+  custom: new Set(),
 };
 
 /**

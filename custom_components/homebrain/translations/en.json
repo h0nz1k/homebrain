@@ -314,10 +314,29 @@
       },
       "roles": {
         "title": "Users and roles",
-        "description": "HomeBrain role of a non-admin Home Assistant user. HA administrators are always the owner. Adult: Dnes, Počasí, Odpady, Rodina (approve chores), Energie read-only, Recepty, Síť summary. Child: Dnes, Počasí, Odpady, own chores. Kiosk: the kitchen tablet (enable “Can only log in from the local network” for that user). Guest or no role: “No access” in every HomeBrain panel.",
+        "description": "HomeBrain role of a non-admin Home Assistant user. HA administrators are always the owner. Adult: Dnes, Počasí, Odpady, Rodina (approve chores), Energie read-only, Recepty, Síť summary. Child: Dnes, Počasí, Odpady, own chores. Kiosk: the kitchen tablet (enable “Can only log in from the local network” for that user). Guest or no role: “No access” in every HomeBrain panel. Custom: no default access, you allow panels in the next step.",
         "data": {
           "user": "User",
           "role": "Role"
+        }
+      },
+      "module_access": {
+        "title": "Panel access",
+        "description": "Access of {user} to each panel. “By role” changes nothing. “Full” also unlocks the administration of that panel (Energie invoices and tariff, Topení history import, shared Roboti schedule settings, Odpady data horizon). The sidebar lock only hides items, it is not a security measure.",
+        "data": {
+          "access_today": "Dnes",
+          "access_weather": "Počasí",
+          "access_energy": "Energie",
+          "access_heating": "Topení",
+          "access_waste": "Odpady",
+          "access_robots": "Roboti",
+          "access_family": "Rodina",
+          "access_recipes": "Recepty",
+          "access_network": "Síť",
+          "access_kitchen": "Kuchyň",
+          "access_anomaly": "Hlídání domu",
+          "robots": "Allowed robots",
+          "sidebar_lock": "Lock the HA sidebar to the allowed panels"
         }
       },
       "people": {
@@ -418,6 +437,7 @@
         "adult": "Adult",
         "child": "Child",
         "kiosk": "Kiosk (kitchen tablet)",
+        "custom": "Custom (allowed panels only)",
         "guest": "Guest (no access)",
         "none": "Remove mapping"
       }
@@ -440,6 +460,15 @@
         "orange": "Orange",
         "indigo": "Indigo",
         "slate": "Slate"
+      }
+    },
+    "module_access": {
+      "options": {
+        "role": "By role",
+        "none": "None",
+        "read": "Read",
+        "write": "Write",
+        "full": "Full (like an administrator)"
       }
     }
   },

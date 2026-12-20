@@ -13,21 +13,18 @@ from __future__ import annotations
 
 import hashlib
 import time
-from collections.abc import Callable
 from datetime import datetime, timedelta
-from functools import wraps
 from typing import Any, Final
 
 import voluptuous as vol
 from homeassistant.components import websocket_api
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.exceptions import Unauthorized
 from homeassistant.helpers.start import async_at_started
 from homeassistant.util import dt as dt_util
 
 from ..const import DOMAIN
-from ..roles import ANOMALY_ROLES, ANOMALY_SUMMARY_ROLES, entry_roles, resolve_role
+from ..roles import entry_roles, require_access, resolve_role
 from .manager import ACK_OK, ACK_RESOLVED, AnomalyWatch, get_watch
 from .model import TIER_KEYS, Finding, Report
 
@@ -36,20 +33,6 @@ BAND_CACHE_S: Final = 300
 MAX_BANDS: Final = 6
 _BAND_CACHE: Final = "anomaly_bands"
 KEY_SCHEMA = vol.All(str, vol.Length(min=1, max=300))
-
-
-def _require(roles: frozenset[str]) -> Callable:
-    def decorator(func: Callable) -> Callable:
-        @wraps(func)
-        def wrapper(hass: HomeAssistant, connection: Any, msg: dict[str, Any]) -> Any:
-            role = resolve_role(connection.user, entry_roles(hass))
-            if role != "owner" and role not in roles:
-                raise Unauthorized
-            return func(hass, connection, msg)
-
-        return wrapper
-
-    return decorator
 
 
 def _iso(ts: datetime | None) -> str | None:
@@ -210,7 +193,7 @@ def _watch_or_error(hass: HomeAssistant, connection: Any, msg: dict[str, Any]):
 
 
 @websocket_api.websocket_command({vol.Required("type"): "homebrain/anomaly/list"})
-@_require(ANOMALY_ROLES)
+@require_access
 @websocket_api.async_response
 async def websocket_anomaly_list(hass: HomeAssistant, connection: Any, msg: dict[str, Any]) -> None:
     if (watch := _watch_or_error(hass, connection, msg)) is None:
@@ -225,7 +208,7 @@ async def websocket_anomaly_list(hass: HomeAssistant, connection: Any, msg: dict
 
 
 @websocket_api.websocket_command({vol.Required("type"): "homebrain/anomaly/summary"})
-@_require(ANOMALY_SUMMARY_ROLES)
+@require_access
 @callback
 def websocket_anomaly_summary(hass: HomeAssistant, connection: Any, msg: dict[str, Any]) -> None:
     if (watch := _watch_or_error(hass, connection, msg)) is None:
@@ -243,7 +226,7 @@ def websocket_anomaly_summary(hass: HomeAssistant, connection: Any, msg: dict[st
         vol.Required("kind"): vol.In([ACK_RESOLVED, ACK_OK]),
     }
 )
-@_require(ANOMALY_ROLES)
+@require_access
 @callback
 def websocket_anomaly_ack(hass: HomeAssistant, connection: Any, msg: dict[str, Any]) -> None:
     if (watch := _watch_or_error(hass, connection, msg)) is None:
@@ -261,7 +244,7 @@ def websocket_anomaly_ack(hass: HomeAssistant, connection: Any, msg: dict[str, A
         vol.Optional("days", default=7): vol.All(int, vol.Range(min=1, max=30)),
     }
 )
-@_require(ANOMALY_ROLES)
+@require_access
 @callback
 def websocket_anomaly_mute(hass: HomeAssistant, connection: Any, msg: dict[str, Any]) -> None:
     if (watch := _watch_or_error(hass, connection, msg)) is None:
@@ -273,7 +256,7 @@ def websocket_anomaly_mute(hass: HomeAssistant, connection: Any, msg: dict[str, 
 @websocket_api.websocket_command(
     {vol.Required("type"): "homebrain/anomaly/unmute", vol.Required("key"): KEY_SCHEMA}
 )
-@_require(ANOMALY_ROLES)
+@require_access
 @callback
 def websocket_anomaly_unmute(hass: HomeAssistant, connection: Any, msg: dict[str, Any]) -> None:
     if (watch := _watch_or_error(hass, connection, msg)) is None:

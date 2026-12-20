@@ -1,19 +1,16 @@
 """WebSocket API of the energy module."""
 
 import time
-from collections.abc import Callable
-from functools import wraps
 from typing import Any
 
 import voluptuous as vol
 from homeassistant.components import websocket_api
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.exceptions import Unauthorized
 from homeassistant.util import dt as dt_util
 
 from ..bindings import get_bindings
 from ..const import DOMAIN
-from ..roles import ENERGY_DETAIL_ROLES, entry_roles, require_dnes_access, resolve_role
+from ..roles import require_access, require_dnes_access
 from .compare import Tariff, compare_periods, parse_hdo_schedule, statistic_ids
 
 COMPARE_CACHE_S = 900
@@ -51,17 +48,8 @@ async def websocket_pv_forecast(
     connection.send_result(msg["id"], await manager.async_get(dict(entries[0].options)))
 
 
-def _require_energy(func: Callable[..., Any]) -> Callable[..., Any]:
-    """HA admins (owner) and the mapped roles that see Energie details (adults)."""
-
-    @wraps(func)
-    def with_role(hass: HomeAssistant, connection: Any, msg: dict[str, Any]) -> Any:
-        role = resolve_role(connection.user, entry_roles(hass))
-        if role != "owner" and role not in ENERGY_DETAIL_ROLES:
-            raise Unauthorized
-        return func(hass, connection, msg)
-
-    return with_role
+# Energie details: HA admins, adults and users given Energie explicitly (roles.COMMAND_ACCESS).
+_require_energy = require_access
 
 
 def _number(hass: HomeAssistant, entity_id: str | None) -> float | None:

@@ -65,7 +65,8 @@
       "url_path": "homebrain-roboti",
       "title": "Roboti",
       "icon": "mdi:robot-vacuum",
-      "module": "robots"
+      "module": "robots",
+      "require_admin": false
     },
     {
       "url_path": "homebrain-rodina",

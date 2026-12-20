@@ -1,4 +1,10 @@
-"""WebSocket API of the Roboti module (maps read-only; presets/defaults + apply-and-start)."""
+"""WebSocket API of the Roboti module (maps read-only; presets/defaults + apply-and-start).
+
+Access follows ``roles.COMMAND_ACCESS`` (module ``robots``: read / write / manage). A user
+restricted to robot slots (``roles.CONF_ROBOT_SLOTS``) only gets those robots in list
+payloads; a command aimed at another slot answers ``unauthorized``. The panel also reads
+robot entities straight from Home Assistant – hiding those cards is UX, not security.
+"""
 
 from __future__ import annotations
 
@@ -10,9 +16,11 @@ from aiohttp import web
 from homeassistant.components import websocket_api
 from homeassistant.components.http import HomeAssistantView
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import Unauthorized
 
 from ..bindings import get_bindings
 from ..const import DOMAIN
+from ..roles import require_access, user_access, user_allowed
 from .config import ROBOT_SLOTS, slot_settings
 from .discovery import discover_floor
 from .map_source import RASTER_PATH, VectorMapCache
@@ -37,6 +45,18 @@ def robot_room_cache(hass: HomeAssistant) -> RoomCache:
 _cache = robot_room_cache  # tests and older imports
 
 
+def require_slot(hass: HomeAssistant, user: Any, slot: int) -> None:
+    """``Unauthorized`` when the caller is restricted to other robot slots."""
+    if not user_access(hass, user).slot_allowed(slot):
+        raise Unauthorized
+
+
+def require_all_slots(hass: HomeAssistant, user: Any) -> None:
+    """Settings shared by every robot: not for a user restricted to some slots."""
+    if user_access(hass, user).robot_slots is not None:
+        raise Unauthorized
+
+
 async def known_room_ids(hass: HomeAssistant, vacuum: str) -> set[int]:
     """Segment ids on the robot's maps (empty = unknown, the start is not blocked)."""
     maps = (await robot_room_cache(hass).async_get(vacuum))["maps"]
@@ -46,7 +66,7 @@ async def known_room_ids(hass: HomeAssistant, vacuum: str) -> set[int]:
 @websocket_api.websocket_command(
     {vol.Required("type"): "homebrain/robots/get", vol.Optional("refresh", default=False): bool}
 )
-@websocket_api.require_admin
+@require_access
 @websocket_api.async_response
 async def websocket_robots_get(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
@@ -58,10 +78,11 @@ async def websocket_robots_get(
     entry = entries[0]
     bindings = get_bindings(entry).get("robots", {})
     cache = robot_room_cache(hass)
+    access = user_access(hass, connection.user)
     robots = []
     for slot in ROBOT_SLOTS:
         vacuum = bindings.get(f"robot{slot}_vacuum")
-        if not vacuum:
+        if not vacuum or not access.slot_allowed(slot):
             continue
         rooms = await cache.async_get(vacuum, refresh=msg["refresh"])
         settings = slot_settings(entry.options, slot)
@@ -96,7 +117,7 @@ def _map_cache(hass: HomeAssistant) -> VectorMapCache:
         vol.Required("slot"): vol.All(int, vol.In(ROBOT_SLOTS)),
     }
 )
-@websocket_api.require_admin
+@require_access
 @websocket_api.async_response
 async def websocket_robots_map(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
@@ -106,6 +127,7 @@ async def websocket_robots_map(
     Answers ``{available: false, reason}`` whenever the internal Roborock data cannot be
     used; the panel then shows the ``image.*`` PNG instead.
     """
+    require_slot(hass, connection.user, msg["slot"])
     if not (entries := hass.config_entries.async_entries(DOMAIN)):
         connection.send_error(msg["id"], "not_found", "HomeBrain is not configured")
         return
@@ -129,7 +151,7 @@ async def websocket_robots_map(
 
 
 class RobotMapImageView(HomeAssistantView):
-    """Raster base layer of a robot map (PNG per theme). Admin only, like the WS API.
+    """Raster base layer of a robot map (PNG per theme). Same access as WS ``robots/map``.
 
     The URL carries the floor-plan digest, so responses are immutable: long private cache
     plus an ETag. A stale digest answers 404 and the panel reloads the map payload.
@@ -142,10 +164,12 @@ class RobotMapImageView(HomeAssistantView):
     async def get(self, request: web.Request, slot: str, digest: str, theme: str) -> web.Response:
         hass: HomeAssistant = request.app["hass"]
         user = request.get("hass_user")
-        if user is None or not user.is_admin:
+        if not user_allowed(hass, user, "homebrain/robots/map"):
             return web.Response(status=HTTPStatus.FORBIDDEN)
         if not slot.isdigit() or int(slot) not in ROBOT_SLOTS or len(digest) > 32:
             return web.Response(status=HTTPStatus.NOT_FOUND)
+        if not user_access(hass, user).slot_allowed(int(slot)):
+            return web.Response(status=HTTPStatus.FORBIDDEN)
         etag = f'"{digest}-{theme}"'
         headers = {"Cache-Control": "private, max-age=86400, immutable", "ETag": etag}
         if request.headers.get("If-None-Match") == etag:
@@ -184,6 +208,9 @@ def preset_store(hass: HomeAssistant) -> PresetStore:
 
 
 def _robot_bindings(hass: HomeAssistant, connection: Any, msg: dict[str, Any]) -> dict | None:
+    """Robot bindings, or ``None`` after an error was sent; checks the caller's slot."""
+    if "slot" in msg:
+        require_slot(hass, connection.user, msg["slot"])
     if not (entries := hass.config_entries.async_entries(DOMAIN)):
         connection.send_error(msg["id"], "not_found", "HomeBrain is not configured")
         return None
@@ -195,7 +222,7 @@ def _robot_bindings(hass: HomeAssistant, connection: Any, msg: dict[str, Any]) -
 
 
 @websocket_api.websocket_command({vol.Required("type"): "homebrain/robots/presets/list"})
-@websocket_api.require_admin
+@require_access
 @websocket_api.async_response
 async def websocket_presets_list(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
@@ -203,7 +230,12 @@ async def websocket_presets_list(
     """Defaults + presets of every robot slot: ``{robots: {"1": {defaults, presets}}}``."""
     if _robot_bindings(hass, connection, msg) is None:
         return
-    connection.send_result(msg["id"], {"robots": await preset_store(hass).async_list()})
+    access = user_access(hass, connection.user)
+    robots = await preset_store(hass).async_list()
+    connection.send_result(
+        msg["id"],
+        {"robots": {k: v for k, v in robots.items() if access.slot_allowed(int(k))}},
+    )
 
 
 @websocket_api.websocket_command(
@@ -218,7 +250,7 @@ async def websocket_presets_list(
         },
     }
 )
-@websocket_api.require_admin
+@require_access
 @websocket_api.async_response
 async def websocket_presets_save(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
@@ -241,7 +273,7 @@ async def websocket_presets_save(
         vol.Required("preset_id"): _PRESET_ID,
     }
 )
-@websocket_api.require_admin
+@require_access
 @websocket_api.async_response
 async def websocket_presets_delete(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
@@ -257,7 +289,7 @@ async def websocket_presets_delete(
 @websocket_api.websocket_command(
     {vol.Required("type"): "homebrain/robots/defaults/get", vol.Required("slot"): _SLOT}
 )
-@websocket_api.require_admin
+@require_access
 @websocket_api.async_response
 async def websocket_defaults_get(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
@@ -275,7 +307,7 @@ async def websocket_defaults_get(
         vol.Required("defaults"): vol.Any(None, SETTINGS_SCHEMA),
     }
 )
-@websocket_api.require_admin
+@require_access
 @websocket_api.async_response
 async def websocket_defaults_set(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
@@ -296,7 +328,7 @@ async def websocket_defaults_set(
         vol.Optional("settings"): SETTINGS_SCHEMA,
     }
 )
-@websocket_api.require_admin
+@require_access
 @websocket_api.async_response
 async def websocket_robots_start(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
@@ -346,7 +378,7 @@ def history_manager(hass: HomeAssistant) -> Any:
 
 
 @websocket_api.websocket_command({vol.Required("type"): "homebrain/robots/history"})
-@websocket_api.require_admin
+@require_access
 @websocket_api.async_response
 async def websocket_robots_history(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
@@ -358,11 +390,16 @@ async def websocket_robots_history(
         connection.send_result(msg["id"], {"robots": {}})
         return
     await manager.async_load()
-    connection.send_result(msg["id"], manager.payload())
+    access = user_access(hass, connection.user)
+    robots = manager.payload()["robots"]
+    connection.send_result(
+        msg["id"],
+        {"robots": {k: v for k, v in robots.items() if access.slot_allowed(int(k))}},
+    )
 
 
 @websocket_api.websocket_command({vol.Required("type"): "homebrain/robots/history/subscribe"})
-@websocket_api.require_admin
+@require_access
 @callback
 def websocket_robots_history_subscribe(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
@@ -372,8 +409,12 @@ def websocket_robots_history_subscribe(
         connection.send_error(msg["id"], "not_found", "Robot history is not running")
         return
 
+    access = user_access(hass, connection.user)
+
     @callback
     def _send(message: dict[str, Any]) -> None:
+        if not access.slot_allowed(message["slot"]):
+            return
         connection.send_message(websocket_api.event_message(msg["id"], message))
 
     connection.subscriptions[msg["id"]] = manager.subscribe(_send)
@@ -383,12 +424,13 @@ def websocket_robots_history_subscribe(
 @websocket_api.websocket_command(
     {vol.Required("type"): "homebrain/robots/history/mark", vol.Required("slot"): _SLOT}
 )
-@websocket_api.require_admin
+@require_access
 @callback
 def websocket_robots_history_mark(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """The panel just sent a cleaning start itself (direct HA service call)."""
+    require_slot(hass, connection.user, msg["slot"])
     if (manager := history_manager(hass)) is not None:
         manager.mark(msg["slot"])
     connection.send_result(msg["id"], {"ok": True})

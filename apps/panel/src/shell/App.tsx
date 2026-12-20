@@ -25,6 +25,8 @@ import { ChangelogLink } from '../changelog/navigation';
 import { injectPanelFonts } from './injectFonts';
 import { t } from './i18n/cs';
 import { ConnectionLostOverlay, KioskAdminWarning } from './Reconnect';
+import { ModuleNav, showsModuleNav } from './ModuleNav';
+import { syncSidebarLock } from './sidebarLock';
 import tokens from '@homebrain/ui/tokens.css?inline';
 import components from '@homebrain/ui/components.css?inline';
 import shellStyles from './shell.css?inline';
@@ -114,6 +116,7 @@ const ModuleContent = memo(function ModuleContent({
   fetchWithAuth,
   route,
   kiosk,
+  session,
 }: {
   store: EntityStore;
   bindings: BindingsByModule;
@@ -122,6 +125,7 @@ const ModuleContent = memo(function ModuleContent({
   id: string;
   route?: { path: string };
   kiosk: boolean;
+  session?: HomeBrainSession | null;
 }) {
   const module =
     modules.find((module) => module.id === (id === 'settings' ? 'family' : id)) ?? modules[0]!;
@@ -135,6 +139,7 @@ const ModuleContent = memo(function ModuleContent({
           fetchWithAuth={fetchWithAuth}
           route={route}
           kiosk={kiosk}
+          session={session}
         />
       </Suspense>
     </ViewBoundary>
@@ -223,12 +228,16 @@ export const App = memo(function App({
     let active = true;
     if (connection && connected)
       void getSession(connection).then((value) => {
-        if (active) setSession(value);
+        if (!active) return;
+        setSession(value);
+        // UX only (#249): a locked user gets the HA sidebar reduced to the allowed panels.
+        if (value) void syncSidebarLock(connection, value);
       });
     return () => {
       active = false;
     };
   }, [connection, connected]);
+  const moduleNav = !kiosk && showsModuleNav(session);
 
   return (
     <div
@@ -258,6 +267,9 @@ export const App = memo(function App({
             {!sessionPending && <ChangelogLink version={installedVersion} active={changelog} />}
           </header>
         )}
+        {moduleNav && session ? (
+          <ModuleNav session={session} current={changelog ? '' : id} />
+        ) : null}
         <main>
           {kiosk && id !== 'kitchen' && session?.isAdmin ? <KioskAdminWarning /> : null}
           {!connected && !kiosk && (
@@ -288,6 +300,7 @@ export const App = memo(function App({
               fetchWithAuth={fetchWithAuth}
               route={route}
               kiosk={kiosk}
+              session={session}
             />
           )}
         </main>

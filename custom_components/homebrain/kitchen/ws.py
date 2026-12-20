@@ -13,10 +13,8 @@ from homeassistant.exceptions import HomeAssistantError, Unauthorized
 from homeassistant.helpers import entity_registry as er
 
 from ..const import DOMAIN
-from ..roles import entry_roles, resolve_role
+from ..roles import user_allowed
 from .model import SETTINGS, TEXT, defaults, image_url, media_item
-
-ROLES = frozenset({"owner", "adult", "kiosk"})
 
 
 def _entry(hass):
@@ -55,7 +53,7 @@ def _ma(hass):
 
 
 def _access(hass, connection, msg, *, limit=30):
-    if resolve_role(connection.user, entry_roles(hass)) not in ROLES:
+    if not user_allowed(hass, connection.user, msg["type"]):
         raise Unauthorized
     # Buckets are keyed by authenticated user, never by arbitrary message data. Evict idle users.
     buckets = hass.data.setdefault(DOMAIN, {}).setdefault("kitchen_limits", {})

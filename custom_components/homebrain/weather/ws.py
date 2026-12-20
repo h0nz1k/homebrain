@@ -10,7 +10,7 @@ from homeassistant.components.http import HomeAssistantView
 from homeassistant.core import HomeAssistant, callback
 
 from ..const import DOMAIN
-from ..roles import entry_roles, require_dnes_access, resolve_role
+from ..roles import require_dnes_access, user_allowed
 from .const import HISTORY_MAX_DAYS, HISTORY_MAX_HOUR_DAYS
 
 
@@ -85,7 +85,7 @@ class RadarImageView(HomeAssistantView):
             return web.Response(status=HTTPStatus.NOT_FOUND)
         # Same default-deny as the snapshot: the crop is centred on home.
         user = request.get("hass_user")
-        if user is not None and resolve_role(user, entry_roles(hass)) == "guest":
+        if user is not None and not user_allowed(hass, user, "homebrain/weather/get"):
             return web.Response(status=HTTPStatus.FORBIDDEN)
         png = await hass.async_add_executor_job(manager.radar_png, frame_id)
         if png is None:
