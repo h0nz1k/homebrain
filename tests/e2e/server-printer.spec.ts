@@ -21,9 +21,10 @@ test('IPP karta, historie a varování v souhrnu', async ({ page }) => {
   await expect(card.locator('.srv-printer-head')).toHaveCSS('align-items', 'center');
   const counts = card.locator('.srv-printer-counts');
   const monthlyCount = counts.locator('[data-wide]');
+  await expect(monthlyCount).toBeVisible();
   const countsBox = await counts.boundingBox();
   const monthlyBox = await monthlyCount.boundingBox();
-  expect(monthlyBox?.width).toBe(countsBox?.width);
+  expect(monthlyBox!.width).toBeCloseTo(countsBox!.width, 1);
   await card.getByText('Podrobnosti').click();
   await expect(card.getByText('…0001')).toBeVisible();
   await expect(card.getByText('printer.example')).toBeVisible();
