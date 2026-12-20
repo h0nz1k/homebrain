@@ -11,7 +11,7 @@ const states = {
   stopped: { label: 'Zastavená', tone: 'warn', icon: 'error' },
 } as const;
 
-/** Paint wider toner traces first so coincident series each retain visible edges. */
+/** Paint the wide solid traces first; the dashed magenta and yellow interleave on top of them. */
 const tonerTraceOrder: Record<PrinterColor, number> = {
   neutral: 0,
   black: 1,
@@ -148,7 +148,7 @@ export function PrinterCard({
           <h3>Vytištěné strany</h3>
           <dl className="srv-printer-counts">
             {pageCounts.map(({ label, value, wide }) => (
-              <div key={label} data-wide={wide}>
+              <div key={label} data-wide={wide || undefined}>
                 <dt>{label}</dt>
                 <dd>{fmtNum(value, 0)}</dd>
               </div>

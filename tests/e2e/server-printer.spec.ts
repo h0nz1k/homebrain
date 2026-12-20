@@ -22,9 +22,17 @@ test('IPP karta, historie a varování v souhrnu', async ({ page }) => {
   const counts = card.locator('.srv-printer-counts');
   const monthlyCount = counts.locator('[data-wide]');
   await expect(monthlyCount).toBeVisible();
-  const countsBox = await counts.boundingBox();
-  const monthlyBox = await monthlyCount.boundingBox();
-  expect(monthlyBox!.width).toBeCloseTo(countsBox!.width, 1);
+  await expect(counts.locator(':scope > div:not([data-wide])')).toHaveCount(4);
+  const viewport = page.viewportSize()!;
+  for (const width of [viewport.width, 390]) {
+    await page.setViewportSize({ width, height: viewport.height });
+    const countsBox = await counts.boundingBox();
+    const monthlyBox = await monthlyCount.boundingBox();
+    expect(monthlyBox!.width).toBeCloseTo(countsBox!.width, 1);
+    const valueBox = await monthlyCount.locator('dd').boundingBox();
+    expect(valueBox!.x + valueBox!.width).toBeGreaterThan(countsBox!.x + countsBox!.width * 0.75);
+  }
+  await page.setViewportSize(viewport);
   await card.getByText('Podrobnosti').click();
   await expect(card.getByText('…0001')).toBeVisible();
   await expect(card.getByText('printer.example')).toBeVisible();
@@ -50,9 +58,15 @@ for (const width of [390, 1280]) {
       expect(points).toBeTruthy();
       await expect(magenta).toHaveAttribute('points', points!);
       await expect(yellow).toHaveAttribute('points', points!);
-      await expect(cyan).toHaveCSS('stroke-width', '4.5px');
-      await expect(magenta).toHaveCSS('stroke-dasharray', '8px, 5px');
-      await expect(yellow).toHaveCSS('stroke-dasharray', '1px, 4px');
+      await expect(cyan).toHaveCSS('stroke-dasharray', 'none');
+      await expect(magenta).toHaveCSS('stroke-dasharray', '8px, 16px');
+      await expect(magenta).toHaveCSS('stroke-dashoffset', '0px');
+      await expect(yellow).toHaveCSS('stroke-dasharray', '8px, 16px');
+      await expect(yellow).toHaveCSS('stroke-dashoffset', '-8px');
+      const counts = card.locator('.srv-printer-counts');
+      const countsBox = await counts.boundingBox();
+      const monthlyBox = await counts.locator('[data-wide]').boundingBox();
+      expect(monthlyBox!.width).toBeCloseTo(countsBox!.width, 1);
       await card.scrollIntoViewIfNeeded();
       expect(
         await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
@@ -108,6 +122,8 @@ test('snímky katalogu tiskárny v obou motivech', async ({ browser, baseURL }, 
         return getComputedStyle(dot).fill;
       });
       await expect(running.locator('.hb-dev-printer-dot')).not.toHaveCSS('fill', idleDotFill);
+      const runningDotBox = await running.locator('.hb-dev-printer-dot').boundingBox();
+      expect(runningDotBox!.width).toBeGreaterThanOrEqual(4);
       await matrix.screenshot({ path: `test-results/printer/katalog-${theme}.png` });
       await page.emulateMedia({ reducedMotion: 'no-preference' });
       await expect(paper).toHaveCSS('animation-name', 'hb-dev-paper');

@@ -117,10 +117,12 @@ export const serverStyles = `
   overflow-wrap: anywhere;
   --srv-supply-color: var(--hb-t2);
 }
-.srv-printer-card [data-supply-color='black'] { --srv-supply-color: var(--hb-t1); --srv-trace-width: 6px; }
-.srv-printer-card [data-supply-color='cyan'] { --srv-supply-color: #0891b2; --srv-trace-width: 4.5px; }
-.srv-printer-card [data-supply-color='magenta'] { --srv-supply-color: #db3983; --srv-trace-width: 3px; --srv-trace-dash: 8 5; --srv-legend-style: dashed; }
-.srv-printer-card [data-supply-color='yellow'] { --srv-supply-color: #ba8a11; --srv-trace-width: 1.5px; --srv-trace-dash: 1 4; --srv-legend-style: dotted; }
+/* Coincident CMY levels stay readable without shifting data: magenta and yellow dashes
+   interleave over the solid cyan trace, and every wider trace or dot keeps a visible rim. */
+.srv-printer-card [data-supply-color='black'] { --srv-supply-color: var(--hb-t1); --srv-trace-width: 6.5px; --srv-dot-width: 11.5px; }
+.srv-printer-card [data-supply-color='cyan'] { --srv-supply-color: #0891b2; --srv-trace-width: 4.5px; --srv-dot-width: 9px; }
+.srv-printer-card [data-supply-color='magenta'] { --srv-supply-color: #db3983; --srv-trace-width: 4.5px; --srv-dot-width: 6.5px; --srv-trace-dash: 8 16; --srv-legend-style: dashed; }
+.srv-printer-card [data-supply-color='yellow'] { --srv-supply-color: #ba8a11; --srv-trace-width: 4.5px; --srv-dot-width: 4px; --srv-trace-dash: 8 16; --srv-trace-offset: -8px; --srv-legend-style: dotted; }
 .srv-panel-head.srv-printer-head { flex-wrap: wrap; align-items: center; }
 .srv-printer-title { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .srv-printer-title svg { flex: none; }
@@ -172,7 +174,14 @@ export const serverStyles = `
 }
 .srv-printer-toners small, .srv-printer-card dt { color: var(--hb-t2); font-size: 12px; }
 .srv-printer-card dd { margin: 2px 0 0; }
-.srv-printer-counts > [data-wide] { grid-column: 1 / -1; }
+.srv-printer-counts > [data-wide] {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.srv-printer-counts > [data-wide] dd { margin: 0; }
 .srv-printer-counts dd { font-weight: 650; font-variant-numeric: tabular-nums; }
 .srv-printer-card .srv-chart-plot svg { height: 160px; }
 .srv-printer-card .srv-trend small.srv-chart-zero { bottom: calc(100% * 4 / 68); }
@@ -185,9 +194,13 @@ export const serverStyles = `
 .srv-printer-card .srv-chart-trace[data-supply-color] polyline {
   stroke-width: var(--srv-trace-width, 7.5px);
   stroke-dasharray: var(--srv-trace-dash, none);
+  stroke-dashoffset: var(--srv-trace-offset, 0);
+}
+.srv-printer-card .srv-chart-trace:is([data-supply-color='magenta'], [data-supply-color='yellow']) polyline {
+  stroke-linecap: butt;
 }
 .srv-printer-card .srv-chart-trace[data-supply-color] .srv-chart-dot {
-  stroke-width: calc(var(--srv-trace-width, 7.5px) + 2px);
+  stroke-width: var(--srv-dot-width, 9.5px);
 }
 .srv-printer-card .srv-chart-legend span[data-supply-color]::before {
   border-color: var(--srv-supply-color);

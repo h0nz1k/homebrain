@@ -1618,6 +1618,9 @@ function WineCooler({ simple, gradId, active = false }: DeviceProps): ReactEleme
   );
 }
 
+/** Compact printer's running/error dot radius: stays at least 4 px wide on a 24 px icon. */
+const PRINTER_STATUS_DOT_R = 5.5;
+
 /** Mark an error with a corner badge or the compact printer's status dot. */
 function ErrorBadge({
   simple,
@@ -1629,7 +1632,7 @@ function ErrorBadge({
   if (printerDot) {
     return (
       <g data-badge="error">
-        <circle cx="48" cy="24" r="3" fill={C.err} />
+        <circle cx="48" cy="22" r={PRINTER_STATUS_DOT_R} fill={C.err} />
       </g>
     );
   }
@@ -1672,7 +1675,13 @@ function Printer({ simple, active }: DeviceProps): ReactElement {
           d="M20 35h24l3 11H17Z"
           fill={C.face}
         />
-        <circle className="hb-dev-printer-dot" cx="48" cy="24" r="3" fill={C.detail} />
+        <circle
+          className="hb-dev-printer-dot"
+          cx="48"
+          cy={active ? 22 : 24}
+          r={active ? PRINTER_STATUS_DOT_R : 3}
+          fill={C.detail}
+        />
       </g>
     );
   }
