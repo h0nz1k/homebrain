@@ -118,8 +118,17 @@ for (const theme of ['dark', 'light'] as const) {
       expect(paint.blur).toContain('blur');
       // Text against the pixels really painted behind it: heading on the sky, labels on a card.
       await page.evaluate(() => document.fonts.ready);
-      const title = page.locator('.wx-details-title');
-      await title.scrollIntoViewIfNeeded();
+      // The details follow the 10-day row at once; the forecast's fading tail is not a gap.
+      const [daily, title] = await Promise.all([
+        page.getByTestId('weather-10d').boundingBox(),
+        page.locator('.wx-details-title').boundingBox(),
+      ]);
+      const gap = title!.y - (daily!.y + daily!.height);
+      expect(gap, `${scene} mezera nad Podrobnostmi`).toBeGreaterThanOrEqual(8);
+      expect(gap, `${scene} mezera nad Podrobnostmi`).toBeLessThanOrEqual(24);
+      // Every probe has to be inside the screenshot: a tall viewport shows the heading without
+      // scrolling while the card below it is still off screen.
+      await card.locator('.wx-cs').evaluate((el) => el.scrollIntoView({ block: 'center' }));
       const probes = await page.evaluate(() => {
         const at = (selector: string) => {
           const el = document.querySelector(selector)!;
@@ -141,6 +150,11 @@ for (const theme of ['dark', 'light'] as const) {
         content:
           '.wx-details *{-webkit-text-fill-color:transparent!important}.wx-details svg,.wx-spark-dot{visibility:hidden!important}',
       });
+      const height = page.viewportSize()!.height;
+      for (const probe of probes) {
+        expect(probe.y, `${scene} sonda ve výřezu`).toBeGreaterThan(0);
+        expect(probe.y, `${scene} sonda ve výřezu`).toBeLessThan(height);
+      }
       const behind = await pixels(page, probes);
       await hide.evaluate((el) => el.parentNode!.removeChild(el));
       probes.forEach((probe, i) =>
@@ -185,15 +199,31 @@ test('Výběr okamžiku přebarví celou stránku plynule, bez animace při omez
   expect(transition.longest).toBeGreaterThan(0);
   expect(transition.longest).toBeLessThanOrEqual(600);
   const before = await root.evaluate((el) => getComputedStyle(el).getPropertyValue('--sky-a'));
-  // 12:00 in Prague; column 7 is 19:00, after dark.
+  // Registered as colours: an unregistered custom property cannot ease, it flips.
+  const registered = await page.evaluate(() => {
+    try {
+      CSS.registerProperty({ name: '--sky-a', syntax: '<color>', inherits: true });
+      return false;
+    } catch (error) {
+      return (error as DOMException).name === 'InvalidModificationError';
+    }
+  });
+  expect(registered).toBe(true);
+  // 12:00 in Prague; column 7 is 19:00, after dark. The sky transitions the pick starts are
+  // collected from their events in the same round trip, so a busy machine cannot miss them.
   const pick = () =>
     page.evaluate(async () => {
+      const started = new Set<string>();
+      const note = (event: TransitionEvent) => {
+        if (event.propertyName.startsWith('--sky-')) started.add(event.propertyName);
+      };
+      document.addEventListener('transitionrun', note);
       document.querySelectorAll<HTMLElement>('.wx-hour-column')[7]!.click();
       await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      document.removeEventListener('transitionrun', note);
+      return [...started];
     });
-  await pick();
-  const easing = await skyTransitions(page);
-  expect(easing).toEqual(expect.arrayContaining(['--sky-a', '--sky-b']));
+  expect(await pick()).toEqual(expect.arrayContaining(['--sky-a', '--sky-b']));
   await expect(forecast).toHaveAttribute('data-sky', /^night-/);
   await expect(pageSky).toHaveAttribute('data-sky', /^night-/);
   await expect(page.getByTestId('weather-sky-moment')).toHaveText('Obloha: dnes 19:00');
@@ -213,7 +243,7 @@ test('Výběr okamžiku přebarví celou stránku plynule, bez animace při omez
   );
 
   await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: 'dark' });
-  await pick();
+  expect(await pick()).toEqual([]);
   expect(await skyTransitions(page)).toEqual([]);
   await expect(pageSky).toHaveAttribute('data-sky', /^night-/);
   expect(await root.evaluate((el) => getComputedStyle(el).getPropertyValue('--sky-a'))).toBe(after);

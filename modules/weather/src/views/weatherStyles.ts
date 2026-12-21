@@ -232,7 +232,7 @@ export const weatherStyles = `
 .wx-forecast{
   --wx-ink:${INK.light[0]};--wx-ink2:${INK.light[1]};--wx-ink3:${INK.light[2]};--wx-line:rgb(255 255 255 / .2);
   --wx-scrim-rgb:${GLASS.dark.rgb};--wx-scrim-alpha:1;--wx-scrim-blur:none;--wx-opacity:${GLASS.dark.alpha};
-  --wx-glass:rgba(var(--wx-scrim-rgb),var(--wx-scrim-alpha));--wx-tail:104px;
+  --wx-glass:rgba(var(--wx-scrim-rgb),var(--wx-scrim-alpha));
   --wx-divider:color-mix(in srgb,var(--wx-ink) 6%,transparent);
   --wx-pill:rgb(255 255 255 / .12);--wx-sun:#ffda76;--wx-drop:#a1e4ff;--wx-moon:#e8eeff;
   --wx-ok:#4ade99;--wx-snow-ink:#d5dcff;--wx-cloud:#e4edfc;--wx-cloud-night:#bfd1ef;
@@ -260,7 +260,7 @@ export const weatherStyles = `
    fades into this one over its tail; below it the same scene continues under the detail cards,
    through the same pane. A changed scene eases in: the colours are registered properties. */
 .wx{
-  position:relative;isolation:isolate;border-radius:var(--hb-radius-card,20px);
+  --wx-tail:104px;position:relative;isolation:isolate;border-radius:var(--hb-radius-card,20px);
   transition:--sky-a ${SKY_FADE},--sky-b ${SKY_FADE},--sky-glow ${SKY_FADE},--sky-la ${SKY_FADE},--sky-lb ${SKY_FADE},--sky-lglow ${SKY_FADE}
 }
 .wx-page-sky{
@@ -272,7 +272,9 @@ export const weatherStyles = `
   content:"";position:absolute;inset:0;background-color:rgba(var(--wx-scrim-rgb),var(--wx-scrim-alpha,1));
   transition:background-color ${SKY_FADE}
 }
-.wx-details{padding:0 16px 16px;color:var(--hb-t1)}
+/* The details start on the forecast's fading tail, right under the 10-day row, instead of
+   below it: the tail is a fade of the sky, not a gap in the page. */
+.wx-details{position:relative;margin-top:calc(-1 * var(--wx-tail));padding:0 16px 16px;color:var(--hb-t1)}
 /* The details take the theme of the sky's ink (skyInk). Rules keyed on the page theme
    above would otherwise reach into the nested one. */
 .wx-details[data-theme='dark']{${THEME_VARS.dark}}

@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useInsertionEffect, useMemo, useRef, useState } from 'react';
 import type {
   CSSProperties,
   KeyboardEvent as RKeyboardEvent,
@@ -1944,7 +1944,8 @@ function SourcesCard({ d }: { d: WeatherSnapshot }) {
 /** Render weather snapshots from the configured adapter and coordinate the daily and hourly views. */
 export default function WeatherView({ connection }: Partial<ModuleViewProps>) {
   const adapter = useMemo(() => getWeatherAdapter(connection), [connection]);
-  useEffect(registerSkyColors, []);
+  // Before the first sky is painted, so even the first change of scene eases.
+  useInsertionEffect(registerSkyColors, []);
   const [state, setState] = useState<WeatherState>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
