@@ -4,6 +4,27 @@
 
 ## Nevydáno
 
+## 2026.12.0-rc.7 · 2026-12-21
+
+Nová karta Tiskárna v modulu Server, Vinotéka bez falešného „zastaralé“ a s názvem Vinotéka místo Chladničky, roční náklady v Energii počítané z celé historie. Z main není nic vynecháno.
+
+### Nové
+
+- Server: Karta Tiskárna zobrazuje stav tisku, náplně a počty otisků z Home Assistantu. ([#253](https://github.com/h0nz1k/homebrain/pull/253), [#251](https://github.com/h0nz1k/homebrain/issues/251))
+- Energie: Volitelné vazby historie (kumulativní čítač kWh) doplní náklady, srovnání období, faktury a nabídky o dobu před vznikem denního čítače. ([#258](https://github.com/h0nz1k/homebrain/pull/258), [#255](https://github.com/h0nz1k/homebrain/issues/255))
+
+### Vylepšené
+
+- Energie: Podíl vlastních zdrojů je označen jako okamžitá hodnota („právě teď“). ([#257](https://github.com/h0nz1k/homebrain/pull/257), [#254](https://github.com/h0nz1k/homebrain/issues/254))
+- Víno: Zařízení se v celém modulu jmenuje Vinotéka místo Chladnička na víno. ([#257](https://github.com/h0nz1k/homebrain/pull/257), [#254](https://github.com/h0nz1k/homebrain/issues/254))
+
+### Opravy
+
+- Víno: Vinotéka už neukazuje „zastaralé“, když teplota drží na cílové hodnotě a zařízení dál komunikuje. ([#257](https://github.com/h0nz1k/homebrain/pull/257), [#254](https://github.com/h0nz1k/homebrain/issues/254))
+- Energie: Přehled už neukazuje „Zastaralé“, když FVE v noci stojí na 0 W a ostatní výkony se aktualizují. ([#257](https://github.com/h0nz1k/homebrain/pull/257), [#254](https://github.com/h0nz1k/homebrain/issues/254))
+- Energie: Roční náklady už netvrdí „letos zatím“, když statistiky začínají později: karta ukáže, od kdy počítá, a že starší data chybí. ([#258](https://github.com/h0nz1k/homebrain/pull/258), [#255](https://github.com/h0nz1k/homebrain/issues/255))
+- Energie: Hlavní částka nákladů se rovná součtu řádků rozpisu, neúplný rok má u částky varovný štítek „jen od …“ a popis spotu říká, že částka je energie i distribuce. ([#258](https://github.com/h0nz1k/homebrain/pull/258), [#255](https://github.com/h0nz1k/homebrain/issues/255))
+
 ## 2026.12.0-rc.6 · 2026-12-20
 
 Oprávnění po panelech: každý modul má úroveň přístupu (čtení / zápis / plný), nová role Vlastní a modul Roboti dostupný i ne-adminům s omezením na vybrané sloty.

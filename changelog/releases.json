@@ -2084,6 +2084,71 @@
           "issues": [249]
         }
       ]
+    },
+    {
+      "version": "2026.12.0-rc.7",
+      "tag": "v2026.12.0-rc.7",
+      "date": "2026-12-21",
+      "prerelease": true,
+      "summary": "Nová karta Tiskárna v modulu Server, Vinotéka bez falešného „zastaralé“ a s názvem Vinotéka místo Chladničky, roční náklady v Energii počítané z celé historie. Z main není nic vynecháno.",
+      "entries": [
+        {
+          "type": "fixed",
+          "module": "wine",
+          "text": "Vinotéka už neukazuje „zastaralé“, když teplota drží na cílové hodnotě a zařízení dál komunikuje.",
+          "pr": 257,
+          "issues": [254]
+        },
+        {
+          "type": "fixed",
+          "module": "energy",
+          "text": "Přehled už neukazuje „Zastaralé“, když FVE v noci stojí na 0 W a ostatní výkony se aktualizují.",
+          "pr": 257,
+          "issues": [254]
+        },
+        {
+          "type": "improved",
+          "module": "energy",
+          "text": "Podíl vlastních zdrojů je označen jako okamžitá hodnota („právě teď“).",
+          "pr": 257,
+          "issues": [254]
+        },
+        {
+          "type": "improved",
+          "module": "wine",
+          "text": "Zařízení se v celém modulu jmenuje Vinotéka místo Chladnička na víno.",
+          "pr": 257,
+          "issues": [254]
+        },
+        {
+          "type": "new",
+          "module": "server",
+          "text": "Karta Tiskárna zobrazuje stav tisku, náplně a počty otisků z Home Assistantu.",
+          "pr": 253,
+          "issues": [251]
+        },
+        {
+          "type": "fixed",
+          "module": "energy",
+          "text": "Roční náklady už netvrdí „letos zatím“, když statistiky začínají později: karta ukáže, od kdy počítá, a že starší data chybí.",
+          "pr": 258,
+          "issues": [255]
+        },
+        {
+          "type": "new",
+          "module": "energy",
+          "text": "Volitelné vazby historie (kumulativní čítač kWh) doplní náklady, srovnání období, faktury a nabídky o dobu před vznikem denního čítače.",
+          "pr": 258,
+          "issues": [255]
+        },
+        {
+          "type": "fixed",
+          "module": "energy",
+          "text": "Hlavní částka nákladů se rovná součtu řádků rozpisu, neúplný rok má u částky varovný štítek „jen od …“ a popis spotu říká, že částka je energie i distribuce.",
+          "pr": 258,
+          "issues": [255]
+        }
+      ]
     }
   ],
   "unreleased": { "entries": [] }
