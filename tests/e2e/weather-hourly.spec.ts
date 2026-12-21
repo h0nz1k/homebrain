@@ -155,7 +155,9 @@ const distance = (a: number[], b: number[]) => Math.max(...a.map((v, i) => Math.
 
 for (const theme of ['light', 'dark']) {
   test(`Hodinová předpověď v motivu ${theme}`, async ({ page }, testInfo) => {
-    test.setTimeout(90_000);
+    // The phone project walks two viewports and the frost day: about 50 s alone, three times the
+    // tablet's share, and past 90 s when the machine runs other suites alongside.
+    test.setTimeout(testInfo.project.name === 'mobile-s21' ? 240_000 : 90_000);
     const layouts: Record<string, { width: number; height: number }[]> = {
       'mobile-s21': [
         { width: 360, height: 800 },
@@ -585,6 +587,7 @@ for (const theme of ['light', 'dark']) {
           .evaluate((el) => getComputedStyle(el).fill);
         await page.goto(`/homebrain-pocasi?weather=frost&theme=${theme}`);
         await expect(card.locator('.wx-hour-peak')).toHaveText('0,5 mm');
+        await page.evaluate(() => document.fonts.ready);
         await card.scrollIntoViewIfNeeded();
         await expect(card.locator('.wx-hour-peak')).toBeInViewport({ ratio: 1 });
         await expect(card.locator('.wx-hour-zero-label')).toHaveText('0°');

@@ -2062,6 +2062,7 @@ export default function WeatherView({ connection }: Partial<ModuleViewProps>) {
         className="wx-page-sky"
         data-sky={sky}
         data-wx-bright={scene.light ? 'true' : undefined}
+        data-wx-ink={skyInk(scene)}
         data-testid="weather-page-sky"
         aria-hidden="true"
       />

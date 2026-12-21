@@ -99,11 +99,20 @@ for (const theme of ['dark', 'light'] as const) {
         pageSky.boundingBox(),
         page.getByTestId('weather-sources').boundingBox(),
       ]);
-      expect(layer).toEqual(whole);
       expect(layer!.y + layer!.height).toBeGreaterThanOrEqual(last!.y + last!.height);
       // The detail cards take the theme of the sky's ink.
       const details = page.locator('.wx-details');
       const expected = theme === 'dark' ? onDark : onLight;
+      // A sky whose ink opposes the page theme also takes the frame around the module, so it is
+      // not a dark card on a light page (or a silver one on a dark page).
+      if (expected === theme) expect(layer, scene).toEqual(whole);
+      else {
+        const frame = (await page.locator('main').boundingBox())!;
+        expect(layer!.x, `${scene} obloha přes rám`).toBe(frame.x);
+        expect(layer!.width, `${scene} obloha přes rám`).toBe(frame.width);
+        expect(layer!.y).toBe(frame.y);
+        expect(layer!.y + layer!.height).toBe(frame.y + frame.height);
+      }
       expect(
         await details.evaluate((el) => getComputedStyle(el).colorScheme),
         `${scene} motiv karet`,

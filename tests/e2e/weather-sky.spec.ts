@@ -794,7 +794,8 @@ const MOON_STATES = [
 
 test('Počasí: Měsíc v noci a obloha podle zvolené hodiny a dne', async ({ page }, info) => {
   test.skip(info.project.name !== 'desktop', 'viewport se nastavuje v testu');
-  test.setTimeout(480_000);
+  // 42 page loads: about 4.5 min alone, over 8 min next to another suite.
+  test.setTimeout(900_000);
   if (MOON_OUT) mkdirSync(MOON_OUT, { recursive: true });
   const results: (ProbeResult & { theme: string })[] = [];
   for (const [width, height] of [
@@ -826,24 +827,39 @@ test('Počasí: Měsíc v noci a obloha podle zvolené hodiny a dne', async ({ p
           await expect(moon).toHaveAttribute('data-moon-waxing', 'true');
           const lit = Number(await moon.getAttribute('data-moon-fraction'));
           expect(Math.abs(lit - fraction), state).toBeLessThan(0.03);
-          // The disc stays in the header, above the hourly strip.
-          const disc = (await moon.boundingBox())!;
-          const strip = (await block.getByTestId('weather-hourly').boundingBox())!;
-          expect(disc.y + disc.height).toBeLessThan(strip.y);
-          // No glass panel covers the disc (r1: the full moon hid behind the summary).
-          for (const glass of await block.locator('.wx-hero-summary,.wx-hw').all()) {
-            const g = (await glass.boundingBox())!;
-            const apart =
-              disc.x + disc.width <= g.x ||
-              g.x + g.width <= disc.x ||
-              disc.y + disc.height <= g.y ||
-              g.y + g.height <= disc.y;
-            expect(apart, `${state} ${width}: Měsíc pod sklem`).toBe(true);
-          }
-          // The sky's moonlight is centred on the disc at every width (r2: it aimed elsewhere).
-          const halo = (await block.getByTestId('weather-moon-halo').boundingBox())!;
-          expect(Math.abs(halo.x + halo.width / 2 - (disc.x + disc.width / 2))).toBeLessThan(2);
-          expect(Math.abs(halo.y + halo.height / 2 - (disc.y + disc.height / 2))).toBeLessThan(2);
+          // One reading of the header in the page, retried: separate boundingBox() calls return
+          // null when the document is swapped between them (a dev-server reload under load).
+          await expect(async () => {
+            const boxes = await block.evaluate((el) => {
+              const box = (node: Element | null) => {
+                const { x, y, width, height } = node!.getBoundingClientRect();
+                return { x, y, width, height };
+              };
+              return {
+                disc: box(el.querySelector('[data-testid="weather-moon"]')),
+                halo: box(el.querySelector('[data-testid="weather-moon-halo"]')),
+                strip: box(el.querySelector('[data-testid="weather-hourly"]')),
+                glass: Array.from(el.querySelectorAll('.wx-hero-summary,.wx-hw'), box),
+              };
+            });
+            const { disc, halo, strip } = boxes;
+            expect(disc.width, `${state} ${width}: Měsíc má rozměr`).toBeGreaterThan(0);
+            expect(halo.width, `${state} ${width}: svit má rozměr`).toBeGreaterThan(0);
+            // The disc stays in the header, above the hourly strip.
+            expect(disc.y + disc.height).toBeLessThan(strip.y);
+            // No glass panel covers the disc (r1: the full moon hid behind the summary).
+            for (const g of boxes.glass) {
+              const apart =
+                disc.x + disc.width <= g.x ||
+                g.x + g.width <= disc.x ||
+                disc.y + disc.height <= g.y ||
+                g.y + g.height <= disc.y;
+              expect(apart, `${state} ${width}: Měsíc pod sklem`).toBe(true);
+            }
+            // The sky's moonlight is centred on the disc at every width (r2: it aimed elsewhere).
+            expect(Math.abs(halo.x + halo.width / 2 - (disc.x + disc.width / 2))).toBeLessThan(2);
+            expect(Math.abs(halo.y + halo.height / 2 - (disc.y + disc.height / 2))).toBeLessThan(2);
+          }).toPass({ timeout: 15_000 });
           // The halo grows with the lit fraction.
           expect(await moon.evaluate((el) => el.style.getPropertyValue('--wx-moon-glow'))).toBe(
             `${Math.round(10 + lit * 30)}px`,

@@ -1,4 +1,4 @@
-import { GLASS, INK } from './skyGlass.js';
+import { CARD_INK, GLASS, INK } from './skyGlass.js';
 import { lightSkyPhotoCss } from './skyPhoto.js';
 
 /** Keep text and icons together whenever the displayed sky needs dark ink. */
@@ -34,6 +34,18 @@ const MAP_VARS = {
 const scrim = ({ rgb, alpha }: { rgb: string; alpha: string }) =>
   `rgb(${rgb.split(',').join(' ')} / ${alpha})`;
 const SHADE = `linear-gradient(${scrim(GLASS.shade)},${scrim(GLASS.shade)})`;
+/** Custom property declarations `--<prefix>-<name>:<value>` for a rule body. */
+const vars = (prefix: string, tokens: Record<string, string>) =>
+  Object.entries(tokens)
+    .map(([name, value]) => `--${prefix}-${name}:${value}`)
+    .join(';');
+/** Rules for a page in the given theme, including `system` resolved by the device. */
+const onPage = (theme: 'dark' | 'light', rules: (scope: string) => string) =>
+  `${rules(`[data-theme='${theme}']`)}
+@media (prefers-color-scheme:${theme}){${rules("[data-theme='system']")}}`;
+/** The page sky of a module that leads the page, outside the kiosk (which has no frame). */
+const LEADING_SKY = ":not([data-kiosk='true']) main>.wx:first-child>.wx-page-sky";
+const FOG_CARDS = `${vars('hb', CARD_INK.fog)};${vars('wx', CARD_INK.fogModule)}`;
 /** How long a changed scene takes to ease in; at most 600 ms (#256). */
 const SKY_FADE = '500ms var(--hb-ease-out,ease-out)';
 
@@ -277,8 +289,19 @@ export const weatherStyles = `
 .wx-details{position:relative;margin-top:calc(-1 * var(--wx-tail));padding:0 16px 16px;color:var(--hb-t1)}
 /* The details take the theme of the sky's ink (skyInk). Rules keyed on the page theme
    above would otherwise reach into the nested one. */
-.wx-details[data-theme='dark']{${THEME_VARS.dark}}
+.wx-details[data-theme='dark']{${THEME_VARS.dark};${vars('hb', CARD_INK.dark)}}
 .wx-details[data-theme='light']{${THEME_VARS.light}}
+${onPage(
+  'dark',
+  (page) => `
+${page} .wx-details:not([data-theme]){${vars('hb', CARD_INK.dark)}}
+/* Daytime fog on the dark page: the cards continue the silver pane of the forecast. */
+${page} .wx-page-sky[data-wx-bright][data-sky$='-fog']~.wx-details{${FOG_CARDS}}
+${page}${LEADING_SKY}[data-wx-ink='light']{inset:calc(-1 * var(--hb-sp-4,16px));border-radius:0}`,
+)}
+/* A sky whose ink opposes the page theme takes the frame around the module too (the shell's
+   padding), so a dark sky is not a dark card on a light page. The top bar stays the shell's. */
+${onPage('light', (page) => `${page}${LEADING_SKY}[data-wx-ink='dark']{inset:calc(-1 * var(--hb-sp-4,16px));border-radius:0}`)}
 .wx-details[data-theme='dark'] .wx-rv-map{${MAP_VARS.dark}}
 .wx-details[data-theme='dark'] .wx-rv-urban{fill:color-mix(in srgb,var(--hb-t1) 7%,transparent)}
 .wx-details[data-theme='dark'] .wx-rv-mway{stroke:var(--hb-t2);opacity:.22}

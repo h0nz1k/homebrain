@@ -34,6 +34,35 @@ export const INK = {
 } as const;
 
 /**
+ * Detail-card tokens that differ from the theme sheet under a sky that sets its own ink. They hold
+ * only the overrides; every other token of the nested theme comes from `@homebrain/ui`.
+ */
+export const CARD_INK = {
+  /** Dark cards let the sky through, so their secondary and tertiary text is a step lighter. */
+  dark: { t2: '#bcc4cf', t3: '#a7b0bd' },
+  /**
+   * Daytime fog on the dark page: the cards are the same silver pane as the forecast instead of
+   * white sheets on it, under darker ink and accents of the light theme.
+   */
+  fog: {
+    s1: '#d3dce0',
+    s2: '#c5cfd5',
+    s3: '#bcc7cd',
+    b1: '#b1bdc4',
+    b2: '#a2afb7',
+    t2: '#2c3643',
+    t3: '#394350',
+    ac: '#1a49b8',
+    ok: '#035440',
+    warn: '#7d3a05',
+    crit: '#a51616',
+    'weather-rain': '#0a528f',
+  },
+  /** Module inks on the silver fog cards (rain values, the best model). */
+  fogModule: { 'rain-ink': '#0b4f8a', 'best-ink': '#7a3d02' },
+} as const;
+
+/**
  * Theme the detail cards take from the sky, so their ink matches the forecast above them: a sky
  * that is dark on every page (night, twilight, daytime rain and storm) gives 'dark', the silver
  * daytime fog gives 'light'. Other daytime skies follow the page theme and return undefined, as

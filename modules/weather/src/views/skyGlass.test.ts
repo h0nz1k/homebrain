@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import type { Condition } from '../contract.js';
 import { skyScene } from './sky.js';
-import { GLASS, INK, skyInk } from './skyGlass.js';
+import { CARD_INK, GLASS, INK, skyInk } from './skyGlass.js';
 import { weatherStyles } from './weatherStyles.js';
 
 type Rgb = [number, number, number];
@@ -111,8 +111,22 @@ function painted(condition: Condition, at: Date, theme: 'dark' | 'light') {
     forecast: [top, bottom, over(glow, top), over(glow, bottom)].map(through),
     // The page continues from the bottom stop towards the middle of the palette.
     page: [bottom, mix(top, bottom)].map(through),
-    cards: themeTokens(skyInk(scene) ?? theme),
+    cards: cardTokens(skyInk(scene) ?? theme, theme === 'dark' && fog),
   };
+}
+
+/** Tokens of the detail cards: the nested theme with the overrides the stylesheet lays on it. */
+function cardTokens(cards: 'dark' | 'light', silver: boolean) {
+  const { surface, ink } = themeTokens(cards);
+  const rgb = (color: string) => parse(color).rgb;
+  if (silver)
+    return {
+      surface: rgb(CARD_INK.fog.s1),
+      ink: [ink[0]!, rgb(CARD_INK.fog.t2), rgb(CARD_INK.fog.t3)],
+    };
+  if (cards === 'dark')
+    return { surface, ink: [ink[0]!, rgb(CARD_INK.dark.t2), rgb(CARD_INK.dark.t3)] };
+  return { surface, ink };
 }
 
 describe('sklo nad oblohou stránky (#256)', () => {
@@ -138,6 +152,13 @@ describe('sklo nad oblohou stránky (#256)', () => {
       const card = over({ rgb: cards.surface, alpha: share }, background);
       for (const color of cards.ink)
         expect(contrast(color, card), `karta ${color} na ${card}`).toBeGreaterThanOrEqual(4.5);
+      // The silver fog cards carry their own accents; they have to hold on the pane as well.
+      if (theme === 'dark' && name === 'day-fog')
+        for (const color of [
+          ...(['ac', 'ok', 'warn', 'crit', 'weather-rain'] as const).map((k) => CARD_INK.fog[k]),
+          ...Object.values(CARD_INK.fogModule),
+        ])
+          expect(contrast(parse(color).rgb, card), `akcent ${color}`).toBeGreaterThanOrEqual(4.5);
     }
   });
 
@@ -158,6 +179,8 @@ describe('sklo nad oblohou stránky (#256)', () => {
     expect(weatherStyles).toContain(`--wx-scrim-rgb:${GLASS.dark.rgb}`);
     expect(weatherStyles).toContain(`--wx-opacity:${GLASS.light.alpha}`);
     expect(weatherStyles).toContain(`color-mix(in srgb,var(--hb-s1) ${GLASS.card},transparent)`);
+    expect(weatherStyles).toContain(`--hb-t3:${CARD_INK.dark.t3}`);
+    expect(weatherStyles).toContain(`--hb-s1:${CARD_INK.fog.s1}`);
     const fade = weatherStyles.match(/transition:--sky-a (\d+)ms/);
     expect(Number(fade?.[1])).toBeGreaterThan(0);
     expect(Number(fade?.[1])).toBeLessThanOrEqual(600);
