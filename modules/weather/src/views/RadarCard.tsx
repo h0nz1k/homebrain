@@ -420,10 +420,13 @@ export function RadarCard({
     if (!el || typeof getComputedStyle === 'undefined') return;
     const read = () => setLight(getComputedStyle(el).colorScheme === 'light');
     const t = setTimeout(read, 0);
-    const shell = el.closest('[data-theme]');
+    // Watch from the outermost theme boundary down: the detail cards may sit in a nested theme
+    // that comes and goes with the sky (#256).
+    let shell = el.closest('[data-theme]');
+    for (let up = shell; up; up = up.parentElement?.closest('[data-theme]') ?? null) shell = up;
     const mo =
       typeof MutationObserver === 'undefined' || !shell ? null : new MutationObserver(read);
-    mo?.observe(shell!, { attributes: true, attributeFilter: ['data-theme'] });
+    mo?.observe(shell!, { attributes: true, attributeFilter: ['data-theme'], subtree: true });
     const mq =
       typeof window.matchMedia === 'function'
         ? window.matchMedia('(prefers-color-scheme: dark)')

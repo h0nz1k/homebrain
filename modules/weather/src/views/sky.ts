@@ -1,4 +1,4 @@
-import type { Condition, DailyPoint, WeatherSnapshot } from '../contract.js';
+import type { Condition, DailyPoint, Nowcast, WeatherSnapshot } from '../contract.js';
 
 /**
  * Shared forecast sky (#64): a soft day gradient picked by weather condition and sun elevation.
@@ -553,7 +553,11 @@ export function conditionSentence(d: WeatherSnapshot, night: boolean): string {
   const n = d.nowcast;
   const intensity = INTENSITY_CS[n.intensity ?? ''] ?? '';
   if (n.status === 'soon' && n.eta_min != null)
-    parts.push(`${intensity ? `${intensity} déšť` : 'Déšť'} za\u00a0~${n.eta_min}\u00a0min`);
+    parts.push(
+      `${intensity ? `${intensity} déšť` : 'Déšť'} ${
+        n.eta_min <= NOWCAST_NOW_MIN ? 'právě začíná' : `za\u00a0~${n.eta_min}\u00a0min`
+      }`,
+    );
   else if (n.status === 'stopping' && n.end_min != null)
     parts.push(`Déšť ustane za ~${n.end_min} min`);
   else if (n.status === 'raining' && c.condition !== 'rain' && c.condition !== 'heavy_rain')
@@ -584,6 +588,27 @@ const INTENSITY_CS: Record<string, string> = {
   very_heavy: 'Velmi silný',
   extreme: 'Extrémní',
 };
+
+/** An arrival this close (minutes) reads as "now": the radar already sees rain over the house. */
+const NOWCAST_NOW_MIN = 2;
+
+/**
+ * Rain the nowcast (station gauge, radar, minute model) reports within the next hour, worded as
+ * the lead of a longer sentence: "Teď slabý déšť" while it rains or is just arriving, "Slabý déšť
+ * za ~20 min" when it is on its way. Null when the nowcast is dry, unknown or further than
+ * 60 minutes away. It says nothing about amounts; the hourly models own those.
+ */
+export function nowcastRainLead(n: Pick<Nowcast, 'status' | 'eta_min' | 'intensity'>) {
+  const intensity = INTENSITY_CS[n.intensity ?? ''] ?? '';
+  const now =
+    n.status === 'raining' ||
+    n.status === 'stopping' ||
+    (n.status === 'soon' && n.eta_min != null && n.eta_min <= NOWCAST_NOW_MIN);
+  if (now) return `Teď ${intensity ? `${intensity.toLowerCase()} ` : ''}déšť`;
+  if (n.status === 'soon' && n.eta_min != null && n.eta_min <= 60)
+    return `${intensity ? `${intensity} déšť` : 'Déšť'} za\u00a0~${n.eta_min}\u00a0min`;
+  return null;
+}
 
 /** HomeBrain targets Czechia: day boundaries are always Prague's, never the browser's. */
 export const WX_TZ = 'Europe/Prague';

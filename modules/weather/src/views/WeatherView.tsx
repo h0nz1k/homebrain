@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useInsertionEffect, useMemo, useRef, useState } from 'react';
 import type {
   CSSProperties,
   KeyboardEvent as RKeyboardEvent,
@@ -18,9 +18,10 @@ import type {
   WeatherSnapshot,
 } from '../contract.js';
 import { weatherStyles } from './weatherStyles.js';
+import { registerSkyColors, skyInk } from './skyGlass.js';
 import { Card, Cell, cap, nf, signed } from './parts.js';
 import { HourIcon } from './HourIcon.js';
-import { hourlySky, skyGradient } from './hourlySky.js';
+import { currentFeelsLike } from './feelsLike.js';
 import { HourlyChart } from './HourlyChart.js';
 import {
   hourlyColumnTime,
@@ -485,8 +486,9 @@ function WarningsPanel({ d }: { d: WeatherSnapshot }) {
 }
 
 /**
- * Base colours for the single sky behind all three forecast sections. The light variants fall
- * back to the dark palette, including when a picked hour changes the scene (#228).
+ * Base colours for the single sky behind the whole page. The light variants fall back to the
+ * dark palette, including when a picked hour changes the scene (#228). The colours are registered
+ * custom properties (`registerSkyColors`), so a changed scene eases in instead of snapping.
  */
 function skyVars(scene: SkyScene): CSSProperties {
   return {
@@ -565,14 +567,20 @@ function WeatherHero({
   scene,
   observed,
   moment,
+  feelsLike,
 }: {
   d: WeatherSnapshot;
   /** The sky drawn behind the hero (possibly a picked moment); it decides the ink. */
   scene: SkyScene;
   /** The sky now: measured values, the icon and the sentence always belong to it. */
   observed: SkyScene;
-  /** Only the sky follows this label. The reset action belongs to the hourly header. */
+  /**
+   * Caption of a previewed moment ("dnes 19:00"), null for now – then no caption is drawn. Only
+   * the sky follows it; the reset action belongs to the hourly header.
+   */
   moment: string | null;
+  /** The apparent temperature now, the same value the "Teď" row of the strip shows. */
+  feelsLike: number | null;
 }) {
   const t = d.current.t2m;
   const trend = d.station.derived.temp_trend_c_h;
@@ -626,7 +634,7 @@ function WeatherHero({
           </p>
           <ul className="wx-hero-meta">
             <li>
-              Pocitově <b>{nf(d.current.feels_like)}°</b>
+              Pocitově <b data-testid="weather-feels-like">{nf(feelsLike)}°</b>
             </li>
             {range.min != null && range.max != null && (
               <li>
@@ -644,9 +652,11 @@ function WeatherHero({
             <span>
               Mix {nModels} modelů · aktualizace {age(fc?.age_s)}
             </span>
-            <span className="wx-sky-moment" data-testid="weather-sky-moment">
-              Obloha: <b>{moment ?? 'teď'}</b>
-            </span>
+            {moment && (
+              <span className="wx-sky-moment" data-testid="weather-sky-moment">
+                Náhled oblohy: <b>{moment}</b>
+              </span>
+            )}
           </p>
         </div>
       </div>
@@ -1476,27 +1486,34 @@ function ScoreCard({ d }: { d: WeatherSnapshot }) {
   );
 }
 
-/** Interactive hourly forecast. Match the current icon and label to the observation while retaining hourly totals. */
+/**
+ * Interactive hourly forecast on the neutral glass of the page sky (#256): the strip paints no
+ * sky of its own. Day and night show only in the icons and in the sunrise and sunset markers.
+ * Match the current icon and label to the observation while retaining hourly totals.
+ */
 function MeteogramCard({
   hours,
   currentSky,
-  shownSky,
   now,
   date,
   picked,
   setPicked,
   onNow,
+  nowcast,
+  feelsNow,
 }: {
   hours: BlendPoint[];
   currentSky: SkyScene;
-  /** The header sky; columns that look like it stay transparent. */
-  shownSky: SkyScene;
   now: number;
   date: string | null;
-  /** The picked hour lives in the view, because the header sky follows it (#228). */
+  /** The picked hour lives in the view, because the page sky follows it (#228). */
   picked: string | undefined;
   setPicked: (t: string | undefined) => void;
   onNow: () => void;
+  /** Rain the nowcast sees within the hour; only the strip that starts now gets it. */
+  nowcast: WeatherSnapshot['nowcast'] | null;
+  /** Apparent temperature now, shared with the hero. */
+  feelsNow: number | null;
 }) {
   const scroller = useRef<HTMLDivElement>(null);
   const buttons = useRef(new Map<string, HTMLButtonElement>());
@@ -1514,10 +1531,6 @@ function MeteogramCard({
         ? []
         : sunEvents(Date.parse(hours[0]!.t) - 1_800_000, Date.parse(hours.at(-1)!.t) + 1_800_000),
     [hours],
-  );
-  const stops = useMemo(
-    () => hourlySky(hours, now, currentSky, sun, shownSky),
-    [hours, now, currentSky, sun, shownSky],
   );
   const updateEdges = (el: HTMLDivElement) => {
     const start = el.scrollLeft < 2;
@@ -1572,7 +1585,7 @@ function MeteogramCard({
     buttons.current.get(hour.t)?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
   };
   const dateTitle = date && hourlyDayTitle(date);
-  const precipSummary = hourlySummary(hours);
+  const precipSummary = hourlySummary(hours, nowcast);
   return (
     <Card
       title={dateTitle ? `Po hodinách · ${dateTitle}` : 'Po hodinách · příštích 24 h'}
@@ -1634,16 +1647,6 @@ function MeteogramCard({
                 className="wx-hour-track"
                 style={{ '--wx-hour-count': hours.length } as CSSProperties}
               >
-                <div
-                  className="wx-hour-sky"
-                  aria-hidden="true"
-                  style={
-                    {
-                      '--wx-hours-light': skyGradient(stops, 'light'),
-                      '--wx-hours-dark': skyGradient(stops, 'dark'),
-                    } as CSSProperties
-                  }
-                />
                 <HourlyChart
                   hours={hours}
                   nights={nights}
@@ -1652,10 +1655,11 @@ function MeteogramCard({
                   sun={sun}
                 />
                 {hours.map((hour, i) => {
-                  const { scene } = stops[i]!;
                   const time = Date.parse(hour.t);
                   const previous = i === 0 ? undefined : Date.parse(hours[i - 1]!.t);
                   const current = isCurrentHour(time, now);
+                  // The current column shows the observation, like the hero above it.
+                  const scene = current ? currentSky : skyScene(hour.condition, new Date(time));
                   const probability = hour.pop == null ? null : nf(hour.pop * 100, 0);
                   const showProbability = wet(hour);
                   return (
@@ -1702,7 +1706,7 @@ function MeteogramCard({
               </div>
             </div>
           </div>
-          <HourlyDetail hour={active} now={now} />
+          <HourlyDetail hour={active} now={now} feelsNow={feelsNow} />
         </>
       ) : (
         <p className="wx-empty">Předpověď není k dispozici.</p>
@@ -1734,10 +1738,20 @@ const GLYPH_ARROW = 'M8 13V3.5M4.4 7 8 3.4 11.6 7';
  * Detail row of the selected hour in three fixed slots (temperature with the apparent one, wind,
  * precipitation), so nothing jumps while the selection moves. Values are whole numbers; unknown
  * ones say so instead of showing a zero. The condition wording stays in the tile's accessible
- * name; only snow is named here, because its amount reads differently from rain.
+ * name; only snow is named here, because its amount reads differently from rain. The current hour
+ * takes the apparent temperature of the hero (`feelsNow`), later hours their own forecast.
  */
-function HourlyDetail({ hour, now }: { hour: BlendPoint; now: number }) {
-  const feels = hourlyFeelsLike(hour);
+function HourlyDetail({
+  hour,
+  now,
+  feelsNow,
+}: {
+  hour: BlendPoint;
+  now: number;
+  feelsNow: number | null;
+}) {
+  const feels =
+    feelsNow != null && isCurrentHour(Date.parse(hour.t), now) ? feelsNow : hourlyFeelsLike(hour);
   const showFeels =
     hour.t2m != null && feels != null && hourlyDegrees(feels) !== hourlyDegrees(hour.t2m);
   const gusty = hour.wind != null && hour.gust != null && hour.gust > hour.wind + 1.4;
@@ -1795,7 +1809,11 @@ function HourlyDetail({ hour, now }: { hour: BlendPoint; now: number }) {
   );
 }
 
-/** Daily forecast links only the dates covered by the hourly model blend. */
+/**
+ * Daily forecast links only the dates covered by the hourly model blend. "Dnes" stands for the
+ * default strip of the next 24 hours and is the pressed day whenever that strip is shown; any
+ * other day opens its own 0–23 h.
+ */
 function DailyCard({
   d,
   hourlyDates,
@@ -1804,6 +1822,7 @@ function DailyCard({
 }: {
   d: WeatherSnapshot;
   hourlyDates: Set<string>;
+  /** The picked later day, or null while the strip shows the next 24 hours. */
   selectedDate: string | null;
   onDay: (date: string) => void;
 }) {
@@ -1821,7 +1840,7 @@ function DailyCard({
     <Card
       embedded
       title="10 dní"
-      right={<span className="wx-cs">Min–max · světlé pásmo ukazuje rozptyl modelů</span>}
+      right={<span className="wx-cs">Min–max · světlejší úsek = rozptyl modelů</span>}
       className="wx-daily"
       testId="weather-10d"
     >
@@ -1835,7 +1854,7 @@ function DailyCard({
                 <button
                   type="button"
                   className="wx-day-n wx-day-button"
-                  aria-pressed={x.date === selectedDate}
+                  aria-pressed={x.date === (selectedDate ?? today)}
                   aria-label={`${name(x)} ${dayMonth.format(new Date(`${x.date}T12:00:00`))} po hodinách`}
                   onClick={() => onDay(x.date)}
                 >
@@ -1930,6 +1949,8 @@ function SourcesCard({ d }: { d: WeatherSnapshot }) {
 /** Render weather snapshots from the configured adapter and coordinate the daily and hourly views. */
 export default function WeatherView({ connection }: Partial<ModuleViewProps>) {
   const adapter = useMemo(() => getWeatherAdapter(connection), [connection]);
+  // Before the first sky is painted, so even the first change of scene eases.
+  useInsertionEffect(registerSkyColors, []);
   const [state, setState] = useState<WeatherState>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
@@ -2010,15 +2031,22 @@ export default function WeatherView({ connection }: Partial<ModuleViewProps>) {
       .filter((time) => time >= now || isCurrentHour(time, now))
       .map(pragueDate),
   );
-  const date = selectedDate && hourlyDates.has(selectedDate) ? selectedDate : null;
+  // "Dnes" is the default strip of the next 24 hours, never the short rest of the day (#256).
+  const date =
+    selectedDate && selectedDate !== pragueDate(now) && hourlyDates.has(selectedDate)
+      ? selectedDate
+      : null;
   const hours = hourlyWindow(d.hourly, now, date);
   // Measured values always belong to `observed`; the sky behind them follows the picked moment.
   const observed = skyScene(d.current.condition, new Date(now));
   const moment = skyMoment(hours, now, date, picked);
   const scene = moment ? skyScene(moment.condition, new Date(moment.time)) : observed;
+  const sky = `${scene.phase}-${scene.group}`;
+  const feelsLike = currentFeelsLike(d);
   const pickDay = (day: string | null) => {
     setPicked(undefined);
     setSelectedDate(day);
+    if (!day) forecast.current?.querySelector('.wx-hour-scroll')?.scrollTo?.({ left: 0 });
   };
   const returnToNow = () => {
     pickDay(null);
@@ -2031,12 +2059,22 @@ export default function WeatherView({ connection }: Partial<ModuleViewProps>) {
     });
   };
   return (
-    <div className="wx" data-testid="weather" style={skyVars(scene)}>
+    // Keyed apart from the loading shell, so the first sky appears at once instead of fading in.
+    <div key="ready" className="wx" data-testid="weather" style={skyVars(scene)}>
       <style>{weatherStyles}</style>
+      {/* The one sky of the page (#256): it continues below the forecast, under the detail cards. */}
+      <div
+        className="wx-page-sky"
+        data-sky={sky}
+        data-wx-bright={scene.light ? 'true' : undefined}
+        data-wx-ink={skyInk(scene)}
+        data-testid="weather-page-sky"
+        aria-hidden="true"
+      />
       <section
         ref={forecast}
         className="wx-forecast"
-        data-sky={`${scene.phase}-${scene.group}`}
+        data-sky={sky}
         data-wx-bright={scene.light ? 'true' : undefined}
         data-wx-moment={moment ? 'picked' : 'now'}
         data-wx-moon={scene.moon ? 'true' : undefined}
@@ -2044,7 +2082,7 @@ export default function WeatherView({ connection }: Partial<ModuleViewProps>) {
         aria-label="Teď a dál"
       >
         {/* Remounted per scene so a changed photo fades in instead of snapping (#228). */}
-        <div key={`${scene.phase}-${scene.group}`} className="wx-sky" aria-hidden="true">
+        <div key={sky} className="wx-sky" aria-hidden="true">
           <div className="wx-glass" />
         </div>
         <SkyMoonDisc moon={scene.moon} />
@@ -2053,33 +2091,42 @@ export default function WeatherView({ connection }: Partial<ModuleViewProps>) {
           scene={scene}
           observed={observed}
           moment={moment && skyMomentLabel(moment.time, now)}
+          feelsLike={feelsLike}
         />
         <MeteogramCard
           key={date ?? 'now'}
           currentSky={observed}
-          shownSky={scene}
           hours={hours}
           now={now}
           date={date}
           picked={picked}
           setPicked={setPicked}
           onNow={returnToNow}
+          nowcast={date ? null : d.nowcast}
+          feelsNow={feelsLike}
         />
-        <DailyCard d={d} hourlyDates={hourlyDates} selectedDate={date} onDay={pickDay} />
+        <DailyCard
+          d={d}
+          hourlyDates={hourlyDates}
+          selectedDate={date}
+          onDay={(day) => pickDay(day === pragueDate(now) ? null : day)}
+        />
       </section>
-      <h2 className="wx-details-title">Podrobnosti</h2>
-      <div className="wx-grid">
-        <StationCard d={d} now={now} />
-        <RadarCard d={d} now={now} radarImage={adapter?.radarImage} />
-        <ScoreCard d={d} />
-        <ModelsCard d={d} now={now} />
-        {adapter?.history && (
-          <>
-            <YesterdayTodayCard hist={hist} d={d} />
-            <HistoryCard hist={hist} now={now} />
-          </>
-        )}
-        <SourcesCard d={d} />
+      <div className="wx-details" data-theme={skyInk(scene)}>
+        <h2 className="wx-details-title">Podrobnosti</h2>
+        <div className="wx-grid">
+          <StationCard d={d} now={now} />
+          <RadarCard d={d} now={now} radarImage={adapter?.radarImage} />
+          <ScoreCard d={d} />
+          <ModelsCard d={d} now={now} />
+          {adapter?.history && (
+            <>
+              <YesterdayTodayCard hist={hist} d={d} />
+              <HistoryCard hist={hist} now={now} />
+            </>
+          )}
+          <SourcesCard d={d} />
+        </div>
       </div>
     </div>
   );

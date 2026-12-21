@@ -177,12 +177,18 @@ describe('diffuse daylight', () => {
     expect(weatherStyles).toContain('background-image:var(--wx-veil),');
   });
 
-  it('draws the light fog strata on the glass and the edge on the card, outside the sky mask', () => {
+  it('draws the light fog strata on the glass and the edge on the page sky, outside the sky mask', () => {
     const fog = "[data-theme='light'] .wx-forecast[data-wx-bright][data-sky$='-fog']";
-    const rule = (selector: string) => weatherStyles.split(`${fog}${selector}{`)[1]?.split('}')[0];
-    expect(rule(' .wx-glass::before')).toMatch(/repeating-linear-gradient\(.+mask-image:/s);
-    expect(rule('::after')).toContain('box-shadow:inset 0 0 0 1px');
-    expect(rule(' .wx-glass')).not.toContain('box-shadow');
+    const page = "[data-theme='light'] .wx-page-sky[data-wx-bright][data-sky$='-fog']";
+    const rule = (selector: string) => weatherStyles.split(`${selector}{`)[1]?.split('}')[0];
+    expect(rule(`${fog} .wx-glass::before`)).toMatch(/repeating-linear-gradient\(.+mask-image:/s);
+    // The pane runs to the end of the module (#256), so its edge belongs to the page sky.
+    expect(rule(page)).toContain('box-shadow:inset 0 0 0 1px');
+    expect(rule(`${fog} .wx-glass`)).not.toContain('box-shadow');
+    // The forecast covers that edge, so it repeats it on the top and sides and stays open below.
+    expect(rule(`${fog}::after`)).toMatch(
+      /box-shadow:inset 1px 0 0 [^,]+,inset -1px 0 0 [^,]+,inset 0 1px 0 [^,]+$/,
+    );
     expect(weatherStyles).not.toMatch(/-fog'\] \.wx-sky::before\{[^}]*repeating/);
   });
 
@@ -245,6 +251,15 @@ describe('conditionSentence', () => {
     expect(s).not.toMatch(/light|moderate|heavy/);
     expect(s.endsWith('.')).toBe(true);
     expect(s).not.toContain('..');
+  });
+  it('says rain is just starting instead of "za ~0 min"', () => {
+    const d = buildMockSnapshot('default');
+    Object.assign(d.nowcast, { status: 'soon', eta_min: 0, intensity: 'light' });
+    const s = conditionSentence(d, false);
+    expect(s).toContain('Slabý déšť právě začíná');
+    expect(s).not.toMatch(/~0|za\u00a0~/);
+    d.nowcast.eta_min = 3;
+    expect(conditionSentence(d, false)).toContain('Slabý déšť za\u00a0~3\u00a0min');
   });
   it('names the upcoming Prague storm hour, never a past storm or the late-night low as daytime', () => {
     const d = buildMockSnapshot('calm', '2026-07-15T12:05:00Z');

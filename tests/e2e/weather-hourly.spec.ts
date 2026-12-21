@@ -155,7 +155,9 @@ const distance = (a: number[], b: number[]) => Math.max(...a.map((v, i) => Math.
 
 for (const theme of ['light', 'dark']) {
   test(`Hodinová předpověď v motivu ${theme}`, async ({ page }, testInfo) => {
-    test.setTimeout(90_000);
+    // The phone project walks two viewports and the frost day: about 50 s alone, three times the
+    // tablet's share, and past 90 s when the machine runs other suites alongside.
+    test.setTimeout(testInfo.project.name === 'mobile-s21' ? 240_000 : 90_000);
     const layouts: Record<string, { width: number; height: number }[]> = {
       'mobile-s21': [
         { width: 360, height: 800 },
@@ -197,8 +199,9 @@ for (const theme of ['light', 'dark']) {
       expect(
         parseFloat(await title.evaluate((el) => getComputedStyle(el).letterSpacing)),
       ).toBeGreaterThan(1);
+      // Two spells separated by a dry afternoon, one on each date.
       await expect(card.getByTestId('weather-hour-summary')).toHaveText(
-        /^(Déšť|Silný déšť|Přeháňky)\s\d{1,2}–\d{1,2}\sh\s· celkem\s17,6\smm$/,
+        'Déšť dnes i zítra · celkem 17,6 mm',
       );
       // The detail row has three slots with a glyph each: whole degrees with the apparent
       // temperature, whole metres per second, and the amount or "bez srážek".
@@ -326,8 +329,6 @@ for (const theme of ['light', 'dark']) {
         const chart = el.querySelector('.wx-hour-chart')!;
         const plot = chart.getBoundingClientRect();
         const cols = Array.from(el.querySelectorAll('button'));
-        const tint = el.querySelector('.wx-hour-sky')!;
-        const sky = tint.getBoundingClientRect();
         const center = (col: Element) => {
           const box = col.getBoundingClientRect();
           return box.left + box.width / 2;
@@ -357,37 +358,28 @@ for (const theme of ['light', 'dark']) {
         });
         return {
           groups: cols.map((col) => col.getAttribute('data-sky')),
-          gradient: getComputedStyle(tint).backgroundImage,
-          mask: getComputedStyle(tint).maskImage,
-          behind: Boolean(tint.compareDocumentPosition(chart) & Node.DOCUMENT_POSITION_FOLLOWING),
-          skyBottom: sky.bottom,
-          covers:
-            Math.abs(sky.top - cols[0]!.getBoundingClientRect().top) < 1 &&
-            Math.abs(sky.bottom - plot.bottom) < 1 &&
-            Math.abs(sky.left - plot.left) < 1 &&
-            Math.abs(sky.right - plot.right) < 1,
+          // The strip paints no sky of its own (#256): no wash layer, no column backgrounds.
+          washes: el.querySelectorAll('.wx-hour-sky').length,
+          painted: cols.filter(
+            (col) => getComputedStyle(col).backgroundColor !== 'rgba(0, 0, 0, 0)',
+          ).length,
           labels,
           lines: el.querySelectorAll('.wx-hour-sun').length,
           nights: cols.map((col) => col.hasAttribute('data-wx-night')),
           firstMoon: cols.findIndex((col) => col.querySelector('.wx-hi--night')),
           firstAfterDusk: cols.findIndex((col) => center(col) >= edges[0]!),
-          // Above the 10 px ramp that ends the wash on the plot boundary.
           day: { x: center(cols[4]!), y: plot.bottom - 16 },
           night: { x: center(cols[10]!), y: plot.bottom - 16 },
         };
       });
-      expect(night.covers).toBe(true);
-      // The night tint must cover the plot but stop before the selected hour's detail.
-      expect(night.skyBottom).toBeLessThanOrEqual((await detail.boundingBox())!.y);
+      expect(night.washes).toBe(0);
+      expect(night.painted).toBe(0);
       await expect(scroll).toHaveCSS('overflow-y', 'hidden');
-      expect(night.behind).toBe(true);
       expect(night.groups).toContain(
         await page.getByTestId('weather-hero').getAttribute('data-sky'),
       );
       for (const phase of ['day', 'twilight', 'night'])
         expect(night.groups.some((g) => g!.startsWith(phase + '-'))).toBe(true);
-      expect(night.mask).toMatch(/^linear-gradient/);
-      expect(night.gradient).toMatch(/^linear-gradient\(90deg/);
       // Sunset and sunrise of the mock day (31. 10., centre of Czechia) with their clock times,
       // each on its marker and on the real minute, not on a whole hour.
       expect(night.labels.map(({ text }) => text)).toEqual(['16:37', '6:46']);
@@ -410,13 +402,8 @@ for (const theme of ['light', 'dark']) {
         const hide = await page.addStyleTag({ content: '.wx-hour-chart{visibility:hidden}' });
         const [day, dark] = await pixels(page, [night.day, night.night]);
         await hide.evaluate((el) => el.parentNode!.removeChild(el));
-        if (theme === 'dark') expect(lightness(day!) - lightness(dark!)).toBeGreaterThan(5);
-        else {
-          // The light page caps the night wash at ≈ 30 % (r4), so it no longer has to be darker
-          // than a rainy day hour. It stays clearly different and blue.
-          expect(distance(day!, dark!)).toBeGreaterThan(12);
-          expect(dark![2]! - dark![0]!).toBeGreaterThan(15);
-        }
+        // Day and night columns lie on the same neutral pane: no band, no vertical edge (#256).
+        expect(Math.abs(lightness(day!) - lightness(dark!))).toBeLessThan(6);
         const ink = await card.evaluate((el) => {
           const style = (selector: string) => getComputedStyle(el.querySelector(selector)!);
           return {
@@ -474,7 +461,7 @@ for (const theme of ['light', 'dark']) {
           await screenshot(page, `mobil-start-${theme}`);
         }
         const referenceDot = card.locator('.wx-hour-dot').nth(6);
-        const skyLayer = card.locator('.wx-hour-sky');
+        const skyLayer = card.locator('.wx-hour-chart');
         const initialX = (await skyLayer.boundingBox())!.x;
         const initialY = await referenceDot.evaluate((el) => el.getBoundingClientRect().y);
         await scroll.evaluate((el, step) => el.scrollTo({ left: 3.2 * step }), layout.step);
@@ -569,17 +556,29 @@ for (const theme of ['light', 'dark']) {
       await expect(day).toBeFocused();
       expect(await page.evaluate(() => scrollY)).toBe(pageTop);
       await expect(day).toHaveAttribute('aria-pressed', 'true');
-      await expect(hours).toHaveCount(14);
+      // "Dnes" is the default strip of the next 24 hours (#256), back at "Teď".
+      await expect(hours).toHaveCount(24);
+      await expect(title).toHaveText('Po hodinách · příštích 24 h');
       await expect(detail.locator('strong')).toHaveText('Teď');
+      await expect(first).toHaveAttribute('aria-pressed', 'true');
       const reset = card.locator('header').getByRole('button', { name: 'Zpět na Teď' });
+      await expect(reset).toHaveCount(0);
+      // A later day opens its own 0–23 h and offers the way back.
+      const tomorrow = page.getByTestId('weather-10d').getByRole('button').nth(1);
+      await tomorrow.click();
+      await expect(tomorrow).toHaveAttribute('aria-pressed', 'true');
+      await expect(day).toHaveAttribute('aria-pressed', 'false');
+      await expect(title).toHaveText('Po hodinách · neděle 1. 11.');
+      await expect(hours).toHaveCount(24);
       await expect(page.getByRole('button', { name: /zpět na teď/i })).toHaveCount(1);
       await reset.click();
       await expect(title).toHaveText('Po hodinách · příštích 24 h');
       await expect(first).toHaveAttribute('aria-pressed', 'true');
-      await expect(page.getByTestId('weather-sky-moment')).toHaveText('Obloha: teď');
+      await expect(page.getByTestId('weather-sky-moment')).toHaveCount(0);
       await expect(reset).toHaveCount(0);
       await expect(hours).toHaveCount(24);
-      await expect(day).toHaveAttribute('aria-pressed', 'false');
+      await expect(day).toHaveAttribute('aria-pressed', 'true');
+      await expect(tomorrow).toHaveAttribute('aria-pressed', 'false');
       await expect(first).toBeFocused();
 
       if (width === 390) {
@@ -589,6 +588,7 @@ for (const theme of ['light', 'dark']) {
           .evaluate((el) => getComputedStyle(el).fill);
         await page.goto(`/homebrain-pocasi?weather=frost&theme=${theme}`);
         await expect(card.locator('.wx-hour-peak')).toHaveText('0,5 mm');
+        await page.evaluate(() => document.fonts.ready);
         await card.scrollIntoViewIfNeeded();
         await expect(card.locator('.wx-hour-peak')).toBeInViewport({ ratio: 1 });
         await expect(card.locator('.wx-hour-zero-label')).toHaveText('0°');

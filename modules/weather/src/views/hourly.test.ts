@@ -144,8 +144,12 @@ describe('hodinový pás', () => {
 
     it('řekne kdy a kolik: přeháňky, silný déšť, sníh přecházející v déšť', () => {
       expect(plain(hourlySummary(strip('showers')))).toBe('Přeháňky 18–21 h · celkem 1,4 mm');
-      expect(plain(hourlySummary(strip('downpour')))).toBe('Silný déšť 16–2 h · celkem 32,8 mm');
-      expect(plain(hourlySummary(strip('thaw')))).toBe('Sníh, pak déšť 23–3 h · celkem 2,4 mm');
+      expect(plain(hourlySummary(strip('downpour')))).toBe(
+        'Silný déšť 16 h až zítra 2 h · celkem 32,8 mm',
+      );
+      expect(plain(hourlySummary(strip('thaw')))).toBe(
+        'Sníh, pak déšť 23 h až zítra 3 h · celkem 2,4 mm',
+      );
     });
 
     it('rozliší suchý pás, pouhou šanci a stopové srážky', () => {
@@ -159,6 +163,36 @@ describe('hodinový pás', () => {
       // A trace that rounds to 0,0 mm with a low chance is still a dry strip.
       expect(plain(hourlySummary(wetAt({ 2: 0.04 })))).toBe('Bez srážek');
       expect(plain(hourlySummary(wetAt({ 2: 0.06 })))).toBe('Srážky možné · 5 %');
+    });
+
+    it('neprotiřečí nowcastu: déšť do hodiny uvede před suchý souhrn modelů', () => {
+      const soon = (eta_min: number, intensity: string | null = 'light') =>
+        ({ status: 'soon', eta_min, intensity }) as const;
+      expect(plain(hourlySummary(dry, soon(0)))).toBe('Teď slabý déšť, pak bez srážek');
+      expect(plain(hourlySummary(dry, soon(20)))).toBe('Slabý déšť za ~20 min, pak bez srážek');
+      expect(plain(hourlySummary(dry, soon(20, null)))).toBe('Déšť za ~20 min, pak bez srážek');
+      expect(
+        plain(hourlySummary(dry, { status: 'raining', eta_min: 0, intensity: 'moderate' })),
+      ).toBe('Teď mírný déšť, pak bez srážek');
+      expect(plain(hourlySummary(dry, { status: 'stopping', eta_min: 0, intensity: null }))).toBe(
+        'Teď déšť, pak bez srážek',
+      );
+      expect(
+        plain(
+          hourlySummary(
+            dry.map((hour) => ({ ...hour, pop: 0.4 })),
+            soon(0),
+          ),
+        ),
+      ).toBe('Teď slabý déšť, pak srážky možné · 40 %');
+      // Further than an hour away, dry or unknown: the models speak alone.
+      expect(hourlySummary(dry, soon(61))).toBe('Bez srážek');
+      expect(hourlySummary(dry, { status: 'dry', eta_min: null })).toBe('Bez srážek');
+      expect(hourlySummary(dry, { status: 'unknown', eta_min: null })).toBe('Bez srážek');
+      // A strip the models already call wet keeps its own wording.
+      expect(plain(hourlySummary(strip('showers'), soon(0)))).toBe(
+        'Přeháňky 18–21 h · celkem 1,4 mm',
+      );
     });
 
     it('pojmenuje jedinou mokrou hodinu, sněžení, déšť a střídání', () => {
@@ -179,6 +213,17 @@ describe('hodinový pás', () => {
       expect(plain(hourlySummary(wetAt({ 1: 1, 2: 1 }, (i) => (i === 2 ? 'snow' : 'rain'))))).toBe(
         'Déšť, pak sníh 11–12 h · celkem 2,0 mm',
       );
+    });
+
+    it('rozliší dvě vlny srážek od souvislého deště přes půlnoc', () => {
+      const next24 = hourlyWindow(hours, now, null);
+      expect(plain(hourlySummary(next24))).toBe('Déšť dnes i zítra · celkem 17,6 mm');
+      const rain = next24.map((hour) => ({ ...hour, precip: 1, condition: 'rain' as const }));
+      expect(plain(hourlySummary(rain))).toBe('Déšť po celých 24 h · celkem 24,0 mm');
+      expect(plain(hourlySummary(rain.slice(4, 23)))).toBe(
+        'Déšť 14 h až zítra 8 h · celkem 19,0 mm',
+      );
+      expect(plain(hourlySummary(rain.slice(0, 12)))).toBe('Déšť 10–21 h · celkem 12,0 mm');
     });
 
     it('mlčí, když úhrn některé hodiny chybí nebo pás nemá data', () => {

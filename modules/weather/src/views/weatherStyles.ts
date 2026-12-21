@@ -1,16 +1,17 @@
+import { CARD_INK, GLASS, INK } from './skyGlass.js';
 import { lightSkyPhotoCss } from './skyPhoto.js';
 
-/** Keep text, icons and hourly tints together whenever the displayed sky needs dark ink. */
-function darkInk(selector: string, hourlyOpacity = 0.62): string {
+/** Keep text and icons together whenever the displayed sky needs dark ink. */
+function darkInk(selector: string): string {
   return `
 ${selector}{
-  --wx-ink:#031326;--wx-ink2:#0a1d36;--wx-ink3:#223952;--wx-line:rgb(12 38 68 / .18);
+  --wx-ink:${INK.dark[0]};--wx-ink2:${INK.dark[1]};--wx-ink3:${INK.dark[2]};--wx-line:rgb(12 38 68 / .18);
   --wx-pill:rgb(22 64 105 / .09);--wx-sun:#d57a00;--wx-drop:#003d73;--wx-moon:#273e70;
   --wx-ok:#00865a;--wx-snow-ink:#4a7fbf;--wx-cloud:#425d7e;--wx-cloud-night:#2d4669;
   --wx-accent:#031831;--wx-selected:rgb(250 253 255 / .5);
+  --wx-track:rgb(22 64 105 / .2);--wx-spread:rgb(255 255 255 / .9);
   --wx-bolt:var(--wx-sun);--wx-bolt-scale:1;--wx-bolt-glow:drop-shadow(0 1px 1px rgb(5 15 50 / .16))
 }
-${selector} .wx-hour-sky{background:var(--wx-hours-light);opacity:calc(${hourlyOpacity} * var(--wx-wash,1))}
 ${selector} .wx-hi--night{
   --wx-moon:#122e56;--wx-cloud-night:#203552;--wx-cloud:var(--wx-cloud-night);
   --wx-drop:#002f53;--wx-snow-ink:var(--wx-ink2);--wx-bolt:#552c00
@@ -18,11 +19,41 @@ ${selector} .wx-hi--night{
 `;
 }
 
+/** Module colours that differ by theme; the detail cards repeat them under a nested theme. */
+const THEME_VARS = {
+  dark: '--wx-best:#fbbf24;--wx-best-ink:#fbbf24;--wx-rain-ink:var(--hb-weather-rain);--wx-m-arome:#FB923C;--wx-m-icon-eu:#818CF8;--wx-m-ukmo:#94A3B8;--wx-m-aifs:#E879F9',
+  light:
+    '--wx-best:#d97706;--wx-best-ink:#a35204;--wx-rain-ink:#0f6cb6;--wx-m-arome:#C2410C;--wx-m-icon-eu:#4F46E5;--wx-m-ukmo:#64748B;--wx-m-aifs:#C026D3',
+};
+/** Radar basemap colours by theme. */
+const MAP_VARS = {
+  dark: '--rv-bg:color-mix(in srgb,var(--rv-land) 55%,var(--hb-bg));--rv-land:color-mix(in srgb,var(--hb-s2) 78%,var(--hb-bg));--rv-water:color-mix(in srgb,#6f95b3 52%,var(--rv-land));--rv-halo:color-mix(in srgb,var(--hb-bg) 88%,#000);--rv-ink:color-mix(in srgb,var(--hb-t1) 92%,transparent);--rv-ink2:var(--hb-t2)',
+  light:
+    '--rv-bg:#e9e6e0;--rv-land:#f3f1ec;--rv-water:#c3d3df;--rv-halo:#f6f4f0;--rv-ink:#20242b;--rv-ink2:#4b5260',
+};
+const scrim = ({ rgb, alpha }: { rgb: string; alpha: string }) =>
+  `rgb(${rgb.split(',').join(' ')} / ${alpha})`;
+const SHADE = `linear-gradient(${scrim(GLASS.shade)},${scrim(GLASS.shade)})`;
+/** Custom property declarations `--<prefix>-<name>:<value>` for a rule body. */
+const vars = (prefix: string, tokens: Record<string, string>) =>
+  Object.entries(tokens)
+    .map(([name, value]) => `--${prefix}-${name}:${value}`)
+    .join(';');
+/** Rules for a page in the given theme, including `system` resolved by the device. */
+const onPage = (theme: 'dark' | 'light', rules: (scope: string) => string) =>
+  `${rules(`[data-theme='${theme}']`)}
+@media (prefers-color-scheme:${theme}){${rules("[data-theme='system']")}}`;
+/** The page sky of a module that leads the page, outside the kiosk (which has no frame). */
+const LEADING_SKY = ":not([data-kiosk='true']) main>.wx:first-child>.wx-page-sky";
+const FOG_CARDS = `${vars('hb', CARD_INK.fog)};${vars('wx', CARD_INK.fogModule)}`;
+/** How long a changed scene takes to ease in; at most 600 ms (#256). */
+const SKY_FADE = '500ms var(--hb-ease-out,ease-out)';
+
 /** Weather layout and palette using shared UI tokens. Daytime photo rules are appended below. */
 export const weatherStyles = `
-.wx{--wx-best:#fbbf24;--wx-best-ink:#fbbf24;--wx-rain-ink:var(--hb-weather-rain);--wx-m-arome:#FB923C;--wx-m-icon-eu:#818CF8;--wx-m-ukmo:#94A3B8;--wx-m-aifs:#E879F9;font-family:Inter,system-ui,sans-serif;font-feature-settings:"tnum","cv11","ss03";font-variant-numeric:tabular-nums;color:var(--hb-t1);min-width:0}
+.wx{${THEME_VARS.dark};font-family:Inter,system-ui,sans-serif;font-feature-settings:"tnum","cv11","ss03";font-variant-numeric:tabular-nums;color:var(--hb-t1);min-width:0}
 .wx *{box-sizing:border-box}
-[data-theme='light'] .wx,[data-theme='system'] .wx{--wx-best:#d97706;--wx-best-ink:#a35204;--wx-rain-ink:#0f6cb6;--wx-m-arome:#C2410C;--wx-m-icon-eu:#4F46E5;--wx-m-ukmo:#64748B;--wx-m-aifs:#C026D3}
+[data-theme='light'] .wx,[data-theme='system'] .wx{${THEME_VARS.light}}
 .wx-radar{display:flex;flex-direction:column}
 .wx-rv-hero{margin:0 0 12px}
 .wx-rv-head{font-size:24px;line-height:1.15;font-weight:650;letter-spacing:-.022em;margin:0;text-wrap:balance}
@@ -45,9 +76,9 @@ export const weatherStyles = `
 .wx-rv-dry{position:absolute;left:0;right:54px;bottom:30px;text-align:center;font-size:13px;color:var(--hb-t2)}
 .wx-rv-xl{position:absolute;left:0;right:54px;bottom:0;height:12px;font-size:12px;color:var(--hb-t2);line-height:1}.wx-rv-xl span{position:absolute;transform:translateX(-50%);white-space:nowrap}.wx-rv-xl span:first-child{transform:none}.wx-rv-xl span:last-child{transform:translateX(-50%)}
 .wx-rv-xl span:first-child{color:var(--hb-t1);font-weight:600}
-.wx-rv-map{--rv-bg:color-mix(in srgb,var(--rv-land) 55%,var(--hb-bg));--rv-land:color-mix(in srgb,var(--hb-s2) 78%,var(--hb-bg));--rv-water:color-mix(in srgb,#6f95b3 52%,var(--rv-land));--rv-halo:color-mix(in srgb,var(--hb-bg) 88%,#000);--rv-ink:color-mix(in srgb,var(--hb-t1) 92%,transparent);--rv-ink2:var(--hb-t2);position:relative;aspect-ratio:4/3;width:auto;margin:0 -16px;border-radius:0;overflow:hidden;background:radial-gradient(130% 100% at 50% 40%,color-mix(in srgb,var(--rv-bg) 70%,var(--rv-land)),var(--rv-bg));box-shadow:inset 0 1px 0 var(--hb-b1),inset 0 -1px 0 var(--hb-b1);isolation:isolate;touch-action:pan-y}
-[data-theme='light'] .wx-rv-map{--rv-bg:#e9e6e0;--rv-land:#f3f1ec;--rv-water:#c3d3df;--rv-halo:#f6f4f0;--rv-ink:#20242b;--rv-ink2:#4b5260}
-@media (prefers-color-scheme:light){[data-theme='system'] .wx-rv-map{--rv-bg:#e9e6e0;--rv-land:#f3f1ec;--rv-water:#c3d3df;--rv-halo:#f6f4f0;--rv-ink:#20242b;--rv-ink2:#4b5260}}
+.wx-rv-map{${MAP_VARS.dark};position:relative;aspect-ratio:4/3;width:auto;margin:0 -16px;border-radius:0;overflow:hidden;background:radial-gradient(130% 100% at 50% 40%,color-mix(in srgb,var(--rv-bg) 70%,var(--rv-land)),var(--rv-bg));box-shadow:inset 0 1px 0 var(--hb-b1),inset 0 -1px 0 var(--hb-b1);isolation:isolate;touch-action:pan-y}
+[data-theme='light'] .wx-rv-map{${MAP_VARS.light}}
+@media (prefers-color-scheme:light){[data-theme='system'] .wx-rv-map{${MAP_VARS.light}}}
 .wx-rv-map svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .wx-rv-lake{fill:var(--rv-water);stroke:none}
 .wx-rv-orp{fill:none;stroke:var(--hb-t3);stroke-width:.5;opacity:.13;vector-effect:non-scaling-stroke;transition:opacity .4s}
@@ -129,12 +160,15 @@ export const weatherStyles = `
 .wx-rv-foot a{color:inherit;text-decoration:none}.wx-rv-foot a:hover{text-decoration:underline}
 @media (prefers-reduced-motion:reduce){.wx-rv-home::before{animation:none}.wx-rv-cv,.wx-rv-cv.on{transition:none}}
 @media (max-width:600px){.wx-rv-head{font-size:24px}.wx-rv-seg button{padding:6px 12px;min-height:32px}.wx-rv-map{border-radius:0}}
-@media (prefers-color-scheme:dark){[data-theme='system'] .wx{--wx-best:#fbbf24;--wx-best-ink:#fbbf24;--wx-rain-ink:var(--hb-weather-rain);--wx-m-arome:#FB923C;--wx-m-icon-eu:#818CF8;--wx-m-ukmo:#94A3B8;--wx-m-aifs:#E879F9}}
+@media (prefers-color-scheme:dark){[data-theme='system'] .wx{${THEME_VARS.dark}}}
 .wx-sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
 .wx-h1{font-size:22px;font-weight:600;letter-spacing:-.02em;margin:0}
 .wx-grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:16px;align-items:stretch}
-.wx-details-title{font-size:20px;letter-spacing:-.02em;font-weight:600;margin:0 0 16px}
-.wx-card{background:color-mix(in srgb,var(--hb-s1) 84%,var(--sky-mid) 10%);border:1px solid rgb(255 255 255 / .22);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);border-radius:var(--hb-radius-card,16px);box-shadow:var(--hb-card-shadow);padding:16px 18px;min-width:0;display:flex;flex-direction:column}
+/* The outer gutter lines up the sections. The inset aligns their headings with the day frame. */
+.wx{--wx-gutter:16px;--wx-inset:14px}
+.wx-details-title{font-size:20px;letter-spacing:-.02em;font-weight:600;margin:0 0 16px;padding-inline:var(--wx-inset)}
+/* Detail cards are panes of the theme surface over the page sky; solid where glass is unavailable. */
+.wx-card{background:var(--hb-s1);border:1px solid rgb(255 255 255 / .22);border-radius:var(--hb-radius-card,16px);box-shadow:var(--hb-card-shadow);padding:16px 18px;min-width:0;display:flex;flex-direction:column}
 .wx-ch{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:10px;flex-wrap:wrap}
 .wx-ch-l{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;min-width:0}
 .wx-ct{font-size:13px;font-weight:600;margin:0}
@@ -210,20 +244,21 @@ export const weatherStyles = `
    Sky, photo and glass share this mask. All content (including the Moon) stays sharp above it. */
 .wx{--sky-mid:color-mix(in srgb,var(--sky-a),var(--sky-b))}
 .wx-forecast{
-  --wx-ink:#fff;--wx-ink2:#f6faff;--wx-ink3:#e3edfb;--wx-line:rgb(255 255 255 / .2);
-  --wx-scrim-rgb:10,20,36;--wx-scrim-alpha:1;--wx-scrim-blur:none;--wx-opacity:.66;
-  --wx-glass:rgba(var(--wx-scrim-rgb),var(--wx-scrim-alpha));--wx-tail:104px;
+  --wx-ink:${INK.light[0]};--wx-ink2:${INK.light[1]};--wx-ink3:${INK.light[2]};--wx-line:rgb(255 255 255 / .2);
+  --wx-scrim-rgb:${GLASS.dark.rgb};--wx-scrim-alpha:1;--wx-scrim-blur:none;--wx-opacity:${GLASS.dark.alpha};
+  --wx-glass:rgba(var(--wx-scrim-rgb),var(--wx-scrim-alpha));
   --wx-divider:color-mix(in srgb,var(--wx-ink) 6%,transparent);
   --wx-pill:rgb(255 255 255 / .12);--wx-sun:#ffda76;--wx-drop:#a1e4ff;--wx-moon:#e8eeff;
   --wx-ok:#4ade99;--wx-snow-ink:#d5dcff;--wx-cloud:#e4edfc;--wx-cloud-night:#bfd1ef;
   --wx-accent:#d1f4ff;--wx-temp:var(--wx-ink);--wx-selected:rgb(10 27 52 / .38);
   --wx-ring:color-mix(in srgb,var(--wx-ink) 62%,transparent);
+  --wx-track:rgb(255 255 255 / .14);--wx-spread:rgb(255 255 255 / .45);
   position:relative;isolation:isolate;overflow:hidden;border-radius:var(--hb-radius-card,20px) var(--hb-radius-card,20px) 0 0;
   color:var(--wx-ink);padding-bottom:calc(var(--wx-tail) + 12px);margin-bottom:8px
 }
 .wx-sky{
   position:absolute;inset:0;z-index:-1;pointer-events:none;
-  background:linear-gradient(rgb(4 14 34 / .25),rgb(4 14 34 / .25)),radial-gradient(ellipse at var(--sky-x) var(--sky-y),var(--sky-glow),transparent 52%),linear-gradient(165deg,var(--sky-a),var(--sky-b));
+  background:${SHADE},radial-gradient(ellipse at var(--sky-x) var(--sky-y),var(--sky-glow),transparent 52%),linear-gradient(165deg,var(--sky-a),var(--sky-b));
   --wx-end:linear-gradient(#000 calc(100% - var(--wx-tail)),transparent);
   -webkit-mask-image:var(--wx-end);mask-image:var(--wx-end)
 }
@@ -231,8 +266,49 @@ export const weatherStyles = `
 @supports (backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px)){
   @media (prefers-reduced-transparency:no-preference){
     .wx-forecast{--wx-scrim-alpha:var(--wx-opacity);--wx-scrim-blur:blur(5px)}
+    .wx-page-sky{--wx-scrim-alpha:var(--wx-opacity)}
+    .wx-card{background:color-mix(in srgb,var(--hb-s1) ${GLASS.card},transparent);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)}
   }
 }
+/* One sky for the whole module (#256). The forecast keeps its own layer (photo, glow, Moon) and
+   fades into this one over its tail; below it the same scene continues under the detail cards,
+   through the same pane. A changed scene eases in: the colours are registered properties. */
+.wx{
+  --wx-tail:104px;position:relative;isolation:isolate;border-radius:var(--hb-radius-card,20px);
+  transition:--sky-a ${SKY_FADE},--sky-b ${SKY_FADE},--sky-glow ${SKY_FADE},--sky-la ${SKY_FADE},--sky-lb ${SKY_FADE},--sky-lglow ${SKY_FADE}
+}
+.wx-page-sky{
+  --wx-scrim-rgb:${GLASS.dark.rgb};--wx-opacity:${GLASS.dark.alpha};
+  position:absolute;inset:0;z-index:-1;pointer-events:none;overflow:hidden;border-radius:inherit;
+  background:${SHADE},linear-gradient(var(--sky-b),var(--sky-mid))
+}
+.wx-page-sky::after{
+  content:"";position:absolute;inset:0;background-color:rgba(var(--wx-scrim-rgb),var(--wx-scrim-alpha,1));
+  transition:background-color ${SKY_FADE}
+}
+/* The details start on the forecast's fading tail, right under the 10-day row, instead of
+   below it: the tail is a fade of the sky, not a gap in the page. */
+.wx-details{position:relative;margin-top:calc(-1 * var(--wx-tail));padding:0 var(--wx-gutter) var(--wx-gutter);color:var(--hb-t1)}
+/* The details take the theme of the sky's ink (skyInk). Rules keyed on the page theme
+   above would otherwise reach into the nested one. */
+.wx-details[data-theme='dark']{${THEME_VARS.dark};${vars('hb', CARD_INK.dark)}}
+.wx-details[data-theme='light']{${THEME_VARS.light}}
+${onPage(
+  'dark',
+  (page) => `
+${page} .wx-details:not([data-theme]){${vars('hb', CARD_INK.dark)}}
+/* Daytime fog on the dark page: the cards continue the silver pane of the forecast. */
+${page} .wx-page-sky[data-wx-bright][data-sky$='-fog']~.wx-details{${FOG_CARDS}}
+${page}${LEADING_SKY}[data-wx-ink='light']{inset:calc(-1 * var(--hb-sp-4,16px));border-radius:0}`,
+)}
+/* A sky whose ink opposes the page theme takes the frame around the module too (the shell's
+   padding), so a dark sky is not a dark card on a light page. The top bar stays the shell's. */
+${onPage('light', (page) => `${page}${LEADING_SKY}[data-wx-ink='dark']{inset:calc(-1 * var(--hb-sp-4,16px));border-radius:0}`)}
+.wx-details[data-theme='dark'] .wx-rv-map{${MAP_VARS.dark}}
+.wx-details[data-theme='dark'] .wx-rv-urban{fill:color-mix(in srgb,var(--hb-t1) 7%,transparent)}
+.wx-details[data-theme='dark'] .wx-rv-mway{stroke:var(--hb-t2);opacity:.22}
+.wx-details[data-theme='dark'] .wx-rv-road{opacity:.22}
+.wx-details[data-theme='dark'] .wx-band{opacity:.14}
 .wx-glass{
   position:absolute;inset:0;background:var(--wx-glass);
   -webkit-backdrop-filter:var(--wx-scrim-blur);backdrop-filter:var(--wx-scrim-blur)
@@ -326,51 +402,54 @@ export const weatherStyles = `
 .wx-sw--blend{background:var(--hb-ac);height:4px}.wx-sw--obs{background:var(--hb-weather-measured)}.wx-sw--band{background:color-mix(in srgb,var(--hb-ac) 28%,transparent);height:10px}
 /* Daytime fog stays silver even on a dark page. Match the solid fallback to the
    midpoint and soften the night tint so hourly temperatures stay legible. */
-${darkInk(".wx-forecast[data-wx-bright][data-sky$='-fog']", 0.36)}
-.wx-forecast[data-wx-bright][data-sky$='-fog']{--wx-scrim-rgb:134,151,159;--wx-opacity:.2;--wx-ink3:#0f2339}
+${darkInk(".wx-forecast[data-wx-bright][data-sky$='-fog']")}
+.wx-forecast[data-wx-bright][data-sky$='-fog']{--wx-ink3:${INK.fogTertiary}}
+:is(.wx-forecast,.wx-page-sky)[data-wx-bright][data-sky$='-fog']{--wx-scrim-rgb:${GLASS.fog.rgb};--wx-opacity:${GLASS.fog.alpha}}
 .wx-forecast[data-wx-bright][data-sky$='-fog'] .wx-sky{background:linear-gradient(165deg,var(--sky-a),var(--sky-b))}
-.wx-forecast[data-wx-bright][data-sky$='-grey']{--wx-opacity:.32}
+.wx-page-sky[data-wx-bright][data-sky$='-fog']{background:linear-gradient(var(--sky-b),var(--sky-mid))}
+:is(.wx-forecast,.wx-page-sky)[data-wx-bright][data-sky$='-grey']{--wx-opacity:${GLASS.darkGreyAlpha}}
 /* Resolve ink from the displayed scene. Scrolling across midnight cannot flip it. */
 ${(['light', 'system'] as const)
   .map((theme) => {
     const scope = `[data-theme='${theme}']`;
     const bright = `${scope} .wx-forecast[data-wx-bright]`;
+    const page = `${scope} .wx-page-sky[data-wx-bright]`;
+    const dry = ":not([data-sky='day-rain'],[data-sky='day-storm'])";
     return `
 ${theme === 'system' ? '@media (prefers-color-scheme:light){' : ''}
 ${scope} .wx{--sky-mid:color-mix(in srgb,var(--sky-la,var(--sky-a)),var(--sky-lb,var(--sky-b)))}
 ${bright} .wx-sky{background:radial-gradient(ellipse at var(--sky-x) var(--sky-y),var(--sky-lglow),transparent 52%),linear-gradient(165deg,var(--sky-la),var(--sky-lb))}
-${darkInk(`${bright}:not([data-sky='day-rain'],[data-sky='day-storm'])`)}
-${bright}:not([data-sky='day-rain'],[data-sky='day-storm']){--wx-scrim-rgb:246,251,255;--wx-opacity:.48}
-/* The pale fog card keeps the night a tint of the card: at most 0.12 of relative luminance
-   under it, and as close to that as the cap allows, so the band still reads as a tone of its
-   own. It also thins the whole wash, so a brighter hour ahead never reads darker than the
-   night. Other light cards keep the 48 % cap. The night is mixed with a warm brown instead of
-   the clear blue, which cancels the blue of the night palette: the band is a neutral grey of the
-   pane, not the blue-grey of an overcast card. The scrim under the pane is a near-neutral white
-   for the same reason; other light cards keep theirs blue. */
-${bright}[data-sky$='-fog']{--wx-night-alpha:22%;--wx-night-tint:#8a6630;--wx-scrim-rgb:247,247,245}
-${bright}[data-sky$='-fog'] .wx-hour-sky{opacity:calc(.34 * var(--wx-wash,1))}
+${darkInk(`${bright}${dry}`)}
+:is(${bright},${page})${dry}{--wx-scrim-rgb:${GLASS.light.rgb};--wx-opacity:${GLASS.light.alpha}}
+/* The page continues the bright palette; rain and storm keep the tint of their photo. */
+${page}{background:linear-gradient(var(--sky-lb),var(--sky-mid))}
+${page}[data-sky='day-rain']{background-color:${GLASS.wetTint.rain};background-blend-mode:multiply}
+${page}[data-sky='day-storm']{background-color:${GLASS.wetTint.storm};background-blend-mode:multiply}
+/* The scrim under the pale fog pane is a near-neutral white, so the pane is not the blue-grey
+   of an overcast one; other light panes keep theirs blue. */
+:is(${bright},${page})[data-sky$='-fog']{--wx-scrim-rgb:${GLASS.lightFog.rgb}}
 /* Light fog: a milky, near-neutral pane (not the blue of overcast) under a white veil that thins
    out over the top third, behind the hero rather than in an empty strip above it. The veil stays
    under the text, so the ink keeps its full contrast. It starts above half white, holds a
    quarter through the top tenth of the card and is gone below the hero; it is a variable of its
    own so a capture can drop it and measure it. */
 ${bright}[data-sky$='-fog']{
-  border-radius:var(--hb-radius-card,20px);box-shadow:0 1px 4px rgb(0 0 0 / .08);
   --wx-veil:linear-gradient(rgb(255 255 255 / .64),rgb(255 255 255 / .52) 10%,rgb(255 255 255 / .3) 20%,rgb(255 255 255 / .1) 29%,transparent 38%)
 }
-/* A 1px edge and a soft shadow lift the pale card off the page. The edge is drawn on the card,
-   not on the glass: the sky and its glass fade out over the tail, and an edge inside them would
-   fade with them and leave the card open at the bottom. */
+/* A 1px edge and a soft shadow lift the pale pane off the page. The pane runs to the end of the
+   module, so the page sky carries them; the forecast's own sky covers the page sky, so it repeats
+   the edge on its top and sides and leaves the bottom open, where the pane continues. */
+${page}[data-sky$='-fog']{box-shadow:inset 0 0 0 1px rgb(44 70 96 / .3),0 1px 4px rgb(0 0 0 / .08)}
 ${bright}[data-sky$='-fog']::after{
   content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;pointer-events:none;
-  box-shadow:inset 0 0 0 1px rgb(44 70 96 / .3)
+  box-shadow:inset 1px 0 0 rgb(44 70 96 / .3),inset -1px 0 0 rgb(44 70 96 / .3),inset 0 1px 0 rgb(44 70 96 / .3)
 }
-${bright}[data-sky$='-fog'] .wx-sky{border-radius:inherit}
+${page}[data-sky$='-fog']::after{
+  background-image:linear-gradient(color-mix(in srgb,var(--sky-la) ${GLASS.lightFog.tint},transparent),color-mix(in srgb,var(--sky-la) ${GLASS.lightFog.tint},transparent))
+}
 ${bright}[data-sky$='-fog'] .wx-glass{
-  border-radius:inherit;
   background-image:var(--wx-veil),
-    linear-gradient(color-mix(in srgb,var(--sky-la) 88%,transparent),color-mix(in srgb,var(--sky-la) 88%,transparent))
+    linear-gradient(color-mix(in srgb,var(--sky-la) ${GLASS.lightFog.tint},transparent),color-mix(in srgb,var(--sky-la) ${GLASS.lightFog.tint},transparent))
 }
 /* Strata in the veil: two sets of soft white bands, tilted a degree either way so they thicken
    and thin across the card instead of ruling it. They lie on the glass, because its blur would
@@ -468,17 +547,19 @@ ${theme === 'system' ? '}' : ''}
 .wx-prank-more p{margin:6px 0 0}
 .wx-info--warn{background:color-mix(in srgb,var(--hb-warn) 13%,transparent)}.wx-score .wx-info.wx-info--warn{margin:0 0 10px}
 .wx-score .wx-info{margin-top:auto}.wx-score .wx-rank-k{margin-bottom:12px}
-/* Hourly forecast: a single scroll track owns the buttons and every chart layer. */
+/* Hourly forecast: a single scroll track owns the buttons and every chart layer. It paints no
+   sky of its own (#256): the columns lie on the glass of the page sky. A column is one fixed step
+   wide, whatever the number of hours; a shorter strip stays left-aligned. */
 .wx-ic-snow{stroke:currentColor}
 .wx-hour-card{
   position:relative;container-type:inline-size;display:flex;flex-direction:column;
-  --wx-hour-gutter:16px;--wx-hour-inset:14px;--wx-hour-tile:90px;--wx-hour-plot:112px;
+  --wx-hour-tile:90px;--wx-hour-plot:112px;
   --wx-hour-hairline:color-mix(in srgb,var(--wx-accent) 55%,transparent)
 }
 .wx-hour-card>.wx-ch,.wx-hour-card>.wx-empty,.wx-hour-detail{position:relative;z-index:1}
 /* Only the data scrolls. Inset rules and aligned headings divide the shared surface. */
-.wx-forecast .wx-hour-card{margin-inline:var(--wx-hour-gutter);overflow:clip}
-.wx-forecast .wx-ch,.wx-forecast .wx-empty{align-items:center;padding:12px 14px;margin-bottom:0;min-height:40px}
+.wx-forecast .wx-hour-card{margin-inline:var(--wx-gutter);overflow:clip}
+.wx-forecast .wx-ch,.wx-forecast .wx-empty{align-items:center;padding:12px var(--wx-inset);margin-bottom:0;min-height:40px}
 .wx-forecast .wx-ch{box-shadow:inset 0 1px 0 var(--wx-divider)}
 .wx-forecast :is(.wx-cs,.wx-t2,.wx-t3,.wx-empty){color:var(--wx-ink2)}
 .wx-forecast .wx-ct{font-size:11px;font-weight:650;letter-spacing:.12em;text-transform:uppercase;color:var(--wx-ink)}
@@ -503,22 +584,10 @@ ${theme === 'system' ? '}' : ''}
 .wx-hour-scroll::-webkit-scrollbar{display:none}
 
 /* The scroll clip ends at the plot, above the detail. */
-.wx-hour-scroll{scroll-padding-inline:var(--wx-hour-inset)}
+.wx-hour-scroll{scroll-padding-inline:var(--wx-inset)}
 .wx-hour-track{
-  position:relative;display:grid;grid-template-columns:repeat(var(--wx-hour-count),minmax(var(--wx-hour-step),1fr));
-  width:max-content;min-width:100%;padding-inline:var(--wx-hour-inset)
-}
-/* Keep the picked scene dominant even when the visible hours start at midnight. */
-.wx-forecast[data-wx-moment='picked']{--wx-wash:.68}
-/* Confine the wash to the columns and plot. It rises over 16px through the hour labels, so no
-   edge crosses that row, and ends on the plot boundary with a 10px ramp. */
-.wx-hour-sky{
-  --wx-column-width:calc(100% / var(--wx-hour-count));
-  position:absolute;pointer-events:none;inset:0 var(--wx-hour-inset);background:var(--wx-hours-dark);
-  --wx-vertical:linear-gradient(transparent,#000 16px,#000 calc(100% - 10px),transparent);
-  --wx-ends:linear-gradient(90deg,transparent,#000 3px,#000 calc(100% - 3px),transparent);
-  -webkit-mask-image:var(--wx-vertical),var(--wx-ends);-webkit-mask-composite:source-in;
-  mask-image:var(--wx-vertical),var(--wx-ends);mask-composite:intersect;opacity:calc(.78 * var(--wx-wash,1))
+  position:relative;display:grid;grid-template-columns:repeat(var(--wx-hour-count),var(--wx-hour-step));
+  width:max-content;padding-inline:var(--wx-inset)
 }
 .wx-hour-column{position:relative;display:flex;justify-content:center;align-items:flex-start;height:calc(var(--wx-hour-tile) + var(--wx-hour-plot));min-width:0;padding:0 2px;border:0;background:none;color:var(--wx-ink);font:inherit;cursor:pointer;scroll-snap-align:start}
 .wx-hour-column:last-child{scroll-snap-align:end}
@@ -548,7 +617,7 @@ ${theme === 'system' ? '}' : ''}
 .wx-hour-column:focus-visible .wx-hour-tile{outline:2px solid var(--wx-ink);outline-offset:-4px}
 @media (hover:hover){.wx-hour-column:hover:not([aria-pressed='true']) .wx-hour-tile{background:var(--wx-pill)}}
 /* Labels near either end of the track must never widen the scroll area. */
-.wx-hour-chart{position:absolute;inset:auto var(--wx-hour-inset) 0;height:var(--wx-hour-plot);pointer-events:none;overflow-x:clip}
+.wx-hour-chart{position:absolute;inset:auto var(--wx-inset) 0;height:var(--wx-hour-plot);pointer-events:none;overflow-x:clip}
 .wx-hour-chart svg{position:relative;display:block;width:100%;height:100%}
 .wx-hour-sun{fill:none;vector-effect:non-scaling-stroke;stroke:var(--wx-sun);stroke-opacity:.6;stroke-dasharray:2 3}
 .wx-hour-sun-label{position:absolute;z-index:1;transform:translateX(-50%);font-size:11px;line-height:16px;font-weight:650;font-variant-numeric:tabular-nums;white-space:nowrap;color:#ffe7a8;background:#121a2e;border-radius:999px;padding:0 6px}
@@ -574,8 +643,8 @@ ${theme === 'system' ? '}' : ''}
 .wx-hour-slot .wx-t2{font-size:12px}
 
 .wx-hour-detail{padding:10px 14px;pointer-events:none}
-.wx-daily{position:relative;padding:0 16px;margin-top:6px}
-.wx-days{list-style:none;margin:0;padding:0;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(99px,1fr);gap:6px;overflow-x:auto;scrollbar-width:none;scroll-snap-type:x proximity}
+.wx-daily{position:relative;padding:0 var(--wx-gutter);margin-top:6px}
+.wx-days{list-style:none;margin:0 var(--wx-inset);padding:0;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(99px,1fr);gap:6px;overflow-x:auto;scrollbar-width:none;scroll-snap-type:x proximity}
 .wx-day{
   position:relative;display:grid;grid-template-columns:1fr 1fr;grid-template-areas:'name date' 'icon chance' 'min max' 'range range' 'wind wind' 'certainty certainty';
   place-items:center;gap:6px 2px;padding:9px 6px;font-size:13px;scroll-snap-align:start;border-radius:16px;white-space:nowrap
@@ -591,29 +660,31 @@ ${theme === 'system' ? '}' : ''}
 .wx-day-min{grid-area:min;justify-self:start}
 .wx-day-max{grid-area:max;justify-self:end;font-size:15px}
 .wx-day-w{grid-area:wind;font-size:12px}
-.wx-day .wx-day-c{grid-area:certainty;background:var(--wx-pill);color:var(--wx-ink);font-size:11px}
-.wx-range{grid-area:range;position:relative;width:100%;height:5px;border-radius:3px;background:var(--wx-pill)}
+.wx-day .wx-day-c{grid-area:certainty;background:var(--wx-selected);color:var(--wx-ink);font-size:12px;font-weight:600}
+/* The model spread is the lighter stretch of the track on every sky, as its caption says. */
+.wx-range{grid-area:range;position:relative;width:100%;height:5px;border-radius:3px;background:var(--wx-track)}
 .wx-range i{position:absolute;inset-block:0;border-radius:3px}
-.wx-range-s{background:var(--wx-line)}
+.wx-range-s{background:var(--wx-spread)}
 .wx-range-c{background:linear-gradient(90deg,var(--wx-drop),var(--wx-sun))}
 .wx-day-button{font:inherit;font-weight:700;color:var(--wx-ink);padding:0;background:none;border:0;cursor:pointer;text-decoration:underline;text-underline-offset:4px;text-decoration-color:var(--wx-accent)}
 .wx-day-button::after{content:"";position:absolute;inset:0;border-radius:16px;z-index:1}
 .wx-forecast .wx-day:has(.wx-day-button:hover),.wx-forecast .wx-day:has([aria-pressed='true']){box-shadow:inset 0 0 0 1.5px var(--wx-ring)}
 @media (min-width:1200px){
-  .wx-hour-track{--wx-hour-step:max(44px,calc((100cqi - 2 * var(--wx-hour-inset)) / var(--wx-hour-count)))}
+  /* 24 hours fill the card exactly; half a pixel of slack keeps rounding from adding a scroll. */
+  .wx-hour-track{--wx-hour-step:max(44px,calc((100cqi - 2 * var(--wx-inset) - .5px) / 24))}
 }
 @media (max-width:760px){
-  .wx-hour-card{--wx-hour-gutter:12px;--wx-hour-inset:12px}
-  .wx-hour-viewport{--wx-hour-step:min(62px,calc((100cqi - var(--wx-hour-inset)) / 6.53));--wx-hour-fade-right:16px}
+  .wx{--wx-gutter:12px;--wx-inset:12px}
+  .wx-hour-viewport{--wx-hour-step:min(62px,calc((100cqi - var(--wx-inset)) / 6.53));--wx-hour-fade-right:16px}
   .wx-hour-viewport[data-start='false']{--wx-hour-fade-left:12px}
   .wx-hour-card>.wx-ch{display:grid;gap:2px}
   .wx-hour-nav{display:none}
-  .wx-daily{padding-inline:12px 0}
+  .wx-daily{padding-inline-end:0}
   .wx-days{
     --wx-edge:linear-gradient(90deg,#000 calc(100% - 24px),transparent);
-    padding-right:24px;-webkit-mask-image:var(--wx-edge);mask-image:var(--wx-edge)
+    margin-inline-end:0;padding-right:24px;-webkit-mask-image:var(--wx-edge);mask-image:var(--wx-edge)
   }
-  .wx-daily>.wx-ch{margin-right:12px}
+  .wx-daily>.wx-ch{margin-right:var(--wx-gutter)}
   .wx-daily .wx-ch-r{font-size:12px}
   .wx-hour-detail{display:grid;grid-template-columns:max-content minmax(0,1fr);grid-auto-rows:20px;gap:1px 14px;font-size:12px}
   .wx-hour-slot svg{width:14px;height:14px}
@@ -630,7 +701,7 @@ ${theme === 'system' ? '}' : ''}
   .wx-forecast .wx-hero-summary{inline-size:100%;padding-inline:12px}
   .wx-hero-src{flex-direction:column}
   .wx-hero .wx-hero-now{gap:12px}
-  .wx-forecast .wx-ch{padding:9px 12px}
+  .wx-forecast .wx-ch{padding-block:9px}
   .wx-hero .wx-ic--hero{flex-shrink:1;min-inline-size:32px}
   .wx-hero-t{font-size:clamp(54px,18vw,76px)}.wx-hero-now{margin-top:0}.wx-hw-d{-webkit-line-clamp:2}.wx-hero-meta li:nth-child(3){display:none}.wx-hero-u{font-size:24px}.wx-ic.wx-ic--hero{width:54px;height:54px}
   .wx-hero-s{font-size:18px}.wx-hero-meta{font-size:14px;gap:4px 14px}
@@ -764,7 +835,7 @@ ${theme === 'system' ? '}' : ''}
   .wx-forecast[data-wx-moon] .wx-hero{padding-top:90px}
 }
 @media (prefers-reduced-motion:reduce){
-  .wx-moon,.wx-moon-halo,.wx-hw-more summary::after{transition:none}
+  .wx,.wx-page-sky::after,.wx-moon,.wx-moon-halo,.wx-hw-more summary::after{transition:none}
   .wx-forecast .wx-sky::before{animation:none}
 }
 ${lightSkyPhotoCss}`;
