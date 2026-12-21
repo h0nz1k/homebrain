@@ -2149,6 +2149,43 @@
           "issues": [255]
         }
       ]
+    },
+    {
+      "version": "2026.12.0-rc.8",
+      "tag": "v2026.12.0-rc.8",
+      "date": "2026-12-21",
+      "prerelease": true,
+      "summary": "Počasí má jednu oblohu podle aktuálního stavu pro celou stránku, sjednocené zarovnání sekcí, čitelnější štítky a správné rozsahy srážek přes půlnoc. Oproti main nic nechybí.",
+      "entries": [
+        {
+          "type": "improved",
+          "module": "weather",
+          "text": "Celá stránka Počasí má jednu oblohu podle aktuálního stavu, hodinový pás už nemá barevné pruhy po hodinách.",
+          "pr": 259,
+          "issues": [256]
+        },
+        {
+          "type": "fixed",
+          "module": "weather",
+          "text": "Volba „Dnes“ v 10 dnech ukazuje příštích 24 hodin a sloupce hodinového pásu se neroztahují.",
+          "pr": 259,
+          "issues": [256]
+        },
+        {
+          "type": "fixed",
+          "module": "weather",
+          "text": "Věta o dešti a hlavička hodinového pásu si neprotiřečí, pocitová teplota je nahoře i v řádku „Teď“ stejná.",
+          "pr": 259,
+          "issues": [256]
+        },
+        {
+          "type": "fixed",
+          "module": "weather",
+          "text": "Noční obloha ve světlém motivu a mlha v tmavém vyplní celou stránku, druhotný text karet je čitelnější.",
+          "pr": 259,
+          "issues": [256]
+        }
+      ]
     }
   ],
   "unreleased": { "entries": [] }
