@@ -199,8 +199,9 @@ for (const theme of ['light', 'dark']) {
       expect(
         parseFloat(await title.evaluate((el) => getComputedStyle(el).letterSpacing)),
       ).toBeGreaterThan(1);
+      // Two spells separated by a dry afternoon, one on each date.
       await expect(card.getByTestId('weather-hour-summary')).toHaveText(
-        /^(Déšť|Silný déšť|Přeháňky)\s\d{1,2}–\d{1,2}\sh\s· celkem\s17,6\smm$/,
+        'Déšť dnes i zítra · celkem 17,6 mm',
       );
       // The detail row has three slots with a glyph each: whole degrees with the apparent
       // temperature, whole metres per second, and the amount or "bez srážek".

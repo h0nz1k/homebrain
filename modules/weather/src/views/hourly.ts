@@ -196,12 +196,25 @@ export function hourlyMillimetres(value: number) {
 
 const percent = (pop: number) => `${nf(pop * 100, 0)}\u00a0%`;
 
+/** Only the rolling 24-hour strip spans two dates. A dry gap rules out continuous overnight rain. */
+function precipitationTime(wetHours: BlendPoint[]) {
+  const first = Date.parse(wetHours[0]!.t);
+  const last = Date.parse(wetHours.at(-1)!.t);
+  const from = hourNumber(first);
+  const to = hourNumber(last);
+  if (pragueDate(first) === pragueDate(last)) {
+    if (from === to) return `kolem\u00a0${from}\u00a0h`;
+    return `${from}–${to}\u00a0h`;
+  }
+
+  if (last - first > (wetHours.length - 1) * HOUR) return 'dnes i zítra';
+  if (wetHours.length === 24) return 'po celých 24\u00a0h';
+  return `${from}\u00a0h až zítra ${to}\u00a0h`;
+}
+
 /**
- * One-line "when and how much" summary of the strip for the card header, e.g.
- * "Přeháňky 18–21 h · celkem 1,4 mm", "Sníh, pak déšť 23–3 h · celkem 2,4 mm" or "Bez srážek".
- * The hours name the first and the last sample with at least 0,1 mm; the wording follows the
- * precipitation type and strength. Returns null when an amount is unknown, so the header never
- * claims a dry day it cannot vouch for. It does not describe temperature or wind.
+ * When and how much for the hourly header. Name the first and last wet samples (≥ 0,1 mm)
+ * or the days with separate spells across midnight. An unknown amount suppresses the summary.
  *
  * `nowcast` belongs only to a strip that starts now. When it reports rain within the hour while
  * the hourly models stay dry, the header leads with it ("Teď slabý déšť, pak bez srážek"), so it
@@ -248,9 +261,7 @@ export function hourlySummary(
             : total >= 10
               ? 'Déšť'
               : 'Přeháňky';
-  const from = hourNumber(Date.parse(wetHours[0]!.t));
-  const to = hourNumber(Date.parse(wetHours.at(-1)!.t));
-  const when = wetHours.length === 1 ? `kolem\u00a0${from}\u00a0h` : `${from}–${to}\u00a0h`;
+  const when = precipitationTime(wetHours);
   return `${what} ${when}\u00a0· celkem\u00a0${nf(total)}\u00a0mm`;
 }
 
