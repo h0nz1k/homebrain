@@ -224,6 +224,27 @@ Modul zobrazuje lokální měření (meteostanice Ecowitt přes HA), předpově�
 - **Priorita:** later → implementováno
 - **Akceptace:** vitest `rainScore.test.ts` (ETS, SE vs. bootstrap, práh šumu, shody, texty „málo dat“) a `HistoryCards.test.tsx` (pořadí se shodami, vzorek v hlavičce, prázdný stav).
 
+### WEA-028 – Jedna obloha podle aktuálního stavu
+
+- **Popis:** Celá stránka Počasí (hero, hodinový pás, 10 dní i karty Podrobností) leží na jedné obloze podle aktuální scény `skyScene(current.condition, now)` (fáze dne × skupina počasí), ve světlém i tmavém motivu. Předpověď má vlastní vrstvu (fotka, záře, Měsíc), která přechází do oblohy stránky; karty Podrobností jsou průsvitné tabule (`--hb-s1` na 78 %, bez podpory průhlednosti plné) a berou motiv podle inkoustu oblohy: tmavá obloha (noc, soumrak, denní déšť a bouřka) = tmavé tokeny, denní mlha = světlé, ostatní denní oblohy podle motivu stránky (`skyInk`). Hodinový pás nemaluje vlastní oblohu: den a noc ukazují jen ikony a značky východu a západu slunce na přesném čase. Výběr hodiny nebo dne přebarví celou stránku na scénu zvoleného okamžiku („Obloha: zítra 12:00“) a zpět; přechod barev trvá 500 ms, při `prefers-reduced-motion` je okamžitý. Naměřené hodnoty v hero patří vždy k „teď“.
+- **Zdroj:** issue #256
+- **Priorita:** MVP
+- **Akceptace:** Kontrast textu ≥ 4,5 : 1 pro scény night-grey, day-grey, day-clear, night-clear, day-rain, day-fog, day-snow a storm v obou motivech, spočítaný z palety a tokenů (vitest `skyGlass.test.ts`) a změřený z vykreslených pixelů (e2e `weather-single-sky.spec.ts`, `weather-sky.spec.ts`). V pásu není žádná vrstva `.wx-hour-sky`.
+
+### WEA-029 – „Dnes“ je pohled příštích 24 h, sloupec pásu má pevnou šířku
+
+- **Popis:** Klik na „Dnes“ v 10 dnech ukáže výchozí pás „Příštích 24 h“; karta Dnes je vybraná právě tehdy, když je pás v tomto pohledu. Jiný den ukáže svých 0–23 h. Sloupec pásu má pevnou šířku nezávislou na počtu hodin (na široké obrazovce 1/24 karty); kratší pás zůstane vlevo a nic se neroztahuje.
+- **Zdroj:** issue #256
+- **Priorita:** MVP
+- **Akceptace:** Ve 21:45 ukáže výběr Dnes 24 sloupců od „Teď“, výběr pondělí 24 sloupců 0–23 a šířka sloupce je v obou stejná na 1280 i 390 px (e2e `weather-single-sky.spec.ts`).
+
+### WEA-030 – Texty „teď“ si neprotiřečí
+
+- **Popis:** (a) Hlásí-li nowcast (srážkoměr, radar, minutový model) déšť do 60 minut a hodinové modely zůstávají suché, hlavička pásu začíná nowcastem („Teď slabý déšť, pak bez srážek“, „Slabý déšť za ~20 min, pak bez srážek“); věta v hero píše místo „za ~0 min“ „právě začíná“. Platí jen pro pás od „Teď“, ne pro vybraný jiný den. (b) Pocitová teplota pro „teď“ má jeden zdroj pro hero i řádek „Teď“ (`currentFeelsLike`): stanici s vlastním větrem i pocitovou teplotou se věří; jinak se z teploty stanice a aktuálního větru (stanice, jinak model) počítá wind chill (Environment Canada / NWS, pro T ≤ 10 °C a vítr > 1,3 m/s); mimo jeho rozsah zůstává hodnota ze snapshotu.
+- **Zdroj:** issue #256
+- **Priorita:** MVP
+- **Akceptace:** vitest `hourly.test.ts` (souhrn s nowcastem), `sky.test.ts` („právě začíná“), `feelsLike.test.ts` (vzorec a volba zdroje), `WeatherView.test.tsx` (hero a řádek „Teď“ ukazují stejnou hodnotu).
+
 ## Portovat vs. zahodit
 
 | položka | rozhodnutí | důvod |

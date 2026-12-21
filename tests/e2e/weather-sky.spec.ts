@@ -209,14 +209,14 @@ const FOG_RUN = process.env.HB_WEATHER_FOG_RUN ?? 'after';
 const FOG_AT = '2026-12-17T13:00:00Z';
 
 /**
- * The light fog card on a phone: a light night wash with soft edges and a sunset that comes in
- * without a seam, a veil over the top third of the card instead of an empty strip, an edge that
- * separates the card from the page on every side (the bottom one below the faded tail of the
- * sky), and a pane clearly paler than the overcast card. Every value is read from rendered pixels; the wash and the veil with its strata
- * are each isolated by diffing against a capture without them. It does not compare rain or
- * storm: the order of all four palettes is a unit test (sky.test.ts).
+ * The light fog pane on a phone: a veil over the top third instead of an empty strip, an edge
+ * that separates the pane from the page on the top and sides, the same pane continuing below the
+ * forecast (#256), a pane clearly paler than the overcast one, and a strip that stays readable
+ * after sunset without any wash of its own. Every value is read from rendered pixels; the veil
+ * with its strata is isolated by diffing against a capture without it. It does not compare rain
+ * or storm: the order of all four palettes is a unit test (sky.test.ts).
  */
-test('Mlha: lehký noční pás, opar přes horní čtvrtinu a okraj karty', async ({
+test('Mlha: opar přes horní čtvrtinu, okraj a pokračování tabule pod předpovědí', async ({
   page,
   browser,
   baseURL,
@@ -225,16 +225,14 @@ test('Mlha: lehký noční pás, opar přes horní čtvrtinu a okraj karty', asy
   test.setTimeout(480_000);
   await page.setViewportSize({ width: 390, height: 844 });
   const block = page.getByTestId('weather-forecast');
-  /** Backgrounds only: the sky, its glass and (optionally) the hourly wash. */
-  const backdrop = async (wash: boolean, extra = '') => {
+  /** Backgrounds only: the sky and its glass. */
+  const backdrop = async (extra = '') => {
     const png = await block.screenshot({
       scale: 'css',
       animations: 'disabled',
       style:
         staticShell +
-        '.wx-forecast *{visibility:hidden!important}.wx-sky,.wx-sky *' +
-        (wash ? ',.wx-hour-sky' : '') +
-        '{visibility:visible!important}' +
+        '.wx-forecast *{visibility:hidden!important}.wx-sky,.wx-sky *{visibility:visible!important}' +
         extra,
     });
     const { w, h, data } = decodePng(png)!;
@@ -274,85 +272,27 @@ test('Mlha: lehký noční pás, opar přes horní čtvrtinu a okraj karty', asy
       })).filter((c) => c.right <= view.right);
       const sunset = box(root.querySelector(".wx-hour-sun-label[data-sun='set']")!);
       return {
-        sky: box(root.querySelector('.wx-hour-sky')!),
-        plot: box(root.querySelector('.wx-hour-chart')!),
-        time: box(root.querySelector('.wx-hour-time')!),
-        detail: box(root.querySelector('.wx-hour-detail')!),
         summary: box(root.querySelector('.wx-hero-summary')!),
         sunset: (sunset.left + sunset.right) / 2,
         view,
         columns,
       };
     });
-    expect(geo.sky.bottom).toBeLessThanOrEqual(geo.detail.top);
-    const plain = await backdrop(false);
-    const washed = await backdrop(true);
+    await expect(block.locator('.wx-hour-sky')).toHaveCount(0);
+    const plain = await backdrop();
     const { w } = plain;
-    const tint = (x: number, y: number) =>
-      washed.lum[Math.round(y) * w + Math.round(x)]! -
-      plain.lum[Math.round(y) * w + Math.round(x)]!;
-    const nights = geo.columns.filter((c) => c.night && c.left >= geo.sunset + 12);
-    expect(nights.length).toBeGreaterThanOrEqual(2);
-    const from = Math.ceil(nights[0]!.left);
-    const to = Math.floor(Math.min(nights.at(-1)!.right, geo.view.right - 20));
-    let deltaMax = 0;
-    let deltaSum = 0;
-    let count = 0;
-    for (let y = Math.ceil(geo.sky.top); y < geo.sky.bottom; y++)
-      for (let x = from; x < to; x++) {
-        const d = Math.abs(tint(x, y));
-        deltaMax = Math.max(deltaMax, d);
-        deltaSum += d;
-        count++;
-      }
-    // Steepest change of the wash per CSS pixel: along three rows and down one night column.
-    let stepX = 0;
-    for (const y of [(geo.time.top + geo.time.bottom) / 2, geo.plot.top + 56, geo.plot.bottom - 16])
-      for (let x = Math.ceil(geo.view.left) + 1; x < geo.view.right - 1; x++)
-        stepX = Math.max(stepX, Math.abs(tint(x + 1, y) - tint(x, y)));
-    let stepY = 0;
-    const column = (nights[1]!.left + nights[1]!.right) / 2;
-    for (let y = Math.floor(geo.sky.top) - 4; y < geo.sky.bottom + 4; y++)
-      stepY = Math.max(stepY, Math.abs(tint(column, y + 1) - tint(column, y)));
-    const middle = Math.round(geo.plot.top + 56);
-    // The sunset itself: the largest change of colour (sRGB distance, 0–255) across any 10 px
-    // within an hour and a half of the marker. The former 10 px ramp measured 8.5 here.
-    const columnWidth = geo.columns[1]!.left - geo.columns[0]!.left;
-    let duskStep = 0;
-    for (
-      let x = Math.round(geo.sunset - 1.5 * columnWidth);
-      x < geo.sunset + 1.5 * columnWidth;
-      x++
-    ) {
-      const rgb = (at: number) => [0, 1, 2].map((c) => washed.data[(middle * w + at) * 4 + c]!);
-      const [here, ahead] = [rgb(x), rgb(x + 10)];
-      duskStep = Math.max(duskStep, Math.hypot(...here.map((v, c) => v - ahead[c]!)));
-    }
+    expect(
+      geo.columns.filter((c) => c.night && c.left >= geo.sunset + 12).length,
+    ).toBeGreaterThanOrEqual(2);
     const rows = (await measure(page, `${theme}-low-fog`, 390, true)).filter(
       (r) => r.x >= geo.sunset && ['hodiny', 'teploty', 'noční ikona'].includes(r.part),
     );
     const worst = (icon: boolean) =>
       Math.min(...rows.filter((r) => (r.part === 'noční ikona') === icon).map((r) => r.ratio));
-    band[theme] = {
-      cardLuminance: +plain.lum[middle * w + Math.round(column)]!.toFixed(4),
-      bandLuminance: +washed.lum[middle * w + Math.round(column)]!.toFixed(4),
-      // The tone of the band itself: a 9 × 5 px patch in the middle of a night column.
-      bandChroma: +oklchChroma(
-        meanRgb(washed, column - 4, column + 5, middle - 2, middle + 3),
-      ).toFixed(4),
-      deltaMax: +deltaMax.toFixed(4),
-      deltaMean: +(deltaSum / count).toFixed(4),
-      // The wash at the top edge of the hour labels, still inside its 16 px rise.
-      atHourLabelTop: +Math.abs(tint(column, geo.time.top)).toFixed(4),
-      maxStepX: +stepX.toFixed(4),
-      maxStepY: +stepY.toFixed(4),
-      sunsetStep10: +duskStep.toFixed(1),
-      textContrastMin: worst(false),
-      iconContrastMin: worst(true),
-    };
+    band[theme] = { textContrastMin: worst(false), iconContrastMin: worst(true) };
     if (theme === 'dark') continue;
 
-    // The veil: mean luminance of the top quarter against the middle fifth, without the wash.
+    // The veil: mean luminance of the top quarter against the middle fifth.
     const mean = (y0: number, y1: number, from = plain) => {
       let sum = 0;
       for (let y = Math.round(y0); y < Math.round(y1); y++)
@@ -363,7 +303,6 @@ test('Mlha: lehký noční pás, opar přes horní čtvrtinu a okraj karty', asy
     const centre = mean(plain.h * 0.4, plain.h * 0.6);
     // The veil alone: the share of white it adds to each pixel row of the pane under it.
     const bare = await backdrop(
-      false,
       '.wx-forecast{--wx-veil:none!important}.wx-glass::before,.wx-glass::after{display:none!important}',
     );
     // Rows 0 and 1 carry the card edge.
@@ -387,8 +326,8 @@ test('Mlha: lehký noční pás, opar přes horní čtvrtinu a okraj karty', asy
       maxStepY: +Math.max(...smooth.slice(1).map((v, i) => Math.abs(v - smooth[i]!))).toFixed(4),
     };
     const hero = (await measure(page, 'light-low-fog', 390)).filter((r) => r.part === 'souhrn');
-    // The middle of the card as it is shown behind the content, night band included.
-    const middleRgb = meanRgb(washed, 24, w - 24, washed.h * 0.4, washed.h * 0.7);
+    // The middle of the pane as it is shown behind the content.
+    const middleRgb = meanRgb(plain, 24, w - 24, plain.h * 0.4, plain.h * 0.7);
     centreTone = {
       rgb: middleRgb.map((v) => +v.toFixed(1)),
       chroma: +oklchChroma(middleRgb).toFixed(4),
@@ -429,30 +368,35 @@ test('Mlha: lehký noční pás, opar přes horní čtvrtinu a okraj karty', asy
         at(x, origin.y - 2),
       ]);
     ratios.sort((a, b) => a - b);
-    // The bottom edge lies below the fold and below the tail of the sky: its last four rows.
+    // No bottom edge: the pane continues under the details. Compare it just above the faded
+    // tail of the forecast with the gap below the forecast, left of the "Podrobnosti" heading.
     const foot = decodePng(
       await page.screenshot({
         scale: 'css',
         animations: 'disabled',
         fullPage: true,
         style: staticShell,
-        clip: { x: origin.x, y: origin.y + origin.height - 4, width: origin.width, height: 4 },
+        clip: { x: origin.x, y: origin.y + origin.height - 140, width: origin.width, height: 160 },
       }),
     )!;
-    let bottom = Infinity;
-    for (let x = 40; x < foot.w - 40; x += 12) {
-      const line = Math.min(
-        ...[2, 3].map((y) => {
-          const i = (y * foot.w + x) * 4;
-          return luminance({ r: foot.data[i]!, g: foot.data[i + 1]!, b: foot.data[i + 2]! });
-        }),
-      );
-      bottom = Math.min(bottom, (pageLuminance + 0.05) / (line + 0.05));
-    }
+    const footLuminance = (y: number) => {
+      let sum = 0;
+      for (let x = 3; x < 9; x++) {
+        const i = (y * foot.w + x) * 4;
+        sum += luminance({ r: foot.data[i]!, g: foot.data[i + 1]!, b: foot.data[i + 2]! });
+      }
+      return sum / 6;
+    };
+    let seam = 0;
+    for (let y = 1; y < foot.h; y++)
+      seam = Math.max(seam, Math.abs(footLuminance(y) - footLuminance(y - 1)));
+    const below = footLuminance(foot.h - 6);
     edge = {
       pageLuminance: +pageLuminance.toFixed(4),
       edgeContrastMin: +ratios[0]!.toFixed(3),
-      bottomContrastMin: +bottom.toFixed(3),
+      // Largest luminance step per pixel row from inside the forecast to the pane below it.
+      bottomSeam: +seam.toFixed(4),
+      belowOverPage: +((pageLuminance + 0.05) / (below + 0.05)).toFixed(3),
       edgeContrastMedian: +ratios[ratios.length >> 1]!.toFixed(3),
       // Outside the card: how far its shadow darkens the page.
       shadowBelowPage: +(1 - darkest / pageLuminance).toFixed(4),
@@ -463,7 +407,7 @@ test('Mlha: lehký noční pás, opar přes horní čtvrtinu a okraj karty', asy
     await expect(block).toHaveAttribute('data-sky', 'low-grey');
     await page.evaluate(() => document.fonts.ready);
     expect(await naturalWidth(page, await beforeImage(page))).toBeGreaterThan(0);
-    const grey = await backdrop(false);
+    const grey = await backdrop();
     const fogTop = mean(0, plain.h * 0.6);
     const greyTop = mean(0, grey.h * 0.6, grey);
     fogVsGrey = {
@@ -480,7 +424,7 @@ test('Mlha: lehký noční pás, opar přes horní čtvrtinu a okraj karty', asy
     all[FOG_RUN] = {
       viewport: '390x844',
       at: FOG_AT,
-      nightBand: band,
+      strip: band,
       haze: { ...haze, middleRgb: centreTone.rgb, middleChroma: centreTone.chroma },
       veil,
       fogVsGrey,
@@ -490,27 +434,15 @@ test('Mlha: lehký noční pás, opar přes horní čtvrtinu a okraj karty', asy
     await fogShots(browser, baseURL!, FOG_RUN === 'before' ? `${FOG_OUT}/before` : FOG_OUT);
   }
 
-  const light = band.light!;
-  expect(light.deltaMax, 'noční pás proti kartě').toBeLessThanOrEqual(0.12);
-  expect(light.deltaMax, 'noční pás je vidět').toBeGreaterThanOrEqual(0.03);
-  expect(light.sunsetStep10, 'plynulý západ').toBeLessThanOrEqual(7);
   for (const [theme, b] of Object.entries(band)) {
     expect(b.textContrastMin, `${theme} text v pásu`).toBeGreaterThanOrEqual(4.5);
     expect(b.iconContrastMin, `${theme} ikony v pásu`).toBeGreaterThanOrEqual(3);
-    // An 8 px ramp changes by an eighth of the wash per pixel; a 3 px seam by a third.
-    const limit = b.deltaMax! / 4 + 0.004;
-    expect(b.maxStepX, `${theme} svislý šev`).toBeLessThanOrEqual(limit);
-    expect(b.maxStepY, `${theme} vodorovná hrana`).toBeLessThanOrEqual(limit);
-    expect(b.atHourLabelTop, `${theme} hrana v popiscích hodin`).toBeLessThanOrEqual(
-      b.deltaMax! / 2,
-    );
   }
   expect(haze.gain).toBeGreaterThanOrEqual(0.08);
   expect(haze.gain).toBeLessThanOrEqual(0.12);
   expect(haze.heroTextContrastMin).toBeGreaterThanOrEqual(7);
-  // Milky, not overcast: neither the middle of the card nor the night band carries a blue cast.
+  // Milky, not overcast: the middle of the pane carries no blue cast.
   expect(centreTone.chroma, 'neutrální střed karty').toBeLessThanOrEqual(0.01);
-  expect(light.bandChroma, 'neutrální noční pás').toBeLessThanOrEqual(0.015);
   // At least half white at the top, a quarter through the top tenth, gone below the hero.
   expect(veil.top, 'závoj nahoře').toBeGreaterThanOrEqual(0.5);
   expect(veil.top10Min, 'závoj v horní desetině').toBeGreaterThanOrEqual(0.25);
@@ -520,7 +452,9 @@ test('Mlha: lehký noční pás, opar přes horní čtvrtinu a okraj karty', asy
   // No empty strip above the summary: the same 18 px inset as a card without a photo.
   expect(haze.heroTopOffset).toBeLessThanOrEqual(24);
   expect(edge.edgeContrastMin).toBeGreaterThanOrEqual(1.25);
-  expect(edge.bottomContrastMin, 'okraj karty dole').toBeGreaterThanOrEqual(1.25);
+  // The pane neither ends nor steps at the bottom of the forecast; it is still not the page.
+  expect(edge.bottomSeam, 'tabule pokračuje bez švu').toBeLessThanOrEqual(0.02);
+  expect(edge.belowOverPage, 'tabule pod předpovědí').toBeGreaterThan(1.02);
 });
 
 /** Review PNGs at 2× : the fog card per theme and width, fog beside grey and storm, the hourly strip. */
@@ -670,9 +604,11 @@ async function expectPhotoLayers(page: Page, narrow: boolean, fog = false) {
   else if (narrow) expect(bounds!.y - photo!.y).toBeGreaterThan(60);
   const first = page.locator('.wx-hour-column').first();
   await expect(first).toHaveAttribute('data-sky', (await hero.getAttribute('data-sky'))!);
-  await expect(page.locator('.wx-hour-sky')).toHaveCSS(
-    'background-image',
-    /^linear-gradient\(90deg, rgba\(0, 0, 0, 0\)/,
+  // The strip paints no sky of its own; the page sky carries the same scene (#256).
+  await expect(page.locator('.wx-hour-sky')).toHaveCount(0);
+  await expect(page.getByTestId('weather-page-sky')).toHaveAttribute(
+    'data-sky',
+    (await hero.getAttribute('data-sky'))!,
   );
 }
 
@@ -721,7 +657,8 @@ test('Teď a dál: souvislá obloha a kontrast každého řádku', async ({ page
       );
       const block = page.getByTestId('weather-forecast');
       const scroll = block.getByTestId('weather-hour-scroll');
-      const sky = scroll.locator('.wx-hour-sky');
+      // A layer of the scrolling track; the strip has no sky of its own any more (#256).
+      const sky = scroll.locator('.wx-hour-chart');
       const columns = scroll.locator('.wx-hour-column');
       const hero = block.getByTestId('weather-hero');
       await expect(scroll.getByRole('button')).toHaveCount(24);
@@ -775,7 +712,11 @@ test('Teď a dál: souvislá obloha a kontrast každého řádku', async ({ page
       const photo = await beforeImage(page);
       if (group === 'tmavy' || group === 'snih' || group === 'vecer') expect(photo).toBe('none');
       else expect(await naturalWidth(page, photo)).toBeGreaterThan(0);
-      await expect(sky).toHaveCSS('background-image', /^linear-gradient\(90deg/);
+      await expect(scroll.locator('.wx-hour-sky')).toHaveCount(0);
+      await expect(page.getByTestId('weather-page-sky')).toHaveAttribute(
+        'data-sky',
+        (await block.getAttribute('data-sky'))!,
+      );
       const colors = await block.evaluate((root) => {
         const style = (selector: string) => getComputedStyle(root.querySelector(selector)!);
         return {

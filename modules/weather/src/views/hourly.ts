@@ -1,6 +1,6 @@
-import type { BlendPoint } from '../contract.js';
+import type { BlendPoint, Nowcast } from '../contract.js';
 import { nf } from './parts.js';
-import { hourNumber, pragueDate, WX_TZ } from './sky.js';
+import { hourNumber, nowcastRainLead, pragueDate, WX_TZ } from './sky.js';
 
 const HOUR = 3_600_000;
 const shortDay = new Intl.DateTimeFormat('cs-CZ', { timeZone: WX_TZ, weekday: 'short' });
@@ -20,7 +20,7 @@ export function hourlyWindow(hourly: BlendPoint[], now: number, date: string | n
   });
 }
 
-/** Position a sun event in column widths for both the sky and its marker, including data gaps. */
+/** Position a sun event in column widths for its marker, including data gaps. */
 export function hourPosition(hours: Pick<BlendPoint, 't'>[], time: number): number {
   const next = hours.findIndex((h) => Date.parse(h.t) >= time);
   const i = Math.max(0, next < 0 ? hours.length - 1 : next - 1);
@@ -202,15 +202,29 @@ const percent = (pop: number) => `${nf(pop * 100, 0)}\u00a0%`;
  * The hours name the first and the last sample with at least 0,1 mm; the wording follows the
  * precipitation type and strength. Returns null when an amount is unknown, so the header never
  * claims a dry day it cannot vouch for. It does not describe temperature or wind.
+ *
+ * `nowcast` belongs only to a strip that starts now. When it reports rain within the hour while
+ * the hourly models stay dry, the header leads with it ("Teď slabý déšť, pak bez srážek"), so it
+ * never contradicts the sentence above the strip. A strip the models already call wet is left as
+ * it is.
  */
-export function hourlySummary(hours: BlendPoint[]) {
+export function hourlySummary(
+  hours: BlendPoint[],
+  nowcast?: Pick<Nowcast, 'status' | 'eta_min' | 'intensity'> | null,
+) {
   if (hours.length === 0 || hours.some((hour) => hour.precip == null)) return null;
   const wetHours = hours.filter((hour) => hour.precip! >= 0.1);
   const total = Math.round(hours.reduce((sum, hour) => sum + hour.precip!, 0) * 10) / 10;
   const chance = Math.max(0, ...hours.map((hour) => hour.pop ?? 0));
   if (wetHours.length === 0 || total < 0.1) {
-    if (total > 0 || chance >= 0.2) return `Srážky možné\u00a0· ${percent(chance)}`;
-    return chance < 0.1 ? 'Bez srážek' : `Bez srážek\u00a0· šance nejvýš ${percent(chance)}`;
+    const dry =
+      total > 0 || chance >= 0.2
+        ? `Srážky možné\u00a0· ${percent(chance)}`
+        : chance < 0.1
+          ? 'Bez srážek'
+          : `Bez srážek\u00a0· šance nejvýš ${percent(chance)}`;
+    const lead = nowcast ? nowcastRainLead(nowcast) : null;
+    return lead ? `${lead}, pak ${dry.charAt(0).toLowerCase()}${dry.slice(1)}` : dry;
   }
   const types: ('snow' | 'rain')[] = [];
   for (const { condition } of wetHours) {

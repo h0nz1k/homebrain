@@ -161,6 +161,36 @@ describe('hodinový pás', () => {
       expect(plain(hourlySummary(wetAt({ 2: 0.06 })))).toBe('Srážky možné · 5 %');
     });
 
+    it('neprotiřečí nowcastu: déšť do hodiny uvede před suchý souhrn modelů', () => {
+      const soon = (eta_min: number, intensity: string | null = 'light') =>
+        ({ status: 'soon', eta_min, intensity }) as const;
+      expect(plain(hourlySummary(dry, soon(0)))).toBe('Teď slabý déšť, pak bez srážek');
+      expect(plain(hourlySummary(dry, soon(20)))).toBe('Slabý déšť za ~20 min, pak bez srážek');
+      expect(plain(hourlySummary(dry, soon(20, null)))).toBe('Déšť za ~20 min, pak bez srážek');
+      expect(
+        plain(hourlySummary(dry, { status: 'raining', eta_min: 0, intensity: 'moderate' })),
+      ).toBe('Teď mírný déšť, pak bez srážek');
+      expect(plain(hourlySummary(dry, { status: 'stopping', eta_min: 0, intensity: null }))).toBe(
+        'Teď déšť, pak bez srážek',
+      );
+      expect(
+        plain(
+          hourlySummary(
+            dry.map((hour) => ({ ...hour, pop: 0.4 })),
+            soon(0),
+          ),
+        ),
+      ).toBe('Teď slabý déšť, pak srážky možné · 40 %');
+      // Further than an hour away, dry or unknown: the models speak alone.
+      expect(hourlySummary(dry, soon(61))).toBe('Bez srážek');
+      expect(hourlySummary(dry, { status: 'dry', eta_min: null })).toBe('Bez srážek');
+      expect(hourlySummary(dry, { status: 'unknown', eta_min: null })).toBe('Bez srážek');
+      // A strip the models already call wet keeps its own wording.
+      expect(plain(hourlySummary(strip('showers'), soon(0)))).toBe(
+        'Přeháňky 18–21 h · celkem 1,4 mm',
+      );
+    });
+
     it('pojmenuje jedinou mokrou hodinu, sněžení, déšť a střídání', () => {
       // The mock strip starts at 10:00 Prague time.
       expect(plain(hourlySummary(wetAt({ 3: 0.6 })))).toBe('Přeháňky kolem 13 h · celkem 0,6 mm');
