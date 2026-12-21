@@ -466,7 +466,9 @@ test.describe('Hero: rozvaděč a sedící čísla (mobil 360 px)', () => {
           5,
         );
         await expect(page.getByTestId('energy-flow-pv')).toContainText('FV1 0,2 kW');
-        await expect(page.getByTestId('energy-flow-own')).toContainText('30 %');
+        await expect(page.getByTestId('energy-flow-own')).toContainText(
+          '30 % z vlastních zdrojů právě teď',
+        );
       } else {
         // Night charging: grid → board → inverter → battery, plus grid → house.
         expect(geo.near['grid-battery']).toBeLessThan(geo.half * 1.5);

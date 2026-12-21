@@ -112,8 +112,7 @@ export function limitReason(
 ): string | null {
   const { target, min, max, step } = climate;
   if (target === null) return 'cíl není znám';
-  if (min === null || max === null || step === null || step <= 0)
-    return 'chladnička neuvádí rozsah';
+  if (min === null || max === null || step === null || step <= 0) return 'vinotéka neuvádí rozsah';
   if (stepTarget(climate, -1) === null) return `minimum ${celsius(min)}`;
   if (stepTarget(climate, 1) === null) return `maximum ${celsius(max)}`;
   return null;
@@ -147,7 +146,7 @@ export function coolerErrorText(error: unknown): string {
   const { code, message } = (error ?? {}) as { code?: unknown; message?: unknown };
   if (typeof code === 'string' && code.startsWith('COOLER_') && typeof message === 'string')
     return message;
-  if (code === 'unauthorized') return 'K ovládání chladničky nemáte oprávnění.';
+  if (code === 'unauthorized') return 'K ovládání vinotéky nemáte oprávnění.';
   return 'Příkaz se nepodařilo odeslat.';
 }
 
@@ -200,7 +199,7 @@ export interface CoolerControlState {
   resets: ZoneReset[];
 }
 export const IDLE_CONTROLS: CoolerControlState = { pending: null, notes: {}, resets: [] };
-export const UNCONFIRMED_TEXT = 'Chladnička zatím nepotvrdila změnu';
+export const UNCONFIRMED_TEXT = 'Vinotéka zatím nepotvrdila změnu';
 
 /**
  * State machine of the cooler card's controls, outside React so it can be tested alone.

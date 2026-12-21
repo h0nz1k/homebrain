@@ -321,7 +321,7 @@ export function TargetControl({
       <Note
         state={state}
         keys={[tempKey, presetKey]}
-        reason={climate.available ? limitReason(climate) : 'chladnička není dostupná'}
+        reason={climate.available ? limitReason(climate) : 'vinotéka není dostupná'}
         testId={`wine-zone-${zone}-note`}
       />
     </div>

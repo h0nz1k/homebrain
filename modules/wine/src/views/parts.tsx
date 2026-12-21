@@ -1,7 +1,7 @@
 import { useEffect, useId, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { ConnectionLike, ModuleViewProps } from '@homebrain/ha-client';
-import { deriveQuality, useEntity } from '@homebrain/ha-client';
+import { deriveQuality, newestUpdate, useEntity } from '@homebrain/ha-client';
 import { readClimate } from '../cooler.js';
 import type { CoolerZone, Observed, ZoneClimate, ZoneTargets } from '../cooler.js';
 import type { WineRecord } from '../domain/index.js';
@@ -318,6 +318,14 @@ export const ZONE_KEYS = ([1, 2] as const).map((n) => ({
   climate: `wine_zone_${n}_climate`,
 }));
 
+/** Age after which a cooler / cellar reading counts as stale („zastaralé“). */
+export const COOLER_MAX_AGE_MS = 2 * 3600_000;
+
+/**
+ * Readings of the wine cooler card (WIN-018): zones, light, error and the legacy cellar sensor.
+ * Cooler entities share one freshness (heartbeat = `newestUpdate` of them all); the cellar sensor keeps its own age.
+ * Read-only – commands go through `../cooler.ts`.
+ */
 export function useCooler({ store, bindings }: Pick<ModuleViewProps, 'store' | 'bindings'>) {
   const b = (key: string) => bindings[key] ?? '';
   // Fixed hook order: 2 zones × (temperature, target, humidity, thermostat) + cellar sensors.
@@ -340,9 +348,9 @@ export function useCooler({ store, bindings }: Pick<ModuleViewProps, 'store' | '
     const timer = setInterval(() => setNow(Date.now()), 60_000);
     return () => clearInterval(timer);
   }, []);
-  const read = (state: typeof raw.temp): Reading => {
+  const read = (state: typeof raw.temp, heartbeat: number | null = null): Reading => {
     if (!state) return null;
-    const quality = deriveQuality(state, { maxAgeMs: 2 * 3600_000, now });
+    const quality = deriveQuality(state, { maxAgeMs: COOLER_MAX_AGE_MS, now, heartbeat });
     const value = Number.parseFloat(state.state);
     return {
       value: quality === 'unavailable' || !Number.isFinite(value) ? null : value,
@@ -350,6 +358,21 @@ export function useCooler({ store, bindings }: Pick<ModuleViewProps, 'store' | '
       quality,
     };
   };
+  // One appliance, one freshness: a steady zone temperature is not re-sent for hours while the
+  // humidity of the same cooler keeps arriving. The legacy cellar sensor is a separate device.
+  const coolerHeartbeat = newestUpdate([
+    raw.z1t,
+    raw.z1s,
+    raw.z1h,
+    raw.z1c,
+    raw.z2t,
+    raw.z2s,
+    raw.z2h,
+    raw.z2c,
+    raw.light,
+    raw.error,
+  ]);
+  const readCooler = (state: typeof raw.temp): Reading => read(state, coolerHeartbeat);
   const zones: Array<{
     key: string;
     /** Cooler zone number; null for the legacy cellar sensor. */
@@ -367,7 +390,7 @@ export function useCooler({ store, bindings }: Pick<ModuleViewProps, 'store' | '
   ] as const;
   /** A thermostat attribute as a reading (same freshness rules as the sensors). */
   const fromClimate = (state: typeof raw.temp, value: number | null | undefined): Reading =>
-    state ? { ...read(state)!, value: value ?? null } : null;
+    state ? { ...readCooler(state)!, value: value ?? null } : null;
   ZONE_KEYS.forEach((k, i) => {
     const [t, s, h, c] = per[i]!;
     const bound = /^climate\./.test(b(k.climate));
@@ -378,10 +401,10 @@ export function useCooler({ store, bindings }: Pick<ModuleViewProps, 'store' | '
       key: `z${k.n}`,
       n: k.n,
       label: k.n === 1 ? 'Zóna 1 · horní' : 'Zóna 2 · dolní',
-      reading: bindings[k.temperature] ? read(t) : fromClimate(c, usable?.current),
+      reading: bindings[k.temperature] ? readCooler(t) : fromClimate(c, usable?.current),
       // With a thermostat the target is its `temperature`; the target sensor is the fallback.
-      target: usable && usable.target !== null ? fromClimate(c, usable.target) : read(s),
-      humidity: read(h),
+      target: usable && usable.target !== null ? fromClimate(c, usable.target) : readCooler(s),
+      humidity: readCooler(h),
       climate,
     });
   });
@@ -515,7 +538,7 @@ function CoolerStrip({
       data-testid="wine-cooler-strip"
       aria-expanded={expanded}
       aria-controls={bodyId}
-      aria-label={`Chladnička na víno: ${summary}. ${expanded ? 'Sbalit' : 'Rozbalit'}.`}
+      aria-label={`Vinotéka: ${summary}. ${expanded ? 'Sbalit' : 'Rozbalit'}.`}
       onClick={onToggle}
     >
       <span className="wine-strip-art" data-lit={lit ? '' : undefined}>
@@ -523,7 +546,7 @@ function CoolerStrip({
       </span>
       {cooler.configured ? (
         <>
-          <span className="wine-strip-title">Chladnička na víno</span>
+          <span className="wine-strip-title">Vinotéka</span>
           <span className="wine-strip-zones">
             {zones.map((z) => (
               <span
@@ -565,7 +588,7 @@ function CoolerStrip({
           )}
         </>
       ) : (
-        <span className="wine-strip-none">Chladnička nenakonfigurována</span>
+        <span className="wine-strip-none">Vinotéka nenakonfigurována</span>
       )}
       <UiIcon name="chevron" size={20} className="wine-strip-chev" />
     </button>
@@ -627,7 +650,7 @@ export function CoolerCard({
       data-tone={cooler.configured ? tone : 'neutral'}
       data-controls={controlled ? '' : undefined}
       data-expanded={expanded ? '' : undefined}
-      aria-label="Chladnička na víno"
+      aria-label="Vinotéka"
     >
       <CoolerStrip
         cooler={cooler}
@@ -672,7 +695,7 @@ export function CoolerCard({
                     kind="wine-cooler"
                     size={112}
                     state={lit ? 'running' : 'idle'}
-                    title="Chladnička na víno"
+                    title="Vinotéka"
                   />
                   {cooler.lightOn !== null && (
                     <figcaption data-testid="wine-cooler-light">
@@ -755,7 +778,7 @@ export function CoolerCard({
             ) : (
               <div className="wine-cooler-empty" data-testid="wine-cooler-unconfigured">
                 <p>
-                  Chladnička zatím není připojená k Home Assistantu, proto tu nejsou žádné teploty.
+                  Vinotéka zatím není připojená k Home Assistantu, proto tu nejsou žádné teploty.
                 </p>
                 <p className="wine-muted">
                   Po integraci (Haier) přiřaďte v nastavení HomeBrain senzory zón (horní a dolní):

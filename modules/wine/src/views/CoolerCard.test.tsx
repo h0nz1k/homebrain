@@ -139,7 +139,7 @@ it('dialog: otevření z dlaždice, přepnutí zóny, zavření Esc i tlačítke
   const dialog = sheet()!;
   expect(dialog.getAttribute('role')).toBe('dialog');
   const title = document.getElementById(dialog.getAttribute('aria-labelledby')!);
-  expect(title?.textContent).toBe('Chladnička na víno');
+  expect(title?.textContent).toBe('Vinotéka');
   // Opened on the zone of the tile.
   expect(el('wine-zone-tab-2').getAttribute('aria-selected')).toBe('true');
   expect(text('wine-zone-2-target')).toBe('16 °C');
@@ -293,7 +293,7 @@ it('nepotvrzeno do 15 s a chyba služby jsou inline u prvku', async () => {
   fireEvent.click(el('wine-zone-2-minus'));
   await view.ok();
   act(() => void vi.advanceTimersByTime(CONFIRM_MS));
-  expect(text('wine-zone-2-note')).toBe('Chladnička zatím nepotvrdila změnu');
+  expect(text('wine-zone-2-note')).toBe('Vinotéka zatím nepotvrdila změnu');
   expect(el('wine-zone-2-minus').disabled).toBe(false);
   fireEvent.click(el('wine-zone-2-minus'));
   await view.fail({ code: 'COOLER_OUT_OF_RANGE', message: 'Teplota je mimo rozsah.' });
@@ -302,10 +302,10 @@ it('nepotvrzeno do 15 s a chyba služby jsou inline u prvku', async () => {
   expect(zoneNote.getAttribute('role')).toBe('alert');
   expect(text('wine-zone-2-target')).toBe('16 °C');
   fireEvent.click(el('wine-light-toggle'));
-  await view.fail({ code: 'COOLER_DEVICE_FAILED', message: 'Chladnička příkaz nepřijala.' });
+  await view.fail({ code: 'COOLER_DEVICE_FAILED', message: 'Vinotéka příkaz nepřijala.' });
   // The light error is shown at the dialog's light tile and at the card's quick button.
   for (const id of ['wine-sheet-light-note', 'wine-cooler-light-note']) {
-    expect(text(id)).toBe('Chladnička příkaz nepřijala.');
+    expect(text(id)).toBe('Vinotéka příkaz nepřijala.');
     expect(screen.getByTestId(id).getAttribute('role')).toBe('alert');
   }
   expect(text('wine-light-toggle')).toContain('vypnuto');
@@ -441,7 +441,7 @@ it('výchozí stav je sbalený pruh; klik rozbalí plnou kartu a další ji sbal
   expect(text('wine-strip-zone-z1')).toBe('Horní11,8 °C');
   expect(text('wine-strip-zone-z2')).toBe('Dolní15,6 °C');
   expect(label('wine-cooler-strip')).toBe(
-    'Chladnička na víno: horní 11,8 °C, dolní 15,6 °C, v pořádku. Rozbalit.',
+    'Vinotéka: horní 11,8 °C, dolní 15,6 °C, v pořádku. Rozbalit.',
   );
   fireEvent.click(strip);
   expect(strip.getAttribute('aria-expanded')).toBe('true');
@@ -509,12 +509,20 @@ it('pruh: v pořádku jen ikona; Pozor, Mimo rozsah a Chyba ikona se slovem', ()
   expect(body()!.textContent).toContain('Chyba: E5');
 });
 
+/** ISO time `hours` ago (synthetic ages for the freshness tests). */
+const ago = (hours: number) => new Date(Date.now() - hours * 3600_000).toISOString();
+/** The given states with `last_updated` moved `hours` back (all of them, or just `ids`). */
+const aged = (all: States, hours: number, ids = Object.keys(all)): States => {
+  const next = { ...all };
+  for (const id of ids) next[id] = { ...next[id]!, last_updated: ago(hours) };
+  return next;
+};
+const HUMIDITY = 'sensor.demo_wine_zone_1_humidity';
+const WITH_HUMIDITY = { ...FULL, wine_zone_1_humidity: HUMIDITY };
+
 it('pruh: zastaralá data nejsou zelený stav', () => {
-  const old = new Date(Date.now() - 3 * 3600_000).toISOString();
-  const stale = states();
-  for (const id of ['sensor.demo_wine_zone_1_temperature', 'sensor.demo_wine_zone_2_temperature'])
-    stale[id] = { ...stale[id]!, last_updated: old };
-  mount(FULL, stale, { expand: false });
+  // Every bound entity of the cooler is older than the limit → nothing proves it still reports.
+  mount(FULL, aged(states(), 3), { expand: false });
   const state = screen.getByTestId('wine-strip-state');
   expect(state.textContent).toBe('Zastaralé');
   expect(state.getAttribute('data-tone')).toBe('neutral');
@@ -522,13 +530,67 @@ it('pruh: zastaralá data nejsou zelený stav', () => {
   expect(body()!.textContent).toContain('V pořádku · zastaralé');
 });
 
-it('pruh nenakonfigurované chladničky; rozbalení ukáže nápovědu', () => {
+it('stálá teplota není zastaralá, když jiná entita vinotéky přišla nedávno', () => {
+  // The temperature sits on its target for 5 h (no new value); the humidity came 5 min ago.
+  const all = aged(states(), 5);
+  all[HUMIDITY] = { ...entity(HUMIDITY, '62'), last_updated: ago(5 / 60) };
+  mount(WITH_HUMIDITY, all, { expand: false });
+  const state = screen.getByTestId('wine-strip-state');
+  expect(state.getAttribute('data-tone')).toBe('ok');
+  expect(state.textContent).toBe('');
+  expect(label('wine-cooler-strip')).toBe(
+    'Vinotéka: horní 11,8 °C, dolní 15,6 °C, v pořádku. Rozbalit.',
+  );
+  toggle();
+  expect(body()!.textContent).not.toContain('zastaralé');
+  expect(text('wine-zone-1-temp')).toBe('11,8 °C');
+});
+
+it('nedostupná teplota zůstává bez hodnoty i vedle čerstvých sousedů', () => {
+  const all = states();
+  all['sensor.demo_wine_zone_1_temperature'] = entity(
+    'sensor.demo_wine_zone_1_temperature',
+    'unavailable',
+  );
+  mount(READ_ONLY, all);
+  expect(text('wine-zone-1-temp')).toBe('– °C');
+  expect(text('wine-zone-2-temp')).toBe('15,6 °C');
+  expect(body()!.textContent).not.toContain('zastaralé');
+});
+
+it('nedostupná entita není známkou života: zbytek starý → zastaralé', () => {
+  const all = aged(states(), 5);
+  all[LIGHT] = entity(LIGHT, 'unavailable');
+  mount(FULL, all, { expand: false });
+  expect(screen.getByTestId('wine-strip-state').textContent).toBe('Zastaralé');
+});
+
+it('sklep se řídí vlastním stářím, ne čerstvostí vinotéky', () => {
+  const CELLAR = 'sensor.demo_wine_cellar_temperature';
+  const bindings = { ...FULL, wine_cellar_temperature: CELLAR };
+  // Fresh cooler, cellar sensor silent for 3 h → the cellar reading is stale.
+  mount(
+    bindings,
+    { ...states(), [CELLAR]: { ...entity(CELLAR, '12.5'), last_updated: ago(3) } },
+    { expand: false },
+  );
+  expect(screen.getByTestId('wine-strip-state').textContent).toBe('Zastaralé');
+  cleanup();
+  // Silent cooler, fresh cellar sensor → the cellar does not vouch for the cooler.
+  mount(bindings, { ...aged(states(), 3), [CELLAR]: entity(CELLAR, '12.5') }, { expand: false });
+  expect(screen.getByTestId('wine-strip-state').textContent).toBe('Zastaralé');
+  cleanup();
+  mount(bindings, { ...states(), [CELLAR]: entity(CELLAR, '12.5') }, { expand: false });
+  expect(screen.getByTestId('wine-strip-state').getAttribute('data-tone')).toBe('ok');
+});
+
+it('pruh nenakonfigurované vinotéky; rozbalení ukáže nápovědu', () => {
   mount({}, {}, { expand: false });
   const strip = stripEl();
-  expect(strip.textContent).toBe('Chladnička nenakonfigurována');
+  expect(strip.textContent).toBe('Vinotéka nenakonfigurována');
   expect(strip.querySelector('svg[data-kind="wine-cooler"]')).toBeTruthy();
   expect(screen.queryByTestId('wine-strip-state')).toBeNull();
-  expect(label('wine-cooler-strip')).toBe('Chladnička na víno: nenakonfigurována. Rozbalit.');
+  expect(label('wine-cooler-strip')).toBe('Vinotéka: nenakonfigurována. Rozbalit.');
   expect(screen.getByTestId('wine-cellar-chip').getAttribute('data-tone')).toBe('neutral');
   expect(screen.queryByTestId('wine-cooler-unconfigured')).toBeNull();
   toggle();

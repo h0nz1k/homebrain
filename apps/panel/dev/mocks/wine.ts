@@ -138,7 +138,7 @@ export function addWineStates({ hass, now, refresh }: DevHass) {
       if (scenario === 'error')
         return Promise.reject({
           code: 'COOLER_DEVICE_FAILED',
-          message: 'Chladnička příkaz nepřijala.',
+          message: 'Vinotéka příkaz nepřijala.',
         });
       if (scenario === 'unconfirmed') return { ok: true };
       // The appliance reports the new state a moment after accepting the command.

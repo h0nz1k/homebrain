@@ -88,7 +88,7 @@ it('krok a meze jen z atributů termostatu', () => {
   // No range or step stated → no command can be built.
   const blind = zone(12, { target_temp_step: undefined });
   expect(stepTarget(blind, 1)).toBeNull();
-  expect(limitReason(blind)).toBe('chladnička neuvádí rozsah');
+  expect(limitReason(blind)).toBe('vinotéka neuvádí rozsah');
 });
 
 it('hlídání zón po světle: beze změny nic, změna = varování, mimo okno nic', () => {
@@ -105,12 +105,12 @@ it('hlídání zón po světle: beze změny nic, změna = varování, mimo okno 
   expect(detectZoneResets(watch, { 1: null, 2: 16 }, 2_000)).toEqual([]);
 });
 
-it('chybová hláška: zpráva backendu jen pro kódy chladničky', () => {
+it('chybová hláška: zpráva backendu jen pro kódy vinotéky', () => {
   expect(
-    coolerErrorText({ code: 'COOLER_DEVICE_FAILED', message: 'Chladnička příkaz nepřijala.' }),
-  ).toBe('Chladnička příkaz nepřijala.');
+    coolerErrorText({ code: 'COOLER_DEVICE_FAILED', message: 'Vinotéka příkaz nepřijala.' }),
+  ).toBe('Vinotéka příkaz nepřijala.');
   expect(coolerErrorText({ code: 'unauthorized', message: 'Unauthorized' })).toBe(
-    'K ovládání chladničky nemáte oprávnění.',
+    'K ovládání vinotéky nemáte oprávnění.',
   );
   expect(coolerErrorText(new Error('socket closed'))).toBe('Příkaz se nepodařilo odeslat.');
 });
@@ -164,10 +164,10 @@ it('chyba služby zůstane u ovládacího prvku a další pokus ji smaže', asyn
   const controller = createCoolerController(fake.connection);
   controller.observe({ 'temp-2': '16' }, { 2: 16 });
   void controller.run('temp-2', { action: 'set_temperature', zone: 2, temperature: 15 });
-  await fake.fail({ code: 'COOLER_DEVICE_FAILED', message: 'Chladnička příkaz nepřijala.' });
+  await fake.fail({ code: 'COOLER_DEVICE_FAILED', message: 'Vinotéka příkaz nepřijala.' });
   expect(controller.getState()).toEqual({
     pending: null,
-    notes: { 'temp-2': { kind: 'error', text: 'Chladnička příkaz nepřijala.' } },
+    notes: { 'temp-2': { kind: 'error', text: 'Vinotéka příkaz nepřijala.' } },
     resets: [],
   });
   void controller.run('temp-2', { action: 'set_temperature', zone: 2, temperature: 15 });

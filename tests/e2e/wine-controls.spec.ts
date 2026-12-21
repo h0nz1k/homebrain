@@ -154,9 +154,7 @@ function expectThinStrip(g: Awaited<ReturnType<typeof stripGeometry>>, width: nu
   expect(g.chevron.right).toBeLessThanOrEqual(g.strip.right + 0.5);
 }
 
-test('Chladnička: výchozí je tenký pruh, klik i klávesnice ho rozbalí a sbalí', async ({
-  page,
-}) => {
+test('Vinotéka: výchozí je tenký pruh, klik i klávesnice ho rozbalí a sbalí', async ({ page }) => {
   await openCooler(page, '', { expand: false });
   const bar = strip(page);
   const full = page.getByTestId('wine-cooler-body');
@@ -166,10 +164,7 @@ test('Chladnička: výchozí je tenký pruh, klik i klávesnice ho rozbalí a sb
   await expect(bar.getByTestId('wine-strip-zone-z1')).toContainText('Horní');
   await expect(bar.getByTestId('wine-strip-zone-z2')).toContainText('15,6 °C');
   await expect(bar.getByTestId('wine-strip-zone-cellar')).toContainText('16,4 °C');
-  await expect(bar).toHaveAttribute(
-    'aria-label',
-    /^Chladnička na víno: horní 11,8 °C, .*Rozbalit\.$/,
-  );
+  await expect(bar).toHaveAttribute('aria-label', /^Vinotéka: horní 11,8 °C, .*Rozbalit\.$/);
   // The cellar of the mock is above the ideal range: icon at the zone, icon + word as the state.
   await expect(bar.getByTestId('wine-strip-zone-cellar').locator('svg')).toBeVisible();
   await expect(bar.getByTestId('wine-strip-zone-z1').locator('svg')).toHaveCount(0);
@@ -240,7 +235,7 @@ for (const [width, height] of [
   [800, 1280],
   [1280, 800],
 ] as const) {
-  test(`Chladnička: pruh na ${width} px – výška, bez přetečení, zóny přes celou šířku`, async ({
+  test(`Vinotéka: pruh na ${width} px – výška, bez přetečení, zóny přes celou šířku`, async ({
     page,
   }, testInfo) => {
     test.skip(testInfo.project.name !== 'desktop', 'Šířky si test nastavuje sám.');
@@ -270,7 +265,7 @@ for (const [width, height] of [
   });
 }
 
-test('Chladnička: pruh při chybě spotřebiče a bez konfigurace', async ({ page }) => {
+test('Vinotéka: pruh při chybě spotřebiče a bez konfigurace', async ({ page }) => {
   test.setTimeout(90_000); // Two cold panel loads.
   await openCooler(page, '?cooler=fault', { expand: false });
   const state = strip(page).getByTestId('wine-strip-state');
@@ -282,7 +277,7 @@ test('Chladnička: pruh při chybě spotřebiče a bez konfigurace', async ({ pa
   await expect(page.getByTestId('wine-cooler-body')).toContainText('Chyba: E5');
 
   await openCooler(page, '?cooler=unconfigured', { expand: false });
-  await expect(strip(page)).toHaveText('Chladnička nenakonfigurována');
+  await expect(strip(page)).toHaveText('Vinotéka nenakonfigurována');
   await expect(strip(page).locator('svg[data-kind="wine-cooler"]')).toBeVisible();
   const box = (await strip(page).boundingBox())!;
   expect(box.height).toBeLessThanOrEqual(page.viewportSize()!.width < 600 ? 64 : 56);
@@ -291,7 +286,7 @@ test('Chladnička: pruh při chybě spotřebiče a bez konfigurace', async ({ pa
   await expect(page.getByTestId('wine-cooler-unconfigured')).toBeVisible();
 });
 
-test('Chladnička: varování po světle zůstane vidět i pod sbaleným pruhem', async ({ page }) => {
+test('Vinotéka: varování po světle zůstane vidět i pod sbaleným pruhem', async ({ page }) => {
   await openCooler(page, '?cooler=lightreset');
   await card(page).getByTestId('wine-cooler-light-switch').click();
   await expect(card(page).getByTestId('wine-cooler-reset-1')).toBeVisible();
@@ -308,7 +303,7 @@ test('Chladnička: varování po světle zůstane vidět i pod sbaleným pruhem'
 });
 
 for (const theme of ['light', 'dark']) {
-  test(`Chladnička: texty pruhu mají kontrast aspoň 4,5:1 (${theme})`, async ({ page }) => {
+  test(`Vinotéka: texty pruhu mají kontrast aspoň 4,5:1 (${theme})`, async ({ page }) => {
     await openCooler(page, `?theme=${theme}`, { expand: false });
     const bar = strip(page);
     const wide = page.viewportSize()!.width >= 600;
@@ -329,7 +324,7 @@ for (const theme of ['light', 'dark']) {
   });
 }
 
-test('Chladnička: karta je přehled, dialog mění cíl, předvolbu a světlo až podle stavu HA', async ({
+test('Vinotéka: karta je přehled, dialog mění cíl, předvolbu a světlo až podle stavu HA', async ({
   page,
 }) => {
   test.setTimeout(90_000); // A cold panel load plus five commands round-tripping the mock.
@@ -407,7 +402,7 @@ test('Chladnička: karta je přehled, dialog mění cíl, předvolbu a světlo a
   await expect(cooler.getByTestId('wine-cooler-light')).toContainText('Světlo vypnuto');
 });
 
-test('Chladnička: na 390 px karta i dialog bez vodorovného přetečení, dlaždice na celou šířku', async ({
+test('Vinotéka: na 390 px karta i dialog bez vodorovného přetečení, dlaždice na celou šířku', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -467,7 +462,7 @@ test('Chladnička: na 390 px karta i dialog bez vodorovného přetečení, dlaž
   await expect(sheet(page)).toHaveCount(0);
 });
 
-test('Chladnička: během odesílání je vše vypnuté a další ťuknutí nic nepošle', async ({ page }) => {
+test('Vinotéka: během odesílání je vše vypnuté a další ťuknutí nic nepošle', async ({ page }) => {
   await openCooler(page, '?cooler=sending');
   const dialog = await openSheet(page, 1);
   await dialog.getByTestId('wine-zone-1-plus').click();
@@ -489,7 +484,7 @@ test('Chladnička: během odesílání je vše vypnuté a další ťuknutí nic 
   await expect(card(page).getByTestId('wine-zone-1-goal')).toHaveText('cíl 12 °C');
 });
 
-test('Chladnička: po světle změněný cíl → varování a „Vrátit“', async ({ page }) => {
+test('Vinotéka: po světle změněný cíl → varování a „Vrátit“', async ({ page }) => {
   await openCooler(page, '?cooler=lightreset');
   const cooler = card(page);
   await cooler.getByTestId('wine-cooler-light-switch').click();
@@ -523,7 +518,7 @@ test('Chladnička: po světle změněný cíl → varování a „Vrátit“', a
 });
 
 for (const theme of ['light', 'dark']) {
-  test(`Chladnička: odesílaná a čekající zóna se liší i barvou (${theme})`, async ({
+  test(`Vinotéka: odesílaná a čekající zóna se liší i barvou (${theme})`, async ({
     page,
   }, testInfo) => {
     await openCooler(page, `?cooler=sending&theme=${theme}`);
@@ -625,7 +620,7 @@ for (const theme of ['light', 'dark']) {
   });
 }
 
-test('Chladnička: bez termostatů jen čtení bez dialogu, chyba služby u prvku', async ({ page }) => {
+test('Vinotéka: bez termostatů jen čtení bez dialogu, chyba služby u prvku', async ({ page }) => {
   test.setTimeout(90_000); // Two cold panel loads (up to 20 s each) in one test.
   await openCooler(page, '?cooler=readonly');
   await expect(card(page)).toContainText('cíl 12 °C');
@@ -639,17 +634,17 @@ test('Chladnička: bez termostatů jen čtení bez dialogu, chyba služby u prvk
   await openCooler(page, '?cooler=error');
   const dialog = await openSheet(page, 2);
   await dialog.getByTestId('wine-zone-2-minus').click();
-  await expect(dialog.getByTestId('wine-zone-2-note')).toHaveText('Chladnička příkaz nepřijala.');
+  await expect(dialog.getByTestId('wine-zone-2-note')).toHaveText('Vinotéka příkaz nepřijala.');
   await expect(dialog.getByTestId('wine-zone-2-target')).toHaveText('16 °C');
   await dialog.getByTestId('wine-light-toggle').click();
   await expect(dialog.getByTestId('wine-sheet-light-note')).toHaveText(
-    'Chladnička příkaz nepřijala.',
+    'Vinotéka příkaz nepřijala.',
   );
   await expect(dialog.getByTestId('wine-light-toggle')).toHaveAttribute('aria-pressed', 'false');
   await expect(page.locator('.hb-toast')).toHaveCount(0);
 });
 
-test('Chladnička: nepotvrzená změna do 15 s', async ({ page }) => {
+test('Vinotéka: nepotvrzená změna do 15 s', async ({ page }) => {
   await page.clock.install();
   await openCooler(page, '?cooler=unconfirmed');
   const dialog = await openSheet(page, 1);
@@ -657,7 +652,7 @@ test('Chladnička: nepotvrzená změna do 15 s', async ({ page }) => {
   await expect(dialog.getByTestId('wine-zone-1-note')).toHaveText('Odesílám…');
   await page.clock.fastForward(15_500);
   await expect(dialog.getByTestId('wine-zone-1-note')).toHaveText(
-    'Chladnička zatím nepotvrdila změnu',
+    'Vinotéka zatím nepotvrdila změnu',
   );
   await expect(dialog.getByTestId('wine-zone-1-target')).toHaveText('12 °C');
 });
@@ -668,7 +663,7 @@ for (const theme of ['light', 'dark']) {
     [800, 1280],
     [1280, 800],
   ] as const) {
-    test(`snímky chladničky ${theme} ${width}`, async ({ page }, testInfo) => {
+    test(`snímky vinotéky ${theme} ${width}`, async ({ page }, testInfo) => {
       test.skip(testInfo.project.name !== 'desktop', 'Snímky se pořizují jednou.');
       test.setTimeout(240_000); // Seven panel loads and screenshots share one test.
       await page.setViewportSize({ width, height });
@@ -713,7 +708,7 @@ for (const theme of ['light', 'dark']) {
       await open('error');
       await (await openSheet(page, 1)).getByTestId('wine-zone-1-plus').click();
       await expect(sheet(page).getByTestId('wine-zone-1-note')).toHaveText(
-        'Chladnička příkaz nepřijala.',
+        'Vinotéka příkaz nepřijala.',
       );
       await shotSheet('chyba');
 

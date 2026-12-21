@@ -13,10 +13,10 @@ Katalog vín, filtry, detail, množství a umístění, odepsání s auditní hi
 | *(WS API)* | homebrain/wine | WineRecord[] | ano | ne entity store |
 | `wine_cellar_temperature` | sensor | °C | ne | volitelné HA provozní údaje |
 | `wine_cellar_humidity` | sensor | % | ne | read-only z HA |
-| `wine_zone_<n>_temperature` (n = 1, 2) | sensor | °C | ne | teplota zóny chladničky (WIN-018) |
+| `wine_zone_<n>_temperature` (n = 1, 2) | sensor | °C | ne | teplota zóny vinotéky (WIN-018) |
 | `wine_zone_<n>_target` | sensor | °C | ne | cílová teplota zóny |
 | `wine_zone_<n>_humidity` | sensor | % | ne | vlhkost zóny, pokud ji spotřebič hlásí |
-| `wine_light` | light | – | ne | osvětlení chladničky: stav (WIN-018) a přepínač (WIN-028) |
+| `wine_light` | light | – | ne | osvětlení vinotéky: stav (WIN-018) a přepínač (WIN-028) |
 | `wine_error` | sensor | – | ne | chybový stav spotřebiče (read-only, WIN-018) |
 | `wine_zone_<n>_climate` | climate | °C | ne | termostat zóny: změna cílové teploty a předvolby (WIN-028); bez něj je zóna jen pro čtení |
 
@@ -140,7 +140,7 @@ jen **kompozice a funkce**. Zlatá výhradně pro hvězdy hodnocení.
 
 ### WIN-016 – Schválená kompozice modulu
 
-- **Popis:** Interiér modulu odpovídá schválené kompozici (sub-nav Přehled · Katalog vín · Moje vína · Hodnocení · Objednávky · Importer; metriky; zóny chladničky; hero karty; trvalý detail; drawer/sheet; stavy). Shell, globální navigace a vizuální styl zůstávají HomeBrain (rozhodnutí vlastníka 2026-10-31).
+- **Popis:** Interiér modulu odpovídá schválené kompozici (sub-nav Přehled · Katalog vín · Moje vína · Hodnocení · Objednávky · Importer; metriky; zóny vinotéky; hero karty; trvalý detail; drawer/sheet; stavy). Shell, globální navigace a vizuální styl zůstávají HomeBrain (rozhodnutí vlastníka 2026-10-31).
 - **Zdroj:** donor `docs/approvals/wine-cellar-approved-design--2026-07-25.md`; `prototype/docs/reference/approved-design-sanitized.png`
 - **Priorita:** MVP
 - **Akceptace:** Screenshoty desktop 1600×1000 (light+dark) a mobil 430×932 pro dashboard, detail, filtry, prázdné hledání a poslední láhev porovnány vedle reference; odchylky zapsané v PR.
@@ -152,21 +152,21 @@ jen **kompozice a funkce**. Zlatá výhradně pro hvězdy hodnocení.
 - **Priorita:** MVP
 - **Akceptace:** Součet metrik = součet `quantity`; žádný překryv labelu a čísla; žádné natvrdo zapsané hodnoty.
 
-### WIN-018 – Chladnička a zóny
+### WIN-018 – Vinotéka a zóny
 
-- **Popis:** Karta dvouzónové chladničky (zóna 1 = horní, zóna 2 = spodní): teplota, cílová teplota, vlhkost z volitelných bindingů `wine_zone_<n>_temperature/_target/_humidity`, dále stav osvětlení `wine_light` a chybový stav `wine_error`; fallback `wine_cellar_temperature`. Data přicházejí z komunitní HA integrace hOn (`hon` revived), žádné přímé cloud API výrobce. Bez bindingu stav „Nenakonfigurováno“ s nápovědou, žádná falešná čísla.
+- **Popis:** Karta dvouzónové vinotéky (zóna 1 = horní, zóna 2 = spodní): teplota, cílová teplota, vlhkost z volitelných bindingů `wine_zone_<n>_temperature/_target/_humidity`, dále stav osvětlení `wine_light` a chybový stav `wine_error`; fallback `wine_cellar_temperature`. Data přicházejí z komunitní HA integrace hOn (`hon` revived), žádné přímé cloud API výrobce. Bez bindingu stav „Nenakonfigurováno“ s nápovědou, žádná falešná čísla. Čerstvost čtení vinotéky je společná pro celé zařízení: nejnovější `last_updated` napříč navázanými entitami vinotéky (zóny, světlo, chyba) – integrace posílá hodnotu jen při změně, takže stálá teplota sama o sobě není „zastaralá“. „Zastaralé“ se zobrazí, až když se žádná z nich neozvala 2 h; nedostupná entita zůstává bez hodnoty. Sklep (`wine_cellar_*`) je samostatný senzor a řídí se vlastním stářím.
 - **Čtení:** Karta sama nic nezapisuje. Ovládání světla a cílové teploty popisuje WIN-028 a je dostupné jen s příslušnými bindingy; bez nich zůstává karta jen pro čtení. (Do verze integrace 0.22.0 platilo read-only bez výjimky kvůli chybě, kdy přepnutí světla resetovalo cílovou teplotu obou zón na 5 °C.)
 - **Zdroj:** approval 2026-07-25; GAP analýza §4; rozhodnutí vlastníka 2026-10-31; issue #52
 - **Priorita:** MVP (UI) / data volitelná
 - **Akceptace:** Unit test: zóna s cílem → „cíl 12 °C“ a stav; bez bindingů → „Nenakonfigurováno“; `wine_error` aktivní → varování na kartě; bez bindingů `wine_light` (doména `light`) a `wine_zone_<n>_climate` žádný ovládací prvek.
 
-### WIN-028 – Ovládání chladničky (světlo, cílová teplota, předvolba)
+### WIN-028 – Ovládání vinotéky (světlo, cílová teplota, předvolba)
 
-- **Popis:** Karta chladničky na stránce Víno je ve výchozím stavu sbalená do tenkého pruhu (jedno tlačítko přes celou šířku, `aria-expanded`; desktop ≤ 56 px, telefon ≤ 64 px): malá ilustrace rozsvícená podle světla, teploty zón („Horní“, „Dolní“, „Sklep“), celkový stav (v pořádku jen ikona, jinak ikona + slovo; zóna mimo rozsah má u hodnoty ikonu), odznak s počtem upozornění vinotéky a šipka. Stav rozbalení se neukládá – po každém načtení stránky je karta sbalená. Po rozkliknutí se pod pruhem zobrazí plná karta, která je přehled: ilustrace chladničky rozsvícená podle stavu světla (`DeviceIcon` `wine-cooler`), dlaždice zón (aktuální teplota, cíl, předvolba s ikonou, vlhkost, tón pruhem + ikonou + slovem) a rychlé tlačítko světla v řádku se slovním stavem pod pruhem. Dlaždice zóny s navázaným termostatem otevře dialog (`Sheet`; na telefonu spodní panel): dlaždice světla vedle ilustrace, přepínač Horní/Dolní zóna, cílová teplota kulatými −/+ (spinbutton, šipky) se škálou rozsahu termostatu a doporučeným pásmem předvolby, předvolby jako mřížka dlaždic. Bez spojení nebo bez bindingů se dialog neotvírá. Kiosk a Dnes ovládání nemají.
+- **Popis:** Karta vinotéky na stránce Víno je ve výchozím stavu sbalená do tenkého pruhu (jedno tlačítko přes celou šířku, `aria-expanded`; desktop ≤ 56 px, telefon ≤ 64 px): malá ilustrace rozsvícená podle světla, teploty zón („Horní“, „Dolní“, „Sklep“), celkový stav (v pořádku jen ikona, jinak ikona + slovo; zóna mimo rozsah má u hodnoty ikonu), odznak s počtem upozornění vinotéky a šipka. Stav rozbalení se neukládá – po každém načtení stránky je karta sbalená. Po rozkliknutí se pod pruhem zobrazí plná karta, která je přehled: ilustrace vinotéky rozsvícená podle stavu světla (`DeviceIcon` `wine-cooler`), dlaždice zón (aktuální teplota, cíl, předvolba s ikonou, vlhkost, tón pruhem + ikonou + slovem) a rychlé tlačítko světla v řádku se slovním stavem pod pruhem. Dlaždice zóny s navázaným termostatem otevře dialog (`Sheet`; na telefonu spodní panel): dlaždice světla vedle ilustrace, přepínač Horní/Dolní zóna, cílová teplota kulatými −/+ (spinbutton, šipky) se škálou rozsahu termostatu a doporučeným pásmem předvolby, předvolby jako mřížka dlaždic. Bez spojení nebo bez bindingů se dialog neotvírá. Kiosk a Dnes ovládání nemají.
 - **Služby (allowlist):** jediný zapisovací WS příkaz `homebrain/wine/cooler_command` `{action: "light"|"set_temperature"|"set_preset", zone?, on?, temperature?, preset?, client_request_id}` → `{ok: true}` nebo chyba s českou zprávou. Backend (`wine/cooler.py`) volá právě čtyři služby: `light.turn_on`, `light.turn_off` na entitě z `wine_light` a `climate.set_temperature`, `climate.set_preset_mode` na entitě z `wine_zone_<n>_climate`. Klient entitu ani službu nikdy neposílá; jiná entita téhož zařízení (např. přepínač sabatového režimu) i jiná služba jsou odmítnuty.
 - **Validace:** rozsah a krok vždy z atributů termostatu (`min_temp`, `max_temp`, `target_temp_step`), předvolba jen z `preset_modes`. Teplota mimo rozsah nebo krok, neznámá předvolba, nedostupná nebo nenavázaná entita → chyba, nic se neodešle. Chybí-li rozsah nebo krok, ovládání je vypnuté.
 - **Role:** HA admin (owner) a role `adult` – stejně jako ruční ovládání fritézy. `kiosk`, `child` a nenamapovaný uživatel (guest) dostanou `unauthorized`.
-- **Stav po příkazu:** jeden příkaz najednou (jedno `client_request_id` na akci, opakované ťuknutí nic nepošle; backend stejné id podruhé neodešle). Prvky jsou vypnuté s textem „Odesílám…“, hodnota se vždy bere ze stavu HA, nikdy optimisticky. Bez změny stavu do 15 s: „Chladnička zatím nepotvrdila změnu“. Chyba služby se zobrazí u ovládacího prvku.
+- **Stav po příkazu:** jeden příkaz najednou (jedno `client_request_id` na akci, opakované ťuknutí nic nepošle; backend stejné id podruhé neodešle). Prvky jsou vypnuté s textem „Odesílám…“, hodnota se vždy bere ze stavu HA, nikdy optimisticky. Bez změny stavu do 15 s: „Vinotéka zatím nepotvrdila změnu“. Chyba služby se zobrazí u ovládacího prvku.
 - **Cíl zóny:** s navázaným termostatem se cíl čte z jeho atributu `temperature`, jinak ze senzoru `wine_zone_<n>_target`.
 - **Hlídání změny zón po světle:** při příkazu na světlo si karta zapamatuje cílové teploty obou zón. Změní-li se některá do 60 s bez našeho příkazu, zobrazí „Po přepnutí světla se změnila cílová teplota zóny N (z X na Y °C)“ s tlačítkem „Vrátit X °C“ (pošle `climate.set_temperature`) a „Ponechat Y °C“. Nic se nevrací automaticky; hlídání běží na otevřené stránce (po znovunačtení ne). Varování je vidět i pod sbaleným pruhem, sbalením karty nezmizí.
 - **Předvolby česky:** sparkling → Šumivé, white → Bílé, red → Červené, iot_rose → Růžové, iot_champagne → Šampaňské, iot_dessert → Dezertní, iot_fortified → Fortifikované, iot_whisky → Whisky; jinak „neznámá předvolba (kód)“.
@@ -231,7 +231,7 @@ jen **kompozice a funkce**. Zlatá výhradně pro hvězdy hodnocení.
 | wine-domain, SQLite schema | portovat | ADR-0001 |
 | Node backend, wine-inventory-client | zahodit | WS API |
 | Donor React prototyp UI | kompozice, IA a stavy ano; vizuální styl, assety (PNG, webp) a mock data s reálnými jmény ne | approval 2026-07-25; rozhodnutí vlastníka 2026-10-31; D-005 |
-| Přímé cloud API chladničky | zahodit | čtení i ovládání jen přes HA integraci (WIN-018, WIN-028) |
+| Přímé cloud API vinotéky | zahodit | čtení i ovládání jen přes HA integraci (WIN-018, WIN-028) |
 | Znovín API / automatický scraping | zahodit | jen ruční „Doplnit ze Znovínu“ s náhledem (WIN-012) |
 | IMAP import objednávek | zahodit | jen ruční PDF/text (WIN-013) |
 

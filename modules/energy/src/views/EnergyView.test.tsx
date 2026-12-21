@@ -51,6 +51,47 @@ describe('EnergyView', () => {
     expect(screen.getByTestId('energy-kpi-price').textContent).toContain('2,40');
   });
 
+  it('night: PV steady at 0 W for hours shows no „Zastaralé“ badge while the house reports', () => {
+    const demo = createEnergyDemo(NOW);
+    const night = Object.fromEntries(
+      applyFlowScenario(Object.values(demo.states), 'night').map((s) => [s.entity_id, s]),
+    );
+    const aged = (hours: number, keys: string[]) =>
+      Object.fromEntries(
+        keys.map((key) => {
+          const id = demo.bindings[key]!;
+          const last_updated = new Date(NOW - hours * 3_600_000).toISOString();
+          return [id, { ...night[id]!, last_updated }];
+        }),
+      );
+    const steady = ['energy_pv_power', 'energy_pv1_power', 'energy_pv2_power'];
+    const badge = (states: typeof night) => {
+      const model = adaptEnergyEntities({
+        bindings: demo.bindings,
+        getState: (id) => states[id],
+        now: NOW,
+      });
+      render(<EnergyScreen model={model} history={{ hourly: {}, daily: {}, status: 'ready' }} />);
+      const text = document.querySelector('.en-head-r .hb-status')!.textContent;
+      cleanup();
+      return text;
+    };
+    expect(badge({ ...night, ...aged(5, steady) })).toBe('Aktuální');
+    // Every power entity of the plant silent for 5 h → the badge is honest again.
+    const powers = Object.keys(demo.bindings).filter(
+      (key) => key.endsWith('_power') && !key.startsWith('energy_appliance_'),
+    );
+    expect(badge({ ...night, ...aged(5, powers) })).toBe('Zastaralé');
+  });
+
+  it('own-sources share says it is an instant value', async () => {
+    setup();
+    await act(async () => {});
+    expect(screen.getByTestId('energy-flow-own').textContent).toMatch(
+      /^\d+\u00a0% z vlastních zdrojů právě\u00a0teď$/,
+    );
+  });
+
   it('renders KPIs, flows, prices and Czech labels read-only (ENE-001)', async () => {
     const { sendMessagePromise } = setup();
     await act(async () => {});
