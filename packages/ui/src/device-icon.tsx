@@ -4,10 +4,8 @@
  * Consumed by the Server page, the Network page, the Energie appliance card and the
  * Víno cooler card.
  *
- * All colours come from CSS custom properties defined in tokens.css so both light and
- * dark themes work without any JS. No status colours inside the icon — the caller
- * renders a status pill/dot separately. The one exception is the optional `state` prop:
- * running/heating adds a gentle CSS animation, error a small red corner badge.
+ * CSS custom properties in tokens.css supply the colours for both themes. The optional
+ * `state` prop drives part animations and small status marks inside the icon.
  * Hand-drawn shapes only: no vendor artwork, logos or model names.
  *
  * viewBox is always 0 0 64 64. The `size` prop scales width/height so the icon reads
@@ -43,6 +41,8 @@ const C = {
   darkFin: 'var(--hb-dev-dark-fin)',
   /** Heat waves of an actively heating appliance (warm orange, not a status colour). */
   heat: 'var(--hb-dev-heat)',
+  /** Running badge of the full printer — the same success green as its status dot. */
+  ok: 'var(--hb-ok)',
   /** Error badge fill + its separating ring (card surface). */
   err: 'var(--hb-dev-err)',
   badgeRing: 'var(--hb-dev-badge-ring)',
@@ -1620,8 +1620,27 @@ function WineCooler({ simple, gradId, active = false }: DeviceProps): ReactEleme
   );
 }
 
-/** Small red "!" badge over the top-right corner — the ONLY visual of state="error". */
-function ErrorBadge({ simple }: { simple: boolean }): ReactElement {
+/** Compact printer's running/error dot radius: stays at least 4 px wide on a 24 px icon. */
+const PRINTER_STATUS_DOT_R = 5.5;
+
+/** Full printer's running badge radius: about 8 px wide on a 40 px icon, in the error badge's corner. */
+const PRINTER_RUNNING_BADGE_R = 6.5;
+
+/** Mark an error with a corner badge or the compact printer's status dot. */
+function ErrorBadge({
+  simple,
+  printerDot,
+}: {
+  simple: boolean;
+  printerDot: boolean;
+}): ReactElement {
+  if (printerDot) {
+    return (
+      <g data-badge="error">
+        <circle cx="48" cy="22" r={PRINTER_STATUS_DOT_R} fill={C.err} />
+      </g>
+    );
+  }
   const r = simple ? 9 : 7.5;
   const cx = 64 - r - 1.5,
     cy = r + 1.5;
@@ -1642,6 +1661,84 @@ function ErrorBadge({ simple }: { simple: boolean }): ReactElement {
         strokeLinecap="round"
       />
       <circle cx={cx} cy={cy + r * 0.48} r={r * 0.15} fill="white" />
+    </g>
+  );
+}
+
+/**
+ * Draw the compact printer silhouette or the full scanner, output tray and drawer.
+ * While running, the full variant adds a green corner badge; the error badge stays in ErrorBadge.
+ */
+function Printer({ simple, active }: DeviceProps): ReactElement {
+  const paperClass = active ? 'hb-dev-paper' : undefined;
+  const paperAnimation = active ? 'paper' : undefined;
+  if (simple) {
+    return (
+      <g strokeLinejoin="round">
+        <path d="M7 25l12-12h34l4 9v32H7Z" fill={C.body} stroke={C.edge} strokeWidth="2" />
+        <path d="M13 31h38v10H13Z" fill={C.darkBody} />
+        <path
+          className={paperClass}
+          data-anim={paperAnimation}
+          d="M20 35h24l3 11H17Z"
+          fill={C.face}
+        />
+        <circle
+          className="hb-dev-printer-dot"
+          cx="48"
+          cy={active ? 22 : 24}
+          r={active ? PRINTER_STATUS_DOT_R : 3}
+          fill={C.detail}
+        />
+      </g>
+    );
+  }
+  const sw = 1.25;
+  return (
+    <g strokeLinejoin="round">
+      <path d="M47 25l12-8v32l-12 9Z" fill={C.face} stroke={C.edge} strokeWidth={sw} />
+      <rect
+        x="5"
+        y="23"
+        width="44"
+        height="35"
+        rx="3"
+        fill={C.body}
+        stroke={C.edge}
+        strokeWidth={sw}
+      />
+      <path d="M5 24v-6L17 9h40l2 8-12 9H8Z" fill={C.body} stroke={C.edge} strokeWidth={sw} />
+      <path d="M6 18h40l11-8M46 18v7" fill="none" stroke={C.edge} strokeWidth={sw} />
+      <path d="M16 15l7-9h24l7 6-7 3Z" fill={C.face} stroke={C.edge} strokeWidth={sw} />
+      <rect x="10" y="29" width="33" height="15" rx="2" fill={C.darkBody} />
+      <path d="M13 44l4-5h22l4 5Z" fill={C.detail} />
+      <g className={paperClass} data-anim={paperAnimation}>
+        <path d="M19 36h17l3 9H16Z" fill={C.body} stroke={C.edge} strokeWidth="1" />
+        <path d="M21 39h12M20 42h15" stroke={C.detail} strokeLinecap="round" />
+      </g>
+      <path d="M10 19h15l4 9H12Z" fill={C.darkFace} stroke={C.edge} strokeWidth={sw} />
+      <path d="M14 21h9l2 4H15Z" fill={C.accent} />
+      <rect x="10" y="48" width="33" height="6" rx="1.5" fill={C.face} stroke={C.edge} />
+      <path d="M22 50h10" stroke={C.port} strokeWidth={sw} strokeLinecap="round" />
+      <circle className="hb-dev-printer-dot" cx="39" cy="26.5" r="1.5" fill={C.detail} />
+      {active && (
+        <g data-badge="running">
+          <circle
+            cx="56"
+            cy="8"
+            r={PRINTER_RUNNING_BADGE_R}
+            fill={C.ok}
+            stroke={C.badgeRing}
+            strokeWidth="1.8"
+          />
+        </g>
+      )}
+      <g strokeWidth="1.6" transform="translate(52 31) skewY(-33)">
+        <path d="M0 0h4" stroke="var(--hb-dev-cyan)" />
+        <path d="M0 3h4" stroke="var(--hb-dev-magenta)" />
+        <path d="M0 6h4" stroke="var(--hb-dev-yellow)" />
+        <path d="M0 9h4" stroke={C.darkBody} />
+      </g>
     </g>
   );
 }
@@ -1677,6 +1774,7 @@ const RENDERERS: Record<import('./device-kind.js').DeviceKind, KindRenderer> = {
   tv: (p) => <TV {...p} />,
   dehumidifier: (p) => <Dehumidifier {...p} />,
   'wine-cooler': (p) => <WineCooler {...p} />,
+  printer: (p) => <Printer {...p} />,
 };
 
 /** What a device is doing; drives the gentle state animation and the error badge. */
@@ -1689,6 +1787,7 @@ const ANIMATED_KINDS: ReadonlySet<string> = new Set([
   'dishwasher',
   'heat-pump',
   'dehumidifier',
+  'printer',
 ]);
 
 // data-ports counts for switch kinds in simple variant (item 12)
@@ -1712,9 +1811,10 @@ const SWITCH_PORTS: Record<string, string> = {
  * @param size    - Rendered pixel size (default 40).
  * @param bays    - NAS hot-swap bay count: 1 | 2 | 4 (default 2, ignored for non-NAS).
  * @param state   - 'running' | 'heating' animate the appliance kinds (drum, droplets, heat
- *                  waves; the TV screen and the wine cooler interior light up); 'error' adds a small red badge and
- *                  changes nothing else; 'idle' / omitted = static icon. Network kinds
- *                  ignore running/heating.
+ *                  waves; the TV screen and the wine cooler interior light up).
+ *                  The printer feeds paper while running. 'error' adds a red badge
+ *                  or turns the compact printer's dot red. 'idle' / omitted is static.
+ *                  Network kinds ignore running/heating.
  * @param title   - Accessible label; when set renders role="img" + <title>.
  * @param className - Extra CSS class names forwarded to the <svg>.
  */
@@ -1741,9 +1841,10 @@ export function DeviceIcon({
   // data-wan="1" on router simple variant so CSS/tests can verify the WAN port is present.
   const dataWan = kind === 'router' && simple ? '1' : undefined;
   const active = state === 'running' || state === 'heating';
+  const printerRunning = kind === 'printer' && state === 'running';
   return (
     <svg
-      className={`hb-device-icon${className ? ` ${className}` : ''}`}
+      className={`hb-device-icon${printerRunning ? ' hb-dev-printer-running' : ''}${className ? ` ${className}` : ''}`}
       viewBox="0 0 64 64"
       width={size}
       height={size}
@@ -1765,7 +1866,9 @@ export function DeviceIcon({
       </defs>
       {title && <title>{title}</title>}
       {render({ bays, simple, gradId, active })}
-      {state === 'error' && <ErrorBadge simple={simple} />}
+      {state === 'error' && (
+        <ErrorBadge simple={simple} printerDot={kind === 'printer' && simple} />
+      )}
     </svg>
   );
 }

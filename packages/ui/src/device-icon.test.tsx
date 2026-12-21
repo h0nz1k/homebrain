@@ -35,6 +35,7 @@ const ALL_KINDS: DeviceKind[] = [
   'tv',
   'dehumidifier',
   'wine-cooler',
+  'printer',
 ];
 const APPLIANCE_KINDS: DeviceKind[] = [
   'dishwasher',
@@ -44,14 +45,16 @@ const APPLIANCE_KINDS: DeviceKind[] = [
   'tv',
   'dehumidifier',
   'wine-cooler',
+  'printer',
 ];
 /** Kinds with a moving part in the running/heating state (the TV only lights its screen). */
-const ANIMATED: Array<[DeviceKind, 'spin' | 'drip' | 'wave']> = [
+const ANIMATED: Array<[DeviceKind, 'spin' | 'drip' | 'wave' | 'paper']> = [
   ['washer', 'spin'],
   ['dryer', 'spin'],
   ['dishwasher', 'drip'],
   ['heat-pump', 'wave'],
   ['dehumidifier', 'drip'],
+  ['printer', 'paper'],
 ];
 const componentsCss = readFileSync(join(import.meta.dirname, 'components.css'), 'utf8');
 const tokensCss = readFileSync(join(import.meta.dirname, 'tokens.css'), 'utf8');
@@ -494,6 +497,26 @@ describe('DeviceIcon — state prop', () => {
   });
 });
 
+describe('DeviceIcon — printer running badge', () => {
+  it('marks only the running full variant with a green corner badge', () => {
+    for (const size of [40, 64]) {
+      const badge = render(
+        <DeviceIcon kind="printer" size={size} state="running" />,
+      ).container.querySelector('[data-badge="running"] circle')!;
+      expect(badge.getAttribute('fill')).toBe('var(--hb-ok)');
+      expect((Number(badge.getAttribute('r')) * 2 * 40) / 64).toBeGreaterThanOrEqual(8);
+      cleanup();
+      for (const state of ['idle', 'error'] as const) {
+        const { container } = render(<DeviceIcon kind="printer" size={size} state={state} />);
+        expect(container.querySelector('[data-badge="running"]')).toBeNull();
+        cleanup();
+      }
+    }
+    const { container } = render(<DeviceIcon kind="printer" size={24} state="running" />);
+    expect(container.querySelector('[data-badge]')).toBeNull();
+  });
+});
+
 describe('DeviceIcon — animation CSS respects prefers-reduced-motion', () => {
   it('animations are declared only inside a no-preference media block', () => {
     const start = componentsCss.indexOf('DeviceIcon state animations');
@@ -503,7 +526,7 @@ describe('DeviceIcon — animation CSS respects prefers-reduced-motion', () => {
       /@media \(prefers-reduced-motion: no-preference\) \{([\s\S]*?)\n\}/,
     );
     expect(media).toBeTruthy();
-    for (const anim of ['spin', 'drip', 'wave']) {
+    for (const anim of ['spin', 'drip', 'wave', 'paper']) {
       expect(media![1]).toMatch(new RegExp(`\\.hb-dev-${anim} \\{\\s*animation: hb-dev-${anim} `));
       expect(section).toContain(`@keyframes hb-dev-${anim} {`);
     }

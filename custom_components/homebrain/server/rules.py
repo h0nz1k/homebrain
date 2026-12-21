@@ -48,6 +48,7 @@ _KIND: Final = {
     "nas_security": 11,
     "nas_temp": 12,
     "nas_drive_temp": 13,
+    "printer_supply": 14,
 }
 
 
@@ -164,6 +165,12 @@ def verdict(snap: dict[str, Any]) -> dict[str, Any]:
                 drv.get("temp_c"),
                 level(drv.get("temp_c"), *DRIVE_TEMP),
             )
+    for printer in snap.get("printers") or []:
+        for toner in printer["toners"]:
+            if toner["is_low"]:
+                add("printer_supply", toner["label"], toner["level"], "warning")
+                reasons[-1]["target"] = f"server-printer-{printer['id']}"
+                reasons[-1]["supply_type"] = toner["type"]
     reasons.sort(key=lambda r: (_ORDER[r["level"]], _KIND[r["kind"]], -(r["value"] or 0)))
     # One temperature line is enough (all cores heat up together).
     seen_temp = False

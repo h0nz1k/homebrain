@@ -1,4 +1,4 @@
-import type { GuestRef, NasRef, ServerApi } from './api.js';
+import type { GuestRef, NasRef, PrinterRef, ServerApi } from './api.js';
 import type {
   Level,
   NasDrive,
@@ -8,6 +8,7 @@ import type {
   NasVolume,
   ProxmoxGuest,
   ProxmoxSnapshot,
+  PrinterItem,
   Reason,
   ServerHistory,
   ServerSnapshot,
@@ -40,6 +41,8 @@ export type ServerScenario =
   | 'full-ok'
   | 'full-nas-warn'
   | 'full-guest-warn'
+  | 'printer-ok'
+  | 'printer-low'
   /** Proxmox: VM with guest-disk sensor at ≥ threshold (shows disk warning in header). */
   | 'proxmox-guest-disk-warn'
   /** Proxmox: running VM without any disk assignment (shows "neznámé"). */
@@ -507,7 +510,66 @@ function createFullMockSnapshot(
   };
 }
 
+/** IPP fixture with four synthetic cartridges and a masked serial. */
+function mockPrinter(low: boolean): PrinterItem {
+  const colors = [
+    ['black', 'Černá', 60],
+    ['cyan', 'Azurová', low ? 8 : 70],
+    ['magenta', 'Purpurová', 70],
+    ['yellow', 'Žlutá', 70],
+  ] as const;
+  return {
+    id: 'a'.repeat(64),
+    name: 'Tiskárna Pracovna',
+    model: 'Color LaserJet Pro MFP 3302',
+    state: low ? 'printing' : 'idle',
+    message: null,
+    toners: colors.map(([color, label, level], index) => ({
+      id: `marker_${index}`,
+      color,
+      label,
+      level,
+      low: 10,
+      high: 100,
+      type: 'toner-cartridge',
+      is_low: level <= 10,
+    })),
+    low,
+    counters: { total: 1240, mono: 920, color: 320 },
+    uptime: hoursAgo(76),
+    info: {
+      serial: 'TEST0001'.slice(-4),
+      formats: ['PDF', 'PCL', 'PostScript'],
+      host: 'printer.example',
+      description: null,
+      firmware: '1.2.3',
+    },
+  };
+}
+
+/** Build a fresh Server snapshot from the chosen synthetic scenario. */
 export function createMockSnapshot(scenario: ServerScenario = 'ok'): ServerSnapshot {
+  if (scenario === 'printer-ok' || scenario === 'printer-low') {
+    const snapshot = createFullMockSnapshot('full-ok');
+    const printer = mockPrinter(scenario === 'printer-low');
+    snapshot.printers = [printer];
+    if (printer.low) {
+      snapshot.verdict = {
+        severity: 'warning',
+        reasons: printer.toners
+          .filter((toner) => toner.is_low)
+          .map((toner) => ({
+            kind: 'printer_supply',
+            label: toner.label,
+            value: toner.level,
+            level: 'warning',
+            target: `server-printer-${printer.id}`,
+            supply_type: toner.type,
+          })),
+      };
+    }
+    return snapshot;
+  }
   if (scenario === 'full-ok' || scenario === 'full-nas-warn' || scenario === 'full-guest-warn')
     return createFullMockSnapshot(scenario);
   if (scenario === 'unconfigured')
@@ -759,14 +821,34 @@ function mockHostTemperatures(): NonNullable<ServerSnapshot['temperatures']> {
   };
 }
 
-/** Deterministic 24 h of 5-minute means (smooth daily rhythm + small noise). */
+/** Return synthetic history at the recorder resolution of the selected device. */
 export function createMockHistory(
   scenario: ServerScenario = 'ok',
-  opts?: GuestRef | NasRef,
+  opts?: GuestRef | NasRef | PrinterRef,
 ): ServerHistory {
   if (opts && 'nas' in opts) return nasHistory();
-  const guest = opts as GuestRef | undefined;
-  if (guest) return guestHistory(scenario, guest);
+  if (opts && 'printer' in opts) {
+    const end = Math.floor(Date.now() / 3600_000) * 3600_000;
+    const hours = 30 * 24;
+    const printer = mockPrinter(scenario === 'printer-low');
+    return {
+      hours,
+      pages: {
+        days_7: { total: 29, mono: 21, color: 8 },
+        days_30: { total: 142, mono: 106, color: 36 },
+      },
+      series: Object.fromEntries(
+        printer.toners.map(({ id, level }) => [
+          id,
+          Array.from({ length: hours }, (_, index) => [
+            end - (hours - index) * 3600_000,
+            (level ?? 0) + Math.floor((hours - index) / 36),
+          ]),
+        ]),
+      ),
+    };
+  }
+  if (opts) return guestHistory(scenario, opts);
   if (scenario === 'unconfigured' || scenario === 'down' || scenario === 'proxmox-noglances')
     return { hours: 24, series: {} };
   const end = Math.floor(Date.now() / 300_000) * 300_000;

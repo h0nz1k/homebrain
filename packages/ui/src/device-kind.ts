@@ -28,7 +28,8 @@ export type DeviceKind =
   | 'heat-pump' // ground-source heat pump, indoor unit: tall cabinet with controller panel
   | 'tv' // large flat-panel TV on a pedestal foot
   | 'dehumidifier' // portable dehumidifier: louvres, drop emblem, water tank
-  | 'wine-cooler'; // two-zone wine cooler: tall black body, glass door, bottles on shelves
+  | 'wine-cooler' // two-zone wine cooler: tall black body, glass door, bottles on shelves
+  | 'printer'; // multifunction laser printer, with a compact silhouette for small icons
 
 /** model/label substring patterns, case-insensitive */
 const SW_LARGE_PAT = /16|24|48|pro|enterprise|lite\s*16/i;
@@ -94,6 +95,7 @@ export function deviceKind(input: {
   const { role, model = '', model_label = '', ports } = input;
   const m = model ?? '';
   const l = model_label ?? '';
+  if (/laserjet|officejet|deskjet|printer|mfp/i.test(`${m} ${l}`)) return 'printer';
 
   switch (role) {
     case 'host':
@@ -132,6 +134,7 @@ const APPLIANCE_KINDS: ReadonlyArray<readonly [DeviceKind, readonly string[]]> =
   ['tv', ['tv', 'television', 'plasma_tv']],
   ['dehumidifier', ['dehumidifier']],
   ['wine-cooler', ['wine_cooler', 'wine_cellar', 'wine']],
+  ['printer', ['printer', 'mfp', 'laser_printer', 'ipp']],
 ];
 const APPLIANCE_BY_ALIAS: ReadonlyMap<string, DeviceKind> = new Map(
   APPLIANCE_KINDS.flatMap(([kind, aliases]) => aliases.map((alias) => [alias, kind] as const)),

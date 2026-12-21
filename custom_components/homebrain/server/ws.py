@@ -15,6 +15,7 @@ from ..const import DOMAIN
 from . import rules
 from .discovery import build_snapshot, glances_entry
 from .glances_api import GlancesApi, base_url, session_fetch
+from .printers import build_printers, printer_history, printer_history_entities
 from .proxmox import build_proxmox, guest_entities
 from .rates import CounterRates
 from .synology import build_nas, forecast_volume, nas_history_entities
@@ -70,6 +71,7 @@ def _rates(hass: HomeAssistant) -> CounterRates:
 
 
 async def async_snapshot(hass: HomeAssistant, use_api: bool = True) -> dict[str, Any]:
+    """Collect live device data for the admin dashboard; printer history is fetched separately."""
     snap = build_snapshot(hass)
     proxmox = build_proxmox(
         hass, backup_max_age_days(hass), _rates(hass), _guest_disk_options(hass)
@@ -96,6 +98,7 @@ async def async_snapshot(hass: HomeAssistant, use_api: bool = True) -> dict[str,
     snap["vms"] = vms
     snap["proxmox"] = proxmox
     snap["nas"] = nas
+    snap["printers"] = build_printers(hass)
     # Compute per-volume forecast from recorder statistics (async).
     if "recorder" in hass.config.components:
         for nas_item in nas.get("items") or []:
@@ -116,7 +119,7 @@ async def async_snapshot(hass: HomeAssistant, use_api: bool = True) -> dict[str,
             for vol in nas_item.get("volumes") or []:
                 vol.pop("_used_entity_id", None)
                 vol["forecast"] = None
-    if proxmox["status"] == "ok" or snap.get("available") or bool(nas.get("items")):
+    if proxmox["status"] == "ok" or snap.get("available") or nas.get("items") or snap["printers"]:
         snap["verdict"] = rules.verdict(snap)
     return snap
 
@@ -137,30 +140,28 @@ async def websocket_server_get(hass: HomeAssistant, connection: Any, msg: dict[s
     connection.send_result(msg["id"], snap)
 
 
-async def _statistics(hass: HomeAssistant, ids: list[str], hours: int) -> dict[str, list]:
-    """5-minute means via the recorder's public statistics API (read-only)."""
+async def _recorder_statistics(hass, ids, start, period, fields, end=None):
+    """Run the recorder's public statistics query off the event loop."""
     from homeassistant.components.recorder import get_instance  # noqa: PLC0415
     from homeassistant.components.recorder.statistics import (  # noqa: PLC0415
         statistics_during_period,
     )
 
-    start = dt_util.utcnow() - timedelta(hours=hours)
     return await get_instance(hass).async_add_executor_job(
-        statistics_during_period, hass, start, None, set(ids), "5minute", None, {"mean"}
+        statistics_during_period, hass, start, end, set(ids), period, None, fields
     )
+
+
+async def _statistics(hass: HomeAssistant, ids: list[str], hours: int) -> dict[str, list]:
+    """5-minute means for the live server and NAS charts."""
+    start = dt_util.utcnow() - timedelta(hours=hours)
+    return await _recorder_statistics(hass, ids, start, "5minute", {"mean"})
 
 
 async def _forecast_statistics(hass: HomeAssistant, ids: list[str]) -> dict[str, list]:
-    """Hourly means over the last 30 days for volume size forecasting (read-only)."""
-    from homeassistant.components.recorder import get_instance  # noqa: PLC0415
-    from homeassistant.components.recorder.statistics import (  # noqa: PLC0415
-        statistics_during_period,
-    )
-
+    """Hourly means over the last 30 days for volume size forecasting."""
     start = dt_util.utcnow() - timedelta(days=30)
-    return await get_instance(hass).async_add_executor_job(
-        statistics_during_period, hass, start, None, set(ids), "hour", None, {"mean"}
-    )
+    return await _recorder_statistics(hass, ids, start, "hour", {"mean"})
 
 
 @websocket_api.websocket_command(
@@ -173,6 +174,7 @@ async def _forecast_statistics(hass: HomeAssistant, ids: list[str]) -> dict[str,
             vol.Required("kind"): vol.In(("vm", "ct")),
         },
         # NAS serial: return cpu/memory/net_up/net_down series for that NAS.
+        vol.Optional("printer"): vol.Match(r"^[0-9a-f]{64}$"),
         vol.Optional("nas"): vol.All(str, vol.Length(min=1, max=64)),
     }
 )
@@ -181,6 +183,22 @@ async def _forecast_statistics(hass: HomeAssistant, ids: list[str]) -> dict[str,
 async def websocket_server_history(
     hass: HomeAssistant, connection: Any, msg: dict[str, Any]
 ) -> None:
+    """Serve recorder history for the selected device to an administrator."""
+    if printer_id := msg.get("printer"):
+        printer_entities = printer_history_entities(hass, printer_id)
+        end = dt_util.utcnow().replace(minute=0, second=0, microsecond=0)
+        stats = {}
+        if printer_entities and "recorder" in hass.config.components:
+            stats = await _recorder_statistics(
+                hass,
+                printer_entities.values(),
+                end - timedelta(days=30, hours=1),
+                "hour",
+                {"mean", "sum"},
+                end,
+            )
+        connection.send_result(msg["id"], printer_history(printer_entities, stats, end.timestamp()))
+        return
     if guest := msg.get("guest"):
         entities = guest_entities(hass, guest["vmid"], guest["kind"])
     elif nas_serial := msg.get("nas"):

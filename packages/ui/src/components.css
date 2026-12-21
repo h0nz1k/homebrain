@@ -3133,6 +3133,12 @@ button.hb-cell-main:focus-visible {
    Gentle, only on parts the icon marks while state is running/heating
    (data-anim). Declared under no-preference, so reduced motion keeps the icon
    static: droplets / warm waves stay visible, nothing moves. */
+.hb-dev-printer-running .hb-dev-paper {
+  transform: translateY(3px);
+}
+.hb-dev-printer-running .hb-dev-printer-dot {
+  fill: var(--hb-ok);
+}
 @media (prefers-reduced-motion: no-preference) {
   .hb-device-icon .hb-dev-spin {
     animation: hb-dev-spin 2.8s linear infinite;
@@ -3142,6 +3148,9 @@ button.hb-cell-main:focus-visible {
   }
   .hb-device-icon .hb-dev-wave {
     animation: hb-dev-wave 2s ease-in-out infinite;
+  }
+  .hb-dev-printer-running .hb-dev-paper {
+    animation: hb-dev-paper 1.8s ease-in-out infinite;
   }
   /* wine cooler interior light fades in/out instead of switching */
   .hb-device-icon .hb-dev-light {
@@ -3176,5 +3185,14 @@ button.hb-cell-main:focus-visible {
   50% {
     transform: translateY(-1.5px);
     opacity: 1;
+  }
+}
+@keyframes hb-dev-paper {
+  0%,
+  100% {
+    transform: translateY(1px);
+  }
+  50% {
+    transform: translateY(6px);
   }
 }

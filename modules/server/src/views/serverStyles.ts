@@ -102,7 +102,7 @@ export const serverStyles = `
   .srv-chart-legend span[data-short]::after { content: attr(data-short); font-size: 11px; }
 }
 
-.srv-bar { display: block; height: 8px; border-radius: 99px; background: color-mix(in srgb, var(--hb-t1) 11%, transparent); overflow: hidden; }
+.srv-bar { position: relative; display: block; height: 8px; border-radius: 99px; background: color-mix(in srgb, var(--hb-t1) 11%, transparent); overflow: hidden; }
 .srv-bar i[style*='width: 0%'] { display: none; }
 .srv-bar i { display: block; height: 100%; border-radius: inherit; background: var(--hb-ac); transition: width var(--hb-dur-2, 240ms) var(--hb-ease-out, ease-out); }
 .srv-bar[data-tone='ok'] i { background: var(--hb-ac); }
@@ -113,6 +113,116 @@ export const serverStyles = `
 .srv-columns { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 16px; align-items: stretch; }
 .srv-stack { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .srv-stack .srv-disks { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 16px 32px; }
+.srv-printer-card {
+  overflow-wrap: anywhere;
+  --srv-supply-color: var(--hb-t2);
+}
+/* Coincident CMY levels stay readable without shifting data: magenta and yellow dashes
+   interleave over the solid cyan trace, and every wider trace or dot keeps a visible rim. */
+.srv-printer-card [data-supply-color='black'] { --srv-supply-color: var(--hb-t1); --srv-trace-width: 6.5px; --srv-dot-width: 11.5px; }
+.srv-printer-card [data-supply-color='cyan'] { --srv-supply-color: #0891b2; --srv-trace-width: 4.5px; --srv-dot-width: 9px; }
+.srv-printer-card [data-supply-color='magenta'] { --srv-supply-color: #db3983; --srv-trace-width: 4.5px; --srv-dot-width: 6.5px; --srv-trace-dash: 8 16; --srv-legend-style: dashed; }
+.srv-printer-card [data-supply-color='yellow'] { --srv-supply-color: #ba8a11; --srv-trace-width: 4.5px; --srv-dot-width: 4px; --srv-trace-dash: 8 16; --srv-trace-offset: -8px; --srv-legend-style: dotted; }
+.srv-panel-head.srv-printer-head { flex-wrap: wrap; align-items: center; }
+.srv-printer-title { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.srv-printer-title svg { flex: none; }
+.srv-printer-head h2 { font-size: 19px; line-height: 1.25; }
+.srv-printer-head p { margin-top: 4px; }
+.srv .srv-printer-warnings {
+  display: grid;
+  gap: 6px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--hb-warn) 12%, transparent);
+  font-size: 14px;
+  font-weight: 600;
+}
+.srv-printer-warnings li { display: flex; align-items: center; gap: 8px; }
+.srv-printer-warnings svg { color: var(--hb-warn); flex: none; }
+.srv .srv-printer-toners, .srv-printer-counts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 116px), 1fr));
+  gap: 8px;
+  margin: 8px 0 0;
+}
+.srv-printer-toners li, .srv-printer-counts > div {
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--hb-t1) 15%, transparent);
+  border-radius: 10px;
+}
+.srv-printer-toners li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 13px;
+}
+.srv-printer-toners li[data-warning] {
+  border-color: var(--hb-warn);
+  background: var(--hb-warn-s);
+}
+.srv-printer-toners .srv-bar, .srv-printer-toners small { grid-column: 1 / -1; }
+.srv-printer-toners .srv-bar i { background: var(--srv-supply-color); }
+.srv-bar-threshold {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  transform: translateX(-50%);
+  background: var(--hb-warn);
+  border-inline: 1px solid var(--hb-s1);
+}
+.srv-printer-toners small, .srv-printer-card dt { color: var(--hb-t2); font-size: 12px; }
+.srv-printer-card dd { margin: 2px 0 0; }
+.srv-printer-counts > [data-wide] {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.srv-printer-counts > [data-wide] dd { margin: 0; }
+.srv-printer-counts dd { font-weight: 650; font-variant-numeric: tabular-nums; }
+/* Room for five tiles: the 30-day tile joins the row and all share its width evenly. */
+.srv-printer-pages { container-type: inline-size; }
+@container (width >= 620px) {
+  .srv-printer-counts { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+  .srv-printer-counts > [data-wide] { grid-column: auto; display: block; }
+  .srv-printer-counts > [data-wide] dd { margin: 2px 0 0; }
+}
+.srv-printer-card .srv-chart-plot svg { height: 160px; }
+.srv-printer-card .srv-trend small.srv-chart-zero { bottom: calc(100% * 4 / 68); }
+.srv-printer-card .srv-chart-times[aria-hidden] > :first-child { font-size: 0; }
+.srv-printer-card .srv-chart-times[aria-hidden] > :first-child::before {
+  content: 'před 30 dny';
+  font-size: 11px;
+}
+.srv-printer-card .srv-chart-trace[data-supply-color] { color: var(--srv-supply-color); }
+.srv-printer-card .srv-chart-trace[data-supply-color] polyline {
+  stroke-width: var(--srv-trace-width, 7.5px);
+  stroke-dasharray: var(--srv-trace-dash, none);
+  stroke-dashoffset: var(--srv-trace-offset, 0);
+}
+.srv-printer-card .srv-chart-trace:is([data-supply-color='magenta'], [data-supply-color='yellow']) polyline {
+  stroke-linecap: butt;
+}
+.srv-printer-card .srv-chart-trace[data-supply-color] .srv-chart-dot {
+  stroke-width: var(--srv-dot-width, 9.5px);
+}
+.srv-trend small.srv-chart-note { justify-content: flex-start; font-size: 11px; line-height: 1.3; }
+.srv-printer-card .srv-chart-legend span[data-supply-color]::before {
+  border-color: var(--srv-supply-color);
+  border-top-style: var(--srv-legend-style, solid);
+}
+.srv-printer-details {
+  border-top: 1px solid color-mix(in srgb, var(--hb-t1) 15%, transparent);
+  padding-top: 12px;
+  font-size: 14px;
+}
+.srv-printer-details summary { width: fit-content; cursor: pointer; font-weight: 600; }
+.srv-printer-details dl { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 12px 0 0; }
+.srv-printer-details dl > div { min-width: 0; }
+
 .srv-panel { display: flex; flex-direction: column; gap: 14px; padding: 20px 24px; min-width: 0; }
 .srv-panel-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .srv-list { display: flex; flex-direction: column; gap: 16px; }

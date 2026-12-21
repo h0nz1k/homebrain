@@ -129,6 +129,12 @@ export function volumeTone(
 /** Hero ring colour: a problem keeps its severity colour, a healthy value the accent. */
 export const ringTone = (t: BarTone) => (t === 'neutral' ? 'muted' : t === 'ok' ? 'accent' : t);
 
+/** Format the same supply warning in the printer card and in the server verdict. */
+export function printerSupplyWarning(label: string, value: number | null, type?: string | null) {
+  const supply = type === 'ink-cartridge' ? 'inkoust' : 'toner';
+  return `Dochází ${supply}: ${label} (${fmtPct(value)})`;
+}
+
 function reasonText(r: ServerSnapshot['verdict']['reasons'][number], cores: number | null): string {
   if (r.kind === 'load')
     return `zátěž ${fmtNum(r.value, 1)}${cores ? ` na ${coresLabel(cores)}` : ''}`;
@@ -139,6 +145,7 @@ function reasonText(r: ServerSnapshot['verdict']['reasons'][number], cores: numb
   if (r.kind === 'node') return `uzel ${r.label} je odpojen`;
   if (r.kind === 'backup') return 'záloha selhala';
   if (r.kind === 'backup_age') return `poslední záloha je stará ${daysLabel(r.value ?? 0)}`;
+  if (r.kind === 'printer_supply') return printerSupplyWarning(r.label, r.value, r.supply_type);
   if (r.kind === 'nas') return r.label;
   if (r.kind === 'nas_volume')
     return r.value != null ? `${r.label} je zaplněn na\u00a0${fmtPct(r.value)}` : r.label;
@@ -344,7 +351,7 @@ export function heroModel(snap: ServerSnapshot): HeroModel {
       source,
       nasUptime: uptimeSecondsLabel(nasItem?.uptime_s),
       nas: nasItem,
-      target: reasonTarget[top.kind],
+      target: top.target ?? reasonTarget[top.kind],
     };
   }
 
@@ -355,7 +362,8 @@ export function heroModel(snap: ServerSnapshot): HeroModel {
     headline: headline.charAt(0).toLocaleUpperCase('cs-CZ') + headline.slice(1),
     more: [...rest.map((r) => reasonText(r, cores)), ...guests.map((g) => g.text)],
     // The load evidence („Kdo vytěžuje hostitele“) exists only with Proxmox guests.
-    target: top.kind === 'load' && !proxmoxLive ? undefined : reasonTarget[top.kind],
+    target:
+      top.kind === 'load' && !proxmoxLive ? undefined : (top.target ?? reasonTarget[top.kind]),
   };
 }
 

@@ -1,7 +1,10 @@
 /**
  * Tests for deviceKind() helper and nasBays() — table-driven, no jest-dom.
  */
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, it, expect } from 'vitest';
+import { DeviceIcon } from './device-icon.js';
 import { applianceKind, deviceKind, nasBays } from './device-kind.js';
 import type { DeviceKind } from './device-kind.js';
 
@@ -139,4 +142,29 @@ describe('nasBays', () => {
   it('3 → 2', () => expect(nasBays(3)).toBe(2));
   it('4 → 4', () => expect(nasBays(4)).toBe(4));
   it('8 → 4', () => expect(nasBays(8)).toBe(4));
+});
+
+describe('printer kinds', () => {
+  it('renders the printer alias as a simple icon with a status dot at 24 px', () => {
+    const kind = deviceKind({ role: 'appliance', appliance: 'printer' });
+    expect(kind).toBe('printer');
+    const icon = renderToStaticMarkup(createElement(DeviceIcon, { kind, size: 24 }));
+    expect(icon).toContain('data-detail="simple"');
+    expect(icon).toContain('hb-dev-printer-dot');
+    expect(icon).not.toContain('var(--hb-dev-cyan)');
+  });
+
+  it.each(['printer', 'mfp', 'Laser Printer', 'laser_printer', 'ipp'])(
+    'resolves alias %s',
+    (alias) => expect(applianceKind(alias)).toBe('printer'),
+  );
+  it.each([
+    'Color LaserJet Pro 3302',
+    'OfficeJet Pro',
+    'DeskJet 2700',
+    'Label printer',
+    'Demo MFP',
+  ])('resolves model %s', (model) =>
+    expect(deviceKind({ role: 'appliance', model })).toBe('printer'),
+  );
 });

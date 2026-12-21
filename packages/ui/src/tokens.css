@@ -357,6 +357,9 @@
   --hb-dev-led: #c0cad8;
   /* accent blue — ONLY for AP ceiling ring and AP wall/outdoor bar */
   --hb-dev-accent: #3d8bff;
+  --hb-dev-cyan: #0891b2;
+  --hb-dev-magenta: #db2777;
+  --hb-dev-yellow: #ca8a04;
   /* router globe badge — ok/success green, never accent blue */
   --hb-dev-globe: var(--hb-ok);
 
@@ -398,6 +401,9 @@
   /* neutral LED — medium grey visible on graphite and light bodies */
   --hb-dev-led: #8898a8;
   --hb-dev-accent: #2563eb;
+  --hb-dev-cyan: #0891b2;
+  --hb-dev-magenta: #db2777;
+  --hb-dev-yellow: #ca8a04;
   /* router globe badge — ok/success green, never accent blue */
   --hb-dev-globe: var(--hb-ok);
 
@@ -430,6 +436,9 @@
     --hb-dev-dark-stroke: rgb(255 255 255 / 35%);
     --hb-dev-led: #c0cad8;
     --hb-dev-accent: #3d8bff;
+    --hb-dev-cyan: #0891b2;
+    --hb-dev-magenta: #db2777;
+    --hb-dev-yellow: #ca8a04;
     --hb-dev-globe: var(--hb-ok);
     --hb-dev-body: #cfd4db;
     --hb-dev-face: #e2e8f0;

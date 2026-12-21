@@ -15,7 +15,7 @@ import type { NasItem, ServerHistory } from '../types.js';
 import { Bar, Trend } from './parts.js';
 
 import { Card, Icon, Pill } from '@homebrain/ui';
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 
 const DISK_THRESHOLDS: [number, number] = [85, 95];
 
@@ -79,13 +79,17 @@ const dsmMainVersion = (v: string | null | undefined) => {
 /** Hooks for NAS history (cpu, memory, net_up, net_down). */
 function useNasHistory(api: ServerApi | null, serial: string | null): ServerHistory | null {
   const [history, setHistory] = useState<ServerHistory | null>(null);
-  const load = useCallback(() => {
-    if (!api || !serial) return;
-    api.history(24, { nas: serial }).then(setHistory, () => setHistory({ hours: 24, series: {} }));
-  }, [api, serial]);
   useEffect(() => {
-    load();
-  }, [load]);
+    if (!api || !serial) return;
+    let active = true;
+    const accept = (data: ServerHistory) => {
+      if (active) setHistory(data);
+    };
+    void api.history(24, { nas: serial }).then(accept, () => accept({ hours: 24, series: {} }));
+    return () => {
+      active = false;
+    };
+  }, [api, serial]);
   return history;
 }
 
