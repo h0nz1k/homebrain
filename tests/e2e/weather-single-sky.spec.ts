@@ -90,8 +90,15 @@ for (const theme of ['dark', 'light'] as const) {
       const root = page.getByTestId('weather');
       const forecast = page.getByTestId('weather-forecast');
       const pageSky = page.getByTestId('weather-page-sky');
+      // Vite loads the weather module lazily. On a busy local server the forecast can mount
+      // after the 5 s assertion timeout. Wait for the element separately from the scene check.
+      await forecast.waitFor({ state: 'attached', timeout: 20_000 });
       await expect(forecast, scene).toHaveAttribute('data-sky', scene);
       await expect(pageSky).toHaveAttribute('data-sky', scene);
+      expect(await pageSky.getAttribute('data-wx-ink'), scene).toBe(
+        onDark === onLight ? onDark : null,
+      );
+      await expect(forecast.getByTestId('weather-sky-moment')).toHaveCount(0);
       await expect(page.locator('.wx-hour-sky')).toHaveCount(0);
       // The sky spans the module: from the hero to the last detail card.
       const [whole, layer, last] = await Promise.all([
