@@ -235,7 +235,7 @@ test('Výběr okamžiku přebarví celou stránku plynule, bez animace při omez
   expect(await pick()).toEqual(expect.arrayContaining(['--sky-a', '--sky-b']));
   await expect(forecast).toHaveAttribute('data-sky', /^night-/);
   await expect(pageSky).toHaveAttribute('data-sky', /^night-/);
-  await expect(page.getByTestId('weather-sky-moment')).toHaveText('Obloha: dnes 19:00');
+  await expect(page.getByTestId('weather-sky-moment')).toHaveText('Náhled oblohy: dnes 19:00');
   await expect(page.locator('.wx-details')).toHaveAttribute('data-theme', 'dark');
   // The whole page has reached the night palette within the 600 ms budget.
   await page.waitForTimeout(650);
@@ -245,7 +245,7 @@ test('Výběr okamžiku přebarví celou stránku plynule, bez animace při omez
   // And back to now.
   await page.getByRole('button', { name: 'Zpět na Teď' }).click();
   await expect(pageSky).toHaveAttribute('data-sky', 'day-grey');
-  await expect(page.getByTestId('weather-sky-moment')).toHaveText('Obloha: teď');
+  await expect(page.getByTestId('weather-sky-moment')).toHaveCount(0);
   await page.waitForTimeout(650);
   expect(await root.evaluate((el) => getComputedStyle(el).getPropertyValue('--sky-a'))).toBe(
     before,
@@ -289,6 +289,21 @@ test('„Dnes“ v 10 dnech je příštích 24 h a sloupec pásu má pevnou ší
         };
       });
     await expect(days.first()).toHaveText('Dnes');
+    // The section headings and the frame of the pressed day start on one line.
+    const lefts = await page.evaluate(() => {
+      const text = (selector: string) => {
+        const range = document.createRange();
+        range.selectNodeContents(document.querySelector(selector)!);
+        return range.getBoundingClientRect().left;
+      };
+      return [
+        text('.wx-hour-card .wx-ct'),
+        text('.wx-daily .wx-ct'),
+        text('.wx-details-title'),
+        document.querySelector('.wx-day')!.getBoundingClientRect().left,
+      ];
+    });
+    expect(Math.max(...lefts) - Math.min(...lefts), `levé hrany ${lefts}`).toBeLessThan(1);
     await expect(days.first()).toHaveAttribute('aria-pressed', 'true');
     await days.first().click();
     await expect(columns).toHaveCount(24);
@@ -297,7 +312,7 @@ test('„Dnes“ v 10 dnech je příštích 24 h a sloupec pásu má pevnou ší
     expect(today.times.slice(0, 4)).toEqual(['Teď', '22', '23', 'Po']);
     expect(today.widths).toHaveLength(1);
     await expect(days.first()).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.getByTestId('weather-sky-moment')).toHaveText('Obloha: teď');
+    await expect(page.getByTestId('weather-sky-moment')).toHaveCount(0);
     // The trend in the hero is the station's now, like the rest of the hero.
     await expect(page.getByTestId('weather-hero')).toContainText(/Otepluje se|Ochlazuje se/);
     if (OUT) {
@@ -313,7 +328,7 @@ test('„Dnes“ v 10 dnech je příštích 24 h a sloupec pásu má pevnou ší
     expect(monday.title).toBe('Po hodinách · pondělí 21. 12.');
     expect(monday.times).toEqual(Array.from({ length: 24 }, (_, hour) => String(hour)));
     expect(monday.widths).toEqual(today.widths);
-    await expect(page.getByTestId('weather-sky-moment')).toHaveText('Obloha: zítra 12:00');
+    await expect(page.getByTestId('weather-sky-moment')).toHaveText('Náhled oblohy: zítra 12:00');
     // No mega-column: a tile never grows beyond one step of the strip.
     for (const view of [today, monday]) {
       expect(view.widest).toBeLessThanOrEqual(view.widths[0]!);

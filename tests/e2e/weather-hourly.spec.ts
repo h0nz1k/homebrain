@@ -574,7 +574,7 @@ for (const theme of ['light', 'dark']) {
       await reset.click();
       await expect(title).toHaveText('Po hodinách · příštích 24 h');
       await expect(first).toHaveAttribute('aria-pressed', 'true');
-      await expect(page.getByTestId('weather-sky-moment')).toHaveText('Obloha: teď');
+      await expect(page.getByTestId('weather-sky-moment')).toHaveCount(0);
       await expect(reset).toHaveCount(0);
       await expect(hours).toHaveCount(24);
       await expect(day).toHaveAttribute('aria-pressed', 'true');

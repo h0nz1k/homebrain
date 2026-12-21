@@ -700,7 +700,9 @@ test('Teď a dál: souvislá obloha a kontrast každého řádku', async ({ page
         else expect(await scroll.evaluate((el) => el.scrollLeft)).toBe(0);
         await expect(columns.nth(5)).toHaveAttribute('aria-pressed', 'true');
         // The header sky follows the picked storm hour (#228) and says so.
-        await expect(block.getByTestId('weather-sky-moment')).toHaveText('Obloha: dnes 19:00');
+        await expect(block.getByTestId('weather-sky-moment')).toHaveText(
+          'Náhled oblohy: dnes 19:00',
+        );
         await expect(block).toHaveAttribute('data-sky', /-storm$/);
         expect(first!.x - (await sky.boundingBox())!.x).toBeCloseTo(
           await scroll.evaluate((el) => el.scrollLeft),
@@ -819,7 +821,7 @@ test('Počasí: Měsíc v noci a obloha podle zvolené hodiny a dne', async ({ p
           .getByRole('button', { name: 'Zpět na Teď' });
         const temp = await page.getByTestId('weather-now-temp').textContent();
         await expect(block).toHaveAttribute('data-sky', sky);
-        await expect(badge).toHaveText('Obloha: teď');
+        await expect(badge).toHaveCount(0);
         if (fraction == null) await expect(moon).toHaveCount(0);
         else {
           await expect(moon).toBeVisible();
@@ -870,7 +872,7 @@ test('Počasí: Měsíc v noci a obloha podle zvolené hodiny a dne', async ({ p
           const column = block.locator('.wx-hour-column[aria-label^="zítra 14:00"]');
           await column.click();
           await expect(column).toHaveAttribute('aria-pressed', 'true');
-          await expect(badge).toHaveText('Obloha: zítra 14:00');
+          await expect(badge).toHaveText('Náhled oblohy: zítra 14:00');
           await expect(block).toHaveAttribute('data-sky', /^(day|low)-/);
           await expect(block).toHaveAttribute('data-wx-moment', 'picked');
           await expect(moon).toHaveAttribute('data-hidden', 'true');
@@ -883,14 +885,14 @@ test('Počasí: Měsíc v noci a obloha podle zvolené hodiny a dne', async ({ p
         }
         if (state === 'vyber-den') {
           await block.getByTestId('weather-10d').getByRole('button').nth(2).click();
-          await expect(badge).toHaveText('Obloha: ne 12:00');
+          await expect(badge).toHaveText('Náhled oblohy: ne 12:00');
           await expect(block.getByRole('button', { name: /zpět na teď/i })).toHaveCount(1);
           await expect(reset).toBeVisible();
           await expect(block).toHaveAttribute('data-sky', /^(day|low)-/);
         }
         if (state === 'zpet-ted') {
           await reset.click();
-          await expect(badge).toHaveText('Obloha: teď');
+          await expect(badge).toHaveCount(0);
           await expect(block).toHaveAttribute('data-sky', sky);
           await expect(block).toHaveAttribute('data-wx-moment', 'now');
           await expect(moon).not.toHaveAttribute('data-hidden');

@@ -574,7 +574,10 @@ function WeatherHero({
   scene: SkyScene;
   /** The sky now: measured values, the icon and the sentence always belong to it. */
   observed: SkyScene;
-  /** Only the sky follows this label. The reset action belongs to the hourly header. */
+  /**
+   * Caption of a previewed moment ("dnes 19:00"), null for now – then no caption is drawn. Only
+   * the sky follows it; the reset action belongs to the hourly header.
+   */
   moment: string | null;
   /** The apparent temperature now, the same value the "Teď" row of the strip shows. */
   feelsLike: number | null;
@@ -649,9 +652,11 @@ function WeatherHero({
             <span>
               Mix {nModels} modelů · aktualizace {age(fc?.age_s)}
             </span>
-            <span className="wx-sky-moment" data-testid="weather-sky-moment">
-              Obloha: <b>{moment ?? 'teď'}</b>
-            </span>
+            {moment && (
+              <span className="wx-sky-moment" data-testid="weather-sky-moment">
+                Náhled oblohy: <b>{moment}</b>
+              </span>
+            )}
           </p>
         </div>
       </div>

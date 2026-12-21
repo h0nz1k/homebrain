@@ -76,26 +76,27 @@ describe('WeatherView', () => {
     const forecast = screen.getByTestId('weather-forecast');
     const sentence = screen.getByTestId('weather-hero-sentence').textContent;
     const nowSky = forecast.getAttribute('data-sky');
-    const label = screen.getByTestId('weather-sky-moment');
-    expect(screen.getByTestId('weather-hero').contains(label)).toBe(true);
-    expect(label.textContent).toBe('Obloha: teď');
+    // The caption exists only while the sky previews another moment than now.
+    const label = () => screen.queryByTestId('weather-sky-moment');
+    expect(label()).toBeNull();
     expect(screen.queryByRole('button', { name: /zpět na teď/i })).toBeNull();
     expect(screen.getByTestId('weather-moon-phase').textContent).toMatch(/ \d+\u00a0%/);
     // 10:40 in Prague; column 10 is 20:00, after dark.
     fireEvent.click(screen.getByTestId('weather-hourly').querySelectorAll('.wx-hour-column')[10]!);
-    expect(label.textContent).toBe('Obloha: dnes 20:00');
+    expect(label()!.textContent).toBe('Náhled oblohy: dnes 20:00');
+    expect(screen.getByTestId('weather-hero').contains(label())).toBe(true);
     expect(forecast.getAttribute('data-sky')).toMatch(/^night-/);
     expect(forecast.getAttribute('data-wx-moment')).toBe('picked');
     expect(screen.getByTestId('weather-now-temp').textContent).toBe(temp);
     expect(screen.getByTestId('weather-hero-sentence').textContent).toBe(sentence);
     fireEvent.click(screen.getByRole('button', { name: /zpět na teď/i }));
-    expect(label.textContent).toBe('Obloha: teď');
+    expect(label()).toBeNull();
     expect(forecast.getAttribute('data-sky')).toBe(nowSky);
     // A later day without a picked hour shows its noon.
     fireEvent.click(screen.getByTestId('weather-10d').querySelectorAll('button')[1]!);
-    expect(label.textContent).toBe('Obloha: zítra 12:00');
+    expect(label()!.textContent).toBe('Náhled oblohy: zítra 12:00');
     fireEvent.click(screen.getByRole('button', { name: /zpět na teď/i }));
-    expect(label.textContent).toBe('Obloha: teď');
+    expect(label()).toBeNull();
   });
 
   it('jedna obloha pro celou stránku, pás bez vlastní oblohy (#256)', async () => {
@@ -145,7 +146,7 @@ describe('WeatherView', () => {
     expect(hourlyNow().querySelector('.wx-ct')!.textContent).toBe('Po hodinách · příštích 24 h');
     expect(hourlyNow().querySelectorAll('.wx-hour-column')).toHaveLength(24);
     expect(hourlyNow().querySelector('.wx-hour-time')!.textContent).toBe('Teď');
-    expect(screen.getByTestId('weather-sky-moment').textContent).toBe('Obloha: teď');
+    expect(screen.queryByTestId('weather-sky-moment')).toBeNull();
     expect(days()[0]!.getAttribute('aria-pressed')).toBe('true');
     fireEvent.click(days()[1]!);
     expect(hourlyNow().querySelector('.wx-ct')!.textContent).toBe('Po hodinách · pondělí 21. 12.');

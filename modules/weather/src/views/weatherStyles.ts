@@ -164,7 +164,9 @@ export const weatherStyles = `
 .wx-sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
 .wx-h1{font-size:22px;font-weight:600;letter-spacing:-.02em;margin:0}
 .wx-grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:16px;align-items:stretch}
-.wx-details-title{font-size:20px;letter-spacing:-.02em;font-weight:600;margin:0 0 16px}
+/* The outer gutter lines up the sections. The inset aligns their headings with the day frame. */
+.wx{--wx-gutter:16px;--wx-inset:14px}
+.wx-details-title{font-size:20px;letter-spacing:-.02em;font-weight:600;margin:0 0 16px;padding-inline:var(--wx-inset)}
 /* Detail cards are panes of the theme surface over the page sky; solid where glass is unavailable. */
 .wx-card{background:var(--hb-s1);border:1px solid rgb(255 255 255 / .22);border-radius:var(--hb-radius-card,16px);box-shadow:var(--hb-card-shadow);padding:16px 18px;min-width:0;display:flex;flex-direction:column}
 .wx-ch{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:10px;flex-wrap:wrap}
@@ -286,7 +288,7 @@ export const weatherStyles = `
 }
 /* The details start on the forecast's fading tail, right under the 10-day row, instead of
    below it: the tail is a fade of the sky, not a gap in the page. */
-.wx-details{position:relative;margin-top:calc(-1 * var(--wx-tail));padding:0 16px 16px;color:var(--hb-t1)}
+.wx-details{position:relative;margin-top:calc(-1 * var(--wx-tail));padding:0 var(--wx-gutter) var(--wx-gutter);color:var(--hb-t1)}
 /* The details take the theme of the sky's ink (skyInk). Rules keyed on the page theme
    above would otherwise reach into the nested one. */
 .wx-details[data-theme='dark']{${THEME_VARS.dark};${vars('hb', CARD_INK.dark)}}
@@ -551,13 +553,13 @@ ${theme === 'system' ? '}' : ''}
 .wx-ic-snow{stroke:currentColor}
 .wx-hour-card{
   position:relative;container-type:inline-size;display:flex;flex-direction:column;
-  --wx-hour-gutter:16px;--wx-hour-inset:14px;--wx-hour-tile:90px;--wx-hour-plot:112px;
+  --wx-hour-tile:90px;--wx-hour-plot:112px;
   --wx-hour-hairline:color-mix(in srgb,var(--wx-accent) 55%,transparent)
 }
 .wx-hour-card>.wx-ch,.wx-hour-card>.wx-empty,.wx-hour-detail{position:relative;z-index:1}
 /* Only the data scrolls. Inset rules and aligned headings divide the shared surface. */
-.wx-forecast .wx-hour-card{margin-inline:var(--wx-hour-gutter);overflow:clip}
-.wx-forecast .wx-ch,.wx-forecast .wx-empty{align-items:center;padding:12px 14px;margin-bottom:0;min-height:40px}
+.wx-forecast .wx-hour-card{margin-inline:var(--wx-gutter);overflow:clip}
+.wx-forecast .wx-ch,.wx-forecast .wx-empty{align-items:center;padding:12px var(--wx-inset);margin-bottom:0;min-height:40px}
 .wx-forecast .wx-ch{box-shadow:inset 0 1px 0 var(--wx-divider)}
 .wx-forecast :is(.wx-cs,.wx-t2,.wx-t3,.wx-empty){color:var(--wx-ink2)}
 .wx-forecast .wx-ct{font-size:11px;font-weight:650;letter-spacing:.12em;text-transform:uppercase;color:var(--wx-ink)}
@@ -582,10 +584,10 @@ ${theme === 'system' ? '}' : ''}
 .wx-hour-scroll::-webkit-scrollbar{display:none}
 
 /* The scroll clip ends at the plot, above the detail. */
-.wx-hour-scroll{scroll-padding-inline:var(--wx-hour-inset)}
+.wx-hour-scroll{scroll-padding-inline:var(--wx-inset)}
 .wx-hour-track{
   position:relative;display:grid;grid-template-columns:repeat(var(--wx-hour-count),var(--wx-hour-step));
-  width:max-content;padding-inline:var(--wx-hour-inset)
+  width:max-content;padding-inline:var(--wx-inset)
 }
 .wx-hour-column{position:relative;display:flex;justify-content:center;align-items:flex-start;height:calc(var(--wx-hour-tile) + var(--wx-hour-plot));min-width:0;padding:0 2px;border:0;background:none;color:var(--wx-ink);font:inherit;cursor:pointer;scroll-snap-align:start}
 .wx-hour-column:last-child{scroll-snap-align:end}
@@ -615,7 +617,7 @@ ${theme === 'system' ? '}' : ''}
 .wx-hour-column:focus-visible .wx-hour-tile{outline:2px solid var(--wx-ink);outline-offset:-4px}
 @media (hover:hover){.wx-hour-column:hover:not([aria-pressed='true']) .wx-hour-tile{background:var(--wx-pill)}}
 /* Labels near either end of the track must never widen the scroll area. */
-.wx-hour-chart{position:absolute;inset:auto var(--wx-hour-inset) 0;height:var(--wx-hour-plot);pointer-events:none;overflow-x:clip}
+.wx-hour-chart{position:absolute;inset:auto var(--wx-inset) 0;height:var(--wx-hour-plot);pointer-events:none;overflow-x:clip}
 .wx-hour-chart svg{position:relative;display:block;width:100%;height:100%}
 .wx-hour-sun{fill:none;vector-effect:non-scaling-stroke;stroke:var(--wx-sun);stroke-opacity:.6;stroke-dasharray:2 3}
 .wx-hour-sun-label{position:absolute;z-index:1;transform:translateX(-50%);font-size:11px;line-height:16px;font-weight:650;font-variant-numeric:tabular-nums;white-space:nowrap;color:#ffe7a8;background:#121a2e;border-radius:999px;padding:0 6px}
@@ -641,8 +643,8 @@ ${theme === 'system' ? '}' : ''}
 .wx-hour-slot .wx-t2{font-size:12px}
 
 .wx-hour-detail{padding:10px 14px;pointer-events:none}
-.wx-daily{position:relative;padding:0 16px;margin-top:6px}
-.wx-days{list-style:none;margin:0;padding:0;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(99px,1fr);gap:6px;overflow-x:auto;scrollbar-width:none;scroll-snap-type:x proximity}
+.wx-daily{position:relative;padding:0 var(--wx-gutter);margin-top:6px}
+.wx-days{list-style:none;margin:0 var(--wx-inset);padding:0;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(99px,1fr);gap:6px;overflow-x:auto;scrollbar-width:none;scroll-snap-type:x proximity}
 .wx-day{
   position:relative;display:grid;grid-template-columns:1fr 1fr;grid-template-areas:'name date' 'icon chance' 'min max' 'range range' 'wind wind' 'certainty certainty';
   place-items:center;gap:6px 2px;padding:9px 6px;font-size:13px;scroll-snap-align:start;border-radius:16px;white-space:nowrap
@@ -658,7 +660,7 @@ ${theme === 'system' ? '}' : ''}
 .wx-day-min{grid-area:min;justify-self:start}
 .wx-day-max{grid-area:max;justify-self:end;font-size:15px}
 .wx-day-w{grid-area:wind;font-size:12px}
-.wx-day .wx-day-c{grid-area:certainty;background:var(--wx-pill);color:var(--wx-ink);font-size:11px}
+.wx-day .wx-day-c{grid-area:certainty;background:var(--wx-selected);color:var(--wx-ink);font-size:12px;font-weight:600}
 /* The model spread is the lighter stretch of the track on every sky, as its caption says. */
 .wx-range{grid-area:range;position:relative;width:100%;height:5px;border-radius:3px;background:var(--wx-track)}
 .wx-range i{position:absolute;inset-block:0;border-radius:3px}
@@ -669,21 +671,20 @@ ${theme === 'system' ? '}' : ''}
 .wx-forecast .wx-day:has(.wx-day-button:hover),.wx-forecast .wx-day:has([aria-pressed='true']){box-shadow:inset 0 0 0 1.5px var(--wx-ring)}
 @media (min-width:1200px){
   /* 24 hours fill the card exactly; half a pixel of slack keeps rounding from adding a scroll. */
-  .wx-hour-track{--wx-hour-step:max(44px,calc((100cqi - 2 * var(--wx-hour-inset) - .5px) / 24))}
+  .wx-hour-track{--wx-hour-step:max(44px,calc((100cqi - 2 * var(--wx-inset) - .5px) / 24))}
 }
 @media (max-width:760px){
-  .wx-details{padding:0 12px 12px}
-  .wx-hour-card{--wx-hour-gutter:12px;--wx-hour-inset:12px}
-  .wx-hour-viewport{--wx-hour-step:min(62px,calc((100cqi - var(--wx-hour-inset)) / 6.53));--wx-hour-fade-right:16px}
+  .wx{--wx-gutter:12px;--wx-inset:12px}
+  .wx-hour-viewport{--wx-hour-step:min(62px,calc((100cqi - var(--wx-inset)) / 6.53));--wx-hour-fade-right:16px}
   .wx-hour-viewport[data-start='false']{--wx-hour-fade-left:12px}
   .wx-hour-card>.wx-ch{display:grid;gap:2px}
   .wx-hour-nav{display:none}
-  .wx-daily{padding-inline:12px 0}
+  .wx-daily{padding-inline-end:0}
   .wx-days{
     --wx-edge:linear-gradient(90deg,#000 calc(100% - 24px),transparent);
-    padding-right:24px;-webkit-mask-image:var(--wx-edge);mask-image:var(--wx-edge)
+    margin-inline-end:0;padding-right:24px;-webkit-mask-image:var(--wx-edge);mask-image:var(--wx-edge)
   }
-  .wx-daily>.wx-ch{margin-right:12px}
+  .wx-daily>.wx-ch{margin-right:var(--wx-gutter)}
   .wx-daily .wx-ch-r{font-size:12px}
   .wx-hour-detail{display:grid;grid-template-columns:max-content minmax(0,1fr);grid-auto-rows:20px;gap:1px 14px;font-size:12px}
   .wx-hour-slot svg{width:14px;height:14px}
@@ -700,7 +701,7 @@ ${theme === 'system' ? '}' : ''}
   .wx-forecast .wx-hero-summary{inline-size:100%;padding-inline:12px}
   .wx-hero-src{flex-direction:column}
   .wx-hero .wx-hero-now{gap:12px}
-  .wx-forecast .wx-ch{padding:9px 12px}
+  .wx-forecast .wx-ch{padding-block:9px}
   .wx-hero .wx-ic--hero{flex-shrink:1;min-inline-size:32px}
   .wx-hero-t{font-size:clamp(54px,18vw,76px)}.wx-hero-now{margin-top:0}.wx-hw-d{-webkit-line-clamp:2}.wx-hero-meta li:nth-child(3){display:none}.wx-hero-u{font-size:24px}.wx-ic.wx-ic--hero{width:54px;height:54px}
   .wx-hero-s{font-size:18px}.wx-hero-meta{font-size:14px;gap:4px 14px}
