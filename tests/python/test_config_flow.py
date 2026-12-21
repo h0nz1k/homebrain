@@ -216,6 +216,50 @@ async def test_options_energy_bindings(hass: HomeAssistant):
     }
 
 
+async def test_options_energy_history_bindings(hass: HomeAssistant):
+    """Optional history counters: offered with labels, saved, sensor domain only."""
+    import json
+    from pathlib import Path
+
+    keys = [
+        "energy_grid_import_energy_history",
+        "energy_grid_export_energy_history",
+        "energy_house_energy_history",
+        "energy_pv_energy_history",
+    ]
+    root = Path(__file__).parents[2] / "custom_components/homebrain"
+    for name in ("strings.json", "translations/cs.json", "translations/en.json"):
+        step = json.loads((root / name).read_text(encoding="utf-8"))["options"]["step"]["energy"]
+        assert all(step["data"].get(key) and step["data_description"].get(key) for key in keys)
+
+    entry = MockConfigEntry(domain=DOMAIN, data={}, options={})
+    entry.add_to_hass(hass)
+
+    async def energy_step():
+        result = await hass.config_entries.options.async_init(entry.entry_id)
+        return await hass.config_entries.options.async_configure(
+            result["flow_id"], {"next_step_id": "energy"}
+        )
+
+    result = await energy_step()
+    assert set(keys) <= {str(key) for key in result["data_schema"].schema}
+    with pytest.raises(InvalidData):  # like the main counters: sensor entities only
+        await hass.config_entries.options.async_configure(
+            result["flow_id"],
+            {"energy_grid_import_energy_history": "input_number.demo_import_total"},
+        )
+
+    bindings = {
+        "energy_grid_import_energy_today": "sensor.demo_import_today",
+        "energy_grid_import_energy_history": "sensor.demo_import_total",
+        "energy_house_energy_history": "sensor.demo_house_total",
+    }
+    result = await hass.config_entries.options.async_configure(result["flow_id"], bindings)
+    await hass.async_block_till_done()
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert entry.options["bindings"] == {"energy": bindings}
+
+
 async def test_existing_entry_aborts(hass: HomeAssistant):
     """An existing instance prevents a second setup."""
     MockConfigEntry(domain=DOMAIN, title="HomeBrain", data={}).add_to_hass(hass)

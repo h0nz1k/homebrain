@@ -24,7 +24,7 @@ from homeassistant.util import dt as dt_util
 from ...bindings import get_bindings
 from ...const import DOMAIN
 from ...roles import require_access, user_access, user_allowed
-from ..compare import _Series, statistic_ids
+from ..compare import _Series, history_statistic_ids, statistic_ids
 from .compare import compare_invoice, estimate_cost, tariff_check
 from .parser import MAX_PDF_BYTES, InvoiceError, parse_invoice_text, pdf_text, sanitize_fields
 
@@ -339,7 +339,9 @@ async def ws_compare(
     tz = dt_util.get_time_zone(hass.config.time_zone) or dt_util.get_default_time_zone()
     start = datetime.fromisoformat(period[0]).replace(tzinfo=tz)
     end = datetime.fromisoformat(period[1]).replace(tzinfo=tz) + timedelta(days=1)
-    rows = await _hourly_rows(hass, ids, dt_util.as_utc(start - timedelta(days=1)))
+    rows = await _hourly_rows(
+        hass, ids, dt_util.as_utc(start - timedelta(days=1)), history_statistic_ids(bindings)
+    )
     sums: dict[str, float | None] = {}
     firsts: dict[str, str | None] = {}
     for key in ("import", "house", "pv", "export"):

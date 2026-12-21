@@ -70,6 +70,12 @@ ENERGY_BINDING_KEYS = (
     "energy_house_energy_today",
     "energy_battery_charge_energy_today",
     "energy_battery_discharge_energy_today",
+    # Optional cumulative kWh counters with long statistics: fill the time before the first
+    # hour of the matching *_energy_today statistic (energy/compare.py ``stitch_rows``).
+    "energy_grid_import_energy_history",
+    "energy_grid_export_energy_history",
+    "energy_house_energy_history",
+    "energy_pv_energy_history",
     "energy_pv_forecast_today",
     "energy_pv_forecast_tomorrow",
     "energy_spot_price_electricity",

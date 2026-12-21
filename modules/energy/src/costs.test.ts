@@ -3,6 +3,7 @@ import { localParts } from './adapter.js';
 import {
   wallMinuteOfDay,
   computeCosts,
+  fetchCostHours,
   fixedShare,
   hdoStatus,
   monthStart,
@@ -10,8 +11,12 @@ import {
   ntShareOfHour,
   parseHdoSchedule,
   readTariffSettings,
+  roundedParts,
+  stitchHistory,
+  yearStart,
   type CostHour,
   type CostInput,
+  type HourValue,
   type TariffSettings,
 } from './costs.js';
 
@@ -292,5 +297,173 @@ describe('wallMinuteOfDay', () => {
       if (wall(t) !== p.hour * 60 + p.minute) mismatches.push(t);
     }
     expect(mismatches).toEqual([]);
+  });
+});
+
+describe('history stitching', () => {
+  const now = local('2026-11-05T12:00:00+01:00');
+  const switchAt = local('2026-11-01T00:00:00+01:00');
+  const jan1 = yearStart(now, TZ);
+  const IMPORT = 'sensor.demo_import_today';
+  const IMPORT_TOTAL = 'sensor.demo_import_total';
+  const HOUSE = 'sensor.demo_house_today';
+  const HOUSE_TOTAL = 'sensor.demo_house_total';
+  const rows = (from: number, to: number, change: number) => {
+    const out = [];
+    for (let t = from; t < to; t += HOUR) out.push({ start: t, end: t + HOUR, change });
+    return out;
+  };
+  /** Daily counters since 1 Nov (0.5 / 1 kWh per hour), total counters all year (2 / 3 kWh). */
+  const connection = () => {
+    const sent: Array<{ statistic_ids: string[]; types: string[] }> = [];
+    const data: Record<string, unknown[]> = {
+      [IMPORT]: rows(switchAt, now, 0.5),
+      [IMPORT_TOTAL]: rows(jan1, now, 2),
+      [HOUSE]: rows(switchAt, now, 1),
+      [HOUSE_TOTAL]: rows(jan1, now, 3),
+    };
+    return {
+      sent,
+      sendMessagePromise: async <T>(message: { type: string }) => {
+        const m = message as unknown as { statistic_ids: string[]; types: string[] };
+        sent.push(m);
+        return Object.fromEntries(m.statistic_ids.map((id) => [id, data[id] ?? []])) as T;
+      },
+    };
+  };
+  const main = { energy_grid_import_energy_today: IMPORT, energy_house_energy_today: HOUSE };
+  const withHistory = {
+    ...main,
+    energy_grid_import_energy_history: IMPORT_TOTAL,
+    energy_house_energy_history: HOUSE_TOTAL,
+  };
+  const costs = (hours: CostHour[]) =>
+    cc({ hours, settings: SETTINGS, schedule: null, now, timeZone: TZ });
+
+  it('takes history before the first main hour with data and the main series from then on', () => {
+    const mainRows: HourValue[] = [
+      [3, null],
+      [4, 1],
+      [5, null],
+      [6, 2],
+    ];
+    const history: HourValue[] = [
+      [1, 10],
+      [2, 10],
+      [3, 10],
+      [4, 10],
+      [6, 10],
+    ];
+    expect(stitchHistory(mainRows, history)).toEqual([
+      [1, 10],
+      [2, 10],
+      [3, 10],
+      [4, 1],
+      [5, null],
+      [6, 2],
+    ]);
+    expect(stitchHistory(mainRows, [])).toEqual([
+      [4, 1],
+      [5, null],
+      [6, 2],
+    ]);
+    // No data in the main statistic at all → history alone.
+    expect(stitchHistory([[3, null]], history)).toEqual(history);
+    expect(stitchHistory([], [])).toEqual([]);
+  });
+
+  it('year = history before 1 Nov + main after, no hour counted twice', async () => {
+    const c = connection();
+    const hours = (await fetchCostHours(c, withHistory, now, TZ))!;
+    // History rides in the same energy query as the main statistics.
+    expect(c.sent).toHaveLength(1);
+    expect(c.sent[0]!.statistic_ids).toEqual([IMPORT, HOUSE, IMPORT_TOTAL, HOUSE_TOTAL]);
+    const before = (switchAt - jan1) / HOUR;
+    const after = (now - switchAt) / HOUR;
+    expect(hours).toHaveLength(before + after);
+    expect(hours.find((h) => h.start === switchAt - HOUR)).toMatchObject({
+      importKwh: 2,
+      houseKwh: 3,
+    });
+    expect(hours.find((h) => h.start === switchAt)).toMatchObject({ importKwh: 0.5, houseKwh: 1 });
+    const year = costs(hours).year;
+    expect(year.importKwh).toBeCloseTo(before * 2 + after * 0.5, 6);
+    expect(year.energyCost).toBeCloseTo((before * 2 + after * 0.5) * 5, 6);
+    expect(year.coveredKwh).toBeCloseTo(before * 1 + after * 0.5, 6);
+    expect(year.from).toBe(jan1);
+    expect(year.complete).toBe(true);
+    expect(year.savingsComplete).toBe(true);
+  });
+
+  it('without history the year is incomplete from 1 Nov; month and day are unchanged', async () => {
+    const plain = costs((await fetchCostHours(connection(), main, now, TZ))!);
+    const stitched = costs((await fetchCostHours(connection(), withHistory, now, TZ))!);
+    expect(plain.year.complete).toBe(false);
+    expect(plain.year.from).toBe(switchAt);
+    expect(plain.year.importKwh).toBeCloseTo(((now - switchAt) / HOUR) * 0.5, 6);
+    expect(plain.year.savingsFrom).toBe(switchAt);
+    expect(plain.year.savingsComplete).toBe(false);
+    expect(plain.month.complete).toBe(true);
+    expect(plain.day.complete).toBe(true);
+    expect(stitched.month).toEqual(plain.month);
+    expect(stitched.day).toEqual(plain.day);
+  });
+
+  it('import history alone completes the costs but not the savings', async () => {
+    const hours = (await fetchCostHours(
+      connection(),
+      { ...main, energy_grid_import_energy_history: IMPORT_TOTAL },
+      now,
+      TZ,
+    ))!;
+    const year = costs(hours).year;
+    expect(year.complete).toBe(true);
+    expect(year.savingsComplete).toBe(false);
+    expect(year.savingsFrom).toBe(switchAt);
+    expect(year.coveredKwh).toBeCloseTo(((now - switchAt) / HOUR) * 0.5, 6);
+  });
+
+  it('ignores a history binding that points at the main entity', async () => {
+    const c = connection();
+    await fetchCostHours(c, { ...main, energy_grid_import_energy_history: IMPORT }, now, TZ);
+    expect(c.sent[0]!.statistic_ids).toEqual([IMPORT, HOUSE]);
+  });
+});
+
+describe('roundedParts', () => {
+  it('headline is the sum of the rounded rows, not the rounded exact sum', () => {
+    // 3379.4 + 13080.4 + 9364.6 = 25824.4 → rows 3379 + 13080 + 9365 = 25824.
+    const year = roundedParts([3379.4, 13080.4, 9364.6]);
+    expect(year.parts).toEqual([3379, 13080, 9365]);
+    expect(year.total).toBe(25824);
+    // Exact sum 2636.8 would round to 2637, the rows say 340 + 1332 + 966.
+    const partial = roundedParts([339.6, 1331.6, 965.6]);
+    expect(partial.total).toBe(partial.parts.reduce((a, b) => a + b, 0));
+    expect(partial.total).toBe(2637 + 1);
+  });
+
+  it('keeps decimals exact for kWh and daily amounts', () => {
+    const kwh = roundedParts([66.46, 309.16], 1);
+    expect(kwh.parts).toEqual([66.5, 309.2]);
+    expect(kwh.total).toBe(375.7);
+    expect(roundedParts([0.1, 0.2], 1).total).toBe(0.3);
+    expect(roundedParts([], 0)).toEqual({ parts: [], total: 0 });
+  });
+
+  it('a computed period adds up row by row', () => {
+    const hours: CostHour[] = [];
+    const now = Date.parse('2026-11-05T12:00:00+01:00');
+    for (let t = Date.parse('2026-01-01T00:00:00+01:00'); t < now; t += HOUR)
+      hours.push({ start: t, importKwh: 0.37 + ((t / HOUR) % 7) / 10, houseKwh: 1, spot: 2 });
+    const year = computeCosts({
+      hours,
+      settings: SETTINGS,
+      schedule: SCHEDULE,
+      now,
+      timeZone: TZ,
+    })!.year;
+    const shown = roundedParts([year.vtKwh * 5, year.ntKwh * 4, year.fixedCost]);
+    expect(shown.total).toBe(shown.parts[0]! + shown.parts[1]! + shown.parts[2]!);
+    expect(Math.abs(shown.total - year.total)).toBeLessThanOrEqual(1.5);
   });
 });

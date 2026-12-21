@@ -76,6 +76,10 @@
           "energy_house_energy_today": "Spotřeba domu dnes (kWh)",
           "energy_battery_charge_energy_today": "Nabití baterie dnes (kWh)",
           "energy_battery_discharge_energy_today": "Vybití baterie dnes (kWh)",
+          "energy_grid_import_energy_history": "Historie nákupu ze sítě (kWh, volitelné)",
+          "energy_grid_export_energy_history": "Historie prodeje do sítě (kWh, volitelné)",
+          "energy_house_energy_history": "Historie spotřeby domu (kWh, volitelné)",
+          "energy_pv_energy_history": "Historie výroby FVE (kWh, volitelné)",
           "energy_pv_forecast_today": "Předpověď FVE dnes (kWh)",
           "energy_pv_forecast_tomorrow": "Předpověď FVE zítra (kWh)",
           "energy_spot_price_electricity": "Aktuální spotová cena elektřiny s průběhem cen v atributech",
@@ -120,6 +124,12 @@
           "energy_appliance_dehumidifier_power": "Odvlhčovač – výkon (W/kW)",
           "energy_appliance_dehumidifier_energy": "Odvlhčovač – energie celkem (kWh, total_increasing)",
           "energy_appliance_dehumidifier_switch": "Odvlhčovač – spínač (jen pro čtení, volitelné)"
+        },
+        "data_description": {
+          "energy_grid_import_energy_history": "Kumulativní čítač s dlouhou historií statistik. Použije se jen pro dobu před první hodinou hlavní vazby.",
+          "energy_grid_export_energy_history": "Kumulativní čítač s dlouhou historií statistik. Použije se jen pro dobu před první hodinou hlavní vazby.",
+          "energy_house_energy_history": "Kumulativní čítač s dlouhou historií statistik. Použije se jen pro dobu před první hodinou hlavní vazby.",
+          "energy_pv_energy_history": "Kumulativní čítač s dlouhou historií statistik. Použije se jen pro dobu před první hodinou hlavní vazby."
         }
       },
       "family": {

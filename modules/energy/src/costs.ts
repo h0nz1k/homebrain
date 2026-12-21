@@ -10,6 +10,11 @@
  * - savings = Σ hours (house − import) kWh × tariff price of that hour (what the grid would have
  *   cost for energy covered by PV and battery; export income not included);
  * - spot = Σ hours import × ((spot + markup) × VAT + distribution VT/NT) + spot fixed fees.
+ *
+ * History: the daily counters may be younger than the accounted period. An optional long-history
+ * cumulative counter (`*_energy_history` binding) then supplies the hours before the first hour of
+ * the main statistic (`stitchHistory`). Without it the period is reported as incomplete
+ * (`PeriodCost.complete`), never silently as the whole year.
  */
 import type { ConnectionLike } from '@homebrain/ha-client';
 import { localParts, startOfLocalDay } from './adapter.js';
@@ -247,6 +252,8 @@ export interface PeriodCost {
   /** Start of the accounted interval (period start or first measured hour, whichever is later). */
   from: number;
   to: number;
+  /** False when `from` lies more than a day after the period start (older data is missing). */
+  complete: boolean;
   importKwh: number;
   vtKwh: number;
   ntKwh: number;
@@ -255,6 +262,10 @@ export interface PeriodCost {
   total: number;
   coveredKwh: number;
   savings: number | null;
+  /** First hour of the period with both house and import data (what `savings` covers). */
+  savingsFrom: number | null;
+  /** False when `savingsFrom` lies more than a day after the period start. */
+  savingsComplete: boolean;
   spot: SpotComparison | null;
 }
 export type CostPeriod = 'day' | 'month' | 'year';
@@ -305,7 +316,7 @@ export function computeCosts(input: CostInput): Costs | null {
     let energyCost = 0;
     let coveredKwh = 0;
     let savings = 0;
-    let anyHouse = false;
+    let savingsFrom: number | null = null;
     let spotEnergy = 0;
     let spotKwh = 0;
     let tariffOnSpotHours = 0;
@@ -327,7 +338,7 @@ export function computeCosts(input: CostInput): Costs | null {
         }
       }
       if (h.houseKwh !== null && h.importKwh !== null) {
-        anyHouse = true;
+        savingsFrom ??= h.start;
         const covered = Math.max(0, h.houseKwh - h.importKwh);
         coveredKwh += covered;
         savings += covered * price;
@@ -348,6 +359,7 @@ export function computeCosts(input: CostInput): Costs | null {
     return {
       from,
       to: now,
+      complete: from - start <= DAY,
       importKwh,
       vtKwh,
       ntKwh,
@@ -355,7 +367,9 @@ export function computeCosts(input: CostInput): Costs | null {
       fixedCost,
       total: energyCost + fixedCost,
       coveredKwh,
-      savings: anyHouse ? savings : null,
+      savings: savingsFrom !== null ? savings : null,
+      savingsFrom,
+      savingsComplete: savingsFrom !== null && savingsFrom - start <= DAY,
       spot,
     };
   };
@@ -364,6 +378,22 @@ export function computeCosts(input: CostInput): Costs | null {
     month: period(monthStart(now, timeZone)),
     year: period(yearStart(now, timeZone)),
   };
+}
+
+/**
+ * Displayed amounts that add up: each part is rounded to `digits` decimals and the total is the sum
+ * of the rounded parts, so the headline equals what the user gets by adding the rows of the
+ * breakdown (rounding the exact total separately can differ by one unit of the last place).
+ * Presentation only – it does not change `PeriodCost`; the total may differ from the exact sum by
+ * at most half a unit per part.
+ */
+export function roundedParts(
+  parts: readonly number[],
+  digits = 0,
+): { parts: number[]; total: number } {
+  const k = 10 ** digits;
+  const units = parts.map((v) => Math.round(v * k));
+  return { parts: units.map((u) => u / k), total: units.reduce((sum, u) => sum + u, 0) / k };
 }
 
 const toMs = (v: unknown): number | null => {
@@ -377,9 +407,34 @@ const toMs = (v: unknown): number | null => {
 const toNum = (v: unknown): number | null =>
   typeof v === 'number' && Number.isFinite(v) ? v : null;
 
+/** One hourly statistics row: hour start (ms) and kWh in that hour (null = missing). */
+export type HourValue = readonly [start: number, kwh: number | null];
+
+/** Cost series → optional binding of a long-history cumulative kWh counter of the same quantity. */
+export const COST_HISTORY_BINDINGS = {
+  energy_grid_import_energy_today: 'energy_grid_import_energy_history',
+  energy_house_energy_today: 'energy_house_energy_history',
+} as const;
+
+/**
+ * One hourly series from the main statistic and a long-history counter (pure). Hours before the
+ * first hour with data of `main` come from `history`; from that hour on only `main` is used, so no
+ * hour is ever counted from both. Without any data in `main` the result is `history` alone. Same
+ * rules as the backend `stitch_rows` (energy/compare.py). It does not align or rescale the counters.
+ */
+export function stitchHistory(main: HourValue[], history: HourValue[]): HourValue[] {
+  let first = Infinity;
+  for (const [t, v] of main) if (v !== null && t < first) first = t;
+  return [...history.filter(([t]) => t < first), ...main.filter(([t]) => t >= first)].sort(
+    (a, b) => a[0] - b[0],
+  );
+}
+
 /**
  * Hourly recorder statistics since 1 January (read-only WS `recorder/statistics_during_period`):
- * grid import and house energy (`change`, kWh) and the spot price (`mean`, Kč/kWh).
+ * grid import and house energy (`change`, kWh) and the spot price (`mean`, Kč/kWh). Bound history
+ * counters are read in the same call and stitched in front of the main statistics
+ * (`stitchHistory`). Null when grid import is not bound.
  */
 export async function fetchCostHours(
   connection: ConnectionLike,
@@ -391,6 +446,15 @@ export async function fetchCostHours(
   const houseId = bindings.energy_house_energy_today?.trim();
   const spotId = bindings.energy_spot_price_electricity?.trim();
   if (!importId) return null;
+  const historyOf = (key: keyof typeof COST_HISTORY_BINDINGS, mainId: string | undefined) => {
+    const id = bindings[COST_HISTORY_BINDINGS[key]]?.trim();
+    return mainId && id && id !== mainId ? id : undefined;
+  };
+  const importHistoryId = historyOf('energy_grid_import_energy_today', importId);
+  const houseHistoryId = historyOf('energy_house_energy_today', houseId);
+  const energyIds = [importId, houseId, importHistoryId, houseHistoryId].filter(
+    (id): id is string => !!id,
+  );
   const start = new Date(yearStart(now, timeZone)).toISOString();
   const end = new Date(now).toISOString();
   const query = (ids: string[], types: string[]) =>
@@ -404,7 +468,7 @@ export async function fetchCostHours(
       units: { energy: 'kWh' },
     } as { type: string });
   const [energy, spot] = await Promise.all([
-    query([importId, ...(houseId ? [houseId] : [])], ['change']),
+    query([...new Set(energyIds)], ['change']),
     spotId ? query([spotId], ['mean']).catch(() => ({})) : Promise.resolve({}),
   ]);
   const byStart = new Map<number, CostHour>();
@@ -413,15 +477,22 @@ export async function fetchCostHours(
     if (!h) byStart.set(t, (h = { start: t, importKwh: null, houseKwh: null, spot: null }));
     return h;
   };
-  const each = (rows: unknown, fn: (h: CostHour, r: Record<string, unknown>) => void) => {
-    if (!Array.isArray(rows)) return;
+  const values = (rows: unknown, field: 'change' | 'mean'): HourValue[] => {
+    const out: HourValue[] = [];
+    if (!Array.isArray(rows)) return out;
     for (const r of rows as Array<Record<string, unknown>>) {
       const t = toMs(r.start);
-      if (t !== null) fn(row(t), r);
+      if (t !== null) out.push([t, toNum(r[field])]);
     }
+    return out;
   };
-  each(energy?.[importId], (h, r) => (h.importKwh = toNum(r.change)));
-  if (houseId) each(energy?.[houseId], (h, r) => (h.houseKwh = toNum(r.change)));
-  if (spotId) each((spot as Record<string, unknown>)[spotId], (h, r) => (h.spot = toNum(r.mean)));
+  const series = (id: string, historyId: string | undefined) => {
+    const main = values(energy?.[id], 'change');
+    return historyId ? stitchHistory(main, values(energy?.[historyId], 'change')) : main;
+  };
+  for (const [t, v] of series(importId, importHistoryId)) row(t).importKwh = v;
+  if (houseId) for (const [t, v] of series(houseId, houseHistoryId)) row(t).houseKwh = v;
+  if (spotId)
+    for (const [t, v] of values((spot as Record<string, unknown>)[spotId], 'mean')) row(t).spot = v;
   return [...byStart.values()].sort((a, b) => a.start - b.start);
 }

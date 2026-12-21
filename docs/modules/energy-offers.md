@@ -8,7 +8,7 @@ nabídky“. Počítá se ze skutečně naměřeného hodinového odběru ze sí
 
 | Vstup | Zdroj |
 | --- | --- |
-| Odběr / přetoky po hodinách | statistiky vazeb `energy_grid_import_energy_today` / `energy_grid_export_energy_today` (`change` za hodinu) |
+| Odběr / přetoky po hodinách | statistiky vazeb `energy_grid_import_energy_today` / `energy_grid_export_energy_today` (`change` za hodinu); dobu před jejich první hodinou doplní volitelné vazby historie `energy_grid_import_energy_history` / `energy_grid_export_energy_history` (kumulativní kWh čítač) |
 | Současná smlouva | pomocníci tarifu `energy_tariff_price_vt`/`_nt` (Kč/kWh s DPH), `energy_tariff_fixed_monthly`, rozvrh NT z `energy_tariff_hdo`, korekce `energy_meter_correction` |
 | Nabídky | zadává správce v kartě (HA Store `homebrain.energy_offers`) |
 | Regulované složky | zadává správce (sdílené pro všechny nabídky); bez uložení se předvyplní z `energy_spot_distribution_vt`/`_nt` a `energy_spot_fixed_monthly` (převod na Kč/MWh bez DPH) |

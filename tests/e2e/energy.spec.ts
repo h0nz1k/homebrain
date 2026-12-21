@@ -98,6 +98,41 @@ test.describe('Náklady na elektřinu', () => {
     );
   });
 
+  test('rok: mladý denní čítač přizná chybějící data, vazba historie je doplní', async ({
+    page,
+  }) => {
+    test.setTimeout(90_000); // two page loads
+    await page.clock.setFixedTime(new Date('2026-12-05T14:30:00+01:00'));
+    await page.goto('/homebrain-energie?naklady=partial');
+    const card = page.getByTestId('energy-costs');
+    const total = page.getByTestId('energy-cost-total');
+    await expect(total).toContainText('ze sítě', { timeout: 20_000 });
+    await card.getByRole('radio', { name: 'Rok' }).click();
+    await expect(total).toContainText('od 1. 11. (starší data chybí)');
+    await expect(total).not.toContainText('letos zatím');
+    await expect(page.getByTestId('energy-cost-savings')).toContainText('starší data chybí');
+    await expect(page.getByTestId('energy-cost-spot-diff')).toContainText('od 1. 11. vyšlo');
+    await expect(page.getByTestId('energy-cost-coverage')).toContainText('vazbu historie');
+    await card.getByRole('radio', { name: 'Měsíc' }).click();
+    await expect(total).toContainText('tento měsíc zatím od 1. 12.');
+    const partialKwh = async () => {
+      await card.getByRole('radio', { name: 'Rok' }).click();
+      const text = (await total.locator('.en-sub').textContent()) ?? '';
+      return Number(
+        /·\s*([\d\s\u00a0,]+)\skWh/u.exec(text)![1]!.replace(/\s/gu, '').replace(',', '.'),
+      );
+    };
+    const partial = await partialKwh();
+
+    await page.goto('/homebrain-energie?naklady=history');
+    await expect(total).toContainText('ze sítě', { timeout: 20_000 });
+    await card.getByRole('radio', { name: 'Rok' }).click();
+    await expect(total).toContainText('letos zatím od 1. 1.');
+    await expect(total).not.toContainText('chybí');
+    await expect(page.getByTestId('energy-cost-coverage')).toHaveCount(0);
+    expect(await partialKwh()).toBeGreaterThan(partial * 3);
+  });
+
   test('bez dat: karta vysvětlí, co chybí', async ({ page }) => {
     await page.goto('/homebrain-energie?energy=nodata');
     await expect(page.getByTestId('energy-costs')).toContainText('Chybí ceny tarifu', {

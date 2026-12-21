@@ -18,7 +18,7 @@ from homeassistant.util import dt as dt_util
 
 from ...const import DOMAIN
 from ...roles import require_access, user_access
-from ..compare import statistic_ids
+from ..compare import history_statistic_ids, statistic_ids
 from .calc import compare_offers, month_windows
 from .model import (
     MAX_OFFERS,
@@ -214,7 +214,7 @@ async def ws_compare(
     start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
     for _ in range(12):
         start = (start - timedelta(days=1)).replace(day=1)
-    rows = await _hourly_rows(hass, ids, dt_util.as_utc(start))
+    rows = await _hourly_rows(hass, ids, dt_util.as_utc(start), history_statistic_ids(bindings))
     needs_spot = any(o["kind"] == "spot" or o["export"]["mode"] == "spot" for o in data["offers"])
     spot: dict[float, float] = {}
     spot_info: dict[str, Any] = {"needed": needs_spot, "source": None}

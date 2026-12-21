@@ -129,6 +129,8 @@ export const energyStyles = `
 .en-cost-col{display:flex;flex-direction:column;gap:4px;min-width:0}
 .en-cost-col+.en-cost-col{padding-left:24px;border-left:1px solid color-mix(in srgb,var(--hb-t1) 10%,transparent)}
 .en-cost-v{font-size:44px;font-weight:600;line-height:1.15;color:var(--hb-t1);font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.en-cost-hero{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px}
+.en-cost-partial{display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border:1px solid color-mix(in srgb,var(--hb-warn) 45%,transparent);border-radius:999px;font-size:13px;font-weight:600;line-height:1.3}
 .en-cost-save{display:flex;flex-direction:column;gap:2px;margin-top:12px;padding:10px 14px;border-radius:var(--hb-radius-md,12px);background:color-mix(in srgb,var(--hb-ok) 12%,transparent);align-self:stretch}
 .en-cost-save b{color:var(--hb-ok);font-size:15px;font-weight:600}
 .en-cost-save span{color:var(--hb-t2);font-size:13px}
@@ -138,13 +140,15 @@ export const energyStyles = `
 .en-cost-more{font-size:13px;color:var(--hb-t2);line-height:1.5}
 .en-cost-more summary{cursor:pointer;color:var(--hb-t2);font-size:13px;width:max-content;list-style:none}
 .en-cost-more summary::-webkit-details-marker{display:none}
-.en-cost-more summary::after{content:'›';display:inline-block;margin-left:6px;transition:transform var(--hb-dur-1,.15s) ease}
-.en-cost-more[open] summary::after{transform:rotate(90deg)}
-.en-cost-more p{margin:6px 0 0;max-width:72ch}
+.en-cost-more summary::after{content:'›';display:inline-block;margin-left:6px;transform:rotate(90deg);transition:transform var(--hb-dur-1,.15s) ease}
+.en-cost-more[open] summary::after{transform:rotate(-90deg)}
+.en-cost-more-body{columns:2;column-gap:28px;padding-top:6px}
+.en-cost-more p{margin:0 0 6px;max-width:72ch;break-inside:avoid}
 @media (max-width:900px){
   .en-cost-grid{grid-template-columns:minmax(0,1fr);gap:14px}
   .en-cost-col+.en-cost-col{padding-left:0;border-left:0;padding-top:14px;border-top:1px solid color-mix(in srgb,var(--hb-t1) 10%,transparent)}
   .en-cost-v{font-size:38px}
+  .en-cost-more-body{columns:1}
 }
 @media (max-width:1180px){
   .en-kpi{grid-column:span 3}
