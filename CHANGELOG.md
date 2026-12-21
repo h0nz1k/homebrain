@@ -4,6 +4,20 @@
 
 ## Nevydáno
 
+## 2026.12.0-rc.8 · 2026-12-21
+
+Počasí má jednu oblohu podle aktuálního stavu pro celou stránku, sjednocené zarovnání sekcí, čitelnější štítky a správné rozsahy srážek přes půlnoc. Oproti main nic nechybí.
+
+### Vylepšené
+
+- Počasí: Celá stránka Počasí má jednu oblohu podle aktuálního stavu, hodinový pás už nemá barevné pruhy po hodinách. ([#259](https://github.com/h0nz1k/homebrain/pull/259), [#256](https://github.com/h0nz1k/homebrain/issues/256))
+
+### Opravy
+
+- Počasí: Volba „Dnes“ v 10 dnech ukazuje příštích 24 hodin a sloupce hodinového pásu se neroztahují. ([#259](https://github.com/h0nz1k/homebrain/pull/259), [#256](https://github.com/h0nz1k/homebrain/issues/256))
+- Počasí: Věta o dešti a hlavička hodinového pásu si neprotiřečí, pocitová teplota je nahoře i v řádku „Teď“ stejná. ([#259](https://github.com/h0nz1k/homebrain/pull/259), [#256](https://github.com/h0nz1k/homebrain/issues/256))
+- Počasí: Noční obloha ve světlém motivu a mlha v tmavém vyplní celou stránku, druhotný text karet je čitelnější. ([#259](https://github.com/h0nz1k/homebrain/pull/259), [#256](https://github.com/h0nz1k/homebrain/issues/256))
+
 ## 2026.12.0-rc.7 · 2026-12-21
 
 Nová karta Tiskárna v modulu Server, Vinotéka bez falešného „zastaralé“ a s názvem Vinotéka místo Chladničky, roční náklady v Energii počítané z celé historie. Z main není nic vynecháno.
