@@ -380,6 +380,22 @@ export function computeCosts(input: CostInput): Costs | null {
   };
 }
 
+/**
+ * Displayed amounts that add up: each part is rounded to `digits` decimals and the total is the sum
+ * of the rounded parts, so the headline equals what the user gets by adding the rows of the
+ * breakdown (rounding the exact total separately can differ by one unit of the last place).
+ * Presentation only – it does not change `PeriodCost`; the total may differ from the exact sum by
+ * at most half a unit per part.
+ */
+export function roundedParts(
+  parts: readonly number[],
+  digits = 0,
+): { parts: number[]; total: number } {
+  const k = 10 ** digits;
+  const units = parts.map((v) => Math.round(v * k));
+  return { parts: units.map((u) => u / k), total: units.reduce((sum, u) => sum + u, 0) / k };
+}
+
 const toMs = (v: unknown): number | null => {
   if (typeof v === 'number' && Number.isFinite(v)) return v < 1e11 ? v * 1000 : v;
   if (typeof v === 'string') {

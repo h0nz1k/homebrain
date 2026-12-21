@@ -70,4 +70,40 @@ describe('CostCard coverage', () => {
     expect(sub.textContent).toContain('tento měsíc zatím od 1. 11.');
     expect(screen.queryByTestId('energy-cost-coverage')).toBeNull();
   });
+
+  it('flags an incomplete year with a warning chip next to the amount', () => {
+    show('2026-11-01T00:00:00+01:00');
+    const chip = screen.getByTestId('energy-cost-partial');
+    expect(chip.textContent).toContain('jen od\u00a01.\u00a011.');
+    expect(chip.parentElement!.querySelector('.en-cost-v')).not.toBeNull();
+    fireEvent.click(screen.getByRole('radio', { name: 'Měsíc' }));
+    expect(screen.queryByTestId('energy-cost-partial')).toBeNull();
+    cleanup();
+    show('2026-01-01T00:00:00+01:00');
+    expect(screen.queryByTestId('energy-cost-partial')).toBeNull();
+  });
+
+  it('headline equals the sum of the breakdown rows and the spot difference matches', () => {
+    show('2026-01-01T00:00:00+01:00');
+    const amount = (text: string | null | undefined) =>
+      Number((text ?? '').replace(/[^\d,]/g, '').replace(',', '.'));
+    const card = screen.getByTestId('energy-costs');
+    const rows = [...card.querySelectorAll('.hb-breakdown-row')].map((row) =>
+      amount(/([\d\s\u00a0\u202f]+)\u00a0Kč$/u.exec(row.textContent ?? '')?.[1]),
+    );
+    expect(rows).toHaveLength(3);
+    const hero = amount(card.querySelector('.en-cost-v')!.textContent);
+    expect(hero).toBe(rows[0]! + rows[1]! + rows[2]!);
+    const line = screen.getByTestId('energy-cost-spot-diff');
+    const spot = amount(line.querySelector('b')!.textContent);
+    const diff = /o\u00a0([\d\s\u00a0\u202f]+)\u00a0Kč (dráž|levněji)/u.exec(
+      line.textContent ?? '',
+    );
+    if (diff) expect(amount(diff[1])).toBe(Math.abs(spot - hero));
+    else expect(line.textContent).toContain('stejně jako teď');
+    expect(line.textContent).toMatch(/\u00a0– (o\u00a0|stejně)/u);
+    expect(screen.getByTestId('energy-cost-basis').textContent).toContain(
+      'energie + distribuce VT/NT',
+    );
+  });
 });

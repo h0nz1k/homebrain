@@ -11,6 +11,7 @@ import {
   ntShareOfHour,
   parseHdoSchedule,
   readTariffSettings,
+  roundedParts,
   stitchHistory,
   yearStart,
   type CostHour,
@@ -426,5 +427,43 @@ describe('history stitching', () => {
     const c = connection();
     await fetchCostHours(c, { ...main, energy_grid_import_energy_history: IMPORT }, now, TZ);
     expect(c.sent[0]!.statistic_ids).toEqual([IMPORT, HOUSE]);
+  });
+});
+
+describe('roundedParts', () => {
+  it('headline is the sum of the rounded rows, not the rounded exact sum', () => {
+    // 3379.4 + 13080.4 + 9364.6 = 25824.4 → rows 3379 + 13080 + 9365 = 25824.
+    const year = roundedParts([3379.4, 13080.4, 9364.6]);
+    expect(year.parts).toEqual([3379, 13080, 9365]);
+    expect(year.total).toBe(25824);
+    // Exact sum 2636.8 would round to 2637, the rows say 340 + 1332 + 966.
+    const partial = roundedParts([339.6, 1331.6, 965.6]);
+    expect(partial.total).toBe(partial.parts.reduce((a, b) => a + b, 0));
+    expect(partial.total).toBe(2637 + 1);
+  });
+
+  it('keeps decimals exact for kWh and daily amounts', () => {
+    const kwh = roundedParts([66.46, 309.16], 1);
+    expect(kwh.parts).toEqual([66.5, 309.2]);
+    expect(kwh.total).toBe(375.7);
+    expect(roundedParts([0.1, 0.2], 1).total).toBe(0.3);
+    expect(roundedParts([], 0)).toEqual({ parts: [], total: 0 });
+  });
+
+  it('a computed period adds up row by row', () => {
+    const hours: CostHour[] = [];
+    const now = Date.parse('2026-11-05T12:00:00+01:00');
+    for (let t = Date.parse('2026-01-01T00:00:00+01:00'); t < now; t += HOUR)
+      hours.push({ start: t, importKwh: 0.37 + ((t / HOUR) % 7) / 10, houseKwh: 1, spot: 2 });
+    const year = computeCosts({
+      hours,
+      settings: SETTINGS,
+      schedule: SCHEDULE,
+      now,
+      timeZone: TZ,
+    })!.year;
+    const shown = roundedParts([year.vtKwh * 5, year.ntKwh * 4, year.fixedCost]);
+    expect(shown.total).toBe(shown.parts[0]! + shown.parts[1]! + shown.parts[2]!);
+    expect(Math.abs(shown.total - year.total)).toBeLessThanOrEqual(1.5);
   });
 });
