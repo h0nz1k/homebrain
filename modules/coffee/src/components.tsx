@@ -174,16 +174,17 @@ export function CoffeeCard({
           {first && <span className="cf-stock">{stockLabel(coffee)}</span>}
           {expiry && expiry !== 'unknown' && <ExpiryTag status={expiry} />}
           {taste.length > 0 && (
-            <span className="cf-card-taste" id={tasteId}>
-              {taste.map((field) => (
+            <span className="cf-card-taste" id={tasteId} data-count={taste.length}>
+              {taste.map((field, index) => (
                 <span key={field}>
+                  {index > 0 && <span className="cf-card-taste-sep">{' · '}</span>}
                   <span className="cf-card-taste-label">{TASTE_LABELS[field]}</span>
                   <span
                     className="cf-card-taste-short"
                     aria-hidden="true"
                     data-short={CARD_TASTE_SHORT[field]}
                   />{' '}
-                  {number(coffee[field]!)}
+                  {number(coffee[field]!)}/{ROAST_LEVEL_MAX}
                 </span>
               ))}
             </span>
@@ -614,8 +615,8 @@ export function CoffeeDetail({
           )}
         </div>
       </section>
-      <TasteProfile coffee={coffee} onEdit={writable ? onEdit : undefined} busy={busy} />
       <div className="cf-detail-grid">
+        <TasteProfile coffee={coffee} onEdit={writable ? onEdit : undefined} busy={busy} />
         <div className="cf-detail-stock">
           <section className="cf-box">
             <div className="cf-section-head">

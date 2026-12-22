@@ -75,14 +75,15 @@ export const coffeeStyles = `
 .cf-page .cf-heart{position:absolute;top:7px;right:7px;width:44px;min-width:44px;padding:0;display:grid;place-items:center;border-radius:50%;background:var(--hb-s1)}
 .cf-heart[aria-pressed=true]{color:var(--hb-crit)}
 .cf-heart span{font-size:23px;line-height:1}
-.cf-card-taste{display:flex;flex-wrap:wrap;column-gap:8px;row-gap:2px;color:var(--hb-t2);font-size:12px}
-.cf-card-taste span{white-space:nowrap}
+/* Taste line: each value carries its separator in a left gutter; the line is shifted and clipped by that gutter, so a wrapped row never starts with a dot. */
+.cf-card-taste{display:flex;flex-wrap:wrap;row-gap:2px;margin-left:-13px;clip-path:inset(0 0 0 13px);color:var(--hb-t2);font-size:12px;font-variant-numeric:tabular-nums}
+.cf-card-taste>span{position:relative;padding-left:13px;white-space:nowrap}
+.cf-card-taste-sep{position:absolute;left:0;width:13px;text-align:center}
 .cf-card-taste-short{display:none}
-@container (max-width:220px){
- .cf-card-taste{column-gap:5px}
- .cf-card-taste-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
- .cf-card-taste-short{display:inline}
- .cf-card-taste-short::before{content:attr(data-short)}
+@container (max-width:180px){
+ .cf-card-taste[data-count="3"] .cf-card-taste-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ .cf-card-taste[data-count="3"] .cf-card-taste-short{display:inline}
+ .cf-card-taste[data-count="3"] .cf-card-taste-short::before{content:attr(data-short)}
 }
 .cf-card-footer{display:flex;align-items:center;min-height:44px;margin:0 12px 10px;font-size:13px;overflow-wrap:anywhere}
 .cf-rating{display:inline-flex;align-items:center;gap:6px;color:var(--hb-t2);font-size:13px;font-variant-numeric:tabular-nums}
@@ -100,14 +101,29 @@ export const coffeeStyles = `
 .cf-empty{justify-items:center;text-align:center;padding:clamp(24px,6vw,66px) 16px}
 .cf-feedback{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:9px;padding:9px 13px;background:var(--hb-ok-s);border:1px solid var(--hb-b2);border-radius:12px}
 .cf-feedback[role=alert],.cf-error{padding:9px 12px;border:1px solid var(--hb-crit);background:var(--hb-crit-s);border-radius:9px}
-.cf-detail-grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:14px;align-items:start}
+/* Detail: the taste profile spans both columns on a tablet and sits beside the packages from 900 px. */
+.cf-detail-grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);grid-template-areas:"taste taste" "stock info";gap:14px;align-items:start}
+.cf-taste{grid-area:taste}
+.cf-detail-stock{grid-area:stock}
+.cf-detail-info{grid-area:info}
+@media (min-width: 900px){
+ .cf-detail-grid{grid-template-areas:"stock taste" "stock info";grid-template-rows:auto 1fr}
+}
 .cf-taste-values{display:grid;gap:8px;margin:0;max-width:480px}
 .cf-taste-values>div,.cf-taste-values dd{display:grid;grid-template-columns:1fr 1.65fr;gap:10px;align-items:center}
 .cf-taste-values dd{margin:0;grid-template-columns:minmax(0,1fr) 6ch;white-space:nowrap;font-variant-numeric:tabular-nums}
 .cf-taste-scale{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
-.cf-taste-scale>span{height:7px;border-radius:4px;background:var(--hb-s3);box-shadow:inset 0 0 0 1px var(--hb-b2)}
+.cf-taste-scale{--cf-taste-track:var(--hb-s3)}
+.cf-taste-scale>span{height:7px;border-radius:4px;background:var(--cf-taste-track);box-shadow:inset 0 0 0 1px var(--hb-b2)}
 .cf-taste-scale>[data-fill="1"]{background:var(--hb-ac-solid);box-shadow:none}
-.cf-taste-scale>[data-fill="0.5"]{background:linear-gradient(to right,var(--hb-ac-solid) 50%,var(--hb-s3) 50%)}
+.cf-taste-scale>[data-fill="0.5"]{background:linear-gradient(to right,var(--hb-ac-solid) 50%,var(--cf-taste-track) 50%)}
+/* Dark surfaces sit too close to --hb-s3; half of --hb-t3 over the card keeps the empty track readable. */
+[data-theme=dark] .cf-taste-scale{--cf-taste-track:color-mix(in srgb,var(--hb-t3) 50%,var(--hb-s1))}
+[data-theme=dark] .cf-taste-scale>span{box-shadow:none}
+@media (prefers-color-scheme: dark){
+ [data-theme=system] .cf-taste-scale{--cf-taste-track:color-mix(in srgb,var(--hb-t3) 50%,var(--hb-s1))}
+ [data-theme=system] .cf-taste-scale>span{box-shadow:none}
+}
 .cf-taste-empty{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .cf-detail-info,.cf-detail-stock{display:grid;gap:12px;min-width:0}
 .cf-page .cf-back{width:max-content;background:transparent}
@@ -165,7 +181,7 @@ export const coffeeStyles = `
 }
 @media (max-width: 760px){
  .cf-page{gap:12px}
- .cf-detail-grid{grid-template-columns:minmax(0,1fr)}
+ .cf-detail-grid{grid-template-columns:minmax(0,1fr);grid-template-areas:"taste" "stock" "info"}
  .cf-metric,.cf-page .cf-metric-button{justify-content:flex-start;padding:9px;min-height:80px}
  .cf-cards{grid-template-columns:repeat(auto-fill,minmax(min(100%,144px),1fr));gap:8px}
  .cf-card-copy{padding:8px}

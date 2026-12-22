@@ -276,19 +276,19 @@ it('shows the scale of the roast level and the reason for the first coffee to dr
 });
 
 it.each([
-  ['Ukázková směs', ['Intenzita 4,5', 'Kyselost 2', 'Hořkost 3'], 6, 'Podle výrobce'],
-  ['Jemný filtr', ['Intenzita 2,5', 'Kyselost 4'], 2, 'Podle obchodu'],
-  ['Výběrové zrno', [], 0, null],
+  ['Ukázková směs', 'Intenzita 4,5/5 · Kyselost 2/5 · Hořkost 3/5', 6, 'Podle výrobce'],
+  ['Jemný filtr', 'Intenzita 2,5/5 · Kyselost 4/5', 2, 'Podle obchodu'],
+  ['Výběrové zrno', null, 0, null],
 ] as const)(
   'shows recorded taste values on the card and in the detail for %s',
-  async (name, labels, count, source) => {
+  async (name, tasteLine, count, source) => {
     setup();
     const opener = (await screen.findAllByRole('button', { name })).find((button) =>
       button.matches('.cf-card-main'),
     )!;
     const line = opener.querySelector('.cf-card-taste');
-    expect(line ? Array.from(line.children, (node) => node.textContent) : []).toEqual(labels);
-    if (!count) expect(line).toBeNull();
+    expect(line?.textContent ?? null).toBe(tasteLine);
+    if (line) expect(opener.getAttribute('aria-describedby')).toBe(line.id);
     fireEvent.click(opener);
     const profile = within(await screen.findByRole('region', { name: 'Chuťový profil' }));
     expect(profile.queryAllByRole('term')).toHaveLength(count);

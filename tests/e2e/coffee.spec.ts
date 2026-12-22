@@ -19,6 +19,7 @@ test('přidá kávu, doplní datum, otevře, dopije, vrátí a ohodnotí', async
   await sheet.getByRole('button', { name: 'Uložit', exact: true }).click();
   await expect(page.getByText('Datum uloženo.')).toBeVisible();
 
+  await expect(page.locator('.cf-card-taste')).toHaveText('Intenzita 4,5/5 · Kyselost 2/5');
   await page.getByRole('button', { name: 'Ranní vzorek', exact: true }).last().click();
   await expect(page.getByRole('heading', { name: 'Ranní vzorek' })).toBeVisible();
   const profile = page.getByRole('region', { name: 'Chuťový profil' });
@@ -144,6 +145,9 @@ if (process.env.HB_COFFEE_R5_SCREENSHOTS === '1') {
       const cards = page.locator('.cf-cards');
       await expect(cards.locator('.cf-card')).toHaveCount(7);
       await expect(cards.locator('.cf-art[data-product] img')).toHaveJSProperty('complete', true);
+      await expect(cards.locator('.cf-card-taste').first()).toHaveText(
+        'Intenzita 4,5/5 · Kyselost 2/5 · Hořkost 3/5',
+      );
       await screenshot('katalog');
 
       await cards.getByRole('button', { name: 'Ukázková směs', exact: true }).click();
