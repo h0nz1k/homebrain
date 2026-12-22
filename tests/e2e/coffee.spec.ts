@@ -50,6 +50,30 @@ test('z přehledu otevře balení bez data a zavře list tlačítkem Zpět', asy
   await expect(missing).toHaveAttribute('aria-pressed', 'true');
 });
 
+test('doplní jedno datum oběma balením bez data a nápověda formátu zůstává vidět', async ({
+  page,
+}) => {
+  await page.goto('/homebrain-kava');
+  const card = page.locator('.cf-card').filter({ hasText: 'Výběrové zrno' });
+  await expect(card.getByText('1 zavřené · 1 otevřené')).toBeVisible();
+  await card.getByRole('button', { name: 'Doplnit datum' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Doplnit datum' });
+  await expect(dialog.getByText('Balení: Otevřené · 250 g')).toBeVisible();
+  const field = dialog.getByLabel('Minimální trvanlivost');
+  await field.fill('08/20');
+  await expect(field).toHaveAccessibleDescription('Např. 15.08.2027 nebo 08/2027');
+  await expect(dialog.getByText('Např. 15.08.2027 nebo 08/2027')).toBeVisible();
+  const all = dialog.getByLabel('Použít pro všechna balení bez data (2)');
+  await expect(all).not.toBeChecked();
+  await all.check();
+  await field.fill('08/2027');
+  await dialog.getByRole('button', { name: 'Uložit', exact: true }).click();
+  await expect(page.getByText('Datum uloženo u 2 balení.')).toBeVisible();
+  await expect(card.getByRole('button', { name: 'Doplnit datum' })).toHaveCount(0);
+  await card.getByRole('button', { name: 'Výběrové zrno', exact: true }).click();
+  await expect(page.locator('.cf-package').filter({ hasText: '08/2027' })).toHaveCount(2);
+});
+
 if (process.env.HB_COFFEE_SCREENSHOTS === '1') {
   for (const theme of ['light', 'dark']) {
     test(`snímky pro kontrolu Kávy – ${theme}`, async ({ page }, testInfo) => {
@@ -61,7 +85,7 @@ if (process.env.HB_COFFEE_SCREENSHOTS === '1') {
           .evaluate((node) => ({ total: node.scrollWidth, visible: node.clientWidth }));
         expect(width.total).toBeLessThanOrEqual(width.visible + 1);
         await page.screenshot({
-          path: `test-results/coffee/${testInfo.project.name}-${theme}-${stage}.png`,
+          path: `test-results/coffee-r2/${testInfo.project.name}-${theme}-${stage}.png`,
           animations: 'disabled',
         });
       };
@@ -71,13 +95,25 @@ if (process.env.HB_COFFEE_SCREENSHOTS === '1') {
       await page.locator('.cf-card-main').first().click();
       await expect(page.getByRole('heading', { name: 'Ukázková směs' })).toBeVisible();
       await screenshot('detail');
+      // Half star at 200 % zoom (rating 4,5 in the detail header).
+      await page.locator('.cf-hero .cf-rating').evaluate((node) => {
+        (node as HTMLElement).style.zoom = '2';
+      });
+      await page.locator('.cf-hero .cf-rating').screenshot({
+        path: `test-results/coffee-r2/${testInfo.project.name}-${theme}-hvezdy-200.png`,
+      });
       await page.goto(`/homebrain-kava?theme=${theme}`);
       await page.getByRole('button', { name: 'Přidat kávu' }).click();
       await expect(page.getByRole('dialog', { name: 'Přidat kávu' })).toBeVisible();
       await screenshot('pridani');
       await page.getByRole('button', { name: 'Zavřít', exact: true }).click();
-      await page.getByRole('button', { name: 'Doplnit datum' }).first().click();
-      await expect(page.getByRole('dialog', { name: 'Doplnit datum' })).toBeVisible();
+      await page
+        .locator('.cf-card')
+        .filter({ hasText: 'Výběrové zrno' })
+        .getByRole('button', { name: 'Doplnit datum' })
+        .click();
+      const dateSheet = page.getByRole('dialog', { name: 'Doplnit datum' });
+      await dateSheet.getByLabel('Minimální trvanlivost').fill('08/20');
       await screenshot('datum');
       await page.goto(`/homebrain-kava?theme=${theme}&coffee=empty`);
       await expect(page.getByText('Katalog je prázdný')).toBeVisible();

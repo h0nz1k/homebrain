@@ -12,9 +12,9 @@
 
 ## Trvanlivost
 
-- **KÁV-006** Minimální trvanlivost je volitelná a lze ji doplnit z karty i z detailu. Lze zadat den ve tvaru DD.MM.RRRR nebo měsíc ve tvaru MM/RRRR. Měsíc platí do svého posledního dne včetně.
-- **KÁV-007** „Po datu trvanlivosti“ znamená datum v minulosti. „Blíží se“ označuje dnešek až 60 kalendářních dní do data. „Datum chybí“ označuje balení bez zadaného data. Po více než 30 dnech od otevření se zobrazuje počet dní od otevření.
-- **KÁV-008** „Vypít dřív“ vybírá nejdřív balení po datu, poté balení s blížícím se datem, otevřená podle stáří otevření, ostatní podle data a balení bez data. U druhu rozhoduje první nedopité balení v tomto pořadí. Upozornění jsou součástí katalogu a nevytvářejí notifikace.
+- **KÁV-006** Minimální trvanlivost je volitelná a lze ji doplnit z karty i z detailu. Lze zadat den ve tvaru DD.MM.RRRR nebo měsíc ve tvaru MM/RRRR; příklad formátu zůstává pod polem i při psaní. Měsíc platí do svého posledního dne včetně. List říká, které balení se upravuje (stav, hmotnost, datum nákupu). Má-li káva víc nedopitých balení bez data, lze stejné datum uložit všem; každé balení je samostatný zápis a při částečném selhání list zůstane otevřený s počtem uložených.
+- **KÁV-007** „Po datu trvanlivosti“ znamená datum v minulosti. „Brzy vyprší“ označuje dnešek až 60 kalendářních dní do data. „Datum chybí“ označuje balení bez zadaného data. Chybí-li datum jen některým nedopitým balením kávy, karta uvádí jejich počet. Po více než 30 dnech od otevření se zobrazuje počet dní od otevření.
+- **KÁV-008** „Vypít dřív“ vybírá nejdřív balení po datu, poté balení s blížícím se datem, otevřená podle stáří otevření, ostatní podle data a balení bez data. U druhu rozhoduje první nedopité balení v tomto pořadí. Přehled u první kávy uvádí důvod (datum trvanlivosti nebo otevření). Upozornění jsou součástí katalogu a nevytvářejí notifikace.
 
 ## Přidání a data
 
