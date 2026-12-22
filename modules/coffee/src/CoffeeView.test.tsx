@@ -4,6 +4,7 @@ import { createEntityStore } from '@homebrain/ha-client';
 import { afterEach, expect, it, vi } from 'vitest';
 import { setCoffeeApiFactory } from './api.js';
 import CoffeeView from './CoffeeView.js';
+import { CoffeeCard, PackArt } from './components.js';
 import { createMockCoffeeApi } from './mock.js';
 
 function setup(scenario?: string) {
@@ -21,6 +22,66 @@ afterEach(() => {
   cleanup();
   setCoffeeApiFactory(null);
   window.history.replaceState(null, '', '/');
+});
+
+it.each([
+  ['Jemný filtr', true, 'Trvanlivost do 06.05.2026'],
+  ['Večerní kapsle', true, 'Trvanlivost do 05/2026'],
+  ['Malá ochutnávka', true, 'Bez zásoby'],
+  ['Výběrové zrno', false, 'Datum chybí'],
+  ['Ukázková směs', false, '1 balení bez data'],
+  ['Jemný filtr', false, 'Trvanlivost do 06.05.2026'],
+] as const)('shows a single footer message for %s (writable: %s)', async (name, writable, text) => {
+  const { coffees, today } = await createMockCoffeeApi().list();
+  render(
+    <CoffeeCard
+      coffee={coffees.find((coffee) => coffee.name === name)!}
+      today={today}
+      busy={false}
+      writable={writable}
+      onOpen={vi.fn()}
+      onPackage={vi.fn()}
+      save={vi.fn()}
+    />,
+  );
+  const card = screen.getByRole('listitem');
+  const message = within(card).getByText(text);
+  expect(message.closest('.cf-card-footer')).toBe(card.lastElementChild);
+  expect(within(card).queryByRole('button', { name: 'Doplnit datum' })).toBeNull();
+});
+
+it('offers the missing-date action in the footer alongside the card opener', async () => {
+  const { coffees, today } = await createMockCoffeeApi().list();
+  const coffee = coffees[0]!;
+  const onPackage = vi.fn();
+  render(
+    <CoffeeCard
+      coffee={coffee}
+      today={today}
+      busy={false}
+      writable
+      onOpen={vi.fn()}
+      onPackage={onPackage}
+      save={vi.fn()}
+    />,
+  );
+  const fill = screen.getByRole('button', { name: 'Doplnit datum' });
+  expect(fill.parentElement).toBe(screen.getByRole('listitem').lastElementChild);
+  expect(screen.getByRole('button', { name: coffee.name }).contains(fill)).toBe(false);
+  expect(screen.queryByText(/Trvanlivost do/)).toBeNull();
+  fireEvent.click(fill);
+  expect(onPackage).toHaveBeenCalledWith('date', coffee, coffee.packages[2]);
+});
+
+it('adds a decorative photo backdrop without adding an announced image', async () => {
+  const { coffees } = await createMockCoffeeApi().list();
+  const { container } = render(<PackArt coffee={coffees[0]!} />);
+  const images = container.querySelectorAll('img');
+  expect(images).toHaveLength(2);
+  expect(images[0]?.getAttribute('src')).toBe(images[1]?.getAttribute('src'));
+  expect(images[0]?.getAttribute('alt')).toBe('');
+  expect(images[0]?.getAttribute('aria-hidden')).toBe('true');
+  expect(screen.queryAllByRole('img').length).toBeLessThanOrEqual(1);
 });
 
 it('adds a kind and two bags without dates, then fills a date from the card', async () => {

@@ -66,12 +66,15 @@ export function Rating({ value }: { value: number | null }) {
   );
 }
 
-/** Use the catalogue photo or a drawn silhouette suited to the recorded form. */
+/** Keep the full label photo visible over a soft backdrop, or draw the recorded form. */
 export function PackArt({ coffee }: { coffee: Coffee }) {
   return (
     <span className="cf-art" data-form={coffee.form ?? undefined}>
       {coffee.image?.url ? (
-        <img src={coffee.image.url} alt="" />
+        <>
+          <img className="cf-art-backdrop" src={coffee.image.url} alt="" aria-hidden="true" />
+          <img src={coffee.image.url} alt="" />
+        </>
       ) : (
         <svg viewBox="0 0 168 160" aria-hidden="true">
           <ellipse cx="84" cy="142" rx="50" ry="7" fill="#65412d" opacity=".15" />
@@ -105,7 +108,7 @@ export function PackArt({ coffee }: { coffee: Coffee }) {
   );
 }
 
-/** Show stock and the earliest warning, with the missing-date action on the card. */
+/** Show stock and give the next bag's date or the missing-date action a consistent footer. */
 export function CoffeeCard({
   coffee,
   today,
@@ -127,6 +130,7 @@ export function CoffeeCard({
   const expiry = first && expiryStatus(first, today);
   const missing = missingDates(coffee)[0];
   const missingNote = missingDateNote(coffee);
+  const canFillDate = writable && missing;
   return (
     <li className="cf-card">
       <button className="cf-card-main" type="button" onClick={onOpen} aria-label={coffee.name}>
@@ -135,9 +139,9 @@ export function CoffeeCard({
           <strong className="cf-name">{coffee.name}</strong>
           <span className="cf-muted">{coffee.brand ?? UNKNOWN}</span>
           <Rating value={coffee.rating} />
-          <span className="cf-stock">{stockLabel(coffee)}</span>
-          {expiry && <ExpiryTag status={expiry} />}
-          {missingNote && <span className="cf-muted">{missingNote}</span>}
+          {first && <span className="cf-stock">{stockLabel(coffee)}</span>}
+          {expiry && expiry !== 'unknown' && <ExpiryTag status={expiry} />}
+          {missingNote && canFillDate && <span className="cf-muted">{missingNote}</span>}
         </span>
       </button>
       {writable && (
@@ -161,16 +165,21 @@ export function CoffeeCard({
           <span aria-hidden="true">{coffee.favourite ? '♥' : '♡'}</span>
         </button>
       )}
-      {writable && missing && (
-        <button
-          type="button"
-          className="cf-card-action"
-          disabled={busy}
-          onClick={() => onPackage('date', coffee, missing)}
-        >
-          Doplnit datum
-        </button>
-      )}
+      <div className="cf-card-footer">
+        {canFillDate ? (
+          <button type="button" disabled={busy} onClick={() => onPackage('date', coffee, missing)}>
+            Doplnit datum
+          </button>
+        ) : (
+          <span className="cf-muted">
+            {!first
+              ? stockLabel(coffee)
+              : !missing && first.bestBefore
+                ? `Trvanlivost do ${displayDate(first.bestBefore)}`
+                : (missingNote ?? EXPIRY.unknown)}
+          </span>
+        )}
+      </div>
     </li>
   );
 }
