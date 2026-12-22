@@ -1,6 +1,6 @@
 """Non-admin module panels (ADR-0002 §3.1, Fáze 4): panels.json flags + role × WS matrix.
 
-The family-relevant panels (Dnes, Počasí, Odpady, Rodina, Energie read-only, Recepty, Síť)
+The family-relevant panels (Dnes, Počasí, Odpady, Rodina, Energie read-only, Recepty, Síť, Káva)
 are registered with ``require_admin: false``; everything else stays admin-only. Opening a
 panel is only UX — the WS commands behind it are authorised per role here, explicitly.
 """
@@ -28,6 +28,7 @@ NON_ADMIN_MODULES = {
     "network",
     "heating",
     "anomaly",
+    "coffee",
     # Open since per-module access (#249); no role gets Roboti without an override.
     "robots",
 }
@@ -75,6 +76,7 @@ MATRIX: dict[str, tuple[dict, set[str]]] = {
     ),
     "homebrain/energy/invoices/delete": ({"invoice_id": "0000000000000000"}, ADMIN),
     "homebrain/waste/history": ({}, MAPPED),
+    "homebrain/coffee/list": ({}, {"admin", "adult"}),
     "homebrain/today/meals": ({}, MAPPED),
     "homebrain/family/get": ({}, MAPPED),
     "homebrain/family/chore/claim": ({"kid": "nobody", "chore": "sensor.nothing"}, MAPPED),
@@ -150,7 +152,7 @@ async def test_non_admin_cannot_change_roles(
 @pytest.mark.parametrize(
     ("role", "modules"),
     [
-        ("adult", {"today", "weather", "waste", "family", "energy"}),
+        ("adult", {"today", "weather", "waste", "family", "energy", "coffee"}),
         ("child", {"today", "weather", "waste", "family"}),
         ("kiosk", {"today", "weather", "waste", "family", "energy"}),
         ("unmapped", set()),
@@ -162,6 +164,6 @@ async def test_session_visible_modules_per_role(
     """The panel shows „Nemáte přístup“ for every module not in ``visible_modules``."""
     _as_role(hass, entry, hass_admin_user, role)
     msg = await _send(await hass_ws_client(hass), "homebrain/session/get", {})
-    opened = {"today", "weather", "waste", "family", "energy"}
+    opened = {"today", "weather", "waste", "family", "energy", "coffee"}
     assert set(msg["result"]["visible_modules"]) & opened == modules
     assert msg["result"]["is_admin"] is False
