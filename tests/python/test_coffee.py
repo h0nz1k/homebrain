@@ -167,3 +167,85 @@ async def test_setup_failure_isolated(hass, hass_ws_client):
     client = await hass_ws_client(hass)
     assert (await _send(client, "coffee/list"))["error"]["code"] == "module_unavailable"
     assert (await _send(client, "wine/list"))["success"]
+
+
+async def test_photo_proposal_calls_ai_task_directly_and_removes_attachment(hass):
+    """The confirmed HA task can inspect a temporary image without modifying stock."""
+    from base64 import b64encode  # noqa: PLC0415
+    from types import SimpleNamespace  # noqa: PLC0415
+
+    from custom_components.homebrain.coffee.lookup import run_lookup  # noqa: PLC0415
+    from custom_components.homebrain.label_photo import label_photos  # noqa: PLC0415
+
+    async def generate(_hass, **options):
+        [attachment] = options["attachments"]
+        token = attachment["media_content_id"].rsplit("/", 1)[1]
+        assert "bestBefore" in options["instructions"]
+        path, mime, _ = label_photos(hass)[token]
+        assert mime == "image/png"
+        assert await hass.async_add_executor_job(path.is_file)
+        files.append(path)
+        return SimpleNamespace(
+            as_dict=lambda: {
+                "data": {"name": "Ukázková směs", "bestBefore": "2026-06", "roastedOn": "nečitelné"}
+            }
+        )
+
+    files = []
+    hass.config.components.add("ai_task")
+    with (
+        patch("custom_components.homebrain.coffee.lookup.ai_entity", return_value="demo"),
+        patch("homeassistant.components.ai_task.async_generate_data", side_effect=generate),
+        patch.object(type(hass.services), "async_call") as service,
+    ):
+        result = await run_lookup(hass, None, {"photo": b64encode(b"\x89PNGdemo").decode()})
+    assert result["proposals"][0]["fields"]["bestBefore"] == "2026-06"
+    assert result["proposals"][0]["fields"]["roastedOn"] is None
+    assert not label_photos(hass)
+    assert not await hass.async_add_executor_job(files[0].is_file)
+    service.assert_not_called()
+
+
+def test_duplicate_checks_are_in_the_write_transaction(store):
+    original = {"name": "Ukázková směs", "brand": "Pražírna Vzor", "ean": "2000000000008"}
+    store.write("create", "create-original", coffee=original)
+    for coffee in (
+        {"name": "Jiný název", "ean": original["ean"]},
+        {"name": "Ukazkova smes", "brand": "Prazirna Vzor"},
+    ):
+        with pytest.raises(CoffeeError, match="DUPLICATE_COFFEE"):
+            store.write("create", "create-duplicate", coffee=coffee, packages={"count": 2})
+    assert len(store.list()) == len(store.events()) == 1
+
+
+async def test_photo_create_is_idempotent_and_signs_both_paths(hass, hass_ws_client, hass_client):
+    from base64 import b64encode  # noqa: PLC0415
+    from io import BytesIO  # noqa: PLC0415
+
+    from PIL import Image  # noqa: PLC0415
+
+    def label():
+        raw = BytesIO()
+        Image.new("RGB", (900, 1100), "#e8d9c1").save(raw, "PNG")
+        return b64encode(raw.getvalue()).decode()
+
+    assert await async_setup_component(hass, DOMAIN, {})
+    client = await hass_ws_client(hass)
+    payload = {
+        "coffee": {"name": "Ukázková směs"},
+        "packages": {"count": 2},
+        "source_operation_id": "create-with-photo",
+        "photo": await hass.async_add_executor_job(label),
+    }
+    result = (await _send(client, "coffee/create", **payload))["result"]
+    replay = (await _send(client, "coffee/create", **payload))["result"]
+    assert replay["replayed"] and replay["coffee"]["id"] == result["coffee"]["id"]
+    image = result["coffee"]["image"]
+    assert image["id"] == replay["coffee"]["image"]["id"]
+    thumb, full = image["url"], image["fullUrl"]
+    assert "/thumb?authSig=" in thumb and "/full?authSig=" in full
+    http = await hass_client()
+    for url in (thumb, full):
+        response = await http.get(url, headers={"Authorization": ""})
+        assert response.status == 200 and response.content_type == "image/webp"
+    assert len(result["coffee"]["packages"]) == 2

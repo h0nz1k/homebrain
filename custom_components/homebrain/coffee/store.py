@@ -11,7 +11,14 @@ from pathlib import Path
 from threading import RLock
 from uuid import uuid4
 
-from .domain import PACKAGE_DATES, CoffeeError, coffee_fields, package_fields, prague_today
+from .domain import (
+    PACKAGE_DATES,
+    CoffeeError,
+    coffee_fields,
+    package_fields,
+    prague_today,
+    same_kind,
+)
 
 SCHEMA_VERSION = 1
 _MIGRATION = """
@@ -135,6 +142,13 @@ class CoffeeStore:
                 for event_id, coffee, package, action, recorded, before, undoes in rows
             ]
 
+    def _check_duplicate(self, coffee: dict) -> None:
+        for (raw,) in self.connection.execute(
+            "SELECT data FROM coffee WHERE id<>?", (coffee["id"],)
+        ):
+            if same_kind(coffee, json.loads(raw)):
+                raise CoffeeError("DUPLICATE_COFFEE")
+
     def _add(self, coffee: dict, options: dict, recorded: str) -> None:
         count = options.get("count", 1)
         if type(count) is not int or not 1 <= count <= 100:
@@ -210,9 +224,15 @@ class CoffeeStore:
                     "createdAt": recorded,
                     "updatedAt": recorded,
                 }
+                self._check_duplicate(coffee)
                 cursor.execute("INSERT INTO coffee VALUES (?,?)", (coffee_id, json.dumps(coffee)))
                 if payload.get("packages") is not None:
                     self._add(coffee, payload["packages"], recorded)
+                if image_factory := payload.get("image_factory"):
+                    coffee["image"] = image_factory()
+                    cursor.execute(
+                        "UPDATE coffee SET data=? WHERE id=?", (json.dumps(coffee), coffee_id)
+                    )
             else:
                 coffee = self._record(coffee_id)
                 if action in ("update", "set_image"):
@@ -222,6 +242,10 @@ class CoffeeStore:
                         if action == "update"
                         else {**coffee, "image": payload["image_factory"]()}
                     )
+                    if action == "update" and any(
+                        coffee[field] != before[field] for field in ("ean", "brand", "name")
+                    ):
+                        self._check_duplicate(coffee)
                     cursor.execute(
                         "UPDATE coffee SET data=? WHERE id=?",
                         (json.dumps({**coffee, "updatedAt": recorded}), coffee_id),

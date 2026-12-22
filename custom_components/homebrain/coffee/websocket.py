@@ -122,8 +122,8 @@ async def _run(hass, connection, msg, action: str) -> None:
         else:
             store = await async_get_store(hass)
             if operation := fields.pop("source_operation_id", None):
-                if action == "set_image":
-                    folder, photo = _image_dir(hass), fields.pop("photo")
+                if photo := fields.pop("photo", None):
+                    folder = _image_dir(hass)
                     fields["image_factory"] = lambda: _store_image(folder, photo)
                 result = await hass.async_add_executor_job(
                     lambda: store.write(action, operation, **fields)
@@ -155,7 +155,7 @@ _C = {vol.Required("coffee_id"): _ID}
 _P = {**_C, vol.Required("package_id"): _ID}
 _W = {vol.Required("source_operation_id"): _OP}
 _DATE = {vol.Optional("date"): vol.All(str, vol.Length(max=10))}
-_PHOTO = vol.All(str, vol.Length(max=4_100_000))
+_PHOTO = vol.All(str, vol.Length(min=1, max=4_100_000))
 COMMANDS = (
     _command("list", {}),
     _command("get", _C),
@@ -166,7 +166,15 @@ COMMANDS = (
             vol.Optional("limit"): vol.All(int, vol.Range(min=1, max=500)),
         },
     ),
-    _command("create", {**_W, vol.Required("coffee"): dict, vol.Optional("packages"): dict}),
+    _command(
+        "create",
+        {
+            **_W,
+            vol.Required("coffee"): dict,
+            vol.Optional("packages"): dict,
+            vol.Optional("photo"): _PHOTO,
+        },
+    ),
     _command("update", {**_C, **_W, vol.Required("changes"): dict}),
     _command("add_packages", {**_C, **_W, vol.Required("packages"): dict}),
     _command("update_package", {**_P, **_W, vol.Required("changes"): dict}),

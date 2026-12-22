@@ -21,6 +21,7 @@ import { addTodayStates, registerTodayMocks } from '../dev/mocks/today.js';
 import { addWasteDemo } from '../dev/mocks/waste.js';
 import { registerWeatherMocks, weatherHandlers } from '../dev/mocks/weather.js';
 import { addWineStates, registerWineMocks } from '../dev/mocks/wine.js';
+import { createMockCoffeeApi, setCoffeeApiFactory } from '@homebrain/module-coffee';
 import { defineHomebrainPanel, HomebrainPanel } from './host';
 import { kitchenMock } from './kitchen/mock';
 
@@ -28,6 +29,8 @@ import { kitchenMock } from './kitchen/mock';
 //    signal sources, Recepty then registers the airfryer signal and the kitchen timers.
 registerTodayMocks();
 registerWineMocks();
+const coffeeApi = createMockCoffeeApi(new URLSearchParams(location.search).get('coffee'));
+setCoffeeApiFactory(() => coffeeApi);
 registerPeopleMocks();
 registerRecipesMocks();
 registerNetworkMocks();

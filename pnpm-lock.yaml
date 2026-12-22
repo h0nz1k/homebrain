@@ -72,6 +72,9 @@ importers:
       '@homebrain/module-anomaly':
         specifier: workspace:*
         version: link:../../modules/anomaly
+      '@homebrain/module-coffee':
+        specifier: workspace:*
+        version: link:../../modules/coffee
       '@homebrain/module-energy':
         specifier: workspace:*
         version: link:../../modules/energy
@@ -223,6 +226,43 @@ importers:
       '@types/react':
         specifier: ^19.0.0
         version: 19.3.0
+      jsdom:
+        specifier: ^30.1.3
+        version: 30.1.3
+      react:
+        specifier: ^19.0.0
+        version: 19.3.1
+      react-dom:
+        specifier: ^19.0.0
+        version: 19.3.1(react@19.3.1)
+      typescript:
+        specifier: 'catalog:'
+        version: 5.9.3
+      vitest:
+        specifier: 'catalog:'
+        version: 5.0.5(@types/node@24.19.2)(jsdom@30.1.3)(vite@8.3.7(@types/node@24.19.2))
+
+  modules/coffee:
+    dependencies:
+      '@homebrain/catalogue-media':
+        specifier: workspace:*
+        version: link:../../packages/catalogue-media
+      '@homebrain/ha-client':
+        specifier: workspace:*
+        version: link:../../packages/ha-client
+      '@homebrain/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
+    devDependencies:
+      '@testing-library/react':
+        specifier: ^16.0.0
+        version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@types/react':
+        specifier: ^19.0.0
+        version: 19.3.0
+      '@types/react-dom':
+        specifier: ^19.0.0
+        version: 19.3.0(@types/react@19.3.0)
       jsdom:
         specifier: ^30.1.3
         version: 30.1.3
@@ -645,6 +685,9 @@ importers:
 
   modules/wine:
     dependencies:
+      '@homebrain/catalogue-media':
+        specifier: workspace:*
+        version: link:../../packages/catalogue-media
       '@homebrain/ha-client':
         specifier: workspace:*
         version: link:../../packages/ha-client
@@ -654,9 +697,6 @@ importers:
       '@homebrain/ui':
         specifier: workspace:*
         version: link:../../packages/ui
-      '@zxing/library':
-        specifier: ^0.21.3
-        version: 0.21.3
     devDependencies:
       '@testing-library/react':
         specifier: ^16.0.0
@@ -682,6 +722,31 @@ importers:
       vitest:
         specifier: 'catalog:'
         version: 5.0.5(@types/node@24.19.2)(jsdom@30.1.3)(vite@8.3.7(@types/node@24.19.2))
+
+  packages/catalogue-media:
+    dependencies:
+      '@homebrain/ha-client':
+        specifier: workspace:*
+        version: link:../ha-client
+      '@zxing/library':
+        specifier: ^0.21.3
+        version: 0.21.3
+    devDependencies:
+      '@types/react':
+        specifier: ^19.0.0
+        version: 19.3.0
+      '@types/react-dom':
+        specifier: ^19.0.0
+        version: 19.3.0(@types/react@19.3.0)
+      react:
+        specifier: ^19.0.0
+        version: 19.3.1
+      react-dom:
+        specifier: ^19.0.0
+        version: 19.3.1(react@19.3.1)
+      typescript:
+        specifier: 'catalog:'
+        version: 5.9.3
 
   packages/contracts:
     dependencies:

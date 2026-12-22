@@ -5,6 +5,7 @@ import * as energy from '@homebrain/module-energy';
 import * as waste from '@homebrain/module-waste';
 import * as health from '@homebrain/module-health';
 import * as wine from '@homebrain/module-wine';
+import * as coffee from '@homebrain/module-coffee';
 import * as family from '@homebrain/module-family';
 import * as robots from '@homebrain/module-robots';
 import * as recipes from '@homebrain/module-recipes';
@@ -42,6 +43,7 @@ const standardModules = [
   robots,
   health,
   wine,
+  coffee,
   recipes,
   family,
   access,

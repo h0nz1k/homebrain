@@ -5,12 +5,12 @@ from __future__ import annotations
 import calendar
 import math
 import re
+import unicodedata
 from datetime import date, datetime
 from typing import Any
 from zoneinfo import ZoneInfo
 
 EXPIRY_SOON_DAYS = 60
-OPENED_HINT_DAYS = 30
 COFFEE_TEXT = (
     "name",
     "brand",
@@ -116,6 +116,26 @@ def coffee_fields(changes: dict, previous: dict | None = None) -> dict:
     if record["ean"] is not None and not valid_ean(record["ean"]):
         raise CoffeeError("INVALID_FIELD", "ean")
     return record
+
+
+def same_kind(left: dict, right: dict) -> bool:
+    """Match coffee by GTIN or by its recorded brand and normalized name."""
+
+    def fold(value: str) -> str:
+        return "".join(
+            char
+            for char in unicodedata.normalize("NFD", value.lower())
+            if not unicodedata.category(char).startswith("M")
+        )
+
+    if left["ean"] and left["ean"] == right["ean"]:
+        return True
+    return bool(
+        left["brand"]
+        and right["brand"]
+        and fold(left["brand"]) == fold(right["brand"])
+        and fold(left["name"]) == fold(right["name"])
+    )
 
 
 def valid_ean(value: str) -> bool:

@@ -13,6 +13,7 @@ LABEL_TTL_S = 300
 
 
 def ai_entities(hass: Any) -> list[tuple[str, int]]:
+    """Read available AI Task capabilities from HA state."""
     out = []
     for state in hass.states.async_all("ai_task"):
         features = state.attributes.get("supported_features") or 0
@@ -35,12 +36,14 @@ def ai_entity(hass: Any, need_photo: bool) -> str | None:
 
 
 def label_photos(hass: Any) -> dict[str, tuple[Path, str, float]]:
+    """Share live attachment tokens with the HomeBrain media source."""
     return hass.data.setdefault(DOMAIN, {}).setdefault("wine_label_photos", {})
 
 
 def write_label(
     config_dir: str, photo: bytes, mime: str, catalogue: str | None = None
 ) -> tuple[str, Path]:
+    """Stage an owner-selected label photo until the AI call completes."""
     folder = Path(config_dir) / "homebrain" / "tmp"
     if catalogue is not None:
         folder = folder / catalogue
