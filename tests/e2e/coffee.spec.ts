@@ -1,0 +1,87 @@
+import { expect, test } from '@playwright/test';
+
+test('přidá kávu, doplní datum, otevře, dopije, vrátí a ohodnotí', async ({ page }) => {
+  await page.goto('/homebrain-kava?coffee=empty');
+  const app = page.getByRole('region', { name: 'Katalog kávy' });
+  await expect(app.getByText('Katalog je prázdný')).toBeVisible();
+  await app.getByRole('button', { name: 'Přidat kávu' }).click();
+  const sheet = page.getByRole('dialog');
+  await sheet.getByLabel('Název', { exact: true }).fill('Ranní vzorek');
+  await sheet.getByLabel('Značka / pražírna').fill('Pražírna Vzor');
+  await sheet.getByLabel('Počet balení').fill('2');
+  await sheet.getByRole('button', { name: 'Uložit kávu' }).click();
+
+  await page.getByRole('button', { name: 'Doplnit datum' }).click();
+  await sheet.getByLabel('Minimální trvanlivost').fill('08/2026');
+  await sheet.getByRole('button', { name: 'Uložit', exact: true }).click();
+  await expect(page.getByText('Datum uloženo.')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Ranní vzorek', exact: true }).last().click();
+  await expect(page.getByRole('heading', { name: 'Ranní vzorek' })).toBeVisible();
+  const bag = page.locator('.cf-package').filter({ hasText: '08/2026' });
+  await bag.getByRole('button', { name: 'Otevřít balení' }).click();
+  await expect(bag.getByText('Otevřené', { exact: true })).toBeVisible();
+  await bag.getByRole('button', { name: 'Dopito', exact: true }).click();
+  await expect(bag.getByText('Dopité', { exact: true })).toBeVisible();
+  await page
+    .getByRole('status')
+    .filter({ hasText: 'Dopito.' })
+    .getByRole('button', { name: 'Vrátit zpět' })
+    .click();
+  await expect(bag.getByText('Otevřené', { exact: true })).toBeVisible();
+  await page.getByLabel('Počet hvězd').selectOption('4.5');
+  await page.getByLabel('Poznámka').fill('Jemná chuť.');
+  await page.getByRole('button', { name: 'Uložit hodnocení' }).click();
+  await expect(page.getByLabel('Hodnocení 4,5 z 5')).toBeVisible();
+});
+
+test('z přehledu otevře balení bez data a zavře list tlačítkem Zpět', async ({ page }) => {
+  await page.goto('/homebrain-kava');
+  const missing = page.getByRole('button', { name: /Datum chybí.*balení/ });
+  await missing.click();
+  await expect(missing).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.cf-card')).toHaveCount(3);
+  await page.getByRole('button', { name: 'Doplnit datum' }).first().click();
+  const dialog = page.getByRole('dialog', { name: 'Doplnit datum' });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.locator('xpath=ancestor::*[@data-theme][1]')).toBeVisible();
+  await page.goBack();
+  await expect(dialog).toHaveCount(0);
+  await expect(missing).toHaveAttribute('aria-pressed', 'true');
+});
+
+if (process.env.HB_COFFEE_SCREENSHOTS === '1') {
+  for (const theme of ['light', 'dark']) {
+    test(`snímky pro kontrolu Kávy – ${theme}`, async ({ page }, testInfo) => {
+      test.setTimeout(60_000);
+      const screenshot = async (stage: string) => {
+        await expect(page.locator('.cf-page')).toBeVisible();
+        const width = await page
+          .locator('.cf-page')
+          .evaluate((node) => ({ total: node.scrollWidth, visible: node.clientWidth }));
+        expect(width.total).toBeLessThanOrEqual(width.visible + 1);
+        await page.screenshot({
+          path: `test-results/coffee/${testInfo.project.name}-${theme}-${stage}.png`,
+          animations: 'disabled',
+        });
+      };
+      await page.goto(`/homebrain-kava?theme=${theme}`);
+      await expect(page.locator('.cf-card')).toHaveCount(7);
+      await screenshot('katalog');
+      await page.locator('.cf-card-main').first().click();
+      await expect(page.getByRole('heading', { name: 'Ukázková směs' })).toBeVisible();
+      await screenshot('detail');
+      await page.goto(`/homebrain-kava?theme=${theme}`);
+      await page.getByRole('button', { name: 'Přidat kávu' }).click();
+      await expect(page.getByRole('dialog', { name: 'Přidat kávu' })).toBeVisible();
+      await screenshot('pridani');
+      await page.getByRole('button', { name: 'Zavřít', exact: true }).click();
+      await page.getByRole('button', { name: 'Doplnit datum' }).first().click();
+      await expect(page.getByRole('dialog', { name: 'Doplnit datum' })).toBeVisible();
+      await screenshot('datum');
+      await page.goto(`/homebrain-kava?theme=${theme}&coffee=empty`);
+      await expect(page.getByText('Katalog je prázdný')).toBeVisible();
+      await screenshot('prazdny');
+    });
+  }
+}
