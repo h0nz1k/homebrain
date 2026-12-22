@@ -9,6 +9,9 @@ test('přidá kávu, doplní datum, otevře, dopije, vrátí a ohodnotí', async
   await sheet.getByLabel('Název', { exact: true }).fill('Ranní vzorek');
   await sheet.getByLabel('Značka / pražírna').fill('Pražírna Vzor');
   await sheet.getByLabel('Počet balení').fill('2');
+  await sheet.getByLabel('Intenzita').selectOption('4.5');
+  await sheet.getByLabel('Kyselost').selectOption('2');
+  await sheet.getByLabel('Zdroj profilu').selectOption('own');
   await sheet.getByRole('button', { name: 'Uložit kávu' }).click();
 
   await page.getByRole('button', { name: 'Doplnit datum' }).click();
@@ -18,6 +21,11 @@ test('přidá kávu, doplní datum, otevře, dopije, vrátí a ohodnotí', async
 
   await page.getByRole('button', { name: 'Ranní vzorek', exact: true }).last().click();
   await expect(page.getByRole('heading', { name: 'Ranní vzorek' })).toBeVisible();
+  const profile = page.getByRole('region', { name: 'Chuťový profil' });
+  await expect(profile.getByText('4,5 z 5')).toBeVisible();
+  await expect(profile.getByText('2 z 5')).toBeVisible();
+  await expect(profile.getByText('Vlastní hodnocení')).toBeVisible();
+  await expect(profile.getByText('Hořkost')).toHaveCount(0);
   const bag = page.locator('.cf-package').filter({ hasText: '08/2026' });
   await bag.getByRole('button', { name: 'Otevřít balení' }).click();
   await expect(bag.getByText('Otevřené', { exact: true })).toBeVisible();

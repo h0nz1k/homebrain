@@ -4,7 +4,7 @@
 
 ## Katalog a zásoba
 
-- **KÁV-001** Panel Káva (`homebrain-kava`) je určen pro vlastníka a dospělé. Vyhledává v katalogu a filtruje zásobu, oblíbené, formu, trvanlivost a balení bez data. Archiv je dostupný přes filtr. Řadit lze také podle názvu, hodnocení a posledního nákupu.
+- **KÁV-001** Panel Káva (`homebrain-kava`) je určen pro vlastníka a dospělé. Vyhledává v katalogu a filtruje zásobu, oblíbené, formu, trvanlivost a balení bez data. Archiv je dostupný přes filtr. Řadit lze také podle názvu, hodnocení, intenzity (neuvedená na konci) a posledního nákupu.
 - **KÁV-002** Druh kávy má název, vlastní popis, údaje z etikety, volitelnou fotku a jedno hodnocení domácnosti od 0 do 5 po půlhvězdách s poznámkou. Neznámé údaje se ukládají jako prázdné.
 - **KÁV-003** Každé fyzické balení má vlastní datum, hmotnost, cenu a prodejce. Počet přidaných balení určuje počet řádků vytvořených najednou v jedné transakci. Otevření a dopití pracuje s balením jako celkem.
 - **KÁV-004** Zavřené balení lze otevřít nebo rovnou dopít. Otevřené balení lze dopít. Poslední změnu stavu lze vrátit, údaje lze upravit a omylem přidané balení smazat. Datum otevření může být nejvýše tak pozdní jako datum dopití. Výchozí den používá časové pásmo Europe/Prague.
@@ -20,6 +20,10 @@
 
 - **KÁV-009** Kávu lze zadat ručně. EAN lze opsat nebo načíst z fotografie kódu. Open Food Facts, veřejná produktová stránka a čtení etikety přes AI Task mohou navrhnout údaje k potvrzení. AI Task zpracuje vybranou etiketu, pokud má dostupnou podporu příloh. Při shodném EAN nebo stejné značce a názvu katalog nabídne přidání balení.
 - **KÁV-010** WebSocket příkazy `homebrain/coffee/*` používají serverovou kontrolu rolí. Zápisy používají `source_operation_id` a vlastní SQLite databázi, události jsou pouze přidávané. Náhled a plná fotka jsou podepsané samostatně. Káva nevytváří kartu v Dnes a není dostupná v kuchyňském kiosku.
+
+## Chuťový profil
+
+- **KÁV-011** Druh kávy má jeden společný profil s volitelnou intenzitou, kyselostí, hořkostí, plností a sladkostí od 1 do 5 po půlbodech, pražením po celých bodech, chuťovými tóny a zdrojem profilu. Etiketa i produktová stránka mohou navrhnout pouze hodnoty výslovně uvedené na stupnici do pěti.
 
 ## Ověření
 

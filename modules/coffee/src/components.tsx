@@ -1,12 +1,15 @@
-import { useRef, useState, type FormEvent } from 'react';
+import { useId, useRef, useState, type FormEvent } from 'react';
 import { LabelViewer, preparePhoto } from '@homebrain/catalogue-media';
 import { EVENT_LABELS, errorText, type CoffeeEvent, type DetailData, type Write } from './api.js';
 import {
+  CARD_TASTE_FIELDS,
   EXPIRY,
   FORMS,
   ROAST_LEVEL_MAX,
   SPECIES,
   STATES,
+  TASTE_LABELS,
+  TASTE_SOURCES,
   displayDate,
   expiryStatus,
   firstPackage,
@@ -131,9 +134,17 @@ export function CoffeeCard({
   const missing = missingDates(coffee)[0];
   const missingNote = missingDateNote(coffee);
   const canFillDate = writable && missing;
+  const tasteId = useId();
+  const taste = CARD_TASTE_FIELDS.filter((field) => coffee[field] != null);
   return (
     <li className="cf-card">
-      <button className="cf-card-main" type="button" onClick={onOpen} aria-label={coffee.name}>
+      <button
+        className="cf-card-main"
+        type="button"
+        onClick={onOpen}
+        aria-label={coffee.name}
+        aria-describedby={taste.length ? tasteId : undefined}
+      >
         <PackArt coffee={coffee} />
         <span className="cf-card-copy">
           <strong className="cf-name">{coffee.name}</strong>
@@ -141,6 +152,15 @@ export function CoffeeCard({
           <Rating value={coffee.rating} />
           {first && <span className="cf-stock">{stockLabel(coffee)}</span>}
           {expiry && expiry !== 'unknown' && <ExpiryTag status={expiry} />}
+          {taste.length > 0 && (
+            <span className="cf-card-taste" id={tasteId}>
+              {taste.map((field) => (
+                <span key={field}>
+                  {TASTE_LABELS[field]} {number(coffee[field]!)}
+                </span>
+              ))}
+            </span>
+          )}
           {missingNote && canFillDate && <span className="cf-muted">{missingNote}</span>}
         </span>
       </button>
@@ -386,6 +406,65 @@ function RatingForm({ coffee, busy, save }: { coffee: Coffee; busy: boolean; sav
   );
 }
 
+/** Show recorded sensory values, notes and their shared attribution. */
+function TasteProfile({
+  coffee,
+  onEdit,
+  busy,
+}: {
+  coffee: Coffee;
+  onEdit?: () => void;
+  busy: boolean;
+}) {
+  const values = Object.entries(TASTE_LABELS).flatMap(([field, label]) => {
+    const value = coffee[field as keyof typeof TASTE_LABELS];
+    return value == null ? [] : [{ field, label, value }];
+  });
+  return (
+    <section className="cf-box cf-taste" aria-label="Chuťový profil">
+      <h2>Chuťový profil</h2>
+      {values.length > 0 ? (
+        <dl className="cf-taste-values">
+          {values.map(({ field, label, value }) => (
+            <div key={field}>
+              <dt>{label}</dt>
+              <dd>
+                <span className="cf-taste-scale" aria-hidden="true">
+                  {Array.from({ length: ROAST_LEVEL_MAX }, (_, step) => (
+                    <span key={step} data-fill={Math.max(0, Math.min(1, value - step))} />
+                  ))}
+                </span>
+                <span>
+                  {number(value)} z {ROAST_LEVEL_MAX}
+                </span>
+              </dd>
+            </div>
+          ))}
+        </dl>
+      ) : (
+        <div className="cf-taste-empty">
+          <p className="cf-muted">Hodnoty zatím nejsou uvedené.</p>
+          {onEdit && (
+            <button type="button" disabled={busy} onClick={onEdit}>
+              Doplnit profil
+            </button>
+          )}
+        </div>
+      )}
+      {coffee.flavourNotes && (
+        <p>
+          <strong>Chuťové tóny</strong> · {coffee.flavourNotes}
+        </p>
+      )}
+      {(coffee.tasteSource || values.length > 0) && (
+        <p className="cf-muted">
+          {coffee.tasteSource ? TASTE_SOURCES[coffee.tasteSource] : 'Zdroj neuveden'}
+        </p>
+      )}
+    </section>
+  );
+}
+
 /** Display catalogue facts and package operations with separate purchase and event histories. */
 export function CoffeeDetail({
   coffee,
@@ -418,10 +497,6 @@ export function CoffeeDetail({
     ['Země původu', coffee.originCountry],
     ['Oblast', coffee.originRegion],
     ['Zpracování', coffee.process],
-    [
-      'Stupeň pražení',
-      coffee.roastLevel === null ? null : `${coffee.roastLevel} z ${ROAST_LEVEL_MAX}`,
-    ],
     ['Druh zrn', coffee.species && SPECIES[coffee.species]],
     [
       'Podíl arabiky',
@@ -432,7 +507,6 @@ export function CoffeeDetail({
       'Výchozí hmotnost',
       coffee.defaultWeightG === null ? null : `${number(coffee.defaultWeightG)}\u00a0g`,
     ],
-    ['Chuťové tóny', coffee.flavourNotes],
     ['Příprava', coffee.brewMethods],
     ['EAN', coffee.ean],
   ];
@@ -513,6 +587,7 @@ export function CoffeeDetail({
           )}
         </div>
       </section>
+      <TasteProfile coffee={coffee} onEdit={writable ? onEdit : undefined} busy={busy} />
       <div className="cf-detail-grid">
         <div className="cf-detail-stock">
           <section className="cf-box">

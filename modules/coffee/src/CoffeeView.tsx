@@ -41,6 +41,7 @@ type Overlay =
 const SORTS: Record<Sort, string> = {
   urgent: 'Vypít dřív',
   name: 'Název A–Z',
+  intensity: 'Intenzita',
   rating: 'Hodnocení',
   purchase: 'Poslední nákup',
 };

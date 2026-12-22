@@ -13,6 +13,7 @@ from uuid import uuid4
 
 from .domain import (
     PACKAGE_DATES,
+    TASTE_DEFAULTS,
     CoffeeError,
     coffee_fields,
     package_fields,
@@ -96,7 +97,7 @@ class CoffeeStore:
         with self.lock:
             db = self.connection
             coffees = {
-                key: {**json.loads(raw), "packages": []}
+                key: {**TASTE_DEFAULTS, **json.loads(raw), "packages": []}
                 for key, raw in db.execute("SELECT id, data FROM coffee ORDER BY rowid")
             }
             for key, raw in db.execute("SELECT coffee_id, data FROM package ORDER BY rowid"):
@@ -107,7 +108,7 @@ class CoffeeStore:
         row = self.connection.execute("SELECT data FROM coffee WHERE id=?", (coffee_id,)).fetchone()
         if row is None:
             raise CoffeeError("COFFEE_NOT_FOUND")
-        return json.loads(row[0])
+        return {**TASTE_DEFAULTS, **json.loads(row[0])}
 
     def get(self, coffee_id: str) -> dict:
         """Return one catalogue record with its physical packages."""
@@ -211,7 +212,9 @@ class CoffeeStore:
                     or replay[2] != package_id
                 ):
                     raise CoffeeError("OPERATION_CONFLICT")
-                return {**json.loads(replay[3]), "replayed": True}
+                result = json.loads(replay[3])
+                result["coffee"] = {**TASTE_DEFAULTS, **result["coffee"]}
+                return {**result, "replayed": True}
             now = self.now()
             recorded = now.isoformat()
             before = None

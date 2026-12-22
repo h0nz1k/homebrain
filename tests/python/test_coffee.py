@@ -1,5 +1,6 @@
 """Coffee catalogue persistence, rules and integration boundaries."""
 
+import json
 import sqlite3
 from datetime import UTC, date, datetime
 from unittest.mock import patch
@@ -8,7 +9,15 @@ import pytest
 from homeassistant.setup import async_setup_component
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.homebrain.coffee.domain import CoffeeError, expiry_status, prague_today
+from custom_components.homebrain.coffee.domain import (
+    TASTE_DEFAULTS,
+    TASTE_VALUES,
+    CoffeeError,
+    coffee_fields,
+    expiry_status,
+    prague_today,
+)
+from custom_components.homebrain.coffee.lookup import _label_fields, _page_fields
 from custom_components.homebrain.coffee.store import CoffeeStore
 from custom_components.homebrain.coffee.websocket import async_get_store
 from custom_components.homebrain.const import DOMAIN
@@ -253,3 +262,69 @@ async def test_photo_create_is_idempotent_and_signs_both_paths(hass, hass_ws_cli
         response = await http.get(url, headers={"Authorization": ""})
         assert response.status == 200 and response.content_type == "image/webp"
     assert len(result["coffee"]["packages"]) == 2
+
+
+@pytest.mark.parametrize("field", TASTE_VALUES)
+def test_taste_values(store, field):
+    for value in (0.5, 5.5, 2.25, True, "2"):
+        with pytest.raises(CoffeeError, match="INVALID_FIELD") as error:
+            coffee_fields({"name": "Vzorek", field: value})
+        assert error.value.field == field
+    assert coffee_fields({"name": "Vzorek", field: None})[field] is None
+    coffee = store.write("create", "taste-create", coffee={"name": "Vzorek", field: 1.5})["coffee"]
+    assert store.get(coffee["id"])[field] == 1.5
+    updated = store.write("update", "taste-clear", coffee_id=coffee["id"], changes={field: None})
+    assert updated["coffee"][field] is None
+    assert store.events(coffee["id"])[0]["before"][field] == 1.5
+
+
+@pytest.mark.parametrize("source", ["producer", "retailer", "own", None])
+def test_taste_source(source):
+    assert coffee_fields({"name": "Vzorek", "tasteSource": source})["tasteSource"] == source
+    with pytest.raises(CoffeeError, match="INVALID_FIELD"):
+        coffee_fields({"name": "Vzorek", "tasteSource": "unknown"})
+
+
+async def test_taste_profile_websocket_round_trip(hass, hass_ws_client):
+    assert await async_setup_component(hass, DOMAIN, {})
+    client = await hass_ws_client(hass)
+    created = await _send(
+        client,
+        "coffee/create",
+        coffee={"name": "Vzorek", "intensity": 4.5, "tasteSource": "own"},
+        source_operation_id="create-profile",
+    )
+    coffee = created["result"]["coffee"]
+    assert coffee["intensity"] == 4.5 and coffee["tasteSource"] == "own"
+    updated = await _send(
+        client,
+        "coffee/update",
+        coffee_id=coffee["id"],
+        changes={"intensity": None, "tasteSource": None},
+        source_operation_id="clear-profile",
+    )
+    assert updated["result"]["coffee"]["intensity"] is None
+    assert updated["result"]["coffee"]["tasteSource"] is None
+    detail = await _send(client, "coffee/get", coffee_id=coffee["id"])
+    assert detail["result"]["events"][0]["before"]["intensity"] == 4.5
+
+
+def test_old_coffee_has_nullable_profile(store):
+    result = store.write("create", "old-coffee", coffee={"name": "Vzorek"})
+    old = {
+        key: value
+        for key, value in result["coffee"].items()
+        if key not in TASTE_DEFAULTS and key != "packages"
+    }
+    with store.connection:
+        store.connection.execute("UPDATE coffee SET data=?", (json.dumps(old),))
+    for coffee in (store.get(old["id"]), store.list()[0]):
+        assert {field: coffee[field] for field in TASTE_DEFAULTS} == TASTE_DEFAULTS
+    updated = store.write("update", "old-update", coffee_id=old["id"], changes={"acidity": 2})
+    assert updated["coffee"]["acidity"] == 2
+
+
+@pytest.mark.parametrize(("printed", "value"), [("2,5/5", 2.5), ("mild", None), ("4/10", None)])
+def test_lookup_requires_explicit_five_point_scale(printed, value):
+    assert _label_fields({"acidity": printed})["acidity"] == value
+    assert _page_fields(f"<p><strong>Acidity</strong>: {printed}</p>")["acidity"] == value

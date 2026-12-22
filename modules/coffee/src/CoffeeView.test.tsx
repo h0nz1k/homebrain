@@ -268,9 +268,62 @@ it('shows the scale of the roast level and the reason for the first coffee to dr
   expect(screen.getByLabelText('Řadit podle')).toBeTruthy();
   expect(screen.getAllByText('1 balení bez data')).toHaveLength(1);
   fireEvent.click(within(summary).getByRole('button', { name: 'Ukázková směs' }));
-  const roast = await screen.findByText('Stupeň pražení');
+  const roast = await screen.findByText('Pražení');
   expect(roast.nextElementSibling?.textContent).toBe('3 z 5');
   const half = document.querySelectorAll('.cf-hero .cf-star')[4]!;
   expect(half.getAttribute('data-share')).toBe('0.5');
   expect(half.querySelector('svg')?.getAttribute('width')).toBe('12');
+});
+
+it.each([
+  ['Ukázková směs', ['Intenzita 4,5', 'Kyselost 2', 'Hořkost 3'], 6, 'Podle výrobce'],
+  ['Jemný filtr', ['Intenzita 2,5', 'Kyselost 4'], 2, 'Podle obchodu'],
+  ['Výběrové zrno', [], 0, null],
+] as const)(
+  'shows recorded taste values on the card and in the detail for %s',
+  async (name, labels, count, source) => {
+    setup();
+    const opener = (await screen.findAllByRole('button', { name, exact: true })).find((button) =>
+      button.matches('.cf-card-main'),
+    )!;
+    const line = opener.querySelector('.cf-card-taste');
+    expect(line ? Array.from(line.children, (node) => node.textContent) : []).toEqual(labels);
+    if (!count) expect(line).toBeNull();
+    fireEvent.click(opener);
+    const profile = within(await screen.findByRole('region', { name: 'Chuťový profil' }));
+    expect(profile.queryAllByRole('term')).toHaveLength(count);
+    if (source) expect(profile.getByText(source)).toBeTruthy();
+    else expect(profile.getByRole('button', { name: 'Doplnit profil' })).toBeTruthy();
+  },
+);
+
+it('saves an untouched profile as null and clears an existing value', async () => {
+  const api = setup('empty');
+  fireEvent.click(await screen.findByRole('button', { name: 'Přidat kávu' }));
+  const form = within(await screen.findByRole('dialog'));
+  fireEvent.change(form.getByLabelText('Název'), { target: { value: 'Ranní vzorek' } });
+  fireEvent.click(form.getByRole('button', { name: 'Uložit kávu' }));
+  await waitFor(async () =>
+    expect((await api.list()).coffees[0]).toMatchObject({
+      intensity: null,
+      acidity: null,
+      bitterness: null,
+      body: null,
+      sweetness: null,
+      roastLevel: null,
+      tasteSource: null,
+    }),
+  );
+  fireEvent.click(
+    (await screen.findAllByRole('button', { name: 'Ranní vzorek', exact: true })).at(-1)!,
+  );
+  fireEvent.click(await screen.findByRole('button', { name: 'Doplnit profil' }));
+  fireEvent.change(screen.getByLabelText('Intenzita'), { target: { value: '2.5' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Uložit', exact: true }));
+  await waitFor(async () => expect((await api.list()).coffees[0]?.intensity).toBe(2.5));
+  fireEvent.click(await screen.findByRole('button', { name: 'Upravit kávu' }));
+  expect((screen.getByLabelText('Intenzita') as HTMLSelectElement).value).toBe('2.5');
+  fireEvent.change(screen.getByLabelText('Intenzita'), { target: { value: '' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Uložit', exact: true }));
+  await waitFor(async () => expect((await api.list()).coffees[0]?.intensity).toBeNull());
 });

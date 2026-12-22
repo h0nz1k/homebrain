@@ -28,6 +28,9 @@ COFFEE_TEXT = (
 )
 FORMS = ("beans", "ground", "capsules", "instant", "other")
 SPECIES = ("arabica", "robusta", "blend")
+TASTE_VALUES = ("intensity", "acidity", "bitterness", "body", "sweetness")
+TASTE_SOURCES = ("producer", "retailer", "own")
+TASTE_DEFAULTS = dict.fromkeys((*TASTE_VALUES, "tasteSource"))
 PACKAGE_DATES = ("bestBefore", "roastedOn", "openedOn", "finishedOn", "purchasedOn")
 
 
@@ -88,7 +91,7 @@ def coffee_fields(changes: dict, previous: dict | None = None) -> dict:
             "image",
         )
     )
-    record.update(favourite=False, archived=False)
+    record.update(TASTE_DEFAULTS, favourite=False, archived=False)
     for field, value in changes.items():
         if field not in record or field == "image":
             raise CoffeeError("INVALID_FIELD", field)
@@ -97,10 +100,10 @@ def coffee_fields(changes: dict, previous: dict | None = None) -> dict:
                 raise CoffeeError("INVALID_FIELD", field)
             value = value.strip() or None if value is not None else None
         record[field] = value
-    record = {**(previous or {}), **{key: record[key] for key in changes}} if previous else record
+    record = {**record, **previous, **{key: record[key] for key in changes}} if previous else record
     if not record["name"]:
         raise CoffeeError("INVALID_FIELD", "name")
-    for field, allowed in (("form", FORMS), ("species", SPECIES)):
+    for field, allowed in (("form", FORMS), ("species", SPECIES), ("tasteSource", TASTE_SOURCES)):
         if record[field] is not None and record[field] not in allowed:
             raise CoffeeError("INVALID_FIELD", field)
     for field in ("favourite", "archived"):
@@ -108,6 +111,7 @@ def coffee_fields(changes: dict, previous: dict | None = None) -> dict:
             raise CoffeeError("INVALID_FIELD", field)
     for field, lo, hi, step in (
         ("roastLevel", 1, 5, 1),
+        *((field, 1, 5, 0.5) for field in TASTE_VALUES),
         ("arabicaPercent", 0, 100, 0),
         ("defaultWeightG", 0.01, 100000, 0),
         ("rating", 0, 5, 0.5),

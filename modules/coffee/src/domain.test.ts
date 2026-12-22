@@ -91,6 +91,14 @@ describe('coffee calendar and inventory', () => {
     expect(pricePer100(coffees[0]!.packages[2]!)).toBeNull();
   });
 
+  it('sorts stronger coffees first and puts unknown intensity last', async () => {
+    const { coffees, today } = await createMockCoffeeApi().list();
+    const intensities = catalogue(coffees, EMPTY_FILTERS, 'intensity', today).map(
+      (coffee) => coffee.intensity,
+    );
+    expect(intensities).toEqual([4.5, 2.5, null, null, null, null, null]);
+  });
+
   it('formats Czech counts with non-breaking spaces', () => {
     expect([1, 2, 5].map(packageCount)).toEqual([
       '1\u00a0balení',

@@ -8,9 +8,12 @@ import {
   FORMS,
   ROAST_LEVEL_MAX,
   SPECIES,
+  TASTE_LABELS,
+  TASTE_SOURCES,
   displayDate,
   duplicateCoffee,
   missingDates,
+  number,
   packageCount,
   packageLabel,
   parseDate,
@@ -344,7 +347,6 @@ const FACTS = {
   originCountry: 'Země původu',
   originRegion: 'Oblast',
   process: 'Zpracování',
-  flavourNotes: 'Chuťové tóny',
   brewMethods: 'Příprava',
   description: 'Popis',
 } as const;
@@ -393,6 +395,62 @@ function CoffeeInputs({ draft, patch }: { draft: Draft; patch: (next: Draft) => 
           onChange={(e) => patch({ ean: e.target.value })}
         />
       </label>
+      <fieldset className="cf-taste-form">
+        <legend>Chuťový profil</legend>
+        <div className="cf-fields">
+          {Object.entries(TASTE_LABELS).map(([field, label]) => {
+            const step = field === 'roastLevel' ? 1 : 0.5;
+            return (
+              <label key={field}>
+                {label}
+                <select
+                  name={field}
+                  value={draft[field as keyof typeof TASTE_LABELS] ?? ''}
+                  onChange={(event) =>
+                    patch({ [field]: event.target.value ? Number(event.target.value) : null })
+                  }
+                >
+                  <option value="">{UNKNOWN}</option>
+                  {Array.from({ length: (ROAST_LEVEL_MAX - 1) / step + 1 }, (_, index) => {
+                    const value = 1 + index * step;
+                    return (
+                      <option key={value} value={value}>
+                        {number(value)} z {ROAST_LEVEL_MAX}
+                      </option>
+                    );
+                  })}
+                </select>
+              </label>
+            );
+          })}
+          <label>
+            Zdroj profilu
+            <select
+              name="tasteSource"
+              value={draft.tasteSource ?? ''}
+              onChange={(event) =>
+                patch({ tasteSource: (event.target.value || null) as CoffeeFields['tasteSource'] })
+              }
+            >
+              <option value="">{UNKNOWN}</option>
+              {Object.entries(TASTE_SOURCES).map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Chuťové tóny
+            <input
+              name="flavourNotes"
+              maxLength={4000}
+              value={draft.flavourNotes ?? ''}
+              onChange={(event) => patch({ flavourNotes: event.target.value })}
+            />
+          </label>
+        </div>
+      </fieldset>
       <details className="cf-more">
         <summary>Další údaje o kávě</summary>
         <div className="cf-fields">
@@ -431,16 +489,6 @@ function CoffeeInputs({ draft, patch }: { draft: Draft; patch: (next: Draft) => 
             />
           </label>
           <label>
-            Stupeň pražení (1–{ROAST_LEVEL_MAX})
-            <input
-              name="roastLevel"
-              type="number"
-              min="1"
-              max={ROAST_LEVEL_MAX}
-              defaultValue={draft.roastLevel ?? ''}
-            />
-          </label>
-          <label>
             Výchozí hmotnost (g)
             <input
               name="defaultWeightG"
@@ -461,7 +509,8 @@ function proposalLabel(field: string, value: string | number | boolean): ReactNo
   if (field === 'form') return FORMS[value as keyof typeof FORMS];
   if (field === 'species') return SPECIES[value as keyof typeof SPECIES];
   if (field === 'bestBefore' || field === 'roastedOn') return displayDate(String(value));
-  if (field === 'roastLevel') return `${value} z ${ROAST_LEVEL_MAX}`;
+  if (field === 'tasteSource') return TASTE_SOURCES[value as keyof typeof TASTE_SOURCES];
+  if (field in TASTE_LABELS) return `${number(Number(value))} z ${ROAST_LEVEL_MAX}`;
   return String(value);
 }
 
@@ -474,7 +523,9 @@ const PROPOSAL_FIELDS: Record<string, string> = {
   ean: 'EAN',
   defaultWeightG: 'Výchozí hmotnost (g)',
   arabicaPercent: 'Arabika (%)',
-  roastLevel: 'Stupeň pražení',
+  ...TASTE_LABELS,
+  tasteSource: 'Zdroj profilu',
+  flavourNotes: 'Chuťové tóny',
 };
 
 /** Gather catalogue facts manually, or review an EAN or photo proposal before saving. */
@@ -590,7 +641,11 @@ export function CoffeeForm({
       species: (text(form, 'species') || null) as CoffeeFields['species'],
       defaultWeightG: numeric(form, 'defaultWeightG'),
       arabicaPercent: numeric(form, 'arabicaPercent'),
-      roastLevel: numeric(form, 'roastLevel'),
+      ...Object.fromEntries(
+        Object.keys(TASTE_LABELS).map((field) => [field, numeric(form, field)]),
+      ),
+      tasteSource: (text(form, 'tasteSource') || null) as CoffeeFields['tasteSource'],
+      flavourNotes: text(form, 'flavourNotes') || null,
       ...Object.fromEntries(Object.keys(FACTS).map((field) => [field, text(form, field) || null])),
       source: draft.source ?? null,
       confidence: draft.confidence ?? null,

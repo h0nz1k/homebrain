@@ -21,6 +21,21 @@ export const EXPIRY = {
   unknown: 'Datum chybí',
 } as const;
 
+export const TASTE_LABELS = {
+  intensity: 'Intenzita',
+  acidity: 'Kyselost',
+  bitterness: 'Hořkost',
+  body: 'Plnost',
+  sweetness: 'Sladkost',
+  roastLevel: 'Pražení',
+} as const;
+export const TASTE_SOURCES = {
+  producer: 'Podle výrobce',
+  retailer: 'Podle obchodu',
+  own: 'Vlastní hodnocení',
+} as const;
+export const CARD_TASTE_FIELDS = ['intensity', 'acidity', 'bitterness'] as const;
+
 export interface CoffeeFields {
   name: string;
   brand: string | null;
@@ -29,6 +44,12 @@ export interface CoffeeFields {
   originRegion: string | null;
   process: string | null;
   roastLevel: number | null;
+  intensity: number | null;
+  acidity: number | null;
+  bitterness: number | null;
+  body: number | null;
+  sweetness: number | null;
+  tasteSource: keyof typeof TASTE_SOURCES | null;
   species: keyof typeof SPECIES | null;
   arabicaPercent: number | null;
   form: keyof typeof FORMS | null;
@@ -74,7 +95,7 @@ export interface Coffee extends CoffeeFields {
 }
 
 export type Expiry = keyof typeof EXPIRY;
-export type Sort = 'urgent' | 'name' | 'rating' | 'purchase';
+export type Sort = 'urgent' | 'intensity' | 'name' | 'rating' | 'purchase';
 export interface Filters {
   search: string;
   inStock: boolean;
@@ -263,6 +284,7 @@ export function catalogue(
     .sort((a, b) => {
       const name = a.name.localeCompare(b.name, 'cs') || a.id.localeCompare(b.id);
       if (sort === 'name') return name;
+      if (sort === 'intensity') return (b.intensity ?? 0) - (a.intensity ?? 0) || name;
       if (sort === 'rating') return (b.rating ?? -1) - (a.rating ?? -1) || name;
       if (sort === 'purchase') return lastPurchase(b).localeCompare(lastPurchase(a)) || name;
       return comparePackages(firstPackage(a, today), firstPackage(b, today), today) || name;
