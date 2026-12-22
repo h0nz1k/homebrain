@@ -51,7 +51,7 @@ export const coffeeStyles = `
 .cf-check input[type=checkbox]{width:19px;height:19px;min-height:0;margin:0;accent-color:var(--hb-ac)}
 .cf-visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .cf-cards,.cf-packages,.cf-timeline{list-style:none;padding:0;margin:0}
-.cf-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,200px),1fr));gap:12px;align-items:start}
+.cf-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,200px),1fr));gap:12px;align-items:stretch}
 .cf-card{display:flex;flex-direction:column;min-width:0;position:relative;background:var(--hb-s1);border:1px solid var(--hb-b1);border-radius:15px;overflow:hidden}
 .cf-page .cf-card-main{display:flex;flex-direction:column;align-items:stretch;flex:1;min-width:0;border:0;border-radius:0;text-align:left;padding:0;background:transparent}
 .cf-card-main:hover .cf-name{text-decoration:underline}
