@@ -40,6 +40,26 @@ hb_node_bin() {
   printf '%s' "$c"
 }
 
+# Files a push has to test, NUL-separated: $1 = pushed commit, $2 = commit the remote branch has now.
+# First push of a branch (or after a rebase): everything changed against origin/main. Later pushes:
+# only the part of it changed since the last push, which already went through this gate; CI still
+# checks the whole PR. Files that only came in by merging origin/main are left out.
+# HB_PUSH_DELTA=0 forces the full set.
+hb_push_files() {
+  local base f
+  local -A since=()
+  base=$(git merge-base refs/remotes/origin/main "$1") || return 1
+  if [ "${HB_PUSH_DELTA:-1}" != 0 ] && [[ "${2:-}" =~ [1-9a-f] ]] &&
+    git merge-base --is-ancestor "$2" "$1" 2>/dev/null; then
+    while IFS= read -r -d '' f; do since["$f"]=1; done < <(git diff --name-only --no-renames -z "$2" "$1")
+    while IFS= read -r -d '' f; do
+      [ -n "${since["$f"]:-}" ] && printf '%s\0' "$f"
+    done < <(git diff --name-only --no-renames -z "$base" "$1")
+    return 0
+  fi
+  git diff --name-only --no-renames -z "$base" "$1"
+}
+
 hb_gitleaks() {
   command -v gitleaks >/dev/null 2>&1 ||
     hb_missing gitleaks "nainstalujte gitleaks 8.30.1 (https://github.com/gitleaks/gitleaks/releases)"

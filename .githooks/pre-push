@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # Pre-push gate: quick checks of what changed against origin/main (merge-base), typically < 3 min.
+# A repeated push of the same branch tests only what changed since the last push (hb_push_files in
+# _lib.sh; HB_PUSH_DELTA=0 = everything). gitleaks always scans all commits of the branch.
 # Which suites run is decided by scripts/ci/changes.sh (the same mapping as CI, docs/ci.md); here
 # only the affected packages/tests run. No e2e (that stays in CI). Heavy steps go through `heavy`.
 # Tests run on the working tree, so push from a clean tree. Install: bash scripts/install-hooks.sh.
@@ -15,16 +17,17 @@ git rev-parse -q --verify refs/remotes/origin/main >/dev/null ||
 # Union of changed files over all pushed refs (stdin: <local ref> <local sha> <remote ref> <remote sha>).
 declare -A changed=()
 ranges=()
-while read -r _ local_sha _ _; do
+while read -r _ local_sha _ remote_sha; do
   [ -z "${local_sha:-}" ] || [ "$local_sha" = "$zero" ] && continue # deleting a ref
   base=$(git merge-base refs/remotes/origin/main "$local_sha") || continue
   [ "$base" = "$local_sha" ] && continue
   ranges+=("$base..$local_sha")
-  while IFS= read -r -d '' f; do changed["$f"]=1; done < <(git diff --name-only -z "$base" "$local_sha")
+  while IFS= read -r -d '' f; do changed["$f"]=1; done < <(hb_push_files "$local_sha" "$remote_sha")
 done
 [ ${#ranges[@]} -eq 0 ] && exit 0
-mapfile -t files < <(printf '%s\n' "${!changed[@]}" | sort)
-hb_say "pre-push: ${#files[@]} změněných souborů proti origin/main"
+files=()
+[ ${#changed[@]} -gt 0 ] && mapfile -t files < <(printf '%s\n' "${!changed[@]}" | sort)
+hb_say "pre-push: ${#files[@]} souborů k ověření (změny od posledního pushe, u nové větve proti origin/main)"
 if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
   hb_say "  pozor: pracovní strom má necommitnuté změny – testy běží nad ním, ne nad pushovaným commitem"
 fi
