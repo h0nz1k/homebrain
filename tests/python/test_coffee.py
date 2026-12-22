@@ -174,6 +174,10 @@ async def test_photo_proposal_calls_ai_task_directly_and_removes_attachment(hass
     from base64 import b64encode  # noqa: PLC0415
     from types import SimpleNamespace  # noqa: PLC0415
 
+    # patch() resolves its target by importing it and reports any ImportError as a misleading
+    # AttributeError; import explicitly so a missing ai_task requirement names itself.
+    import homeassistant.components.ai_task  # noqa: PLC0415,F401
+
     from custom_components.homebrain.coffee.lookup import run_lookup  # noqa: PLC0415
     from custom_components.homebrain.label_photo import label_photos  # noqa: PLC0415
 

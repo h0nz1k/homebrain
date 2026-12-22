@@ -79,7 +79,6 @@ def _label_fields(raw: dict) -> dict:
 
 
 async def _photo(hass: Any, encoded: str) -> dict:
-    from homeassistant.components.ai_task import async_generate_data  # noqa: PLC0415
     from homeassistant.exceptions import HomeAssistantError  # noqa: PLC0415
     from homeassistant.helpers.selector import TextSelector  # noqa: PLC0415
     from probatio import Optional, Schema  # noqa: PLC0415
@@ -87,6 +86,10 @@ async def _photo(hass: Any, encoded: str) -> dict:
     entity = ai_entity(hass, need_photo=True) if "ai_task" in hass.config.components else None
     if entity is None:
         raise CoffeeError("LOOKUP_AI_UNAVAILABLE")
+    # Imported here, after the guard: ai_task pulls in camera and its optional native stack,
+    # so it is importable only where HA has already loaded it. No other module imports it for us.
+    from homeassistant.components.ai_task import async_generate_data  # noqa: PLC0415
+
     raw, mime = await hass.async_add_executor_job(decode_photo, encoded)
     token, path = await hass.async_add_executor_job(
         write_label, hass.config.config_dir, raw, mime, "coffee"

@@ -7,3 +7,5 @@ pypdf==6.21.4
 gazetteer-matcher==1.1.0
 hassil==3.12.1
 home-assistant-intents==2026.10.6
+# ai_task imports camera, which needs PyTurboJPEG (coffee label photo test, #263) – keep in sync with HA camera manifest
+PyTurboJPEG==1.8.3
