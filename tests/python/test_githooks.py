@@ -1,4 +1,4 @@
-"""The .githooks/pre-commit gate in a throwaway git repo with synthetic files."""
+"""The .githooks gates in a throwaway git repo with synthetic files."""
 
 from __future__ import annotations
 
@@ -97,3 +97,72 @@ def test_secret_fails(repo: Path) -> None:
     assert res.returncode != 0
     assert "gitleaks" in res.stderr
     assert token not in res.stderr  # --redact
+
+
+def _git(repo: Path, *args: str) -> str:
+    """Run git without the hooks (history setup only) and return its output."""
+    cmd = ["git", "-C", str(repo), "-c", "core.hooksPath=/dev/null", *args]
+    return subprocess.run(cmd, capture_output=True, text=True, check=True).stdout.strip()
+
+
+def _save(repo: Path, name: str, text: str = "x\n") -> str:
+    (repo / name).write_text(text)
+    _git(repo, "add", name)
+    _git(repo, "commit", "-qm", name)
+    return _git(repo, "rev-parse", "HEAD")
+
+
+def _push_files(repo: Path, local: str, remote: str, **env: str) -> set[str]:
+    res = subprocess.run(
+        ["bash", "-uc", '. .githooks/_lib.sh; hb_push_files "$1" "$2"', "_", local, remote],
+        cwd=repo,
+        capture_output=True,
+        text=True,
+        env={**os.environ, **env},
+        check=True,
+    )
+    return {f for f in res.stdout.split("\0") if f}
+
+
+@pytest.fixture
+def branch(repo: Path) -> Path:
+    """Feature branch cut from a synthetic origin/main."""
+    main = _save(repo, "base.txt")
+    _git(repo, "update-ref", "refs/remotes/origin/main", main)
+    _git(repo, "checkout", "-qb", "feat/demo")
+    return repo
+
+
+def test_push_scope_first_and_repeated(branch: Path) -> None:
+    first = _save(branch, "a.txt")
+    assert _push_files(branch, first, "0" * 40) == {"a.txt"}
+    second = _save(branch, "b č.txt")
+    assert _push_files(branch, second, first) == {"b č.txt"}
+    assert _push_files(branch, second, first, HB_PUSH_DELTA="0") == {"a.txt", "b č.txt"}
+
+
+def test_push_scope_is_full_after_a_rewrite(branch: Path) -> None:
+    old = _save(branch, "a.txt")
+    _git(branch, "commit", "-q", "--amend", "-m", "rewritten")
+    new = _save(branch, "b.txt")
+    assert _push_files(branch, new, old) == {"a.txt", "b.txt"}
+    assert _push_files(branch, new, "1" * 40) == {"a.txt", "b.txt"}  # remote commit unknown here
+
+
+def test_push_scope_leaves_out_merged_main(branch: Path) -> None:
+    pushed = _save(branch, "a.txt")
+    _git(branch, "checkout", "-q", "--detach", "refs/remotes/origin/main")
+    main = _save(branch, "from-main.txt")
+    _git(branch, "update-ref", "refs/remotes/origin/main", main)
+    _git(branch, "checkout", "-q", "feat/demo")
+    _git(branch, "merge", "-q", "--no-edit", main)
+    head = _save(branch, "c.txt")
+    assert _push_files(branch, head, pushed) == {"c.txt"}
+
+
+def test_push_scope_keeps_deleted_and_renamed_files(branch: Path) -> None:
+    pushed = _save(branch, "a.txt")
+    _git(branch, "mv", "base.txt", "moved.txt")
+    _git(branch, "commit", "-qm", "rename")
+    head = _git(branch, "rev-parse", "HEAD")
+    assert _push_files(branch, head, pushed) == {"base.txt", "moved.txt"}
