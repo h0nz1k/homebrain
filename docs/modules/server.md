@@ -1,5 +1,16 @@
 # Infrastruktura
 
+Modul se dříve jmenoval Server. Adresa panelu (`/homebrain-server`), id modulu
+`server` a uložené volby se nezměnily.
+
+## Cloudové zálohy (Google Drive)
+
+Pro každý účet integrace Google Drive v Home Assistantu má modul kartu s obsazeným místem
+a stavem záloh Home Assistantu: poslední automatická záloha, její velikost, šifrování, počet
+kopií a termín další zálohy. Stará, chybějící nebo nešifrovaná záloha a docházející místo se
+objeví i v souhrnu modulu. Karta je jen pro čtení a e-mail účtu se do prohlížeče neposílá.
+Pravidla a datový kontrakt: [server-cloud.md](../requirements/server-cloud.md).
+
 ## Tiskárna
 
 Modul Infrastruktura má kartu pro každou tiskárnu přidanou do integrace IPP v Home Assistantu.

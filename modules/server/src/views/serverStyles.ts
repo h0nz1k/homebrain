@@ -537,7 +537,7 @@ export const serverStyles = `
 .srv-cloud-age[data-stale] { color: var(--hb-warn); font-weight: 600; }
 .srv-cloud-running { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 14px; font-weight: 600; color: var(--hb-t1); }
 .srv-cloud-running svg { color: var(--hb-ac); }
-.srv-cloud-link { min-height: 44px; }
+.srv-nas-dsm-link.srv-cloud-link { min-height: 44px; }
 @media (max-width: 720px) {
   .srv-cloud-blocks { grid-template-columns: minmax(0, 1fr); }
   .srv-cloud-block + .srv-cloud-block { padding-left: 0; border-left: none; padding-top: 20px; border-top: 1px solid var(--hb-edge, color-mix(in srgb, var(--hb-t1) 10%, transparent)); }
