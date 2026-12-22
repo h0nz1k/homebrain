@@ -26,7 +26,8 @@ Díky za zájem. Krátká pravidla:
   `.ts/.tsx/.js/.mjs` → `eslint`. Oprava: `ruff format <soubor>`, `pnpm exec prettier --write <soubor>`, pak `git add`.
 - **`pre-push`** (změny proti `origin/main`, typicky do 3 min): o sadě rozhoduje `scripts/ci/changes.sh`
   jako v CI; build závislostí + typecheck + vitest dotčených balíčků, `ruff` + pytest dotčených testů,
-  gitleaks nad pushovanými commity, smoke `codemap`. E2E zůstává v CI. Těžké kroky jdou přes `heavy`, je-li k dispozici.
+  gitleaks nad pushovanými commity, smoke `codemap`. Opakovaný push stejné větve testuje jen soubory změněné
+  od posledního pushe (vše vynutí `HB_PUSH_DELTA=0`), celé PR ověří CI. E2E zůstává v CI. Těžké kroky jdou přes `heavy`, je-li k dispozici.
 - Chybějící nástroj (`gitleaks`, `ruff`, `node_modules`) = chyba s návodem, nic se tiše nepřeskakuje.
 - **`git commit --no-verify` / `git push --no-verify` jen v nouzi** – CI totéž zkontroluje znovu.
 - **Codemap:** `pnpm codemap <cesta>`, `--rdeps <soubor>`, `--missing-docs` – viz [`docs/codemap.md`](docs/codemap.md).
