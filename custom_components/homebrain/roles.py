@@ -56,6 +56,7 @@ MODULE_VISIBILITY: Final[dict[str, frozenset[str]]] = {
             "waste",
             "health",
             "wine",
+            "coffee",
             "family",
             "kitchen",
             "robots",
@@ -79,6 +80,7 @@ MODULE_VISIBILITY: Final[dict[str, frozenset[str]]] = {
             "waste",
             "health",
             "wine",
+            "coffee",
             "family",
             "kitchen",
             "recipes",
@@ -311,6 +313,22 @@ _TABLE: Final[dict[str, tuple[str, str, frozenset[str]]]] = {
     **_rows("anomaly", "read", _AK, "anomaly/", "summary"),
     **_rows("anomaly", "write", _A, "anomaly/", "ack", "mute", "unmute"),
     **_rows("anomaly", "admin", _NOBODY, "anomaly/", "exclude", "include"),
+    **_rows("coffee", "read", _A, "coffee/", "list", "get", "events", "lookup", "lookup_providers"),
+    **_rows(
+        "coffee",
+        "write",
+        _A,
+        "coffee/",
+        "create",
+        "update",
+        "add_packages",
+        "update_package",
+        "open_package",
+        "finish_package",
+        "undo",
+        "delete_package",
+        "set_image",
+    ),
     # Vinotéka: admin panel; the cooler is a physical command for adults too.
     **_rows("wine", "write", _A, "wine/", "cooler_command"),
     **_rows(
@@ -373,7 +391,7 @@ SIGNED_IN_WS_COMMANDS: Final = frozenset(
 ROLE_BOUND_COMMANDS: Final = frozenset(
     command
     for command, (module, _level, roles) in _TABLE.items()
-    if module == "family" and roles not in (_MAPPED, _NOBODY)
+    if module == "coffee" or (module == "family" and roles not in (_MAPPED, _NOBODY))
 )
 
 
@@ -521,6 +539,8 @@ def module_levels(role: str, overrides: Mapping[str, str] | None = None) -> dict
     if role != "guest":
         for module, level in (overrides or {}).items():
             if module not in ACCESS_MODULES or level not in ACCESS_LEVELS:
+                continue
+            if module == "coffee" and role != "adult":
                 continue
             if level == "none":
                 levels.pop(module, None)

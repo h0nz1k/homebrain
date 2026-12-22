@@ -63,6 +63,53 @@ PAYLOADS: dict[str, dict] = {
     "homebrain/robots/schedules/settings": {"quiet_start": "22:00", "quiet_end": "07:00"},
     # Unknown schedule (no robot bound): admin gets not_found, nothing ever starts.
     "homebrain/robots/schedules/run_now": {"schedule_id": "abcdef012345"},
+    "homebrain/coffee/list": {},
+    "homebrain/coffee/get": {"coffee_id": "demo"},
+    "homebrain/coffee/events": {},
+    "homebrain/coffee/lookup": {},
+    "homebrain/coffee/lookup_providers": {},
+    "homebrain/coffee/create": {"coffee": {}, "source_operation_id": "coffee-role-demo"},
+    "homebrain/coffee/update": {
+        "coffee_id": "demo",
+        "changes": {},
+        "source_operation_id": "coffee-role-demo",
+    },
+    "homebrain/coffee/add_packages": {
+        "coffee_id": "demo",
+        "packages": {},
+        "source_operation_id": "coffee-role-demo",
+    },
+    "homebrain/coffee/update_package": {
+        "coffee_id": "demo",
+        "package_id": "demo",
+        "changes": {},
+        "source_operation_id": "coffee-role-demo",
+    },
+    "homebrain/coffee/open_package": {
+        "coffee_id": "demo",
+        "package_id": "demo",
+        "source_operation_id": "coffee-role-demo",
+    },
+    "homebrain/coffee/finish_package": {
+        "coffee_id": "demo",
+        "package_id": "demo",
+        "source_operation_id": "coffee-role-demo",
+    },
+    "homebrain/coffee/undo": {
+        "coffee_id": "demo",
+        "package_id": "demo",
+        "source_operation_id": "coffee-role-demo",
+    },
+    "homebrain/coffee/delete_package": {
+        "coffee_id": "demo",
+        "package_id": "demo",
+        "source_operation_id": "coffee-role-demo",
+    },
+    "homebrain/coffee/set_image": {
+        "coffee_id": "demo",
+        "photo": "AA==",
+        "source_operation_id": "coffee-role-demo",
+    },
     "homebrain/wine/list": {},
     "homebrain/wine/search": {"query": "x"},
     "homebrain/wine/get": {"wine_id": "x"},

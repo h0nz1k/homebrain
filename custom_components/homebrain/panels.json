@@ -56,6 +56,13 @@
       "module": "wine"
     },
     {
+      "url_path": "homebrain-kava",
+      "title": "Káva",
+      "icon": "mdi:coffee",
+      "module": "coffee",
+      "require_admin": false
+    },
+    {
       "url_path": "homebrain-zdravi",
       "title": "Zdraví",
       "icon": "mdi:heart-pulse",

@@ -38,6 +38,7 @@ MODULES: Final = (
     "waste",
     "robots",
     "wine",
+    "coffee",
     "recipes",
     "access",
     "network",

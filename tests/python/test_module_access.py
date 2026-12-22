@@ -178,9 +178,31 @@ def old_role_ws_commands(role: str) -> frozenset[str]:
     )
 
 
+COFFEE_COMMANDS = {
+    f"homebrain/coffee/{command}"
+    for command in (
+        "list",
+        "get",
+        "events",
+        "lookup",
+        "lookup_providers",
+        "create",
+        "update",
+        "add_packages",
+        "update_package",
+        "open_package",
+        "finish_package",
+        "undo",
+        "delete_package",
+        "set_image",
+    )
+}
+
+
 @pytest.mark.parametrize("role", ["adult", "child", "kiosk", "guest"])
 def test_role_defaults_equal_the_old_allowlist(role):
-    assert role_ws_commands(role) == old_role_ws_commands(role)
+    expected = old_role_ws_commands(role) | (COFFEE_COMMANDS if role == "adult" else set())
+    assert role_ws_commands(role) == expected
 
 
 def test_custom_role_has_nothing_by_default():
@@ -299,6 +321,8 @@ async def _code(client, command: str, /, **payload) -> str | None:
         ("child", {"energy": "read", "family": "write", "heating": "write", "kitchen": "write"}),
         ("kiosk", {"heating": "full", "today": "none", "network": "none", "anomaly": "write"}),
         ("custom", {m: "write" for m in ACCESS_MODULES}),
+        ("child", {"coffee": "full"}),
+        ("kiosk", {"coffee": "full"}),
     ],
 )
 async def test_ws_matrix_with_overrides(

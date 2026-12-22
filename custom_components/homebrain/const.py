@@ -138,6 +138,7 @@ RECIPES_BINDING_KEYS = (
 )
 BINDING_MODULES = {
     "waste": ("waste_dataset", "waste_next", "waste_calendar", "waste_history"),
+    "coffee": (),
     "wine": (
         "wine_cellar_temperature",
         "wine_cellar_humidity",

@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import asyncio
 import html as html_lib
-import io
 import json
 import re
 import time
@@ -21,6 +20,8 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urljoin, urlsplit
 
+from ..product_image import to_webp as _to_webp
+from ..product_image import to_webp_full as _to_webp_full
 from .domain import WineError
 from .naming import clean_label, predicate_from, renormalized
 
@@ -273,40 +274,14 @@ def proposed_changes(wine: dict[str, Any], facts: dict[str, Any]) -> dict[str, A
     return changes
 
 
-def _reencode_webp(
-    data: bytes, box: tuple[int, int], byte_cap: int, qualities: tuple[int, ...]
-) -> bytes:
-    """Validate, drop EXIF/ICC/metadata, fit into ``box`` (never upscales), cap bytes."""
-    from PIL import Image, UnidentifiedImageError  # noqa: PLC0415 - HA ships Pillow
-
-    if len(data) > MAX_IMAGE_BYTES:
-        raise WineError("ENRICH_IMAGE_TOO_LARGE")
-    try:
-        with Image.open(io.BytesIO(data)) as img:
-            if img.format not in {"JPEG", "PNG", "WEBP"}:
-                raise WineError("ENRICH_IMAGE_INVALID")
-            if img.width * img.height > 20_000_000:
-                raise WineError("ENRICH_IMAGE_TOO_LARGE")
-            clean = img.convert("RGB")
-    except (UnidentifiedImageError, OSError) as err:
-        raise WineError("ENRICH_IMAGE_INVALID") from err
-    clean.thumbnail(box)
-    for quality in qualities:
-        out = io.BytesIO()
-        clean.save(out, "WEBP", quality=quality, method=4)
-        if out.tell() <= byte_cap:
-            return out.getvalue()
-    raise WineError("ENRICH_IMAGE_TOO_LARGE")
-
-
 def to_webp(data: bytes) -> bytes:
-    """Thumbnail re-encode used by lists and cards (max 600x800)."""
-    return _reencode_webp(data, MAX_IMAGE_PX, MAX_WEBP_BYTES, (82, 70, 55))
+    """Encode the wine thumbnail using the existing wine error codes."""
+    return _to_webp(data, WineError)
 
 
 def to_webp_full(data: bytes) -> bytes:
-    """Full-resolution copy for the label viewer: longest edge <= 2000 px, <= 1.5 MB."""
-    return _reencode_webp(data, MAX_FULL_IMAGE_PX, MAX_FULL_WEBP_BYTES, (85, 72, 60))
+    """Encode the wine label using the existing wine error codes."""
+    return _to_webp_full(data, WineError)
 
 
 def media_dir(config_path: str) -> Path:

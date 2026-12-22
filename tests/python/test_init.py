@@ -46,6 +46,13 @@ async def test_setup_unload_reload(
                 "module_url": f"/homebrain_static/{integration.version}/homebrain-panel.js",
             }
 
+        coffee_index = list(MODULE_PANELS).index("homebrain-kava")
+        assert list(MODULE_PANELS)[coffee_index - 1] == "homebrain-vinoteka"
+        coffee = hass.data["frontend_panels"]["homebrain-kava"]
+        assert coffee.sidebar_title == "Káva"
+        assert coffee.sidebar_icon == "mdi:coffee"
+        assert coffee.require_admin is False
+
         legacy = hass.data["frontend_panels"]["homebrain"]
         assert legacy.sidebar_title is None
         assert legacy.config["legacy"] is True
