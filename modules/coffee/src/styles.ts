@@ -153,6 +153,16 @@ export const coffeeStyles = `
 .cf-product-preview img{display:block;width:auto;height:auto;max-width:84px;max-height:100px;border-radius:8px}
 .cf-proposal dl{grid-template-columns:repeat(2,minmax(0,1fr))}
 .cf-proposal button{justify-self:start}
+@media (max-width: 600px){
+ .hb-sheet:has(.cf-coffee-form-actions){scroll-padding-bottom:72px}
+ .cf-coffee-form-actions{
+  position:sticky;bottom:calc(-1 * var(--hb-sp-4) - env(safe-area-inset-bottom));z-index:1;
+  margin:0 calc(-1 * var(--hb-sp-4)) calc(-1 * var(--hb-sp-4) - env(safe-area-inset-bottom));
+  padding:var(--hb-sp-2) var(--hb-sp-4) calc(var(--hb-sp-3) + env(safe-area-inset-bottom));
+  background:var(--hb-s1);border-top:1px solid var(--hb-b1);
+ }
+ .cf-coffee-form-actions button{width:100%}
+}
 @media (max-width: 760px){
  .cf-page{gap:12px}
  .cf-detail-grid{grid-template-columns:minmax(0,1fr)}

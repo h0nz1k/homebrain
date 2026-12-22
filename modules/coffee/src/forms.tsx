@@ -855,9 +855,11 @@ export function CoffeeForm({
           {error}
         </p>
       )}
-      <button className="cf-primary" type="submit" disabled={busy || reading}>
-        {coffee ? 'Uložit' : duplicate ? 'Přidat balení' : 'Uložit kávu'}
-      </button>
+      <div className="cf-coffee-form-actions">
+        <button className="cf-primary" type="submit" disabled={busy || reading}>
+          {coffee ? 'Uložit' : duplicate ? 'Přidat balení' : 'Uložit kávu'}
+        </button>
+      </div>
     </form>
   );
 }
