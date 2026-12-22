@@ -1,5 +1,14 @@
 import { czCount, czPlural } from '@homebrain/ui';
-import type { Level, NasItem, NasVolume, ProxmoxGuest, Reason, ServerSnapshot } from './types.js';
+import type {
+  CloudIssue,
+  CloudItem,
+  Level,
+  NasItem,
+  NasVolume,
+  ProxmoxGuest,
+  Reason,
+  ServerSnapshot,
+} from './types.js';
 
 export const NB = '\u00a0';
 export type BarTone = 'ok' | 'warn' | 'crit' | 'neutral';
@@ -135,7 +144,205 @@ export function printerSupplyWarning(label: string, value: number | null, type?:
   return `Dochází ${supply}: ${label} (${fmtPct(value)})`;
 }
 
+const HOUR_MS = 3_600_000;
+// Ages stay in hours up to the critical backup limit (72 h); beyond it whole days read better.
+const DAYS_FROM_H = 72;
+
+/** Age as an amount of time: „25 minut“, „41 hodin“, „4 dny“ (whole units, never rounded up). */
+export function ageLabel(hours: number): string {
+  if (hours < 1) {
+    const mins = Math.max(0, Math.floor(hours * 60));
+    return `${num(mins, 0)}${NB}${czPlural(mins, 'minuta', 'minuty', 'minut')}`;
+  }
+  if (hours < DAYS_FROM_H) {
+    const whole = Math.floor(hours);
+    return `${num(whole, 0)}${NB}${czPlural(whole, 'hodina', 'hodiny', 'hodin')}`;
+  }
+  return daysLabel(Math.floor(hours / 24));
+}
+
+/** The same age after „je stará“ / „už“ (accusative): „1 hodinu“, „41 hodin“, „4 dny“. */
+function ageAccusative(hours: number): string {
+  return ageLabel(hours).replace(/(minut|hodin)a$/, '$1u');
+}
+
+/** „před 25 minutami“, „před 7 hodinami“, „před 4 dny“; under a minute „právě teď“. */
+export function agoLabel(hours: number): string {
+  if (hours * 60 < 1) return 'právě teď';
+  if (hours < 1) {
+    const mins = Math.floor(hours * 60);
+    return `před ${num(mins, 0)}${NB}${mins === 1 ? 'minutou' : 'minutami'}`;
+  }
+  if (hours < DAYS_FROM_H) {
+    const whole = Math.floor(hours);
+    return `před ${num(whole, 0)}${NB}${whole === 1 ? 'hodinou' : 'hodinami'}`;
+  }
+  const days = Math.floor(hours / 24);
+  return `před ${num(days, 0)}${NB}dny`;
+}
+
+/** Hours between an ISO time and now; `null` for a missing or invalid time. */
+export function hoursSince(iso: string | null | undefined, now = Date.now()): number | null {
+  if (!iso) return null;
+  const at = Date.parse(iso);
+  return Number.isFinite(at) ? Math.max(0, (now - at) / HOUR_MS) : null;
+}
+
+function zoned(timeZone: string | undefined, options: Intl.DateTimeFormatOptions) {
+  try {
+    return new Intl.DateTimeFormat('cs-CZ', { ...options, timeZone });
+  } catch {
+    // An unknown zone name: the browser zone is better than no time at all.
+    return new Intl.DateTimeFormat('cs-CZ', options);
+  }
+}
+
+/** Calendar day number of an instant in the given zone (days since the epoch). */
+function zonedDay(at: number, timeZone: string | undefined): number {
+  const parts = zoned(timeZone, { year: 'numeric', month: 'numeric', day: 'numeric' })
+    .formatToParts(at)
+    .reduce<Record<string, number>>(
+      (all, part) => ({ ...all, [part.type]: Number(part.value) }),
+      {},
+    );
+  return Date.UTC(parts['year']!, parts['month']! - 1, parts['day']!) / (24 * HOUR_MS);
+}
+
+/**
+ * Day and time in the Home Assistant time zone: „dnes v 5:12“, „včera v 5:12“, „zítra v 5:00“,
+ * otherwise „18. 12. v 5:12“ (with the year when it differs). `null` for an invalid time.
+ */
+export function dayTimeLabel(
+  iso: string | null | undefined,
+  timeZone?: string,
+  now = Date.now(),
+): string | null {
+  const at = iso ? Date.parse(iso) : NaN;
+  if (!Number.isFinite(at)) return null;
+  const time = zoned(timeZone, { hour: 'numeric', minute: '2-digit' }).format(at);
+  const diff = zonedDay(at, timeZone) - zonedDay(now, timeZone);
+  const named: Record<number, string> = { [-1]: 'včera', 0: 'dnes', 1: 'zítra' };
+  if (named[diff]) return `${named[diff]} v${NB}${time}`;
+  const sameYear =
+    zoned(timeZone, { year: 'numeric' }).format(at) ===
+    zoned(timeZone, { year: 'numeric' }).format(now);
+  const date = zoned(timeZone, {
+    day: 'numeric',
+    month: 'numeric',
+    ...(sameYear ? {} : { year: 'numeric' }),
+  }).format(at);
+  return `${date} v${NB}${time}`;
+}
+
+/** „3 z 14 kopií“ with a retention limit, „3 kopie“ without one. */
+export function copiesLabel(copies: number, retention: number | null | undefined): string {
+  if (retention == null)
+    return `${num(copies, 0)}${NB}${czPlural(copies, 'kopie', 'kopie', 'kopií')}`;
+  return `${num(copies, 0)}${NB}z${NB}${num(retention, 0)}${NB}kopií`;
+}
+
+/** DOM id of a cloud location section (the hero „Co s tím“ and the device tile focus it). */
+export const cloudAnchor = (id: string) => `server-cloud-${id}`;
+
+/** One finding of a cloud location as a Czech sentence with the measured fact. */
+export function cloudIssueText(
+  issue: Pick<CloudIssue, 'kind' | 'value'> | Pick<Reason, 'kind' | 'value'>,
+  label: string,
+): string {
+  switch (issue.kind) {
+    case 'cloud_backup_missing':
+      return `Na ${label} není žádná záloha`;
+    case 'cloud_backup_stale':
+      return `Záloha na ${label} je stará ${ageAccusative(issue.value ?? 0)}`;
+    case 'cloud_backup_failed':
+      return `Poslední záloha se na ${label} nenahrála`;
+    case 'cloud_agent_error':
+      return `${label} neodpovídá, zálohy nelze ověřit`;
+    case 'cloud_backup_unencrypted':
+      return `Poslední záloha na ${label} není šifrovaná`;
+    case 'cloud_storage':
+      return `${label} je zaplněný na${NB}${fmtPct(issue.value)}`;
+    case 'cloud_unreadable':
+      return `Stav záloh na ${label} nelze zjistit už ${ageAccusative(issue.value ?? 0)}`;
+    case 'cloud_not_target':
+      return `Automatické zálohy se na ${label} neukládají`;
+    default:
+      return label;
+  }
+}
+
+const CLOUD_STATUS: Record<CloudItem['status'], { label: string; tone: BarTone }> = {
+  ok: { label: 'V pořádku', tone: 'ok' },
+  info: { label: 'Bez záloh', tone: 'neutral' },
+  warning: { label: 'Pozor', tone: 'warn' },
+  critical: { label: 'Kritické', tone: 'crit' },
+  unknown: { label: 'Neznámý stav', tone: 'neutral' },
+  loading: { label: 'Načítám', tone: 'neutral' },
+};
+
+/** Status pill of a cloud location: text and tone, never colour alone. */
+export const cloudStatus = (status: CloudItem['status']) =>
+  CLOUD_STATUS[status] ?? CLOUD_STATUS.unknown;
+
+/**
+ * Status lines of a cloud location, worst first; always at least one, also when healthy.
+ * Wording only – which findings exist is decided by the backend rules.
+ */
+export function cloudStatusLines(
+  item: CloudItem,
+): Array<{ text: string; tone: BarTone; kind: CloudIssue['kind'] | 'state' }> {
+  const rank = { critical: 0, warning: 1, info: 2 } as const;
+  const lines = [...item.issues]
+    .sort((a, b) => rank[a.level] - rank[b.level])
+    .map((issue) => ({
+      text: cloudIssueText(issue, item.label),
+      tone: issue.level === 'info' ? ('neutral' as const) : levelTone(issue.level),
+      kind: issue.kind,
+    }));
+  const state = item.backups.state;
+  if (state === 'loading')
+    return [{ text: 'Načítám stav záloh', tone: 'neutral', kind: 'state' }, ...lines];
+  if (state === 'unknown' && !lines.some((line) => line.kind === 'cloud_unreadable'))
+    return [{ text: 'Stav záloh nelze zjistit', tone: 'neutral', kind: 'state' }, ...lines];
+  if (lines.length === 0) return [{ text: 'Zálohy jsou v pořádku', tone: 'ok', kind: 'state' }];
+  // Storage is the only finding: say that the backups themselves are fine.
+  if (
+    state === 'ok' &&
+    item.backups.target !== false &&
+    lines.every((l) => l.kind === 'cloud_storage')
+  )
+    return [...lines, { text: 'Zálohy jsou v pořádku', tone: 'ok', kind: 'state' }];
+  return lines;
+}
+
+/** Folder link for „Otevřít na Disku“: only https on drive.google.com, else no link. */
+export function safeDriveUrl(url: string | null | undefined): string | null {
+  if (!url) return null;
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === 'https:' && parsed.host === 'drive.google.com' ? parsed.href : null;
+  } catch {
+    return null;
+  }
+}
+
+const isCloudKind = (kind: Reason['kind']): kind is CloudIssue['kind'] & Reason['kind'] =>
+  kind.startsWith('cloud_');
+
+/** Reasons that belong to another device section than the host (NAS, printer, cloud). */
+export const isHostReason = (r: Pick<Reason, 'kind'>) =>
+  !NAS_KINDS.has(r.kind) && r.kind !== 'printer_supply' && !isCloudKind(r.kind);
+
+/** A further reason inside the hero's comma list: cloud sentences lose their capital letter. */
+function moreText(r: Reason, cores: number | null): string {
+  const text = reasonText(r, cores);
+  return isCloudKind(r.kind) && !text.startsWith(r.label)
+    ? text.charAt(0).toLocaleLowerCase('cs-CZ') + text.slice(1)
+    : text;
+}
+
 function reasonText(r: ServerSnapshot['verdict']['reasons'][number], cores: number | null): string {
+  if (isCloudKind(r.kind)) return cloudIssueText(r, r.label);
   if (r.kind === 'load')
     return `zátěž ${fmtNum(r.value, 1)}${cores ? ` na ${coresLabel(cores)}` : ''}`;
   if (r.kind === 'memory') return `paměť ${fmtPct(r.value)}`;
@@ -360,7 +567,7 @@ export function heroModel(snap: ServerSnapshot): HeroModel {
     tone: crit ? 'crit' : 'warn',
     badge: 'Živě',
     headline: headline.charAt(0).toLocaleUpperCase('cs-CZ') + headline.slice(1),
-    more: [...rest.map((r) => reasonText(r, cores)), ...guests.map((g) => g.text)],
+    more: [...rest.map((r) => moreText(r, cores)), ...guests.map((g) => g.text)],
     // The load evidence („Kdo vytěžuje hostitele“) exists only with Proxmox guests.
     target:
       top.kind === 'load' && !proxmoxLive ? undefined : (top.target ?? reasonTarget[top.kind]),

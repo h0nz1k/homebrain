@@ -14,6 +14,10 @@ import { devQuery } from './shared.js';
  *
  * IPP tiskárna vedle NAS: printer-ok a printer-low (nízká hladina azurové).
  *
+ * Cloudové zálohy (Google Drive) na celé stránce s NAS a tiskárnou: cloud-ok, cloud-stale,
+ * cloud-missing, cloud-storage-warn, cloud-unencrypted, cloud-running, cloud-loading,
+ * cloud-error (stav záloh nelze zjistit déle než 6 h), cloud-nolimit, cloud-off.
+ *
  * Disk VM ze senzoru uvnitř VM (ha-vm a web mají senzor, v `proxmox-ok` pod prahem):
  *   proxmox-guest-disk-warn – web na 87 % disku, varování i v hlavičce
  *   proxmox-vm-no-assign    – navíc běžící VM worker bez senzoru: disk „neznámé“

@@ -101,6 +101,7 @@ class BackupCache:
 
     @property
     def refreshing(self) -> bool:
+        """Whether a background read is on its way."""
         return self._task is not None and not self._task.done()
 
     def due(self, entry_ids: set[str], now: datetime) -> bool:
@@ -173,6 +174,7 @@ class BackupCache:
 
     @callback
     def close(self) -> None:
+        """Cancel the running read and stop listening to the backup manager."""
         if self._task is not None:
             self._task.cancel()
         if callable(self._unsubscribe):
