@@ -312,7 +312,7 @@ function GuestSheet({
             <dt>Disk</dt>
             <dd data-testid="server-guest-disk">{unknownDiskText(guest)}</dd>
             <small data-testid="server-guest-disk-hint">
-              Přiřaď senzor v nastavení modulu Server
+              Přiřaď senzor v nastavení modulu Infrastruktura
             </small>
           </div>
         ) : disk ? (

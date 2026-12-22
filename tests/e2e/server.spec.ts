@@ -123,7 +123,7 @@ async function expectChartLabelsToFit(page: Page) {
   expect(issues).toEqual([]);
 }
 
-test.describe('Server', () => {
+test.describe('Infrastruktura', () => {
   test('přehled: verdikt, uptime, dlaždice, disky a VM podle RAM', async ({ page }) => {
     await page.goto('/homebrain-server');
     const hero = page.getByTestId('server-hero');
@@ -139,7 +139,9 @@ test.describe('Server', () => {
     await expect(vms).toHaveCount(4);
     await expect(vms.first()).toContainText('home-assistant');
     await expect(vms.first()).toHaveAttribute('data-vmid', '101');
-    await expect(page.getByRole('heading', { level: 1, name: 'Server' })).toHaveClass(/hb-sr-only/);
+    await expect(page.getByRole('heading', { level: 1, name: 'Infrastruktura' })).toHaveClass(
+      /hb-sr-only/,
+    );
     // By-device layout: hero has NO rings, device tiles exist in Zařízení card
     await expect(page.locator('.srv-ring')).toHaveCount(0);
     await expect(page.getByTestId('server-device-tile-host')).toBeVisible();
@@ -324,7 +326,7 @@ test.describe('Server', () => {
       await expect(worker).toContainText(/neznámé · přiděleno 20,0\sGiB/, { timeout: 20_000 });
       await worker.click();
       await expect(page.getByTestId('server-guest-disk-hint')).toHaveText(
-        'Přiřaď senzor v nastavení modulu Server',
+        'Přiřaď senzor v nastavení modulu Infrastruktura',
       );
       await sheetSettled(page);
       await noSidewaysScroll(page);

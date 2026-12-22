@@ -43,3 +43,19 @@ def test_panel_paths_are_unique_and_prefixed():
     paths += [PANELS["settings"]["url_path"], PANELS["kiosk"]["url_path"]]
     assert len(paths) == len(set(paths))
     assert all(path.startswith("homebrain-") and "/" not in path for path in paths)
+
+
+def test_server_module_is_called_infrastruktura_under_its_old_path():
+    """The rename is visible only: bookmarks (url path) and the module id stay (#265)."""
+    panel = const.MODULE_PANELS["homebrain-server"]
+    assert panel == {
+        "title": "Infrastruktura",
+        "icon": "mdi:server-network",
+        "module": "server",
+        "require_admin": True,
+    }
+    translations = ROOT / "custom_components/homebrain/translations"
+    for language, name in (("cs", "Infrastruktura"), ("en", "Infrastructure")):
+        strings = json.loads((translations / f"{language}.json").read_text(encoding="utf-8"))
+        assert strings["selector"]["modules"]["options"]["server"] == name
+        assert strings["options"]["step"]["server"]["title"] == name

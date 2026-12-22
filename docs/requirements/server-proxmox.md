@@ -1,6 +1,6 @@
-# Server a Proxmox VE
+# Infrastruktura a Proxmox VE
 
-Server čte stavy vestavěné integrace `proxmoxve` v Home Assistantu. Metriky hostitele
+Modul Infrastruktura čte stavy vestavěné integrace `proxmoxve` v Home Assistantu. Metriky hostitele
 a jejich historie pocházejí z Glances.
 
 - Proxmox VE zobrazí VM a kontejnery podle VMID a názvu zařízení. Běžící jsou nahoře.
@@ -11,7 +11,7 @@ a jejich historie pocházejí z Glances.
   objem přenesených dat.
 - Karta poslední zálohy ukazuje stáří relativně („před 395 dny“) i absolutně, trvání a stav.
   Stav zálohy je `binary_sensor` s device_class `problem`: `on` = selhala, `off` = OK.
-- Poslední záloha starší než limit (výchozí 8 dní, nastavení integrace → „Server – zálohy a disky VM“)
+- Poslední záloha starší než limit (výchozí 8 dní, nastavení integrace → „Infrastruktura – zálohy a disky VM“)
   je upozornění „Poslední záloha je stará N dní“, při dvojnásobku limitu kritický stav.
   Karta je pak zvýrazněná. Bez senzoru poslední zálohy se stáří nehlídá a karta uvede
   „Údaje o zálohách nejsou k dispozici“.
@@ -23,7 +23,7 @@ a jejich historie pocházejí z Glances.
 Proxmox u VM bez QEMU guest agenta hlásí obsazený disk 0. HomeBrain to bere jako
 „neznámé“, ne jako prázdný disk. Kontejnery mají údaj z Proxmoxu a nemění se.
 
-- V nastavení integrace → „Server – zálohy a disky VM“ má každé VM z registru `proxmoxve`
+- V nastavení integrace → „Infrastruktura – zálohy a disky VM“ má každé VM z registru `proxmoxve`
   dvě volitelná pole: senzor využití disku (%) a senzor volného místa. Popisek pole uvádí
   VMID a název VM. Senzory běží uvnitř VM (např. System Monitor nebo template senzor),
   HomeBrain žádné `entity_id` nehádá. Prázdná pole se neukládají, limit záloh zůstává.
@@ -40,7 +40,7 @@ Proxmox u VM bez QEMU guest agenta hlásí obsazený disk 0. HomeBrain to bere j
   8,3 GiB volno“, jen s volnem „8,3 GiB volno“, jen s procentem „87 % plno“ – nikdy
   „z X GiB“. Detail VM ukazuje totéž a poznámku „údaj zevnitř VM“.
 - Běžící VM bez přiřazení ukazuje „neznámé · přiděleno 32,0 GiB“ (je-li přidělená velikost
-  známá), detail nápovědu „Přiřaď senzor v nastavení modulu Server“. Vypnuté VM dál ukazuje
+  známá), detail nápovědu „Přiřaď senzor v nastavení modulu Infrastruktura“. Vypnuté VM dál ukazuje
   přidělenou velikost.
 - Disk VM nad prahem je upozornění na řádku a stejně jako plná paměť hosta se promítne do
   hlavičky (počet upozornění + nejhorší položka). Do verdiktu hostitele se nepočítá dvakrát.

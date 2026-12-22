@@ -1040,20 +1040,20 @@ export default function ServerView({ connection }: ModuleViewProps) {
   let body: ReactNode;
   if (!api)
     body = (
-      <EmptyState title="Server není k dispozici">
+      <EmptyState title="Infrastruktura není k dispozici">
         Potřebuje připojení k Home Assistantu.
       </EmptyState>
     );
   else if (error && !snap)
     body = (
-      <ErrorState title="Server se nenačetl" onRetry={reload} data-testid="server-error">
+      <ErrorState title="Infrastruktura se nenačetla" onRetry={reload} data-testid="server-error">
         {error}
       </ErrorState>
     );
   else if (!snap)
     body = (
       <div className="srv-loading" data-testid="server-loading">
-        <Skeleton variant="block" height="168px" label="Načítám server…" />
+        <Skeleton variant="block" height="168px" label="Načítám infrastrukturu…" />
         <div className="srv-device-tiles srv-device-tiles--skeleton">
           {[0, 1, 2].map((i) => (
             <Skeleton key={i} variant="card" height="96px" lines={2} />
@@ -1191,7 +1191,7 @@ export default function ServerView({ connection }: ModuleViewProps) {
   return (
     <div className="srv" data-testid="server-view">
       <style>{serverStyles}</style>
-      <h1 className="hb-sr-only">Server</h1>
+      <h1 className="hb-sr-only">Infrastruktura</h1>
       {body}
     </div>
   );

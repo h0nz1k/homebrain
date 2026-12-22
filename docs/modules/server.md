@@ -1,13 +1,13 @@
-# Server
+# Infrastruktura
 
 ## Tiskárna
 
-Modul Server má kartu pro každou tiskárnu přidanou do integrace IPP v Home Assistantu.
+Modul Infrastruktura má kartu pro každou tiskárnu přidanou do integrace IPP v Home Assistantu.
 Zařízení a jeho senzory hledá automaticky v registrech Home Assistantu. Kartu mohou zobrazit správci.
 
 Karta ukazuje stav tisku, zprávu tiskárny a hladiny náplní. Značka na pruhu ukazuje dolní
 práh hlášený tiskárnou. Při dosažení prahu nebo poklesu pod něj se varování objeví v kartě
-i v souhrnu modulu Server. Chybějící hladinu nebo práh modul nepoužije pro varování.
+i v souhrnu modulu Infrastruktura. Chybějící hladinu nebo práh modul nepoužije pro varování.
 
 Pokud tiskárna poskytuje počítadla otisků, karta zobrazuje celkový, černobílý a barevný počet.
 Počty za 7 a 30 dní se počítají z hodinových statistik recorderu. Recorder zohledňuje reset

@@ -1,7 +1,7 @@
 # Agenti
 
 Admin panel přehledu AI agentů v domácí síti (kvóty, služby, fronta). Čte jen stavy HA entit;
-žádná volání služeb. Vzor: Síť / Server.
+žádná volání služeb. Vzor: Síť / Infrastruktura.
 
 ## Vazba a nastavení
 
