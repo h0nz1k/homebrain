@@ -4,6 +4,22 @@
 
 ## Nevydáno
 
+## 2026.12.0-rc.9 · 2026-12-22
+
+Modul Server se nově jmenuje Infrastruktura a přibyla v něm karta Google Drive s obsazeným místem a stavem záloh Home Assistantu.
+
+### Nové
+
+- Infrastruktura: Karta Google Drive ukazuje obsazené místo a stav záloh Home Assistantu v cloudu. ([#268](https://github.com/h0nz1k/homebrain/pull/268), [#265](https://github.com/h0nz1k/homebrain/issues/265))
+
+### Vylepšené
+
+- Infrastruktura: Modul Server se nově jmenuje Infrastruktura a má novou ikonu, adresa stránky zůstává. ([#268](https://github.com/h0nz1k/homebrain/pull/268), [#265](https://github.com/h0nz1k/homebrain/issues/265))
+
+<details>
+<summary>Interní změny: 1</summary>
+</details>
+
 ## 2026.12.0-rc.8 · 2026-12-21
 
 Počasí má jednu oblohu podle aktuálního stavu pro celou stránku, sjednocené zarovnání sekcí, čitelnější štítky a správné rozsahy srážek přes půlnoc. Oproti main nic nechybí.

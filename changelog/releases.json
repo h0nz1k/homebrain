@@ -2186,6 +2186,36 @@
           "issues": [256]
         }
       ]
+    },
+    {
+      "version": "2026.12.0-rc.9",
+      "tag": "v2026.12.0-rc.9",
+      "date": "2026-12-22",
+      "prerelease": true,
+      "summary": "Modul Server se nově jmenuje Infrastruktura a přibyla v něm karta Google Drive s obsazeným místem a stavem záloh Home Assistantu.",
+      "entries": [
+        {
+          "type": "internal",
+          "module": "general",
+          "text": "Opakované odeslání větve testuje jen nové změny.",
+          "pr": 267,
+          "issues": [266]
+        },
+        {
+          "type": "improved",
+          "module": "server",
+          "text": "Modul Server se nově jmenuje Infrastruktura a má novou ikonu, adresa stránky zůstává.",
+          "pr": 268,
+          "issues": [265]
+        },
+        {
+          "type": "new",
+          "module": "server",
+          "text": "Karta Google Drive ukazuje obsazené místo a stav záloh Home Assistantu v cloudu.",
+          "pr": 268,
+          "issues": [265]
+        }
+      ]
     }
   ],
   "unreleased": { "entries": [] }
