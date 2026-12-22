@@ -1,7 +1,7 @@
 export const moduleManifest = {
   id: 'server',
-  titleCs: 'Server',
-  icon: 'mdi:server',
+  titleCs: 'Infrastruktura',
+  icon: 'mdi:server-network',
   phase: 1,
 } as const;
 

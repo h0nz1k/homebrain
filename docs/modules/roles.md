@@ -49,7 +49,7 @@ odebrat, ne přidat jiné roli.
 Každý příkaz `homebrain/*` je zařazený v jedné tabulce `roles.COMMAND_ACCESS` (modul + třída
 `read` / `write` / `manage` / `admin`). `manage` vyžaduje `full`. `admin` zůstává jen správci HA:
 vazby (`bindings/set`), role (`roles/get|set`), nastavení Rodiny, panely Nastavení, Přístup,
-Agenti, Server, Zprávy, Vinotéka a Zdraví.
+Agenti, Infrastruktura, Zprávy, Vinotéka a Zdraví.
 
 ### Roboti a omezení na vybrané roboty
 
@@ -103,7 +103,7 @@ efektivního přístupu (`roles.user_access`, allowlist; registrace přes `roles
 
 - `homebrain/bindings/set`, `homebrain/roles/get|set`, `homebrain/family/settings/*`
   a všechna nastavení modulů (options flow, panel Nastavení).
-- Vinotéka, Zdraví, Přístup, Server, Agenti, Zprávy: celé.
+- Vinotéka, Zdraví, Přístup, Infrastruktura, Agenti, Zprávy: celé.
 
 Správu modulu (faktury a tarif v Energii, import historie Topení, datový horizont Odpadů,
 společné nastavení plánů Robotů) má správce a uživatel s úrovní `full` na daném modulu.

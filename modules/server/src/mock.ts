@@ -1,5 +1,8 @@
 import type { GuestRef, NasRef, PrinterRef, ServerApi } from './api.js';
 import type {
+  CloudIssue,
+  CloudItem,
+  CloudSnapshot,
   Level,
   NasDrive,
   NasForecast,
@@ -43,10 +46,24 @@ export type ServerScenario =
   | 'full-guest-warn'
   | 'printer-ok'
   | 'printer-low'
+  /** Cloud backup location (Google Drive) on top of the full page with NAS and printer. */
+  | CloudScenario
   /** Proxmox: VM with guest-disk sensor at ≥ threshold (shows disk warning in header). */
   | 'proxmox-guest-disk-warn'
   /** Proxmox: running VM without any disk assignment (shows "neznámé"). */
   | 'proxmox-vm-no-assign';
+
+export type CloudScenario =
+  | 'cloud-ok'
+  | 'cloud-stale'
+  | 'cloud-missing'
+  | 'cloud-storage-warn'
+  | 'cloud-unencrypted'
+  | 'cloud-running'
+  | 'cloud-loading'
+  | 'cloud-error'
+  | 'cloud-nolimit'
+  | 'cloud-off';
 
 const GIB = 1024 ** 3;
 const TOTAL = 31.2 * GIB;
@@ -510,6 +527,137 @@ function createFullMockSnapshot(
   };
 }
 
+const CLOUD_ID = 'cloud-demo-01';
+const CLOUD_ZONE = 'Europe/Prague';
+/** Daily automatic backup of the synthetic household at 5:12. */
+const BACKUP_MINUTE = 5 * 60 + 12;
+const BACKUP_BYTES = 1.21 * GIB;
+const RETENTION = 14;
+
+/** The most recent 5:12 in the mock time zone, so „dnes“ / „včera“ follow the real clock. */
+function lastDailyBackup(now: number): number {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: CLOUD_ZONE,
+    hour: 'numeric',
+    minute: 'numeric',
+    hourCycle: 'h23',
+  }).formatToParts(now);
+  const part = (type: string) => Number(parts.find((p) => p.type === type)?.value ?? 0);
+  const sinceBackup = (part('hour') * 60 + part('minute') - BACKUP_MINUTE + 1440) % 1440;
+  return Math.floor(now / 60_000) * 60_000 - sinceBackup * 60_000;
+}
+
+/** The backend rules (`rules.cloud_issues`) for the mock, with the same limits. */
+function mockCloudIssues(item: Pick<CloudItem, 'storage' | 'backups'>): CloudIssue[] {
+  const issues: CloudIssue[] = [];
+  const { storage, backups } = item;
+  if (backups.state === 'unknown') {
+    if ((backups.unreadable_hours ?? 0) > 6)
+      issues.push({ kind: 'cloud_unreadable', level: 'warning', value: backups.unreadable_hours });
+  } else if (backups.target === false) {
+    issues.push({ kind: 'cloud_not_target', level: 'info', value: null });
+  } else if (backups.state === 'error') {
+    issues.push({ kind: 'cloud_agent_error', level: 'warning', value: null });
+  } else if (backups.state === 'ok') {
+    const [warn, crit] = backups.limits_hours;
+    const age = backups.last?.age_hours;
+    if (age == null) issues.push({ kind: 'cloud_backup_missing', level: 'critical', value: null });
+    else if (age > warn)
+      issues.push({
+        kind: 'cloud_backup_stale',
+        level: age > crit ? 'critical' : 'warning',
+        value: age,
+      });
+    if (backups.failed) issues.push({ kind: 'cloud_backup_failed', level: 'warning', value: null });
+    if (backups.last?.encrypted === false)
+      issues.push({ kind: 'cloud_backup_unencrypted', level: 'warning', value: null });
+  }
+  if (storage.state !== 'unavailable' && storage.percent != null && storage.percent >= 85)
+    issues.push({
+      kind: 'cloud_storage',
+      level: storage.percent >= 95 ? 'critical' : 'warning',
+      value: storage.percent,
+    });
+  return issues;
+}
+
+/** One synthetic Google Drive location; numbers of each scenario add up. */
+function mockCloud(scenario: CloudScenario): CloudSnapshot {
+  if (scenario === 'cloud-off') return { status: 'off', items: [] };
+  const now = Date.now();
+  const noLimit = scenario === 'cloud-nolimit';
+  const total = noLimit ? null : 100 * GIB;
+  const missing = scenario === 'cloud-missing';
+  const copies = missing ? 0 : scenario === 'cloud-stale' ? 13 : RETENTION;
+  const backupsBytes = copies * BACKUP_BYTES;
+  // Other files of the account + the backups = used space.
+  const otherBytes = (scenario === 'cloud-storage-warn' ? 71.46 : noLimit ? 395.06 : 25.36) * GIB;
+  const used = otherBytes + backupsBytes;
+  const percent = total ? Math.round((used / total) * 1000) / 10 : null;
+  const daily = lastDailyBackup(now);
+  // cloud-stale: the last upload is 41 h old; cloud-running: today's is on its way.
+  const lastAt =
+    scenario === 'cloud-stale'
+      ? now - 41 * 3600_000
+      : scenario === 'cloud-running'
+        ? now - 24 * 3600_000
+        : daily;
+  const readable = scenario !== 'cloud-loading' && scenario !== 'cloud-error';
+  const item: Omit<CloudItem, 'issues' | 'status'> = {
+    id: CLOUD_ID,
+    provider: 'google_drive',
+    label: 'Google Drive',
+    url: 'https://drive.google.com/drive/folders/demo-folder-0001',
+    storage: {
+      state: 'ok',
+      used_bytes: used,
+      total_bytes: total,
+      free_bytes: total ? total - used : null,
+      percent,
+      level: percent == null ? 'unknown' : lvl(percent, 85, 95),
+      backups_bytes: backupsBytes,
+      drive_bytes: null,
+      trash_bytes: null,
+      updated_at: new Date(now - 2.4 * 3600_000).toISOString(),
+    },
+    backups: {
+      state: scenario === 'cloud-loading' ? 'loading' : readable ? 'ok' : 'unknown',
+      target: true,
+      running: scenario === 'cloud-running',
+      failed: false,
+      read_at: readable ? new Date(now - 6 * 60_000).toISOString() : null,
+      last:
+        readable && !missing
+          ? {
+              date: new Date(lastAt).toISOString(),
+              size_bytes: BACKUP_BYTES,
+              encrypted: scenario !== 'cloud-unencrypted',
+              age_hours: Math.round(((now - lastAt) / 3600_000) * 100) / 100,
+            }
+          : null,
+      copies: readable ? copies : null,
+      retention: RETENTION,
+      next: new Date(
+        scenario === 'cloud-running' ? now + 24 * 3600_000 : daily + 24 * 3600_000,
+      ).toISOString(),
+      limits_hours: [30, 72],
+      unreadable_hours: scenario === 'cloud-error' ? 7.5 : null,
+    },
+  };
+  const issues = mockCloudIssues(item);
+  const worstLevel = issues.some((i) => i.level === 'critical')
+    ? 'critical'
+    : issues.some((i) => i.level === 'warning')
+      ? 'warning'
+      : null;
+  const status: CloudItem['status'] =
+    worstLevel ??
+    (item.backups.state === 'loading' || item.backups.state === 'unknown'
+      ? item.backups.state
+      : 'ok');
+  return { status, time_zone: CLOUD_ZONE, items: [{ ...item, issues, status }] };
+}
+
 /** IPP fixture with four synthetic cartridges and a masked serial. */
 function mockPrinter(low: boolean): PrinterItem {
   const colors = [
@@ -549,6 +697,29 @@ function mockPrinter(low: boolean): PrinterItem {
 
 /** Build a fresh Server snapshot from the chosen synthetic scenario. */
 export function createMockSnapshot(scenario: ServerScenario = 'ok'): ServerSnapshot {
+  if (scenario.startsWith('cloud-')) {
+    // The whole page: host, guests, NAS and printer, with the cloud location added.
+    const snapshot = createMockSnapshot('printer-ok');
+    const cloud = mockCloud(scenario as CloudScenario);
+    const reasons = cloud.items.flatMap((item) =>
+      item.issues
+        .filter((issue): issue is CloudIssue & { kind: Reason['kind'] } => issue.level !== 'info')
+        .map((issue): Reason => ({
+          kind: issue.kind,
+          label: item.label,
+          value: issue.value,
+          level: issue.level === 'critical' ? 'critical' : 'warning',
+          target: `server-cloud-${item.id}`,
+        })),
+    );
+    snapshot.cloud = cloud;
+    if (reasons.length)
+      snapshot.verdict = {
+        severity: reasons.some((r) => r.level === 'critical') ? 'critical' : 'warning',
+        reasons,
+      };
+    return snapshot;
+  }
   if (scenario === 'printer-ok' || scenario === 'printer-low') {
     const snapshot = createFullMockSnapshot('full-ok');
     const printer = mockPrinter(scenario === 'printer-low');
@@ -826,6 +997,8 @@ export function createMockHistory(
   scenario: ServerScenario = 'ok',
   opts?: GuestRef | NasRef | PrinterRef,
 ): ServerHistory {
+  // Cloud scenarios sit on top of the full page with the printer.
+  if (scenario.startsWith('cloud-')) return createMockHistory('printer-ok', opts);
   if (opts && 'nas' in opts) return nasHistory();
   if (opts && 'printer' in opts) {
     const end = Math.floor(Date.now() / 3600_000) * 3600_000;

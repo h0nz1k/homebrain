@@ -33,7 +33,7 @@
           "people": "Kdo je doma",
           "heating": "Topení – PLC Tecomat",
           "communication": "Komunikační centrum",
-          "server": "Server – zálohy a disky VM",
+          "server": "Infrastruktura – zálohy a disky VM",
           "agents": "Agenti – monitoring"
         }
       },
@@ -395,7 +395,7 @@
         }
       },
       "server": {
-        "title": "Server",
+        "title": "Infrastruktura",
         "description": "Zálohy Proxmox VE: poslední záloha starší než tento limit je upozornění, dvakrát starší je kritická.\n\nVirtuály bez QEMU guest agenta Proxmox obsazený disk nehlásí. U každého VM níže můžete vybrat senzor zevnitř VM: využití disku (%) a/nebo volné místo. Nevyplněné pole = disk zůstane neznámý.",
         "data": {
           "backup_max_age_days": "Limit stáří zálohy"
@@ -439,7 +439,7 @@
         "recipes": "Recepty",
         "access": "Přístup",
         "network": "Síť",
-        "server": "Server",
+        "server": "Infrastruktura",
         "heating": "Topení",
         "kitchen": "Kuchyň",
         "communication": "Komunikační centrum",

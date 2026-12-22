@@ -306,7 +306,7 @@ describe('Proxmox VE', () => {
       `neznámé · přiděleno 20,0${NB}GiB`,
     );
     expect(screen.getByTestId('server-guest-disk-hint').textContent).toBe(
-      'Přiřaď senzor v nastavení modulu Server',
+      'Přiřaď senzor v nastavení modulu Infrastruktura',
     );
     expect(screen.queryByTestId('server-guest-disk-source')).toBeNull();
     expect(screen.queryByRole('meter', { name: 'Zaplnění disku' })).toBeNull();

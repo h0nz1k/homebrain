@@ -97,8 +97,8 @@
     },
     {
       "url_path": "homebrain-server",
-      "title": "Server",
-      "icon": "mdi:server",
+      "title": "Infrastruktura",
+      "icon": "mdi:server-network",
       "module": "server",
       "require_admin": true
     },

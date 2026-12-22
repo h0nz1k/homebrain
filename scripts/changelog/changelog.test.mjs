@@ -4,7 +4,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { git, rangePullRequests } from './history.mjs';
-import { compareVersions, isCalver, nextCalver, validate } from './model.mjs';
+import {
+  compareVersions,
+  isCalver,
+  moduleLabels,
+  nextCalver,
+  resolveModule,
+  validate,
+} from './model.mjs';
 import { issueNumbers, parseChangelog } from './pr.mjs';
 import { renderChangelog } from './render.mjs';
 
@@ -122,4 +129,11 @@ test('increments calendar versions and resets the patch on month rollover', () =
   assert.ok(compareVersions('2026.12.0', '2026.12.0-rc.9') > 0);
   assert.ok(compareVersions('2027.1.0', '2026.12.32') > 0);
   assert.ok(!isCalver('2026.01.0') && !isCalver('2026.13.0') && !isCalver('2026.12.0-rc.0'));
+});
+
+test('labels the server module Infrastruktura and still resolves its former name', () => {
+  assert.equal(moduleLabels.server, 'Infrastruktura');
+  assert.equal(resolveModule('Infrastruktura'), 'server');
+  assert.equal(resolveModule('Server'), 'server');
+  assert.equal(resolveModule('server'), 'server');
 });

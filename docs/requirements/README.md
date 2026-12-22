@@ -46,7 +46,9 @@ Moduly mimo sklizeň #13: krátký kontrakt entit / vazeb (syntetická data).
 | --- | --- |
 | Roboti (#220) | [robots.md](./robots.md) |
 | Agenti (#179) | [agents.md](./agents.md) |
-| Server / Proxmox | [server-proxmox.md](./server-proxmox.md) |
+| Infrastruktura / Proxmox | [server-proxmox.md](./server-proxmox.md) |
+| Infrastruktura / NAS | [server-nas.md](./server-nas.md) |
+| Infrastruktura / cloudové zálohy (#265) | [server-cloud.md](./server-cloud.md) |
 
 ## Zdroje (harvest)
 

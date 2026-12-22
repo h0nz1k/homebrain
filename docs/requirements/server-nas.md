@@ -1,6 +1,6 @@
-# Server a Synology NAS
+# Infrastruktura a Synology NAS
 
-Server čte stavy vestavěné integrace `synology_dsm` v Home Assistantu. Metriky se čtou
+Modul Infrastruktura čte stavy vestavěné integrace `synology_dsm` v Home Assistantu. Metriky se čtou
 výhradně z registrů entit a stavů – žádné přímé volání Synology API.
 
 - Podporuje 0 až N NAS boxů (jedna položka na config entry integrace `synology_dsm`).
@@ -20,9 +20,9 @@ výhradně z registrů entit a stavů – žádné přímé volání Synology AP
 | `unavailable` | NAS nedostupný – všechny entity jsou ve stavu `unavailable`/`unknown`. |
 | `off` | Integrace `synology_dsm` není nakonfigurována. |
 
-## Pravidla verdiktu (roll-up do sekce Server)
+## Pravidla verdiktu (roll-up do modulu Infrastruktura)
 
-Kritické a varovné stavy NASu se sčítají do celkového verdiktu sekce Server
+Kritické a varovné stavy NASu se sčítají do celkového verdiktu modulu Infrastruktura
 (stejný mechanismus jako u svazků a uzlů Proxmoxu):
 
 1. NAS nedostupný → upozornění „NAS \<název\> nedostupný".
