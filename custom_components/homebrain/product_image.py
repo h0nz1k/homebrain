@@ -1,6 +1,7 @@
 """Bounded WebP encoding for local catalogue photos."""
 
 import io
+from contextlib import contextmanager
 
 from .product_lookup import LookupError
 
@@ -11,14 +12,8 @@ MAX_FULL_IMAGE_PX = (2000, 2000)  # longest edge for the full-resolution copy
 MAX_FULL_WEBP_BYTES = 1_500_000  # ~1.5 MB byte cap for the full copy
 
 
-def _reencode_webp(
-    data: bytes,
-    box: tuple[int, int],
-    byte_cap: int,
-    qualities: tuple[int, ...],
-    error: type[Exception],
-) -> bytes:
-    """Validate, drop EXIF/ICC/metadata, fit into ``box`` (never upscales), cap bytes."""
+@contextmanager
+def _open_image(data: bytes, error: type[Exception]):
     from PIL import Image, UnidentifiedImageError  # noqa: PLC0415 - HA ships Pillow
 
     if len(data) > MAX_IMAGE_BYTES:
@@ -29,9 +24,36 @@ def _reencode_webp(
                 raise error("ENRICH_IMAGE_INVALID")
             if img.width * img.height > 20_000_000:
                 raise error("ENRICH_IMAGE_TOO_LARGE")
-            clean = img.convert("RGB")
+            yield img
+    except Image.DecompressionBombError as err:
+        raise error("ENRICH_IMAGE_TOO_LARGE") from err
     except (UnidentifiedImageError, OSError) as err:
         raise error("ENRICH_IMAGE_INVALID") from err
+
+
+def image_dimensions(data: bytes) -> tuple[int, int]:
+    """Read the dimensions of a supported image within the catalogue limits."""
+    with _open_image(data, LookupError) as img:
+        return img.size
+
+
+def _reencode_webp(
+    data: bytes,
+    box: tuple[int, int],
+    byte_cap: int,
+    qualities: tuple[int, ...],
+    error: type[Exception],
+) -> bytes:
+    """Validate, drop metadata, composite transparency onto white and fit into the box."""
+    from PIL import Image  # noqa: PLC0415 - HA ships Pillow
+
+    with _open_image(data, error) as img:
+        if "A" in img.getbands() or "transparency" in img.info:
+            rgba = img.convert("RGBA")
+            clean = Image.new("RGB", rgba.size, "white")
+            clean.paste(rgba, mask=rgba.getchannel("A"))
+        else:
+            clean = img.convert("RGB")
     clean.thumbnail(box)
     for quality in qualities:
         out = io.BytesIO()

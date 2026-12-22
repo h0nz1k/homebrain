@@ -5,11 +5,14 @@ from __future__ import annotations
 import asyncio
 import re
 import time
+from base64 import b64encode
 from html.parser import HTMLParser
 from typing import Any
+from urllib.parse import urljoin, urlsplit
 
 from ..label_photo import ai_entity, label_photos, write_label
-from ..product_lookup import decode_photo, ld_products, off_product
+from ..product_image import image_dimensions, to_webp, to_webp_full
+from ..product_lookup import LookupError, decode_photo, ld_products, off_product
 from ..safe_fetch import SafeFetcher
 from .domain import (
     COFFEE_TEXT,
@@ -84,28 +87,120 @@ def _scale(match: re.Match | None, field: str) -> float | None:
     return value
 
 
+def _srcset(value: str) -> list[str]:
+    """Read declared image URLs, considering the widest or highest density first."""
+    variants = []
+    for entry in value.split(","):
+        parts = entry.split()
+        if parts and not parts[0].startswith("data:"):
+            descriptor = parts[1] if len(parts) == 2 else "1x"
+            if re.fullmatch(r"[0-9]+(?:\.[0-9]+)?[wx]", descriptor):
+                variants.append((float(descriptor[:-1]), parts[0]))
+    return [url for _, url in sorted(variants, reverse=True)]
+
+
 class _ProductPage(HTMLParser):
-    """Collect page text for explicit taste ratings, excluding non-content markup."""
+    """Read page text and group explicitly linked photo variants."""
 
     def __init__(self) -> None:
         super().__init__()
         self.text: list[str] = []
         self.skip: str | None = None
+        self.social: list[str] = []
+        self.images: list[tuple[list[str], bool]] = []
+        self.link = ""
+        self.picture: list[str] | None = None
 
     def handle_starttag(self, tag: str, attrs: list) -> None:
         if tag in {"script", "style", "template"} and self.skip is None:
             self.skip = tag
+        if self.skip is not None:
+            return
+        attrs = {key: value or "" for key, value in attrs}
+        if tag == "meta" and (attrs.get("property") or attrs.get("name")) in {
+            "og:image",
+            "og:image:url",
+            "og:image:secure_url",
+        }:
+            self.social.append(attrs.get("content", ""))
+        if tag == "a":
+            href = attrs.get("href", "")
+            direct = re.search(r"\.(?:jpe?g|png|webp)(?:[?#]|$)", href, re.I)
+            gallery = any(key in attrs for key in ("data-lightbox", "data-fancybox", "download"))
+            self.link = href if direct or gallery else ""
+        if tag == "picture":
+            self.picture = []
+        if tag == "source" and self.picture is not None:
+            self.picture.extend(_srcset(attrs.get("srcset", "")))
+        if tag == "img":
+            variants = [
+                self.link,
+                attrs.get("data-full", ""),
+                attrs.get("data-zoom-image", ""),
+                *_srcset(attrs.get("srcset", "")),
+                *_srcset(attrs.get("data-srcset", "")),
+                *(self.picture or []),
+                attrs.get("data-src", ""),
+                attrs.get("src", ""),
+            ]
+            product_hint = "image" in attrs.get("itemprop", "").split() or bool(
+                re.search(r"product|gallery|packshot", attrs.get("class", ""), re.I)
+            )
+            self.images.append((variants, product_hint))
 
     def handle_endtag(self, tag: str) -> None:
         if self.skip == tag:
             self.skip = None
+        if tag == "a":
+            self.link = ""
+        if tag == "picture":
+            self.picture = None
 
     def handle_data(self, data: str) -> None:
         if self.skip is None:
             self.text.append(data.strip())
 
 
-def _page_fields(page: str) -> dict:
+def _structured_images(value: object) -> list[str]:
+    items = value if isinstance(value, list) else [value]
+    return [
+        url
+        for item in items
+        for url in (
+            (item.get("contentUrl"), item.get("url")) if isinstance(item, dict) else (item,)
+        )
+        if isinstance(url, str)
+    ]
+
+
+def _photo_candidates(parser: _ProductPage, product: dict, base: str) -> list[str]:
+    def resolve(values: list[str]) -> list[str]:
+        urls = []
+        for value in values:
+            if value and not value.startswith("data:"):
+                try:
+                    url = urljoin(base, value)
+                    if urlsplit(url).scheme == "https":
+                        urls.append(url)
+                except ValueError:
+                    continue
+        return urls
+
+    seeds = resolve([*parser.social, *_structured_images(product.get("image"))])
+    variants = []
+    for group, product_hint in parser.images:
+        urls = resolve(group)
+        if (
+            product_hint
+            or any(url in seeds for url in urls)
+            or (not seeds and len(parser.images) == 1)
+        ):
+            variants.extend(urls)
+    # Bound server-side work even if a page advertises hundreds of variants.
+    return list(dict.fromkeys([*variants, *seeds]))[:16]
+
+
+def _page_fields(page: str, base: str = "") -> tuple[dict, list[str]]:
     parser = _ProductPage()
     parser.feed(page)
     products = ld_products(page)
@@ -126,7 +221,7 @@ def _page_fields(page: str) -> dict:
         details.feed(description)
         parser.text.extend(details.text)
     text = " ".join(parser.text)
-    return {
+    fields = {
         "name": _text(product.get("name")),
         "description": _text(description),
         "brand": _text(brand.get("name") if isinstance(brand, dict) else brand),
@@ -135,6 +230,45 @@ def _page_fields(page: str) -> dict:
             for field, terms in _TASTE_TERMS.items()
         },
     }
+
+    return fields, _photo_candidates(parser, product, base)
+
+
+async def _product_photo(hass: Any, fetch: SafeFetcher, urls: list[str]) -> dict | None:
+    """Preview the largest acceptable photo from URLs declared by the product page."""
+    candidates = []
+    download_slots = asyncio.Semaphore(4)
+
+    async def inspect(url: str) -> None:
+        async with download_slots:
+            try:
+                raw, _, _ = await fetch.get(url, "image")
+                width, height = await hass.async_add_executor_job(image_dimensions, raw)
+                candidates.append((width, height, url, raw))
+            except (LookupError, ValueError):
+                return
+
+    try:
+        async with asyncio.timeout(18):
+            await asyncio.gather(*(inspect(url) for url in urls))
+    except TimeoutError:
+        pass
+
+    for width, height, url, raw in sorted(
+        candidates, key=lambda item: (item[0] * item[1], max(item[:2])), reverse=True
+    ):
+        try:
+            await hass.async_add_executor_job(to_webp_full, raw)
+            thumb = await hass.async_add_executor_job(to_webp, raw)
+        except LookupError:
+            continue
+        return {
+            "sourceUrl": url,
+            "previewUrl": "data:image/webp;base64," + b64encode(thumb).decode("ascii"),
+            "width": width,
+            "height": height,
+        }
+    return None
 
 
 def _label_fields(raw: dict) -> dict:
@@ -211,6 +345,7 @@ async def _photo(hass: Any, encoded: str) -> dict:
 async def run_lookup(hass: Any, fetch: SafeFetcher | None, inputs: dict) -> dict:
     """Propose facts without changing the catalogue or retaining a label attachment."""
     fields = {}
+    image = None
     if ean := inputs.get("ean"):
         if not valid_ean(ean):
             raise CoffeeError("INVALID_FIELD", "ean")
@@ -230,11 +365,18 @@ async def run_lookup(hass: Any, fetch: SafeFetcher | None, inputs: dict) -> dict
     elif url := inputs.get("url"):
         provider = "web_page"
         assert fetch is not None
-        raw, _final, _type = await fetch.get(url, "page")
-        fields = await hass.async_add_executor_job(_page_fields, raw.decode("utf-8", "replace"))
+        raw, final, _type = await fetch.get(url, "page")
+        fields, urls = await hass.async_add_executor_job(
+            _page_fields, raw.decode("utf-8", "replace"), final
+        )
+        if urls:
+            image = await _product_photo(hass, fetch, urls)
     elif photo := inputs.get("photo"):
         provider = "ai_task"
         fields = await _photo(hass, photo)
     else:
         raise CoffeeError("LOOKUP_INPUT_REQUIRED")
-    return {"proposals": [{"provider": provider, "fields": fields}] if any(fields.values()) else []}
+    proposal = {"provider": provider, "fields": fields}
+    if image is not None:
+        proposal["image"] = image
+    return {"proposals": [proposal] if image is not None or any(fields.values()) else []}

@@ -16,15 +16,20 @@ export const EVENT_LABELS = {
 export type PackageInput = Partial<PackageFields> & { count?: number };
 type CoffeeId = { coffee_id: string };
 type PackageId = CoffeeId & { package_id: string };
+type ImageInput = { photo: string; image_url?: never } | { photo?: never; image_url: string };
 export type Write =
-  | { action: 'create'; coffee: Partial<CoffeeFields>; packages?: PackageInput; photo?: string }
+  | ({
+      action: 'create';
+      coffee: Partial<CoffeeFields>;
+      packages?: PackageInput;
+    } & Partial<ImageInput>)
   | ({ action: 'update'; changes: Partial<CoffeeFields> } & CoffeeId)
   | ({ action: 'add_packages'; packages: PackageInput } & CoffeeId)
   | ({ action: 'update_package'; changes: Partial<PackageFields> } & PackageId)
   | ({ action: 'open_package' | 'finish_package'; date?: string } & PackageId)
   | ({ action: 'undo'; event_id?: number } & PackageId)
   | ({ action: 'delete_package' } & PackageId)
-  | ({ action: 'set_image'; photo: string } & CoffeeId);
+  | ({ action: 'set_image' } & CoffeeId & ImageInput);
 
 export interface CoffeeEvent {
   id: number;
@@ -44,8 +49,15 @@ export interface DetailData {
   priceHistory: CoffeePackage[];
 }
 export type LookupInput = { ean: string } | { photo: string } | { url: string };
+export type ProposedImage = {
+  sourceUrl: string;
+  previewUrl: string;
+  width: number;
+  height: number;
+};
 export type Proposal = {
   provider: string;
+  image?: ProposedImage;
   fields: Partial<CoffeeFields & Pick<PackageFields, 'bestBefore' | 'roastedOn'>>;
 };
 export interface CoffeeApi {
@@ -94,6 +106,8 @@ const ERRORS: Record<string, string> = {
   PACKAGE_NOT_FOUND: 'Balení už v katalogu není.',
   LOOKUP_AI_UNAVAILABLE: 'Čtení etikety není k dispozici. Údaje zadejte ručně.',
   LOOKUP_AI_FAILED: 'Etiketu se nepodařilo přečíst. Údaje můžete zadat ručně.',
+  IMAGE_MISSING: 'Vyberte fotku nebo zadejte odkaz na obrázek.',
+  LOOKUP_URL_NOT_ALLOWED: 'Tuto adresu nemůže Home Assistant stáhnout.',
   unauthorized: 'Ke kávě nemáte přístup.',
 };
 

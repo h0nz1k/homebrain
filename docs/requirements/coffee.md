@@ -25,6 +25,10 @@
 
 - **KÁV-011** Druh kávy má jeden společný profil s volitelnou intenzitou, kyselostí, hořkostí, plností a sladkostí od 1 do 5 po půlbodech, pražením po celých bodech, chuťovými tóny a zdrojem profilu. Etiketa i produktová stránka mohou navrhnout pouze hodnoty výslovně uvedené na stupnici do pěti.
 
+## Fotografie
+
+- **KÁV-012** Home Assistant stáhne variantu produktové fotografie s nejvyšším rozlišením, která projde limity stahování a zpracování. Před uložením lze potvrdit náhled s rozměry v pixelech. Katalog používá náhled, detail a přiblížení plnou kopii do 2000 px. U produktové fotografie se ukládá zdrojová adresa a bílé pozadí splývá s plochou karty. Vlastní snímek má tlumené pozadí odvozené z fotografie.
+
 ## Ověření
 
 Dev panel s parametrem `?coffee=empty` ukáže prázdný katalog, `?coffee=error` zobrazí chybu načtení. Výchozí katalog používá syntetická data vztažená k pevnému dni a zahrnuje balení s rozdílnými cenami a trvanlivostí, bez data, dlouho otevřené, dopité a archivované.

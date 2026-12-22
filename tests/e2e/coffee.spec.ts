@@ -129,3 +129,40 @@ if (process.env.HB_COFFEE_SCREENSHOTS === '1') {
     });
   }
 }
+
+if (process.env.HB_COFFEE_R5_SCREENSHOTS === '1') {
+  for (const theme of ['light', 'dark']) {
+    test(`snímky chuťového profilu – ${theme}`, async ({ page }, testInfo) => {
+      const screenshot = async (stage: string) => {
+        await page.evaluate(() => document.fonts.ready);
+        await page.screenshot({
+          path: `test-results/coffee-r5/${testInfo.project.name}-${theme}-${stage}.png`,
+          animations: 'disabled',
+        });
+      };
+      await page.goto(`/homebrain-kava?theme=${theme}`);
+      const cards = page.locator('.cf-cards');
+      await expect(cards.locator('.cf-card')).toHaveCount(7);
+      await expect(cards.locator('.cf-art[data-product] img')).toHaveJSProperty('complete', true);
+      await screenshot('katalog');
+
+      await cards.getByRole('button', { name: 'Ukázková směs', exact: true }).click();
+      const profile = page.getByRole('region', { name: 'Chuťový profil' });
+      await expect(profile.getByRole('term')).toHaveCount(6);
+      await expect(page.locator('.cf-hero .cf-art[data-product] img')).toHaveJSProperty(
+        'complete',
+        true,
+      );
+      await screenshot('detail-plny');
+      await page.getByRole('button', { name: 'Upravit kávu' }).click();
+      const form = page.getByRole('dialog');
+      await expect(form.getByLabel('Intenzita')).toHaveValue('4.5');
+      await screenshot('uprava');
+
+      await page.goto(`/homebrain-kava?theme=${theme}`);
+      await cards.getByRole('button', { name: 'Jemný filtr', exact: true }).click();
+      await expect(profile.getByRole('term')).toHaveCount(2);
+      await screenshot('detail-castecny');
+    });
+  }
+}

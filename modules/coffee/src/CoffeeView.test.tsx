@@ -75,7 +75,7 @@ it('offers the missing-date action in the footer alongside the card opener', asy
 
 it('adds a decorative photo backdrop without adding an announced image', async () => {
   const { coffees } = await createMockCoffeeApi().list();
-  const { container } = render(<PackArt coffee={coffees[0]!} />);
+  const { container } = render(<PackArt coffee={coffees[2]!} />);
   const images = container.querySelectorAll('img');
   expect(images).toHaveLength(2);
   expect(images[0]?.getAttribute('src')).toBe(images[1]?.getAttribute('src'));
@@ -326,4 +326,43 @@ it('saves an untouched profile as null and clears an existing value', async () =
   fireEvent.change(screen.getByLabelText('Intenzita'), { target: { value: '' } });
   fireEvent.click(screen.getByRole('button', { name: 'Uložit', exact: true }));
   await waitFor(async () => expect((await api.list()).coffees[0]?.intensity).toBeNull());
+});
+
+it('displays the product thumbnail on the card and the full photo in the detail without a backdrop', async () => {
+  const api = setup();
+  const { coffees } = await api.list();
+  const coffee = coffees[0]!;
+  const opener = (await screen.findAllByRole('button', { name: coffee.name, exact: true })).find(
+    (button) => button.matches('.cf-card-main'),
+  )!;
+  expect(opener.querySelectorAll('img')).toHaveLength(1);
+  expect(opener.querySelector('[data-product] img')?.getAttribute('src')).toBe(coffee.image?.url);
+  fireEvent.click(opener);
+  const zoom = await screen.findByRole('button', { name: 'Zvětšit fotku etikety' });
+  expect(zoom.querySelectorAll('img')).toHaveLength(1);
+  expect(zoom.querySelector('[data-product] img')?.getAttribute('src')).toBe(coffee.image?.fullUrl);
+});
+
+it.each([false, true])('saves the proposed photo only if confirmed (%s)', async (confirmed) => {
+  const api = setup('empty');
+  const write = vi.spyOn(api, 'write');
+  fireEvent.click(await screen.findByRole('button', { name: 'Přidat kávu' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Odkaz', exact: true }));
+  fireEvent.change(screen.getByRole('textbox', { name: /odkaz/i }), {
+    target: { value: 'https://example.org/product' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Načíst údaje' }));
+  expect(await screen.findByRole('img', { name: 'Produktová fotka kávy' })).toBeTruthy();
+  expect(screen.getByText('1800 × 2000 px')).toBeTruthy();
+  expect(write).not.toHaveBeenCalled();
+  if (confirmed) fireEvent.click(screen.getByLabelText('Použít produktovou fotku'));
+  fireEvent.click(screen.getByRole('button', { name: 'Použít údaje' }));
+  expect(write).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Uložit kávu' }));
+  await waitFor(async () => {
+    const { coffees } = await api.list();
+    expect(coffees).toHaveLength(1);
+    expect(Boolean(coffees[0]?.image)).toBe(confirmed);
+  });
+  expect(write).toHaveBeenCalledTimes(1);
 });

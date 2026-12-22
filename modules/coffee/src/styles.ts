@@ -53,7 +53,7 @@ export const coffeeStyles = `
 .cf-visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .cf-cards,.cf-packages,.cf-timeline{list-style:none;padding:0;margin:0}
 .cf-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,200px),1fr));gap:12px;align-items:stretch}
-.cf-card{display:flex;flex-direction:column;min-width:0;position:relative;background:var(--hb-s1);border:1px solid var(--hb-b1);border-radius:15px;overflow:hidden}
+.cf-card{container-type:inline-size;display:flex;flex-direction:column;min-width:0;position:relative;background:var(--hb-s1);border:1px solid var(--hb-b1);border-radius:15px;overflow:hidden}
 .cf-page .cf-card-main{display:flex;flex-direction:column;align-items:stretch;flex:1;min-width:0;border:0;border-radius:0;text-align:left;padding:0;background:transparent}
 .cf-card-main:hover .cf-name{text-decoration:underline}
 .cf-page .cf-card-main:focus-visible{outline-offset:-3px}
@@ -68,12 +68,22 @@ export const coffeeStyles = `
 [data-theme=dark] .cf-art{filter:brightness(.88)}
 .cf-art svg{display:block;width:auto;height:100%;max-width:100%;max-height:160px}
 .cf-art img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.cf-art[data-product]{background:#fff;isolation:isolate}
+[data-theme=dark] .cf-art[data-product]{background:radial-gradient(90% 70% at 50% 42%,#c9c4bb,#aaa59c);filter:none}
+.cf-art[data-product] img{width:auto;height:auto;margin:auto;max-width:min(calc(100% - 16px),var(--cf-natural-width,100%));max-height:min(calc(100% - 12px),var(--cf-natural-height,100%));mix-blend-mode:multiply}
 .cf-art .cf-art-backdrop{object-fit:fill;filter:blur(8px);transform:scale(1.2)}
 .cf-page .cf-heart{position:absolute;top:7px;right:7px;width:44px;min-width:44px;padding:0;display:grid;place-items:center;border-radius:50%;background:var(--hb-s1)}
 .cf-heart[aria-pressed=true]{color:var(--hb-crit)}
 .cf-heart span{font-size:23px;line-height:1}
 .cf-card-taste{display:flex;flex-wrap:wrap;column-gap:8px;row-gap:2px;color:var(--hb-t2);font-size:12px}
 .cf-card-taste span{white-space:nowrap}
+.cf-card-taste-short{display:none}
+@container (max-width:220px){
+ .cf-card-taste{column-gap:5px}
+ .cf-card-taste-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ .cf-card-taste-short{display:inline}
+ .cf-card-taste-short::before{content:attr(data-short)}
+}
 .cf-card-footer{display:flex;align-items:center;min-height:44px;margin:0 12px 10px;font-size:13px;overflow-wrap:anywhere}
 .cf-rating{display:inline-flex;align-items:center;gap:6px;color:var(--hb-t2);font-size:13px;font-variant-numeric:tabular-nums}
 .cf-stars{display:inline-flex;gap:1px}
@@ -139,6 +149,8 @@ export const coffeeStyles = `
 .cf-photo-preview{max-height:100px;border-radius:9px;justify-self:start;max-width:100%}
 .cf-file{display:inline-flex;align-items:center;position:relative;width:fit-content;max-width:100%;overflow:hidden}
 .cf-file input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.cf-product-preview{display:grid;grid-template-columns:84px 1fr;align-items:end;gap:12px;margin:0;color:var(--hb-t2);font-size:13px}
+.cf-product-preview img{display:block;width:auto;height:auto;max-width:84px;max-height:100px;border-radius:8px}
 .cf-proposal dl{grid-template-columns:repeat(2,minmax(0,1fr))}
 .cf-proposal button{justify-self:start}
 @media (max-width: 760px){

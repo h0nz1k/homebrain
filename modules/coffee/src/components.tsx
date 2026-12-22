@@ -28,6 +28,8 @@ import { UNKNOWN, type PackageFormMode, type Save } from './forms.js';
 
 export type OpenPackage = (mode: PackageFormMode, coffee: Coffee, pkg?: CoffeePackage) => void;
 
+const CARD_TASTE_SHORT = { intensity: 'Int.', acidity: 'Kys.', bitterness: 'Hoř.' } as const;
+
 const STATUS_ICONS: Record<Expiry, string> = { expired: '!', soon: '◷', ok: '✓', unknown: '–' };
 
 /** A readable expiry label for the package's quality date. */
@@ -69,14 +71,33 @@ export function Rating({ value }: { value: number | null }) {
   );
 }
 
-/** Keep the full label photo visible over a soft backdrop, or draw the recorded form. */
-export function PackArt({ coffee }: { coffee: Coffee }) {
+/** Show the selected photo variant, with a studio tile for a sourced product shot. */
+export function PackArt({ coffee, full = false }: { coffee: Coffee; full?: boolean }) {
+  const product = Boolean(coffee.image?.sourceUrl);
+  const src = full ? (coffee.image?.fullUrl ?? coffee.image?.url) : coffee.image?.url;
   return (
-    <span className="cf-art" data-form={coffee.form ?? undefined}>
-      {coffee.image?.url ? (
+    <span
+      className="cf-art"
+      data-form={coffee.form ?? undefined}
+      data-product={product || undefined}
+    >
+      {src ? (
         <>
-          <img className="cf-art-backdrop" src={coffee.image.url} alt="" aria-hidden="true" />
-          <img src={coffee.image.url} alt="" />
+          {!product && <img className="cf-art-backdrop" src={src} alt="" aria-hidden="true" />}
+          <img
+            key={src}
+            src={src}
+            alt=""
+            onLoad={
+              product
+                ? ({ currentTarget: img }) => {
+                    const ratio = Math.max(1, window.devicePixelRatio || 1);
+                    img.style.setProperty('--cf-natural-width', `${img.naturalWidth / ratio}px`);
+                    img.style.setProperty('--cf-natural-height', `${img.naturalHeight / ratio}px`);
+                  }
+                : undefined
+            }
+          />
         </>
       ) : (
         <svg viewBox="0 0 168 160" aria-hidden="true">
@@ -156,7 +177,13 @@ export function CoffeeCard({
             <span className="cf-card-taste" id={tasteId}>
               {taste.map((field) => (
                 <span key={field}>
-                  {TASTE_LABELS[field]} {number(coffee[field]!)}
+                  <span className="cf-card-taste-label">{TASTE_LABELS[field]}</span>
+                  <span
+                    className="cf-card-taste-short"
+                    aria-hidden="true"
+                    data-short={CARD_TASTE_SHORT[field]}
+                  />{' '}
+                  {number(coffee[field]!)}
                 </span>
               ))}
             </span>
@@ -545,7 +572,7 @@ export function CoffeeDetail({
             aria-label="Zvětšit fotku etikety"
             onClick={() => setZoom(true)}
           >
-            <PackArt coffee={coffee} />
+            <PackArt coffee={coffee} full />
           </button>
         ) : (
           <PackArt coffee={coffee} />

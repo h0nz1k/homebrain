@@ -195,26 +195,31 @@ class CoffeeStore:
         field = "openedOn" if action == "open_package" else "finishedOn"
         return package_fields({field: before[field]}, {**package, "state": before["state"]}), key
 
+    def replay(
+        self, action: str, operation_id: str, coffee_id: str | None, package_id: str | None = None
+    ) -> dict | None:
+        """Return a committed response before performing retried I/O."""
+        with self.lock:
+            row = self.connection.execute(
+                "SELECT action, coffee_id, package_id, result FROM event WHERE operation_id=?",
+                (operation_id,),
+            ).fetchone()
+            if row is None:
+                return None
+            if row[0] != action or (coffee_id and row[1] != coffee_id) or row[2] != package_id:
+                raise CoffeeError("OPERATION_CONFLICT")
+            result = json.loads(row[3])
+            result["coffee"] = {**TASTE_DEFAULTS, **result["coffee"]}
+            return {**result, "replayed": True}
+
     def write(self, action: str, operation_id: str, **payload: object) -> dict:
         """Apply one action and save its replay response in the same transaction."""
         with self.lock, closing(self.connection.cursor()) as cursor, self.connection:
             cursor.execute("BEGIN IMMEDIATE")
-            replay = cursor.execute(
-                "SELECT action, coffee_id, package_id, result FROM event WHERE operation_id=?",
-                (operation_id,),
-            ).fetchone()
             coffee_id = payload.get("coffee_id")
             package_id = payload.get("package_id")
-            if replay is not None:
-                if (
-                    replay[0] != action
-                    or (coffee_id and replay[1] != coffee_id)
-                    or replay[2] != package_id
-                ):
-                    raise CoffeeError("OPERATION_CONFLICT")
-                result = json.loads(replay[3])
-                result["coffee"] = {**TASTE_DEFAULTS, **result["coffee"]}
-                return {**result, "replayed": True}
+            if replay := self.replay(action, operation_id, coffee_id, package_id):
+                return replay
             now = self.now()
             recorded = now.isoformat()
             before = None

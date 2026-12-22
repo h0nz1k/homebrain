@@ -3,7 +3,14 @@ import { createPortal } from 'react-dom';
 import { useBackClosable } from '@homebrain/ha-client';
 import { Sheet, czPlural } from '@homebrain/ui';
 import { decodeImageFile, normalizeEan, preparePhoto } from '@homebrain/catalogue-media';
-import { errorText, type CoffeeApi, type PackageInput, type Proposal, type Write } from './api.js';
+import {
+  errorText,
+  type CoffeeApi,
+  type PackageInput,
+  type Proposal,
+  type ProposedImage,
+  type Write,
+} from './api.js';
 import {
   FORMS,
   ROAST_LEVEL_MAX,
@@ -528,6 +535,18 @@ const PROPOSAL_FIELDS: Record<string, string> = {
   flavourNotes: 'Chuťové tóny',
 };
 
+/** Show the Home Assistant preview with the pixel dimensions of its source. */
+function ProductPreview({ image }: { image: ProposedImage }) {
+  return (
+    <figure className="cf-product-preview">
+      <img src={image.previewUrl} alt="Produktová fotka kávy" />
+      <figcaption>
+        {image.width} × {image.height} px
+      </figcaption>
+    </figure>
+  );
+}
+
 /** Gather catalogue facts manually, or review an EAN or photo proposal before saving. */
 export function CoffeeForm({
   api,
@@ -550,6 +569,8 @@ export function CoffeeForm({
   const [addStock, setAddStock] = useState(true);
   const [photo, setPhoto] = useState<string>();
   const [proposal, setProposal] = useState<Proposal>();
+  const [includeImage, setIncludeImage] = useState(false);
+  const [productImage, setProductImage] = useState<ProposedImage>();
   const [reading, setReading] = useState(false);
   const [error, setError] = useState('');
   const [hint, setHint] = useState('');
@@ -564,6 +585,7 @@ export function CoffeeForm({
     readLock.current = true;
     setReading(true);
     setProposal(undefined);
+    setIncludeImage(false);
     setError('');
     setHint('');
     try {
@@ -605,6 +627,7 @@ export function CoffeeForm({
       } else {
         const prepared = await preparePhoto(file);
         setPhoto(prepared);
+        setProductImage(undefined);
         await lookup({ photo: prepared });
       }
     });
@@ -656,7 +679,7 @@ export function CoffeeForm({
           action: 'create',
           coffee: changes,
           ...(packages ? { packages } : {}),
-          ...(photo ? { photo } : {}),
+          ...(photo ? { photo } : productImage ? { image_url: productImage.sourceUrl } : {}),
         };
     if (await save(write)) onClose();
   }
@@ -755,9 +778,26 @@ export function CoffeeForm({
                       ),
                   )}
                 </dl>
+                {proposal.image && (
+                  <>
+                    <ProductPreview image={proposal.image} />
+                    <label className="cf-check">
+                      <input
+                        type="checkbox"
+                        checked={includeImage}
+                        onChange={(event) => setIncludeImage(event.target.checked)}
+                      />
+                      Použít produktovou fotku
+                    </label>
+                  </>
+                )}
                 <button
                   type="button"
                   onClick={() => {
+                    if (includeImage && proposal.image) {
+                      setProductImage(proposal.image);
+                      setPhoto(undefined);
+                    }
                     patch({
                       ...Object.fromEntries(
                         Object.entries(proposal.fields).filter(([, v]) => v != null),
@@ -774,6 +814,14 @@ export function CoffeeForm({
               </section>
             )}
           </>
+        )}
+        {productImage && (
+          <section className="cf-proposal" aria-label="Vybraná produktová fotka">
+            <ProductPreview image={productImage} />
+            <button type="button" onClick={() => setProductImage(undefined)}>
+              Odebrat vybranou fotku
+            </button>
+          </section>
         )}
         <CoffeeInputs key={`coffee-${revision}`} draft={draft} patch={patch} />
         {duplicate && (

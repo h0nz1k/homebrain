@@ -20,7 +20,7 @@ from ..const import DOMAIN
 from ..product_image import to_webp, to_webp_full
 from ..product_lookup import LookupError, decode_photo
 from ..roles import access_gated, user_allowed
-from ..safe_fetch import SafeFetcher, create_session
+from ..safe_fetch import MAX_URL_LEN, SafeFetcher, create_session
 from .domain import CoffeeError, prague_today
 from .lookup import providers_info, run_lookup
 from .store import CoffeeStore
@@ -60,6 +60,13 @@ async def async_close_store(hass: HomeAssistant) -> None:
             await session.close()
 
 
+def _fetcher(hass: HomeAssistant) -> SafeFetcher:
+    data = hass.data.setdefault(DOMAIN, {})
+    if _SESSION not in data:
+        data[_SESSION] = create_session(allow_cookies=False)
+    return SafeFetcher(data[_SESSION])
+
+
 def _signed(hass, connection, coffee: dict) -> dict:
     image = coffee.get("image")
     if image is None:
@@ -73,15 +80,14 @@ def _signed(hass, connection, coffee: dict) -> dict:
         )
         for key, variant in (("url", "thumb"), ("fullUrl", "full"))
     }
-    return {**coffee, "image": {**image, **urls}}
+    return {**coffee, "image": {"sourceUrl": None, **image, **urls}}
 
 
 def _image_dir(hass: HomeAssistant) -> Path:
     return Path(hass.config.path("homebrain", "media", "coffee"))
 
 
-def _store_image(folder: Path, encoded: str) -> dict:
-    raw, _mime = decode_photo(encoded)
+def _store_image(folder: Path, raw: bytes, source_url: str | None = None) -> dict:
     thumb, full = to_webp(raw), to_webp_full(raw)
     asset = uuid4().hex
     folder.mkdir(parents=True, exist_ok=True)
@@ -93,7 +99,7 @@ def _store_image(folder: Path, encoded: str) -> dict:
         thumb_path.unlink(missing_ok=True)
         full_path.unlink(missing_ok=True)
         raise
-    return {"id": asset}
+    return {"id": asset, "sourceUrl": source_url}
 
 
 def _read(store: CoffeeStore, action: str, fields: dict, today: str) -> dict:
@@ -106,28 +112,45 @@ def _read(store: CoffeeStore, action: str, fields: dict, today: str) -> dict:
     return {"coffee": coffee, "events": store.events(coffee["id"]), "priceHistory": prices}
 
 
+def _store_photo(folder: Path, photo: str) -> dict:
+    raw, _mime = decode_photo(photo)
+    return _store_image(folder, raw)
+
+
+async def _write(hass, store, action: str, operation: str, fields: dict) -> dict:
+    source_url = fields.pop("image_url", None)
+    if photo := fields.pop("photo", None):
+        folder = _image_dir(hass)
+        fields["image_factory"] = lambda: _store_photo(folder, photo)
+    elif source_url is not None:
+        coffee_id = fields.get("coffee_id")
+        if replay := await hass.async_add_executor_job(store.replay, action, operation, coffee_id):
+            return replay
+        if coffee_id is not None:
+            await hass.async_add_executor_job(store.get, coffee_id)
+        try:
+            raw, _, _ = await _fetcher(hass).get(source_url, "image")
+        except ValueError as err:
+            raise LookupError("LOOKUP_URL_NOT_ALLOWED") from err
+        folder = _image_dir(hass)
+        fields["image_factory"] = lambda: _store_image(folder, raw, source_url)
+    elif action == "set_image":
+        raise CoffeeError("IMAGE_MISSING")
+    return await hass.async_add_executor_job(lambda: store.write(action, operation, **fields))
+
+
 async def _run(hass, connection, msg, action: str) -> None:
     fields = {key: value for key, value in msg.items() if key not in ("id", "type")}
     try:
         if action == "lookup_providers":
             result = {"providers": providers_info(hass)}
         elif action == "lookup":
-            fetch = None
-            if fields.get("url") or fields.get("ean"):
-                data = hass.data.setdefault(DOMAIN, {})
-                if _SESSION not in data:
-                    data[_SESSION] = create_session(allow_cookies=False)
-                fetch = SafeFetcher(data[_SESSION])
+            fetch = _fetcher(hass) if fields.get("url") or fields.get("ean") else None
             result = await run_lookup(hass, fetch, fields)
         else:
             store = await async_get_store(hass)
             if operation := fields.pop("source_operation_id", None):
-                if photo := fields.pop("photo", None):
-                    folder = _image_dir(hass)
-                    fields["image_factory"] = lambda: _store_image(folder, photo)
-                result = await hass.async_add_executor_job(
-                    lambda: store.write(action, operation, **fields)
-                )
+                result = await _write(hass, store, action, operation, fields)
             else:
                 result = await hass.async_add_executor_job(
                     _read, store, action, fields, prague_today().isoformat()
@@ -156,6 +179,10 @@ _P = {**_C, vol.Required("package_id"): _ID}
 _W = {vol.Required("source_operation_id"): _OP}
 _DATE = {vol.Optional("date"): vol.All(str, vol.Length(max=10))}
 _PHOTO = vol.All(str, vol.Length(min=1, max=4_100_000))
+_IMAGE_INPUT = {
+    vol.Exclusive("photo", "image"): _PHOTO,
+    vol.Exclusive("image_url", "image"): vol.All(str, vol.Length(min=1, max=MAX_URL_LEN)),
+}
 COMMANDS = (
     _command("list", {}),
     _command("get", _C),
@@ -172,7 +199,7 @@ COMMANDS = (
             **_W,
             vol.Required("coffee"): dict,
             vol.Optional("packages"): dict,
-            vol.Optional("photo"): _PHOTO,
+            **_IMAGE_INPUT,
         },
     ),
     _command("update", {**_C, **_W, vol.Required("changes"): dict}),
@@ -182,7 +209,7 @@ COMMANDS = (
     _command("finish_package", {**_P, **_W, **_DATE}),
     _command("undo", {**_P, **_W, vol.Optional("event_id"): int}),
     _command("delete_package", {**_P, **_W}),
-    _command("set_image", {**_C, **_W, vol.Required("photo"): _PHOTO}),
+    _command("set_image", {**_C, **_W, **_IMAGE_INPUT}),
     _command(
         "lookup",
         {

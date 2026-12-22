@@ -88,7 +88,7 @@ export interface CoffeePackage extends PackageFields {
 
 export interface Coffee extends CoffeeFields {
   id: string;
-  image: { url: string; fullUrl: string | null } | null;
+  image: { url: string; fullUrl: string | null; sourceUrl: string | null } | null;
   packages: CoffeePackage[];
   createdAt: string;
   updatedAt: string;

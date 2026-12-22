@@ -3,10 +3,12 @@
 import json
 import sqlite3
 from datetime import UTC, date, datetime
-from unittest.mock import patch
+from io import BytesIO
+from unittest.mock import AsyncMock, patch
 
 import pytest
 from homeassistant.setup import async_setup_component
+from PIL import Image
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.homebrain.coffee.domain import (
@@ -17,10 +19,13 @@ from custom_components.homebrain.coffee.domain import (
     expiry_status,
     prague_today,
 )
-from custom_components.homebrain.coffee.lookup import _label_fields, _page_fields
+from custom_components.homebrain.coffee.lookup import _label_fields, _page_fields, run_lookup
 from custom_components.homebrain.coffee.store import CoffeeStore
 from custom_components.homebrain.coffee.websocket import async_get_store
 from custom_components.homebrain.const import DOMAIN
+from custom_components.homebrain.product_image import to_webp, to_webp_full
+from custom_components.homebrain.product_lookup import LookupError
+from custom_components.homebrain.safe_fetch import SafeFetcher
 
 NOW = datetime(2026, 4, 30, 22, 5, tzinfo=UTC)
 
@@ -187,7 +192,6 @@ async def test_photo_proposal_calls_ai_task_directly_and_removes_attachment(hass
     # AttributeError; import explicitly so a missing ai_task requirement names itself.
     import homeassistant.components.ai_task  # noqa: PLC0415,F401
 
-    from custom_components.homebrain.coffee.lookup import run_lookup  # noqa: PLC0415
     from custom_components.homebrain.label_photo import label_photos  # noqa: PLC0415
 
     async def generate(_hass, **options):
@@ -233,9 +237,6 @@ def test_duplicate_checks_are_in_the_write_transaction(store):
 
 async def test_photo_create_is_idempotent_and_signs_both_paths(hass, hass_ws_client, hass_client):
     from base64 import b64encode  # noqa: PLC0415
-    from io import BytesIO  # noqa: PLC0415
-
-    from PIL import Image  # noqa: PLC0415
 
     def label():
         raw = BytesIO()
@@ -255,6 +256,7 @@ async def test_photo_create_is_idempotent_and_signs_both_paths(hass, hass_ws_cli
     assert replay["replayed"] and replay["coffee"]["id"] == result["coffee"]["id"]
     image = result["coffee"]["image"]
     assert image["id"] == replay["coffee"]["image"]["id"]
+    assert image["sourceUrl"] is None
     thumb, full = image["url"], image["fullUrl"]
     assert "/thumb?authSig=" in thumb and "/full?authSig=" in full
     http = await hass_client()
@@ -327,4 +329,107 @@ def test_old_coffee_has_nullable_profile(store):
 @pytest.mark.parametrize(("printed", "value"), [("2,5/5", 2.5), ("mild", None), ("4/10", None)])
 def test_lookup_requires_explicit_five_point_scale(printed, value):
     assert _label_fields({"acidity": printed})["acidity"] == value
-    assert _page_fields(f"<p><strong>Acidity</strong>: {printed}</p>")["acidity"] == value
+    fields, _ = _page_fields(f"<p><strong>Acidity</strong>: {printed}</p>")
+    assert fields["acidity"] == value
+
+
+def _image(size, *, transparent=False):
+    buffer = BytesIO()
+    if transparent:
+        img = Image.new("RGBA", size, (0, 0, 0, 0))
+        img.paste((175, 35, 40, 255), (8, 8, size[0] - 8, size[1] - 8))
+        img.save(buffer, "PNG")
+    else:
+        Image.new("RGB", size, (32, 99, 153)).save(buffer, "JPEG")
+    return buffer.getvalue()
+
+
+@pytest.mark.parametrize("encode", [to_webp, to_webp_full])
+def test_product_photo_flattens_alpha_on_white_and_preserves_opaque_colour(encode):
+    with Image.open(BytesIO(encode(_image((48, 48), transparent=True)))) as result:
+        assert min(result.getpixel((0, 0))) >= 250
+    opaque = _image((48, 48))
+    with Image.open(BytesIO(opaque)) as original, Image.open(BytesIO(encode(opaque))) as result:
+        assert result.size == original.size
+        assert all(
+            abs(a - b) <= 3
+            for a, b in zip(original.getpixel((0, 0)), result.getpixel((0, 0)), strict=True)
+        )
+
+
+async def test_lookup_downloads_largest_acceptable_declared_variant(hass):
+    base = "https://example.org"
+    page = """
+        <meta property='og:image' content='/cached.jpg'>
+        <script type="application/ld+json">
+          {"@type":"Product","name":"Ukázka","image":["/cached.jpg",{"contentUrl":"/detail.jpg"}]}
+        </script>
+        <a href="/original.jpg"><picture><source srcset="/large.jpg 1000w">
+          <img src="/cached.jpg" srcset="/small.jpg 300w, /oversized.jpg 3000w">
+        </picture></a>
+        <img src="/banner.jpg">
+    """
+    sizes = {
+        "/cached.jpg": (100, 100),
+        "/detail.jpg": (450, 450),
+        "/small.jpg": (300, 300),
+        "/large.jpg": (750, 1000),
+        "/original.jpg": (1200, 1600),
+    }
+    bodies = {base + path: _image(size) for path, size in sizes.items()}
+
+    async def get(url, kind):
+        if kind == "page":
+            return page.encode(), base + "/product", "text/html"
+        if url == base + "/oversized.jpg":
+            raise LookupError("LOOKUP_RESPONSE_TOO_LARGE")
+        assert url in bodies
+        return bodies[url], url, "image/jpeg"
+
+    fetch = AsyncMock(spec=SafeFetcher)
+    fetch.get.side_effect = get
+    proposal = (await run_lookup(hass, fetch, {"url": base + "/product"}))["proposals"][0]
+    assert proposal["image"] == {
+        "sourceUrl": base + "/original.jpg",
+        "width": 1200,
+        "height": 1600,
+        "previewUrl": proposal["image"]["previewUrl"],
+    }
+    assert proposal["image"]["previewUrl"].startswith("data:image/webp;base64,")
+    assert fetch.get.await_count == 7
+
+
+async def test_set_image_url_validation_and_replay(hass, hass_ws_client, hass_client):
+    assert await async_setup_component(hass, DOMAIN, {})
+    client = await hass_ws_client(hass)
+    created = await _send(
+        client, "coffee/create", coffee={"name": "Vzorek"}, source_operation_id="create-image-test"
+    )
+    coffee_id = created["result"]["coffee"]["id"]
+    payload = {"coffee_id": coffee_id, "source_operation_id": "replace-image-test"}
+    url = "https://example.org/original.jpg"
+    neither = await _send(client, "coffee/set_image", **payload)
+    assert neither["error"]["code"] == "IMAGE_MISSING"
+    both = await _send(client, "coffee/set_image", **payload, photo="test", image_url=url)
+    assert both["error"]["code"] == "invalid_format"
+    denied = await _send(
+        client, "coffee/set_image", **payload, image_url="https://localhost/image.jpg"
+    )
+    assert denied["error"]["code"] == "LOOKUP_URL_NOT_ALLOWED"
+
+    raw = await hass.async_add_executor_job(_image, (1000, 2100))
+    with patch.object(SafeFetcher, "get", return_value=(raw, url, "image/jpeg")) as download:
+        reply = await _send(client, "coffee/set_image", **payload, image_url=url)
+        replay = await _send(client, "coffee/set_image", **payload, image_url=url)
+        download.assert_awaited_once_with(url, "image")
+    assert replay["result"]["replayed"]
+    image = reply["result"]["coffee"]["image"]
+    assert image["id"] == replay["result"]["coffee"]["image"]["id"]
+    assert image["sourceUrl"] == url
+
+    http = await hass_client()
+    for key, height in (("url", 800), ("fullUrl", 2000)):
+        response = await http.get(image[key], headers={"Authorization": ""})
+        assert response.status == 200
+        data = await response.read()
+        assert Image.open(BytesIO(data)).height == height

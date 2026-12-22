@@ -82,6 +82,27 @@ const samplePhoto =
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 400"><rect width="360" height="400" fill="#e1c9a7"/><path d="M75 60h210l18 288H57Z" fill="#294a41"/><path d="M75 60h210v24H75Z" fill="#1e3731"/><rect x="95" y="156" width="170" height="104" rx="8" fill="#fcf1da"/><ellipse cx="180" cy="190" rx="13" ry="18" fill="#965a40" transform="rotate(32 180 190)"/><text x="180" y="234" text-anchor="middle" fill="#294a41" font-size="18" font-family="sans-serif">VZOR</text></svg>',
   );
 
+const productSource = 'https://example.org/kava/baleni.webp';
+const examplePack = (width: number, height: number) =>
+  'data:image/svg+xml,' +
+  encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 360 400">
+    <defs>
+      <linearGradient id="bag"><stop stop-color="#1a423a"/><stop offset=".25" stop-color="#346358"/><stop offset=".7" stop-color="#285448"/><stop offset="1" stop-color="#173f36"/></linearGradient>
+      <radialGradient id="shadow"><stop stop-color="#776759" stop-opacity=".36"/><stop offset="1" stop-color="#776759" stop-opacity="0"/></radialGradient>
+    </defs>
+    <rect width="360" height="400" fill="#fff"/>
+    <ellipse cx="187" cy="352" rx="131" ry="15" fill="url(#shadow)"/>
+    <path d="M92 48h176l23 277q1 23-22 26H90q-23-4-21-26Z" fill="url(#bag)"/>
+    <path d="M92 48h176v24H92Z" fill="#1e3c33"/><path d="M91 66h177m-180 13h184M73 331q107 10 214 0" stroke="#77a190" fill="none" opacity=".6"/>
+    <rect x="104" y="126" width="152" height="165" rx="4" fill="#f3e5c7"/>
+    <path d="M121 233q30-42 61 0t56 0v34H121Z" fill="#d79c63"/>
+    <text x="180" y="174" text-anchor="middle" fill="#1a423a" font-size="24" font-family="serif" font-weight="bold">ZRNOLET</text>
+    <text x="180" y="200" text-anchor="middle" fill="#1a423a" font-size="12" font-family="sans-serif" letter-spacing="2">UKÁZKOVÁ SMĚS</text>
+    <text x="180" y="258" text-anchor="middle" fill="#302b24" font-size="13" font-family="sans-serif">250 g</text>
+  </svg>`);
+const productThumb = examplePack(360, 400);
+const productFull = examplePack(1800, 2000);
+
 function seed(): Coffee[] {
   const rows: [Partial<CoffeeFields>, Partial<CoffeePackage>[]][] = [
     [
@@ -154,7 +175,10 @@ function seed(): Coffee[] {
   ];
   return rows.map(([fields, packages], index) => {
     const coffee = coffeeOf(`demo-coffee-${index + 1}`, fields);
-    if (index === 0) coffee.image = { url: samplePhoto, fullUrl: samplePhoto };
+    if (index === 0) {
+      coffee.image = { url: productThumb, fullUrl: productFull, sourceUrl: productSource };
+    }
+    if (index === 2) coffee.image = { url: samplePhoto, fullUrl: samplePhoto, sourceUrl: null };
     coffee.packages = packages.map((pkg, i) => packageOf(coffee, `${coffee.id}-${i + 1}`, pkg));
     return coffee;
   });
@@ -209,6 +233,16 @@ export function createMockCoffeeApi(scenario: string | null = null): CoffeeApi {
         proposals: [
           {
             provider: 'photo' in input ? 'ai_task' : 'web_page',
+            ...('url' in input
+              ? {
+                  image: {
+                    sourceUrl: productSource,
+                    previewUrl: productThumb,
+                    width: 1800,
+                    height: 2000,
+                  },
+                }
+              : {}),
             fields: {
               name: 'Zkušební etiketa',
               brand: 'Pražírna Vzor',
@@ -245,8 +279,10 @@ export function createMockCoffeeApi(scenario: string | null = null): CoffeeApi {
         if (write.packages)
           coffee.packages = [...coffee.packages, ...stock(coffee, write.packages)];
       }
-      if ((write.action === 'create' || write.action === 'set_image') && write.photo) {
-        coffee.image = { url: write.photo, fullUrl: write.photo };
+      if (write.action === 'create' || write.action === 'set_image') {
+        if (write.photo) coffee.image = { url: write.photo, fullUrl: write.photo, sourceUrl: null };
+        if (write.image_url)
+          coffee.image = { url: productThumb, fullUrl: productFull, sourceUrl: write.image_url };
       }
       if ('package_id' in write) {
         const pkg = coffee.packages.find((p) => p.id === write.package_id);
