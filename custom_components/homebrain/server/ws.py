@@ -12,7 +12,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.util import dt as dt_util
 
 from ..const import DOMAIN
-from . import rules
+from . import cloud, rules
 from .discovery import build_snapshot, glances_entry
 from .glances_api import GlancesApi, base_url, session_fetch
 from .printers import build_printers, printer_history, printer_history_entities
@@ -99,6 +99,8 @@ async def async_snapshot(hass: HomeAssistant, use_api: bool = True) -> dict[str,
     snap["proxmox"] = proxmox
     snap["nas"] = nas
     snap["printers"] = build_printers(hass)
+    # Cached backup facts only: a slow or failing cloud never delays the snapshot.
+    snap["cloud"] = cloud.build_cloud(hass)
     # Compute per-volume forecast from recorder statistics (async).
     if "recorder" in hass.config.components:
         for nas_item in nas.get("items") or []:
@@ -119,7 +121,13 @@ async def async_snapshot(hass: HomeAssistant, use_api: bool = True) -> dict[str,
             for vol in nas_item.get("volumes") or []:
                 vol.pop("_used_entity_id", None)
                 vol["forecast"] = None
-    if proxmox["status"] == "ok" or snap.get("available") or nas.get("items") or snap["printers"]:
+    if (
+        proxmox["status"] == "ok"
+        or snap.get("available")
+        or nas.get("items")
+        or snap["printers"]
+        or snap["cloud"]["items"]
+    ):
         snap["verdict"] = rules.verdict(snap)
     return snap
 
@@ -234,3 +242,4 @@ COMMANDS: Final = (websocket_server_get, websocket_server_history)
 async def async_unload(hass: HomeAssistant) -> None:
     hass.data.get(DOMAIN, {}).pop(API_KEY, None)
     hass.data.get(DOMAIN, {}).pop(RATES_KEY, None)
+    cloud.async_unload(hass)
