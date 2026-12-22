@@ -121,3 +121,95 @@ it('shows lookup facts for confirmation before writing the coffee', async () => 
   fireEvent.click(within(sheet).getByRole('button', { name: 'Uložit kávu' }));
   await waitFor(() => expect(write).toHaveBeenCalledTimes(1));
 });
+
+it('keeps the date format hint under the field while typing', async () => {
+  setup();
+  fireEvent.click((await screen.findAllByRole('button', { name: 'Doplnit datum' }))[0]!);
+  const sheet = await screen.findByRole('dialog');
+  const field = within(sheet).getByLabelText('Minimální trvanlivost');
+  expect(field.getAttribute('placeholder')).toBeNull();
+  fireEvent.change(field, { target: { value: '15.08' } });
+  const hint = sheet.ownerDocument.getElementById(field.getAttribute('aria-describedby')!);
+  expect(hint?.textContent).toBe('Např. 15.08.2027 nebo 08/2027');
+  expect(sheet.contains(hint)).toBe(true);
+});
+
+it('names the edited bag and saves one date to every undated bag as separate writes', async () => {
+  const api = setup();
+  const write = vi.spyOn(api, 'write');
+  const card = (await screen.findByRole('button', { name: 'Výběrové zrno' })).closest('li')!;
+  fireEvent.click(within(card).getByRole('button', { name: 'Doplnit datum' }));
+  const sheet = await screen.findByRole('dialog');
+  expect(within(sheet).getByText('Balení: Otevřené · 250 g')).toBeTruthy();
+  const all = within(sheet).getByLabelText(
+    'Použít pro všechna balení bez data (2)',
+  ) as HTMLInputElement;
+  expect(all.checked).toBe(false);
+  fireEvent.click(all);
+  fireEvent.change(within(sheet).getByLabelText('Minimální trvanlivost'), {
+    target: { value: '08/2027' },
+  });
+  fireEvent.click(within(sheet).getByRole('button', { name: 'Uložit' }));
+  expect(await screen.findByText('Datum uloženo u 2 balení.')).toBeTruthy();
+  expect(write.mock.calls.map(([input]) => input)).toEqual(
+    ['demo-coffee-4-1', 'demo-coffee-4-2'].map((package_id) => ({
+      action: 'update_package',
+      coffee_id: 'demo-coffee-4',
+      package_id,
+      changes: { bestBefore: '2027-08' },
+    })),
+  );
+  expect(new Set(write.mock.calls.map(([, operation]) => operation)).size).toBe(2);
+  expect(within(card).queryByRole('button', { name: 'Doplnit datum' })).toBeNull();
+});
+
+it('reports how many bags were saved after a partial failure and retries only the rest', async () => {
+  const api = setup();
+  const original = api.write.bind(api);
+  const write = vi
+    .spyOn(api, 'write')
+    .mockImplementationOnce(original)
+    .mockRejectedValueOnce({ code: 'PACKAGE_NOT_FOUND' })
+    .mockImplementation(original);
+  const card = (await screen.findByRole('button', { name: 'Výběrové zrno' })).closest('li')!;
+  fireEvent.click(within(card).getByRole('button', { name: 'Doplnit datum' }));
+  const sheet = await screen.findByRole('dialog');
+  fireEvent.click(within(sheet).getByLabelText('Použít pro všechna balení bez data (2)'));
+  fireEvent.change(within(sheet).getByLabelText('Minimální trvanlivost'), {
+    target: { value: '15.08.2027' },
+  });
+  fireEvent.click(within(sheet).getByRole('button', { name: 'Uložit' }));
+  expect(
+    await within(sheet).findByText('Datum je uložené u 1 balení. Zbývá 1, zkuste to znovu.'),
+  ).toBeTruthy();
+  expect(within(sheet).getByText('Balení už v katalogu není.')).toBeTruthy();
+  expect(screen.getByRole('dialog')).toBe(sheet);
+  expect(within(sheet).getByLabelText('Použít pro všechna balení bez data (1)')).toBeTruthy();
+  await waitFor(() =>
+    expect(
+      within(sheet).getByRole('button', { name: 'Uložit' }).getAttribute('disabled'),
+    ).toBeNull(),
+  );
+  fireEvent.click(within(sheet).getByRole('button', { name: 'Uložit' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(write).toHaveBeenCalledTimes(3);
+  expect(write.mock.calls.map(([input]) => 'package_id' in input && input.package_id)).toEqual([
+    'demo-coffee-4-1',
+    'demo-coffee-4-2',
+    'demo-coffee-4-2',
+  ]);
+});
+
+it('shows the scale of the roast level and the reason for the first coffee to drink', async () => {
+  setup();
+  const summary = await screen.findByRole('region', { name: 'Přehled zásoby' });
+  expect(within(summary).getByText('Po datu trvanlivosti od 13.04.2026')).toBeTruthy();
+  expect(screen.getByLabelText('Řadit podle')).toBeTruthy();
+  expect(screen.getAllByText('1 balení bez data')).toHaveLength(1);
+  fireEvent.click(within(summary).getByRole('button', { name: 'Ukázková směs' }));
+  const roast = await screen.findByText('Stupeň pražení');
+  expect(roast.nextElementSibling?.textContent).toBe('3 z 5');
+  const half = document.querySelectorAll('.cf-hero .cf-star')[4]!;
+  expect(half.getAttribute('data-share')).toBe('0.5');
+  expect(half.querySelector('svg')?.getAttribute('width')).toBe('12');
+});

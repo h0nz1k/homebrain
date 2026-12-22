@@ -19,6 +19,7 @@ import {
   kindCount,
   missingDates,
   packageCount,
+  urgentReason,
   type Coffee,
   type CoffeePackage,
   type Filters,
@@ -76,7 +77,7 @@ function FiltersBar({
           />
         </label>
         <label className="cf-sort">
-          <span className="cf-visually-hidden">Řazení</span>
+          Řadit podle
           <select value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
             {Object.entries(SORTS).map(([v, label]) => (
               <option key={v} value={v}>
@@ -89,6 +90,11 @@ function FiltersBar({
           Filtry{count ? ` (${count})` : ''}
         </button>
       </div>
+      {sort === 'urgent' && (
+        <p className="cf-hint">
+          Pořadí: po datu trvanlivosti, brzy vyprší, otevřené, ostatní podle data, bez data.
+        </p>
+      )}
       {expanded && (
         <div className="cf-filters">
           {(
@@ -306,7 +312,15 @@ export function CoffeeView(props: ModuleViewProps) {
   const missing = inStock.reduce((n, coffee) => n + missingDates(coffee).length, 0);
   const first = inStock[0];
   const urgent = first && firstPackage(first, today);
-  const packageOverlay = overlay?.type === 'package' ? overlay : undefined;
+  // The sheet edits the live record: a multi-bag date save can stay open after a partial failure.
+  const packageOverlay =
+    overlay?.type === 'package'
+      ? (() => {
+          const coffee = coffees.find((item) => item.id === overlay.coffee.id) ?? overlay.coffee;
+          const pkg = coffee.packages.find((item) => item.id === overlay.pkg?.id) ?? overlay.pkg;
+          return { ...overlay, coffee, pkg };
+        })()
+      : undefined;
 
   return (
     <section className="cf-page" aria-label="Katalog kávy">
@@ -392,9 +406,12 @@ export function CoffeeView(props: ModuleViewProps) {
             <div className="cf-metric">
               <span>Vypít dřív</span>
               {first && urgent ? (
-                <button type="button" onClick={() => open(first.id)}>
-                  {first.name}
-                </button>
+                <>
+                  <button type="button" onClick={() => open(first.id)}>
+                    {first.name}
+                  </button>
+                  <span>{urgentReason(urgent, today)}</span>
+                </>
               ) : (
                 <strong>Bez zásoby</strong>
               )}

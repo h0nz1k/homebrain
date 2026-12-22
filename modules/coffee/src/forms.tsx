@@ -1,14 +1,18 @@
-import { useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useBackClosable } from '@homebrain/ha-client';
-import { Sheet } from '@homebrain/ui';
+import { Sheet, czPlural } from '@homebrain/ui';
 import { decodeImageFile, normalizeEan, preparePhoto } from '@homebrain/catalogue-media';
 import { errorText, type CoffeeApi, type PackageInput, type Proposal, type Write } from './api.js';
 import {
   FORMS,
+  ROAST_LEVEL_MAX,
   SPECIES,
   displayDate,
   duplicateCoffee,
+  missingDates,
+  packageCount,
+  packageLabel,
   parseDate,
   type Coffee,
   type CoffeeFields,
@@ -77,6 +81,10 @@ const text = (form: FormData, key: string) => String(form.get(key) ?? '').trim()
 const numeric = (form: FormData, key: string) => (text(form, key) ? Number(text(form, key)) : null);
 const dateText = (date: string | null | undefined) => (date ? displayDate(date) : '');
 
+/**
+ * Free-text date input with its accepted format written under the field. The hint is a described-by
+ * text rather than a placeholder, so it stays readable while typing; it does not validate.
+ */
 function DateField({
   field,
   value,
@@ -86,16 +94,22 @@ function DateField({
   value?: string | null;
   autoFocus?: boolean;
 }) {
+  const hint = useId();
   return (
-    <label className={field === 'bestBefore' ? 'cf-best-before' : undefined}>
-      {DATE_FIELDS[field]}
-      <input
-        name={field}
-        defaultValue={dateText(value)}
-        data-autofocus={autoFocus || undefined}
-        placeholder={field === 'bestBefore' ? 'DD.MM.RRRR nebo MM/RRRR' : 'DD.MM.RRRR'}
-      />
-    </label>
+    <div className="cf-field">
+      <label>
+        {DATE_FIELDS[field]}
+        <input
+          name={field}
+          defaultValue={dateText(value)}
+          data-autofocus={autoFocus || undefined}
+          aria-describedby={hint}
+        />
+      </label>
+      <span className="cf-hint" id={hint}>
+        {field === 'bestBefore' ? 'Např. 15.08.2027 nebo 08/2027' : 'Např. 15.08.2027'}
+      </span>
+    </div>
   );
 }
 
@@ -198,7 +212,13 @@ export const PACKAGE_TITLES: Record<PackageFormMode, string> = {
   delete: 'Smazat balení',
 };
 
-/** Edit a single bag or set the identical starting facts for several new bags. */
+/**
+ * Edit a single bag or set the identical starting facts for several new bags.
+ *
+ * In `date` mode the same date can also go to the coffee's other undated bags. That is one write
+ * per bag, each `save` call with its own operation id (no batch command); it stops at the first
+ * failure and reports how many bags were saved, leaving the sheet open for a retry.
+ */
 export function PackageForm({
   mode,
   coffee,
@@ -217,11 +237,54 @@ export function PackageForm({
   onClose: () => void;
 }) {
   const [error, setError] = useState('');
+  const running = useRef(false);
+  const undated = mode === 'date' && pkg ? missingDates(coffee) : [];
+  const others = undated.filter((item) => item.id !== pkg?.id);
+
+  async function saveDates(form: FormData) {
+    if (!pkg || running.current) return;
+    const changes = readDates(form);
+    if (!changes.bestBefore) throw new Error(`${DATE_FIELDS.bestBefore}: zadejte datum.`);
+    const targets = (form.has('allUndated') ? [pkg, ...others] : [pkg]).filter(
+      (item) => item.bestBefore !== changes.bestBefore,
+    );
+    const message =
+      targets.length > 1 ? `Datum uloženo u ${packageCount(targets.length)}.` : 'Datum uloženo.';
+    running.current = true;
+    let saved = 0;
+    try {
+      for (const target of targets) {
+        const input: Write = {
+          action: 'update_package',
+          coffee_id: coffee.id,
+          package_id: target.id,
+          changes,
+        };
+        if (!(await save(input, message))) break;
+        saved += 1;
+      }
+    } finally {
+      running.current = false;
+    }
+    if (saved === targets.length) onClose();
+    else if (targets.length > 1) {
+      const left = targets.length - saved;
+      setError(
+        `Datum je uložené u ${packageCount(saved)}. ${czPlural(left, 'Zbývá', 'Zbývají', 'Zbývá')} ${left}, zkuste to znovu.`,
+      );
+    }
+  }
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     let input: Write;
     try {
       const form = new FormData(event.currentTarget);
+      if (mode === 'date') {
+        setError('');
+        await saveDates(form);
+        return;
+      }
       if (mode === 'add') {
         input = { action: 'add_packages', coffee_id: coffee.id, packages: readPackage(form) };
       } else {
@@ -233,10 +296,7 @@ export function PackageForm({
           const date = readDates(form)[field] ?? today;
           input = { ...id, action: mode === 'open' ? 'open_package' : 'finish_package', date };
         } else {
-          const changes =
-            mode === 'date'
-              ? readDates(form)
-              : { ...readPackage(form), weightG: numeric(form, 'weightG') };
+          const changes = { ...readPackage(form), weightG: numeric(form, 'weightG') };
           input = { ...id, action: 'update_package', changes };
         }
       }
@@ -245,16 +305,23 @@ export function PackageForm({
       return;
     }
     setError('');
-    if (await save(input, mode === 'date' ? 'Datum uloženo.' : undefined)) onClose();
+    if (await save(input)) onClose();
   }
 
   return (
     <form className="cf-form" onSubmit={(event) => void submit(event)}>
       <p className="cf-muted">{coffee.name}</p>
+      {mode === 'date' && pkg && <p>Balení: {packageLabel(pkg)}</p>}
       <fieldset disabled={busy}>
         {mode === 'add' && <PackageInputs weight={coffee.defaultWeightG} shared />}
         {mode === 'edit' && pkg && <PackageInputs pkg={pkg} />}
         {mode === 'date' && <DateField field="bestBefore" value={pkg?.bestBefore} autoFocus />}
+        {others.length > 0 && (
+          <label className="cf-check">
+            <input type="checkbox" name="allUndated" />
+            Použít pro všechna balení bez data ({undated.length})
+          </label>
+        )}
         {mode === 'open' && <DateField field="openedOn" value={today} />}
         {mode === 'finish' && <DateField field="finishedOn" value={today} />}
         {mode === 'delete' && <p>Balení se odebere z katalogu. Záznam zůstane v historii.</p>}
@@ -364,12 +431,12 @@ function CoffeeInputs({ draft, patch }: { draft: Draft; patch: (next: Draft) => 
             />
           </label>
           <label>
-            Stupeň pražení (1–5)
+            Stupeň pražení (1–{ROAST_LEVEL_MAX})
             <input
               name="roastLevel"
               type="number"
               min="1"
-              max="5"
+              max={ROAST_LEVEL_MAX}
               defaultValue={draft.roastLevel ?? ''}
             />
           </label>
@@ -394,6 +461,7 @@ function proposalLabel(field: string, value: string | number | boolean): ReactNo
   if (field === 'form') return FORMS[value as keyof typeof FORMS];
   if (field === 'species') return SPECIES[value as keyof typeof SPECIES];
   if (field === 'bestBefore' || field === 'roastedOn') return displayDate(String(value));
+  if (field === 'roastLevel') return `${value} z ${ROAST_LEVEL_MAX}`;
   return String(value);
 }
 

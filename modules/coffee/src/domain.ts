@@ -2,6 +2,7 @@ import { czPlural } from '@homebrain/ui';
 
 export const EXPIRY_SOON_DAYS = 60;
 export const OPENED_HINT_DAYS = 30;
+export const ROAST_LEVEL_MAX = 5;
 const DAY_MS = 86_400_000;
 
 export const FORMS = {
@@ -15,7 +16,7 @@ export const SPECIES = { arabica: 'Arabika', robusta: 'Robusta', blend: 'Směs' 
 export const STATES = { sealed: 'Zavřené', opened: 'Otevřené', finished: 'Dopité' } as const;
 export const EXPIRY = {
   expired: 'Po datu trvanlivosti',
-  soon: 'Blíží se',
+  soon: 'Brzy vyprší',
   ok: 'V trvanlivosti',
   unknown: 'Datum chybí',
 } as const;
@@ -144,7 +145,9 @@ export function expiryStatus(pkg: CoffeePackage, today: string): Expiry | null {
 /** Give a mild freshness hint starting on day 31. */
 export function openedHint(pkg: CoffeePackage, today: string): string | null {
   const days = pkg.state === 'opened' && pkg.openedOn ? daysBetween(pkg.openedOn, today) : 0;
-  return days > OPENED_HINT_DAYS ? `Otevřená ${days}\u00a0dní` : null;
+  return days > OPENED_HINT_DAYS
+    ? `Otevřeno ${days}\u00a0${czPlural(days, 'den', 'dny', 'dní')}`
+    : null;
 }
 
 function urgency(pkg: CoffeePackage | undefined, today: string): [number, string] {
@@ -178,6 +181,48 @@ export function firstPackage(coffee: Coffee, today: string): CoffeePackage | und
 /** Find unfinished bags whose date can be entered later. */
 export function missingDates(coffee: Coffee): CoffeePackage[] {
   return coffee.packages.filter((pkg) => pkg.state !== 'finished' && pkg.bestBefore === null);
+}
+
+/** Count undated bags for the card only when other unfinished bags of the coffee have a date. */
+export function missingDateNote(coffee: Coffee): string | null {
+  const missing = missingDates(coffee).length;
+  const unfinished = coffee.packages.filter((pkg) => pkg.state !== 'finished').length;
+  return missing > 0 && missing < unfinished ? `${packageCount(missing)} bez data` : null;
+}
+
+/** Stock line agreeing with the neuter „balení“; a state without bags is left out. */
+export function stockLabel(coffee: Coffee): string {
+  const count = (state: CoffeePackage['state']) =>
+    coffee.packages.filter((pkg) => pkg.state === state).length;
+  const sealed = count('sealed');
+  const opened = count('opened');
+  const parts = [
+    sealed && `${sealed}\u00a0${czPlural(sealed, 'zavřené', 'zavřená', 'zavřených')}`,
+    opened && `${opened}\u00a0${czPlural(opened, 'otevřené', 'otevřená', 'otevřených')}`,
+  ].filter(Boolean);
+  return parts.join(' · ') || 'Bez zásoby';
+}
+
+/** Name one physical bag by the facts on record: state, weight and purchase date when known. */
+export function packageLabel(pkg: CoffeePackage): string {
+  return [
+    STATES[pkg.state],
+    pkg.weightG !== null && `${number(pkg.weightG)}\u00a0g`,
+    pkg.purchasedOn && `nakoupeno ${displayDate(pkg.purchasedOn)}`,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+/** Say why a bag leads „Vypít dřív“; mirrors the ranks in `urgency`, states only recorded dates. */
+export function urgentReason(pkg: CoffeePackage, today: string): string {
+  const status = expiryStatus(pkg, today);
+  if (status === 'expired') return `Po datu trvanlivosti od ${displayDate(pkg.bestBefore)}`;
+  if (status === 'soon') return `Minimální trvanlivost do ${displayDate(pkg.bestBefore)}`;
+  if (pkg.state === 'opened')
+    return pkg.openedOn ? `Otevřeno ${displayDate(pkg.openedOn)}` : 'Otevřené balení';
+  if (status === 'ok') return `Minimální trvanlivost do ${displayDate(pkg.bestBefore)}`;
+  return EXPIRY.unknown;
 }
 
 const fold = (value: string | null) =>

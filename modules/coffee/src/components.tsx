@@ -4,16 +4,19 @@ import { EVENT_LABELS, errorText, type CoffeeEvent, type DetailData, type Write 
 import {
   EXPIRY,
   FORMS,
+  ROAST_LEVEL_MAX,
   SPECIES,
   STATES,
   displayDate,
   expiryStatus,
   firstPackage,
+  missingDateNote,
   missingDates,
   money,
   number,
   openedHint,
   pricePer100,
+  stockLabel,
   type Coffee,
   type CoffeePackage,
   type Expiry,
@@ -33,14 +36,30 @@ export function ExpiryTag({ status }: { status: Expiry }) {
   );
 }
 
-/** Show the shared rating as stars and an accessible numeric value. */
+const STAR = 'M12 2.6l2.9 6 6.5.9-4.7 4.6 1.1 6.5-5.8-3.1-5.8 3.1 1.1-6.5-4.7-4.6 6.5-.9z';
+
+/**
+ * Show the shared rating as stars and an accessible numeric value. Each star is an outline with
+ * its filled share clipped by a nested viewport, so a half star is half filled at any zoom or font.
+ */
 export function Rating({ value }: { value: number | null }) {
   if (value === null) return <span className="cf-muted">Bez hodnocení</span>;
   return (
     <span className="cf-rating" aria-label={`Hodnocení ${number(value)} z 5`}>
       <span className="cf-stars" aria-hidden="true">
-        ★★★★★
-        <span style={{ width: `${value * 20}%` }}>★★★★★</span>
+        {Array.from({ length: 5 }, (_, index) => {
+          const share = Math.min(1, Math.max(0, value - index));
+          return (
+            <svg key={index} className="cf-star" viewBox="0 0 24 24" data-share={share}>
+              <path d={STAR} />
+              {share > 0 && (
+                <svg width={24 * share} height="24" viewBox={`0 0 ${24 * share} 24`}>
+                  <path d={STAR} />
+                </svg>
+              )}
+            </svg>
+          );
+        })}
       </span>
       <span aria-hidden="true">{number(value)}</span>
     </span>
@@ -104,11 +123,10 @@ export function CoffeeCard({
   onPackage: OpenPackage;
   save: Save;
 }) {
-  const sealed = coffee.packages.filter((p) => p.state === 'sealed').length;
-  const opened = coffee.packages.filter((p) => p.state === 'opened').length;
   const first = firstPackage(coffee, today);
   const expiry = first && expiryStatus(first, today);
   const missing = missingDates(coffee)[0];
+  const missingNote = missingDateNote(coffee);
   return (
     <li className="cf-card">
       <button className="cf-card-main" type="button" onClick={onOpen} aria-label={coffee.name}>
@@ -117,10 +135,9 @@ export function CoffeeCard({
           <strong className="cf-name">{coffee.name}</strong>
           <span className="cf-muted">{coffee.brand ?? UNKNOWN}</span>
           <Rating value={coffee.rating} />
-          <span className="cf-stock">
-            {sealed || opened ? `${sealed}\u00a0zavřené · ${opened}\u00a0otevřené` : 'Bez zásoby'}
-          </span>
+          <span className="cf-stock">{stockLabel(coffee)}</span>
           {expiry && <ExpiryTag status={expiry} />}
+          {missingNote && <span className="cf-muted">{missingNote}</span>}
         </span>
       </button>
       {writable && (
@@ -392,7 +409,10 @@ export function CoffeeDetail({
     ['Země původu', coffee.originCountry],
     ['Oblast', coffee.originRegion],
     ['Zpracování', coffee.process],
-    ['Stupeň pražení', coffee.roastLevel],
+    [
+      'Stupeň pražení',
+      coffee.roastLevel === null ? null : `${coffee.roastLevel} z ${ROAST_LEVEL_MAX}`,
+    ],
     ['Druh zrn', coffee.species && SPECIES[coffee.species]],
     [
       'Podíl arabiky',

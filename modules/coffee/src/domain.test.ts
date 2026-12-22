@@ -9,11 +9,16 @@ import {
   expiryStatus,
   firstPackage,
   kindCount,
+  missingDateNote,
   missingDates,
   openedHint,
   packageCount,
+  packageLabel,
   parseDate,
   pricePer100,
+  stockLabel,
+  urgentReason,
+  type Coffee,
 } from './domain.js';
 import { createMockCoffeeApi, MOCK_TODAY } from './mock.js';
 
@@ -43,7 +48,7 @@ describe('coffee calendar and inventory', () => {
     expect(expiryStatus({ ...pkg, state: 'finished' }, '2026-05-01')).toBeNull();
     const opened = { ...pkg, state: 'opened' as const, openedOn: '2026-03-15' };
     expect(openedHint(opened, '2026-04-14')).toBeNull();
-    expect(openedHint(opened, '2026-04-15')).toBe('Otevřená 31\u00a0dní');
+    expect(openedHint(opened, '2026-04-15')).toBe('Otevřeno 31\u00a0dní');
   });
 
   it('orders by the earliest unfinished bag and composes catalogue filters', async () => {
@@ -93,5 +98,69 @@ describe('coffee calendar and inventory', () => {
       '5\u00a0balení',
     ]);
     expect([1, 2, 5].map(kindCount)).toEqual(['1\u00a0druh', '2\u00a0druhy', '5\u00a0druhů']);
+  });
+
+  it('agrees the stock line with „balení“ and leaves out empty states', async () => {
+    const { coffees } = await createMockCoffeeApi().list();
+    const base = coffees[0]!;
+    const bags = (sealed: number, opened: number): Coffee => ({
+      ...base,
+      packages: [
+        ...Array.from({ length: sealed }, () => ({
+          ...base.packages[0]!,
+          state: 'sealed' as const,
+        })),
+        ...Array.from({ length: opened }, () => ({
+          ...base.packages[0]!,
+          state: 'opened' as const,
+        })),
+        { ...base.packages[0]!, state: 'finished' as const },
+      ],
+    });
+    expect([1, 2, 5].map((n) => stockLabel(bags(n, 0)))).toEqual([
+      '1\u00a0zavřené',
+      '2\u00a0zavřená',
+      '5\u00a0zavřených',
+    ]);
+    expect([1, 2, 5].map((n) => stockLabel(bags(0, n)))).toEqual([
+      '1\u00a0otevřené',
+      '2\u00a0otevřená',
+      '5\u00a0otevřených',
+    ]);
+    expect(stockLabel(bags(2, 1))).toBe('2\u00a0zavřená · 1\u00a0otevřené');
+    expect(stockLabel(bags(0, 0))).toBe('Bez zásoby');
+  });
+
+  it('counts undated bags on the card only when some unfinished bags have a date', async () => {
+    const { coffees } = await createMockCoffeeApi().list();
+    expect(missingDateNote(coffees[0]!)).toBe('1\u00a0balení bez data');
+    // All unfinished bags undated: the „Datum chybí“ tag already says it.
+    expect(missingDates(coffees[3]!)).toHaveLength(2);
+    expect(missingDateNote(coffees[3]!)).toBeNull();
+    expect(missingDateNote(coffees[1]!)).toBeNull();
+    const finishedUndated: Coffee = {
+      ...coffees[1]!,
+      packages: [
+        coffees[1]!.packages[0]!,
+        { ...coffees[1]!.packages[0]!, state: 'finished', bestBefore: null },
+      ],
+    };
+    expect(missingDateNote(finishedUndated)).toBeNull();
+  });
+
+  it('names a bag and the reason it should be drunk first from recorded facts only', async () => {
+    const { coffees } = await createMockCoffeeApi().list();
+    const [expired, , opened] = coffees[0]!.packages;
+    expect(packageLabel(expired!)).toBe('Zavřené · 250\u00a0g · nakoupeno 21.01.2026');
+    expect(packageLabel({ ...opened!, weightG: null })).toBe('Otevřené');
+    expect(urgentReason(expired!, MOCK_TODAY)).toBe('Po datu trvanlivosti od 13.04.2026');
+    expect(urgentReason(coffees[2]!.packages[0]!, MOCK_TODAY)).toBe(
+      'Minimální trvanlivost do 05/2026',
+    );
+    expect(urgentReason(opened!, MOCK_TODAY)).toBe('Otevřeno 11.03.2026');
+    expect(urgentReason(coffees[4]!.packages[0]!, MOCK_TODAY)).toBe(
+      'Minimální trvanlivost do 28.08.2026',
+    );
+    expect(urgentReason(coffees[5]!.packages[0]!, MOCK_TODAY)).toBe('Datum chybí');
   });
 });
