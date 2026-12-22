@@ -283,7 +283,7 @@ it.each([
   'shows recorded taste values on the card and in the detail for %s',
   async (name, labels, count, source) => {
     setup();
-    const opener = (await screen.findAllByRole('button', { name, exact: true })).find((button) =>
+    const opener = (await screen.findAllByRole('button', { name })).find((button) =>
       button.matches('.cf-card-main'),
     )!;
     const line = opener.querySelector('.cf-card-taste');
@@ -314,17 +314,15 @@ it('saves an untouched profile as null and clears an existing value', async () =
       tasteSource: null,
     }),
   );
-  fireEvent.click(
-    (await screen.findAllByRole('button', { name: 'Ranní vzorek', exact: true })).at(-1)!,
-  );
+  fireEvent.click((await screen.findAllByRole('button', { name: 'Ranní vzorek' })).at(-1)!);
   fireEvent.click(await screen.findByRole('button', { name: 'Doplnit profil' }));
   fireEvent.change(screen.getByLabelText('Intenzita'), { target: { value: '2.5' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Uložit', exact: true }));
+  fireEvent.click(screen.getByRole('button', { name: 'Uložit' }));
   await waitFor(async () => expect((await api.list()).coffees[0]?.intensity).toBe(2.5));
   fireEvent.click(await screen.findByRole('button', { name: 'Upravit kávu' }));
   expect((screen.getByLabelText('Intenzita') as HTMLSelectElement).value).toBe('2.5');
   fireEvent.change(screen.getByLabelText('Intenzita'), { target: { value: '' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Uložit', exact: true }));
+  fireEvent.click(screen.getByRole('button', { name: 'Uložit' }));
   await waitFor(async () => expect((await api.list()).coffees[0]?.intensity).toBeNull());
 });
 
@@ -332,8 +330,8 @@ it('displays the product thumbnail on the card and the full photo in the detail 
   const api = setup();
   const { coffees } = await api.list();
   const coffee = coffees[0]!;
-  const opener = (await screen.findAllByRole('button', { name: coffee.name, exact: true })).find(
-    (button) => button.matches('.cf-card-main'),
+  const opener = (await screen.findAllByRole('button', { name: coffee.name })).find((button) =>
+    button.matches('.cf-card-main'),
   )!;
   expect(opener.querySelectorAll('img')).toHaveLength(1);
   expect(opener.querySelector('[data-product] img')?.getAttribute('src')).toBe(coffee.image?.url);
@@ -347,7 +345,7 @@ it.each([false, true])('saves the proposed photo only if confirmed (%s)', async 
   const api = setup('empty');
   const write = vi.spyOn(api, 'write');
   fireEvent.click(await screen.findByRole('button', { name: 'Přidat kávu' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Odkaz', exact: true }));
+  fireEvent.click(screen.getByRole('button', { name: 'Odkaz' }));
   fireEvent.change(screen.getByRole('textbox', { name: /odkaz/i }), {
     target: { value: 'https://example.org/product' },
   });
