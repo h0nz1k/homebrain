@@ -14,6 +14,10 @@ vacuum services on the robot's OWN bound entities only, waits until HA reports e
 value (short timeout, avoids starting with the old suction/water), then starts:
 ``vacuum.send_command app_segment_clean [{segments, repeat}]`` for rooms, else
 ``vacuum.start``. Options a model does not expose are skipped and reported back.
+
+Mode ``vac_then_mop`` („Vysát, potom vytřít“, #272) is ``vac_and_mop`` on the select plus the
+vendor sequence command (type 1) sent right before the start; on robots that support it, every
+other run sends type 0 first, because the robot keeps the setting (see :mod:`.sequence`).
 """
 
 from __future__ import annotations
@@ -31,6 +35,13 @@ from homeassistant.helpers.storage import Store
 from ..const import DOMAIN
 from .config import ROBOT_SLOTS, clean_text
 from .models import DEEP_ROUTES, MAX_PASSES_ABSOLUTE, max_passes_for_model, model_for_vacuum
+from .sequence import (
+    SEQ_TOGETHER,
+    SEQ_VAC_THEN_MOP,
+    SEQUENCE_COMMAND,
+    sequence_codes,
+    vac_then_mop_supported,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -44,9 +55,17 @@ VERIFY_TIMEOUT: Final = 6.0
 VERIFY_STEP: Final = 0.25
 SETTLE_TIMEOUT: Final = 4.0
 
-MODES: Final = ("vacuum", "mop", "both")
-# Roborock ``select.*_cleaning_mode`` options per HomeBrain mode.
-MODE_OPTION: Final = {"vacuum": "vacuum", "mop": "mop", "both": "vac_and_mop"}
+MODES: Final = ("vacuum", "mop", "both", "vac_then_mop")
+VAC_THEN_MOP: Final = "vac_then_mop"
+# Roborock ``select.*_cleaning_mode`` options per HomeBrain mode. ``both`` stays before
+# ``vac_then_mop``: a robot reporting ``vac_and_mop`` reads back as ``both`` (the sequence
+# setting cannot be read from the robot).
+MODE_OPTION: Final = {
+    "vacuum": "vacuum",
+    "mop": "mop",
+    "both": "vac_and_mop",
+    VAC_THEN_MOP: "vac_and_mop",
+}
 # Never applied from a preset: app-only modes the integration cannot configure, and
 # „suction off“ / „no water“ (vacuum-only and mop-only are chosen through the mode).
 BLOCKED_OPTIONS: Final = frozenset({"custom", "custom_water_flow", "off"})
@@ -54,6 +73,8 @@ SETTING_KEYS: Final = ("mode", "fan", "water", "route", "passes")
 _OPTION_RE: Final = re.compile(r"^[a-z0-9_]{1,32}$")
 
 # Every service the start command may call; targets are the slot's bound entities only.
+# ``vacuum.send_command`` only with these vendor commands (room clean, clean sequence).
+ALLOWED_COMMANDS: Final = frozenset({"app_segment_clean", SEQUENCE_COMMAND})
 ALLOWED_SERVICES: Final = frozenset(
     {
         ("select", "select_option"),
@@ -74,6 +95,20 @@ class PresetError(Exception):
 
 MAX_PLUS: Final = "max_plus"
 DEEP_PLUS: Final = "deep_plus"
+
+
+def mode_combined(mode: str | None) -> bool:
+    """Vacuum AND mop in one run (together or one after the other): the rules of ``both``
+    (no Max+, deep routes fall back to standard, suction and water both apply)."""
+    return mode in ("both", VAC_THEN_MOP)
+
+
+def mode_mops(mode: str | None) -> bool:
+    return mode == "mop" or mode_combined(mode)
+
+
+def mode_vacuums(mode: str | None) -> bool:
+    return mode == "vacuum" or mode_combined(mode)
 
 
 def check_max_plus(settings: Mapping[str, Any] | None) -> None:
@@ -342,10 +377,10 @@ def build_plan(
                 }
             )
     # Water and mop route only matter when the run mops (unknown current mode = apply).
-    if run_mode in ("mop", "both", None):
+    if run_mode is None or mode_mops(run_mode):
         select_step("water", "mop_intensity", settings.get("water"))
         route = settings.get("route")
-        if route in DEEP_ROUTES and run_mode == "both":
+        if route in DEEP_ROUTES and mode_combined(run_mode):
             skipped.append(route)
             route = "standard"
         select_step("route", "mop_mode", route)
@@ -394,6 +429,10 @@ def check_allowlist(steps: list[dict[str, Any]], bindings: Mapping[str, str], sl
         service = (step["domain"], step["service"])
         if service not in ALLOWED_SERVICES or step["entity_id"] not in own:
             raise PresetError("not_allowed", f"{step['domain']}.{step['service']} not allowed")
+        if service == ("vacuum", "send_command") and (
+            step.get("data", {}).get("command") not in ALLOWED_COMMANDS
+        ):
+            raise PresetError("not_allowed", "vacuum.send_command: command not allowed")
 
 
 def _reached(hass: HomeAssistant, verify: tuple[str, str | None, Any]) -> bool:
@@ -413,7 +452,7 @@ def _resolved_fan(settings: Mapping[str, Any], run_mode: str | None) -> str | No
 
 def _resolved_route(settings: Mapping[str, Any], run_mode: str | None) -> str | None:
     route = settings.get("route")
-    if route in DEEP_ROUTES and run_mode == "both":
+    if route in DEEP_ROUTES and mode_combined(run_mode):
         return "standard"
     return route if isinstance(route, str) else None
 
@@ -469,12 +508,12 @@ def _settings_mismatch(
         if actual_mode and actual_mode not in ("unknown",) and actual_mode != expected_mode:
             return True
     fan = _resolved_fan(settings, intended_mode)
-    if fan and intended_mode in ("vacuum", "both") and "fan" not in skipped:
+    if fan and mode_vacuums(intended_mode) and "fan" not in skipped:
         vac_state = hass.states.get(vacuum) if vacuum else None
         actual_fan = vac_state.attributes.get("fan_speed") if vac_state else None
         if actual_fan and actual_fan != fan and not (actual_fan == "off" and fan == "off"):
             return True
-    if intended_mode in ("mop", "both", None):
+    if mode_mops(intended_mode):
         water = settings.get("water")
         if water and "water" not in skipped:
             actual_water = _actual_select(hass, bindings.get(f"robot{slot}_mop_intensity"))
@@ -566,6 +605,113 @@ async def _settle_after_apply(
     )
 
 
+def _sequence_names(
+    hass: HomeAssistant,
+    bindings: Mapping[str, str],
+    slot: int,
+    settings: Mapping[str, Any],
+    skipped: list[str],
+) -> tuple[str | None, str | None, str | None]:
+    """Fan / water / route option names this run applies (``None`` = robot keeps its value)."""
+    run_mode = _intended_run_mode(
+        settings, skipped, hass.states.get, bindings.get(f"robot{slot}_cleaning_mode")
+    )
+    vacuums = run_mode is None or mode_vacuums(run_mode)
+    mops = run_mode is None or mode_mops(run_mode)
+    fan = _resolved_fan(settings, run_mode) if vacuums and "fan" not in skipped else None
+    water = settings.get("water") if mops and "water" not in skipped else None
+    route = _resolved_route(settings, run_mode) if mops and "route" not in skipped else None
+    return fan, (water if isinstance(water, str) else None), route
+
+
+def _sequence_step(
+    hass: HomeAssistant,
+    bindings: Mapping[str, str],
+    slot: int,
+    settings: Mapping[str, Any],
+    skipped: list[str],
+    start_steps: list[dict[str, Any]],
+) -> dict[str, Any] | None:
+    """``app_set_clean_sequence_type`` for this run (type 1 = vacuum, then mop; else type 0).
+
+    ``None`` when a code cannot be determined; a sequential run then must not start.
+    """
+    vacuum = bindings[f"robot{slot}_vacuum"]
+    codes = sequence_codes(hass, vacuum, *_sequence_names(hass, bindings, slot, settings, skipped))
+    if codes is None:
+        return None
+    if settings.get("mode") == VAC_THEN_MOP:
+        start = start_steps[0] if start_steps else None
+        params_list = start["data"].get("params") if start else None
+        repeat = params_list[0]["repeat"] if params_list else 1
+        params: dict[str, Any] = {
+            "type": SEQ_VAC_THEN_MOP,
+            "water_box_mode": codes["water_box_mode"],
+            "mop_mode": codes["mop_mode"],
+            "fan_power": codes["fan_power"],
+            "repeat": repeat,
+        }
+    else:
+        params = {
+            "type": SEQ_TOGETHER,
+            "water_box_mode": codes["water_box_mode"],
+            "mop_mode": codes["mop_mode"],
+            "fan_power": codes["fan_power"],
+        }
+    return {
+        "domain": "vacuum",
+        "service": "send_command",
+        "entity_id": vacuum,
+        "data": {"command": SEQUENCE_COMMAND, "params": params},
+        "field": "sequence",
+        "verify": None,
+    }
+
+
+async def _apply_sequence(
+    hass: HomeAssistant,
+    bindings: Mapping[str, str],
+    slot: int,
+    settings: Mapping[str, Any],
+    skipped: list[str],
+    start_steps: list[dict[str, Any]],
+    applied: list[str],
+    unconfirmed: list[str],
+) -> None:
+    """Send the sequence type right before the start (capable robots only).
+
+    Sequential run: undeterminable codes or a failed command raise :class:`PresetError`
+    (no start). Any other run: the reset is best effort – the start goes on and ``sequence``
+    is reported as unconfirmed. The robot never confirms the setting, so a sequential run
+    always reports ``sequence`` as unconfirmed too.
+    """
+    sequential = settings.get("mode") == VAC_THEN_MOP
+    step = _sequence_step(hass, bindings, slot, settings, skipped, start_steps)
+    if step is None:
+        if sequential:
+            raise PresetError("sequence_codes", "Cleaning codes for vacuum-then-mop are unknown")
+        unconfirmed.append("sequence")
+        return
+    check_allowlist([step], bindings, slot)
+    try:
+        await hass.services.async_call(
+            step["domain"],
+            step["service"],
+            step["data"],
+            target={"entity_id": step["entity_id"]},
+            blocking=True,
+        )
+    except Exception as err:
+        if sequential:
+            raise PresetError("sequence_failed", "Robot did not accept vacuum-then-mop") from err
+        _LOGGER.debug("Clean sequence reset failed: %s", type(err).__name__)
+        unconfirmed.append("sequence")
+        return
+    applied.append("sequence")
+    if sequential:
+        unconfirmed.append("sequence")
+
+
 async def async_apply_and_start(
     hass: HomeAssistant,
     bindings: Mapping[str, str],
@@ -592,11 +738,18 @@ async def async_apply_and_start(
         bindings, slot, hass.states.get, settings, rooms, max_passes=pass_cap
     )
     check_allowlist(steps, bindings, slot)
+    setting_steps = [s for s in steps if s["field"] != "start"]
+    start_steps = [s for s in steps if s["field"] == "start"]
+    capable = vac_then_mop_supported(hass, vacuum)
+    if settings.get("mode") == VAC_THEN_MOP:
+        if not capable or "mode" in skipped:
+            raise PresetError("vac_then_mop_unsupported", "Robot cannot vacuum, then mop")
+        # Fail before touching the robot when a code is already unknown (rechecked later).
+        if _sequence_step(hass, bindings, slot, settings, skipped, start_steps) is None:
+            raise PresetError("sequence_codes", "Cleaning codes for vacuum-then-mop are unknown")
     verify_limit = VERIFY_TIMEOUT if verify_timeout is None else verify_timeout
     applied: list[str] = []
     unconfirmed: list[str] = []
-    setting_steps = [s for s in steps if s["field"] != "start"]
-    start_steps = [s for s in steps if s["field"] == "start"]
     await _apply_steps(hass, setting_steps, verify_limit, applied, unconfirmed)
     if await _settle_after_apply(
         hass,
@@ -616,6 +769,11 @@ async def async_apply_and_start(
             "unconfirmed": unconfirmed,
             "mode_flipped": True,
         }
+    # Last command before the start: nothing sent in between may reset the sequence type.
+    if capable:
+        await _apply_sequence(
+            hass, bindings, slot, settings, skipped, start_steps, applied, unconfirmed
+        )
     await _apply_steps(hass, start_steps, verify_limit, applied, unconfirmed)
     return {"started": True, "applied": applied, "skipped": skipped, "unconfirmed": unconfirmed}
 

@@ -11,7 +11,7 @@ test('výchozí nastavení se použije při úklidu místností bez předvolby',
   await page.goto('/homebrain-roboti');
   await page.getByTestId('robots-defaults-edit').click();
   const editor = page.getByTestId('robots-preset-editor');
-  await editor.getByRole('radio', { name: 'Vysát' }).click();
+  await editor.getByRole('radio', { name: 'Vysát', exact: true }).click();
   await editor.getByRole('radio', { name: 'Tiché' }).click();
   await page.getByTestId('robots-preset-save').click();
   await expect(editor).toHaveCount(0);
@@ -31,10 +31,12 @@ test('výchozí nastavení se použije při úklidu místností bez předvolby',
     'select.select_option',
     'vacuum.set_fan_speed',
     'vacuum.send_command',
+    'vacuum.send_command',
   ]);
   expect(sent[0]!.service_data).toEqual({ option: 'vacuum' });
   expect(sent[1]!.service_data).toEqual({ fan_speed: 'quiet' });
-  expect(sent[2]!.service_data).toEqual({
+  expect(sent[2]!.service_data).toMatchObject({ params: { type: 0 } });
+  expect(sent[3]!.service_data).toEqual({
     command: 'app_segment_clean',
     params: [{ segments: [2], repeat: 1 }],
   });
@@ -158,7 +160,7 @@ test('Max+ jen při samotném vysávání', async ({ page }) => {
   await page.getByTestId('robots-defaults-edit').click();
   const editor = page.getByTestId('robots-preset-editor');
   await expect(editor.getByRole('radio', { name: 'Max+' })).toHaveCount(0);
-  await editor.getByRole('radio', { name: 'Vysát' }).click();
+  await editor.getByRole('radio', { name: 'Vysát', exact: true }).click();
   await editor.getByRole('radio', { name: 'Max+' }).click();
   await editor.getByRole('radio', { name: 'Obojí' }).click();
   await expect(page.getByTestId('robots-maxplus-hint')).toHaveText(
@@ -166,4 +168,36 @@ test('Max+ jen při samotném vysávání', async ({ page }) => {
   );
   await expect(editor.getByRole('radio', { name: 'Max', exact: true })).toBeChecked();
   await expect(editor.getByRole('radio', { name: 'Max+' })).toHaveCount(0);
+});
+
+test('Vysát, potom vytřít: předvolba s nápovědou, sekvence těsně před startem', async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  await page.goto('/homebrain-roboti');
+  await page.getByTestId('robots-preset-add').click();
+  const editor = page.getByTestId('robots-preset-editor');
+  await page.getByTestId('robots-preset-name').fill('Postupně');
+  await editor.getByRole('radio', { name: 'Vysát, potom vytřít' }).click();
+  await expect(editor.getByTestId('robots-mode-help')).toHaveText(
+    'Nejdřív vysaje všechny vybrané místnosti, pak je vytře.',
+  );
+  // Same rules as „Obojí“: water is offered, Max+ is not.
+  await expect(editor.getByRole('radiogroup', { name: 'Voda' })).toBeVisible();
+  await expect(editor.getByRole('radio', { name: 'Max+' })).toHaveCount(0);
+  await page.getByTestId('robots-preset-room-2').click();
+  await page.getByTestId('robots-preset-save').click();
+  await expect(editor).toHaveCount(0);
+  await page
+    .getByTestId('robots-presets')
+    .getByRole('button', { name: 'Spustit předvolbu Postupně' })
+    .click();
+  await expect.poll(async () => (await calls(page)).length, { timeout: 12_000 }).toBeGreaterThan(0);
+  const sent = await calls(page);
+  expect(sent.at(-2)!.service_data).toMatchObject({
+    command: 'app_set_clean_sequence_type',
+    params: { type: 1 },
+  });
+  expect(sent.at(-1)!.service_data).toMatchObject({ command: 'app_segment_clean' });
+  await expect(page.getByText('Robot přepnutí režimu nepotvrzuje.').first()).toBeVisible();
 });

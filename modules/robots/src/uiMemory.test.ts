@@ -45,6 +45,14 @@ describe('robots UI memory', () => {
     });
   });
 
+  it('keeps „Vysát, potom vytřít“ only for a capable robot', () => {
+    expect(validateSlotMemory({ mode: 'vac_then_mop' }, caps, [])).toEqual({
+      mode: 'vac_then_mop',
+    });
+    const plain = robotCapabilities({ ...robot, vacThenMop: false });
+    expect(validateSlotMemory({ mode: 'vac_then_mop' }, plain, [])).toBeNull();
+  });
+
   it('merges per-slot patches and round-trips through localStorage', () => {
     let store = mergeSlotMemory(EMPTY_UI_STORE, 1, { advanced: true, passes: 2 });
     store = mergeSlotMemory(store, 2, { mode: 'vacuum' });

@@ -39,6 +39,8 @@ export interface RobotMeta {
   /** HA device model (e.g. ``roborock.vacuum.a144``). */
   model?: string | null;
   max_passes?: number;
+  /** Robot reports the „vacuum, then mop“ feature (HA Roborock device features; #272). */
+  vac_then_mop?: boolean;
 }
 
 export interface TankInfo {
@@ -86,6 +88,8 @@ export interface RobotModel {
   mapStamp: string | null;
   /** Max cleaning passes per room for this model. */
   maxPasses: number;
+  /** „Vysát, potom vytřít“ supported (backend capability; older backends → false). */
+  vacThenMop: boolean;
   model: string | null;
   /** Newest `last_updated` of the robot's live state entities (data age). */
   updatedAt: string | null;
@@ -266,6 +270,7 @@ export function buildRobot(
     mapImage: imageUrl(get(b('map_image'))),
     mapStamp: text(get(b('map_image'))),
     maxPasses,
+    vacThenMop: meta?.vac_then_mop === true,
     model,
     updatedAt: newest(
       [

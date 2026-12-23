@@ -5,7 +5,9 @@ import {
   CLEAN_MODE_LABELS,
   FAN_LABELS,
   MOP_ROUTE_LABELS,
+  VAC_THEN_MOP_HELP,
   WATER_LABELS,
+  modeCombined,
   modeMops,
   type CleanMode,
 } from '../commands.js';
@@ -179,6 +181,7 @@ export function CleanSettingsFields({
         <SegmentedControl
           label="Režim"
           tone="accent"
+          className={caps.modes.length === 4 ? 'rb-mode-grid' : undefined}
           value={value.mode ?? KEEP}
           options={withKeep(caps.modes.map((m) => [m, CLEAN_MODE_LABELS[m]]))}
           onChange={(v) => {
@@ -193,6 +196,11 @@ export function CleanSettingsFields({
             onChange({ mode: next.mode, fan: next.fan, route: next.route ?? value.route });
           }}
         />
+      )}
+      {value.mode === 'vac_then_mop' && (
+        <p className="rb-micro rb-hint" data-testid="robots-mode-help">
+          {VAC_THEN_MOP_HELP}
+        </p>
       )}
       {caps.fans.length > 1 && value.mode !== 'mop' && (
         <SegmentedControl
@@ -210,7 +218,7 @@ export function CleanSettingsFields({
       )}
       {(deepRoutesHint ||
         (mops &&
-          value.mode === 'both' &&
+          modeCombined(value.mode) &&
           caps.routes.some((r) => DEEP_ROUTES.includes(r as (typeof DEEP_ROUTES)[number])))) && (
         <p className="rb-micro rb-hint" role="status" data-testid="robots-deep-routes-hint">
           {DEEP_ROUTES_HINT}
