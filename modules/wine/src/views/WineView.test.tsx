@@ -297,6 +297,14 @@ it('import objednávky: náhled s kontrolou součtu, nesoulad blokuje potvrzení
 
 it('po importu se fotky doplní automaticky: průběh 1/2 → hotovo a obnovení seznamu', async () => {
   const onImported = vi.fn();
+  // The first poll waits until the "running" text is checked, so a slow host cannot skip that state.
+  let release = () => {};
+  const checked = new Promise<void>((resolve) => (release = resolve));
+  const status = api.enrichStatus.bind(api);
+  vi.spyOn(api, 'enrichStatus').mockImplementation(async () => {
+    await checked;
+    return status();
+  });
   render(<ImportView api={api} onImported={onImported} pollMs={1} />);
   fireEvent.change(screen.getByTestId('wine-import-order-text'), {
     target: { value: SYNTH_ORDER },
@@ -307,6 +315,7 @@ it('po importu se fotky doplní automaticky: průběh 1/2 → hotovo a obnovení
   const line = screen.getByTestId('wine-auto-enrich');
   expect(line.textContent).toMatch(/^Doplňuji fotky a popisy ze Znovínu… [01]\/2$/);
   expect((screen.getByTestId('wine-enrich-all') as HTMLButtonElement).disabled).toBe(true);
+  release();
   await screen.findByText(/Fotky a popisy ze Znovínu doplněny: 2 z 2/);
   expect(onImported).toHaveBeenCalledTimes(2); // import + refresh after enrichment
   const imported = (await api.list()).filter((w) => w.source.provider === 'order-import');
