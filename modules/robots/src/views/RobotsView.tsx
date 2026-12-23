@@ -37,8 +37,10 @@ import {
   DOCK_ACTION_LABELS,
   MOP_ROUTE_LABELS,
   WATER_LABELS,
+  VAC_THEN_MOP_HELP,
+  availableModes,
+  modeCombined,
   modeMops,
-  modeOptionAvailable,
   planCleanRooms,
   planDockAction,
   findResetButton,
@@ -366,7 +368,9 @@ function RobotPanel({
     pick ??
     rest.find((v) => v !== null && v !== undefined && (!choices || choices.includes(v))) ??
     null;
-  const mode = pickOr<CleanMode>(modePick, null, defaults?.mode, robot.mode);
+  const modes = availableModes(robot.modeOptions, robot.vacThenMop);
+  // A remembered `vac_then_mop` falls back to the robot's mode when it is not offered.
+  const mode = pickOr<CleanMode>(modePick, modes.length ? modes : null, defaults?.mode, robot.mode);
   const rawFan = pickOr(fanPick, robot.fanChoices, defaults?.fan, robot.fan);
   // Max+ only in vacuum-only mode (Roborock flips the mode / drops Max+ otherwise).
   const fan = rawFan === MAX_PLUS && mode !== 'vacuum' ? 'max' : rawFan;
@@ -391,7 +395,7 @@ function RobotPanel({
     const downgradedRoute =
       !!mopRoute &&
       DEEP_ROUTES.includes(mopRoute as (typeof DEEP_ROUTES)[number]) &&
-      next === 'both';
+      modeCombined(next);
     if (downgradedRoute) setMopRoute('standard');
   };
   const passes = passesPick ?? defaults?.passes ?? 1;
@@ -619,9 +623,6 @@ function RobotPanel({
     <span className="rb-map-loading" aria-hidden="true" />
   ) : (
     imageMap
-  );
-  const modes = (['vacuum', 'mop', 'both'] as CleanMode[]).filter((m) =>
-    modeOptionAvailable(m, robot.modeOptions),
   );
   // Mop water / route only matter when the run mops; „Pokročilé“ keeps them out of the way.
   const mops = modeMops(mode ?? robot.mode);
@@ -1457,9 +1458,15 @@ function RobotPanel({
                       label="Režim"
                       value={mode}
                       iconKind="mode"
+                      className={modes.length === 4 ? 'rb-mode-grid' : undefined}
                       options={modes.map((m) => [m, CLEAN_MODE_LABELS[m]])}
                       onChange={(value) => chooseMode(value as CleanMode)}
                     />
+                  )}
+                  {mode === 'vac_then_mop' && (
+                    <p className="rb-micro rb-hint" data-testid="robots-mode-help">
+                      {VAC_THEN_MOP_HELP}
+                    </p>
                   )}
                   {robot.fanChoices.length > 1 && (
                     <CleaningOptionRow
@@ -1492,7 +1499,7 @@ function RobotPanel({
                     />
                   )}
                   {mops &&
-                    mode === 'both' &&
+                    modeCombined(mode) &&
                     robot.mopRoute?.choices.some((r) =>
                       DEEP_ROUTES.includes(r as (typeof DEEP_ROUTES)[number]),
                     ) && (
@@ -1802,7 +1809,13 @@ function Tank({ ok, kind }: { ok: boolean; kind: string }) {
 
 const TRAIL_KEY = 'hb.robots.trail';
 /** Rough cleaning pace for the CTA estimate (minutes per m², incl. turns and transit). */
-const MINUTES_PER_M2: Record<CleanMode, number> = { vacuum: 0.8, mop: 1, both: 1.2 };
+const MINUTES_PER_M2: Record<CleanMode, number> = {
+  vacuum: 0.8,
+  mop: 1,
+  both: 1.2,
+  // Two full passes over the selection: vacuuming, then mopping.
+  vac_then_mop: 0.8 + 1,
+};
 
 function readTrailPref(): boolean {
   try {

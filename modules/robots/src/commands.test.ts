@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   CLEAN_MODE_LABELS,
+  availableModes,
+  modeFromOption,
   DOCK_ACTION_KEYS,
   findResetButton,
   mopRouteChoices,
@@ -27,6 +29,25 @@ const base = {
 describe('clean plan: water, mop route, passes', () => {
   it('labels the combined mode with the Czech „Obojí“', () => {
     expect(CLEAN_MODE_LABELS.both).toBe('Obojí');
+    expect(CLEAN_MODE_LABELS.vac_then_mop).toBe('Vysát, potom vytřít');
+  });
+  it('offers „Vysát, potom vytřít“ only with capability and the vac_and_mop option', () => {
+    const options = ['vacuum', 'vac_and_mop', 'mop'];
+    expect(availableModes(options, true)).toEqual(['vacuum', 'mop', 'both', 'vac_then_mop']);
+    expect(availableModes(options, false)).toEqual(['vacuum', 'mop', 'both']);
+    expect(availableModes(['vacuum', 'mop'], true)).toEqual(['vacuum', 'mop']);
+    // The select reads back as „Obojí“ (the sequence setting is not readable).
+    expect(modeFromOption('vac_and_mop')).toBe('both');
+  });
+  it('sequential mode: deep route falls back to standard like „Obojí“', () => {
+    const plan = planCleanRooms({
+      ...base,
+      mode: 'vac_then_mop',
+      mopRoute: { entity: 'select.r_route', value: 'deep', current: 'fast' },
+    });
+    expect(plan.find((step) => step.summary.startsWith('Mopování'))?.data).toEqual({
+      option: 'standard',
+    });
   });
 
   it('sets water + mop route only when they change and the run mops', () => {
@@ -92,6 +113,30 @@ describe('dock resolve_error', () => {
       },
     ]);
     expect(planResolveDockError('vacuum.demo_robot_1', 34, 'Kanálek')).toEqual([]);
+  });
+  it('runPlan never sends the clean sequence (backend start only)', async () => {
+    const sent: unknown[] = [];
+    const connection = {
+      async sendMessagePromise<T>(message: unknown) {
+        sent.push(message);
+        return undefined as T;
+      },
+    } satisfies ConnectionLike;
+    await expect(
+      runPlan(
+        connection,
+        [
+          {
+            service: 'vacuum.send_command',
+            entityId: 'vacuum.demo_robot_1',
+            data: { command: 'app_set_clean_sequence_type', params: { type: 1 } },
+            summary: 'x',
+          },
+        ],
+        ['vacuum.demo_robot_1'],
+      ),
+    ).rejects.toBeInstanceOf(ServiceNotAllowedError);
+    expect(sent).toEqual([]);
   });
   it('runPlan refuses unknown resolve_error codes', async () => {
     const connection = {

@@ -1,4 +1,8 @@
-/** Plans and validates the robot panel’s direct Home Assistant service calls. */
+/**
+ * Plans and validates the robot panel’s direct Home Assistant service calls. Cleaning starts
+ * (incl. the clean-sequence command of `vac_then_mop`) go through the backend `robots/start`;
+ * the plans here only describe them for the confirmation sheet.
+ */
 import type { ConnectionLike } from '@homebrain/ha-client';
 import { ServiceNotAllowedError } from '@homebrain/ha-client';
 import { RESOLVABLE_DOCK_ERROR_CODES } from './errors.js';
@@ -17,6 +21,8 @@ export const ROBOT_SERVICE_ALLOWLIST = [
   'switch.turn_off',
 ] as const;
 export type RobotService = (typeof ROBOT_SERVICE_ALLOWLIST)[number];
+/** Vendor „vacuum, then mop“ switch – sent only by the backend start (needs wire codes). */
+const SEQUENCE_COMMAND = 'app_set_clean_sequence_type';
 
 export interface ServiceCallPlan {
   service: RobotService;
@@ -26,17 +32,28 @@ export interface ServiceCallPlan {
   summary: string;
 }
 
-export type CleanMode = 'vacuum' | 'mop' | 'both';
+/**
+ * `vac_then_mop` (#272): the whole selection is vacuumed first, then mopped. The select shows
+ * `vac_and_mop`; the backend adds the vendor sequence command, so a robot never reads back as
+ * `vac_then_mop` (the setting cannot be read from it).
+ */
+export type CleanMode = 'vacuum' | 'mop' | 'both' | 'vac_then_mop';
 export const CLEAN_MODE_LABELS: Record<CleanMode, string> = {
   vacuum: 'Vysát',
   mop: 'Mopovat',
   both: 'Obojí',
+  vac_then_mop: 'Vysát, potom vytřít',
 };
+/** Help line under the selected `vac_then_mop` mode. */
+export const VAC_THEN_MOP_HELP = 'Nejdřív vysaje všechny vybrané místnosti, pak je vytře.';
+// `both` before `vac_then_mop`: `vac_and_mop` maps back to „Obojí“.
 const MODE_OPTION: Record<CleanMode, string> = {
   vacuum: 'vacuum',
   mop: 'mop',
   both: 'vac_and_mop',
+  vac_then_mop: 'vac_and_mop',
 };
+const CLEAN_MODES = Object.keys(MODE_OPTION) as CleanMode[];
 
 /** Map the select's current option back to a mode (unknown/custom → null). */
 export function modeFromOption(option: string | null | undefined): CleanMode | null {
@@ -46,6 +63,20 @@ export function modeFromOption(option: string | null | undefined): CleanMode | n
 export function modeOptionAvailable(mode: CleanMode, options: string[]): boolean {
   return options.includes(MODE_OPTION[mode]);
 }
+/**
+ * Modes a robot offers: its select has the option, and `vac_then_mop` additionally needs the
+ * robot's own capability (`vac_then_mop` from `robots/get`) – never a model list.
+ */
+export function availableModes(options: string[], vacThenMop: boolean): CleanMode[] {
+  return CLEAN_MODES.filter(
+    (mode) => modeOptionAvailable(mode, options) && (mode !== 'vac_then_mop' || vacThenMop),
+  );
+}
+/**
+ * Vacuum AND mop in one run (together or one after the other): every rule of „Obojí“
+ * (no Max+, deep routes → standard, water shown, time estimate) goes through this helper.
+ */
+export const modeCombined = (mode: CleanMode | null) => mode === 'both' || mode === 'vac_then_mop';
 
 export const FAN_LABELS: Record<string, string> = {
   quiet: 'Tiché',
@@ -134,7 +165,7 @@ export const waterChoices = (options: string[], current: string | null) =>
   selectChoices(options, current, WATER_LABELS, WATER_CORE);
 export const mopRouteChoices = (options: string[], current: string | null) =>
   selectChoices(options, current, MOP_ROUTE_LABELS, ROUTE_CORE);
-export const modeMops = (mode: CleanMode | null) => mode === 'mop' || mode === 'both';
+export const modeMops = (mode: CleanMode | null) => mode === 'mop' || modeCombined(mode);
 
 /** One optional select change („Voda: Vysoká“) – only when the value really changes. */
 export interface SelectChange {
@@ -178,7 +209,7 @@ export function planCleanRooms(input: CleanPlanInput): ServiceCallPlan[] {
   const mops = modeMops(input.mode ?? input.currentMode);
   const runMode = input.mode ?? input.currentMode;
   const deepRoute = input.mopRoute?.value === 'deep' || input.mopRoute?.value === 'deep_plus';
-  const mopRouteValue = deepRoute && runMode === 'both' ? 'standard' : input.mopRoute?.value;
+  const mopRouteValue = deepRoute && modeCombined(runMode) ? 'standard' : input.mopRoute?.value;
   const mopRoute =
     input.mopRoute && mopRouteValue !== input.mopRoute.value
       ? { ...input.mopRoute, value: mopRouteValue ?? input.mopRoute.value }
@@ -375,6 +406,9 @@ export async function runPlan(
       (!isRobotDockSwitch(step.entityId, dockSwitches) || Object.keys(step.data ?? {}).length)
     )
       throw new ServiceNotAllowedError(`${step.service} ${step.entityId}`);
+    // The clean sequence (#272) needs the robot's wire codes: backend `robots/start` only.
+    if (step.service === 'vacuum.send_command' && step.data?.command === SEQUENCE_COMMAND)
+      throw new ServiceNotAllowedError(`${step.service} ${SEQUENCE_COMMAND}`);
     if (step.service === 'vacuum.send_command' && step.data?.command === 'resolve_error') {
       const code = (step.data.params as { error_code?: number } | undefined)?.error_code;
       if (code === undefined || !RESOLVABLE_DOCK_ERROR_CODES.has(code))

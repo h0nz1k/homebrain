@@ -4,8 +4,9 @@ import {
   FAN_LABELS,
   MOP_ROUTE_LABELS,
   WATER_LABELS,
+  availableModes,
+  modeCombined,
   modeMops,
-  modeOptionAvailable,
   planCleanRooms,
   type CleanMode,
   type ServiceCallPlan,
@@ -82,9 +83,7 @@ export interface RobotCapabilities {
 }
 export function robotCapabilities(robot: RobotModel): RobotCapabilities {
   return {
-    modes: (['vacuum', 'mop', 'both'] as CleanMode[]).filter((m) =>
-      modeOptionAvailable(m, robot.modeSelect ? robot.modeOptions : []),
-    ),
+    modes: availableModes(robot.modeSelect ? robot.modeOptions : [], robot.vacThenMop),
     fans: robot.fanChoices.filter((f) => !BLOCKED.has(f)),
     water: (robot.water?.choices ?? []).filter((w) => !BLOCKED.has(w)),
     routes: (robot.mopRoute?.choices ?? []).filter((r) => !BLOCKED.has(r)),
@@ -102,6 +101,8 @@ export const DEEP_ROUTES_SKIPPED_TOAST =
 export const MODE_FLIPPED_TOAST =
   'Robot si přepnul režim – úklid se nespustil. Zkontrolujte nastavení v aplikaci robota.';
 export const PAUSED_TOAST = 'Robot má rozpracovaný úklid – nejdřív ho ukončete nebo pokračujte.';
+/** Neutral note: the robot never confirms the clean sequence (`unconfirmed: ['sequence']`). */
+export const SEQUENCE_UNCONFIRMED_NOTE = 'Robot přepnutí režimu nepotvrzuje.';
 
 /** Max+ suction is offered only in vacuum-only mode („Ponechat“ + Max+ is not allowed). */
 export function fansForMode(fans: string[], mode: CleanMode | null): string[] {
@@ -116,7 +117,7 @@ export function routesForMode(routes: string[], mode: CleanMode | null): string[
 }
 
 export function resolvedRoute(route: string | null, mode: CleanMode | null): string | null {
-  if (route && DEEP_ROUTES.includes(route as (typeof DEEP_ROUTES)[number]) && mode === 'both')
+  if (route && DEEP_ROUTES.includes(route as (typeof DEEP_ROUTES)[number]) && modeCombined(mode))
     return 'standard';
   return route;
 }
@@ -138,7 +139,7 @@ export function applyMode<
   const downgradedRoute =
     !!settings.route &&
     DEEP_ROUTES.includes(settings.route as (typeof DEEP_ROUTES)[number]) &&
-    mode === 'both';
+    modeCombined(mode);
   const route = downgradedRoute
     ? routes.includes('standard')
       ? 'standard'
@@ -330,6 +331,8 @@ export function startCleaningToasts(result: StartCleaningResult): string[] {
     out.push(DEEP_ROUTES_SKIPPED_TOAST);
   else if (result.skipped?.includes('passes'))
     out.push('Počet průchodů byl omezen na maximum pro tento model robota.');
+  if (result.started !== false && !result.paused && result.unconfirmed?.includes('sequence'))
+    out.push(SEQUENCE_UNCONFIRMED_NOTE);
   return out;
 }
 
@@ -396,7 +399,20 @@ export function createPresetsDemo(
         const preset = msg.preset_id ? r.presets.find((p) => p.id === msg.preset_id) : undefined;
         const settings = effectiveSettings(r.defaults, preset, msg.settings);
         const rooms = preset ? preset.rooms : (msg.rooms ?? []);
-        for (const step of planStart(model, settings, rooms)) {
+        const sequential = settings.mode === 'vac_then_mop';
+        if (sequential && !robotCapabilities(model).modes.includes('vac_then_mop'))
+          throw new Error('vac_then_mop_unsupported');
+        const plan = planStart(model, settings, rooms);
+        // Like the backend: the clean sequence (type 1, else 0 on capable robots) right
+        // before the start; codes are left out here (the mock has no wire codes).
+        if (model.vacThenMop)
+          plan.splice(plan.length - 1, 0, {
+            service: 'vacuum.send_command',
+            entityId: model.vacuum,
+            data: { command: 'app_set_clean_sequence_type', params: { type: sequential ? 1 : 0 } },
+            summary: '',
+          });
+        for (const step of plan) {
           const [domain, service] = step.service.split('.');
           record({
             type: 'call_service',
@@ -406,7 +422,12 @@ export function createPresetsDemo(
             target: { entity_id: step.entityId },
           });
         }
-        return { started: true, applied: [], skipped: [] };
+        return {
+          started: true,
+          applied: [],
+          skipped: [],
+          unconfirmed: sequential ? ['sequence'] : [],
+        };
       },
     },
   };
