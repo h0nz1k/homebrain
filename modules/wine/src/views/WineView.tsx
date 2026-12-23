@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { navigatePanel, navigateUp, type ModuleViewProps } from '@homebrain/ha-client';
-import { EmptyState, toast } from '@homebrain/ui';
+import { EmptyState, Rating, toast } from '@homebrain/ui';
 import type { WineRecord } from '../domain/index.js';
 import { PREDICATE_CS, SUGAR_CS } from '../domain/index.js';
 import { EMPTY_FILTERS, activeFilterCount, filterWines } from '../filters.js';
@@ -10,7 +10,7 @@ import type { WineDetailData } from '../api.js';
 import { deriveWineSignals } from '../signals.js';
 import { WineBottle } from './BottleArt.js';
 import { Detail, errorText, locationText } from './Detail.js';
-import { CardStars, CoolerCard, Icon, MetricsRow, Stars, useCooler } from './parts.js';
+import { CoolerCard, Icon, MetricsRow, useCooler } from './parts.js';
 import { FilterPanel, ImportView } from './panels.js';
 import { AddWineSheet } from './AddWine.js';
 import { COLOR_CS, bottles, czk, metaLine, num1 } from './labels.js';
@@ -97,7 +97,7 @@ function WineCard({
           <span className="wine-meta wine-meta--prod">{wine.producer}</span>
           {wine.personalRating !== null && (
             <span className="wine-card-foot">
-              <CardStars value={wine.personalRating} />
+              <Rating value={wine.personalRating} data-testid="wine-card-stars" />
             </span>
           )}
         </span>
@@ -164,7 +164,7 @@ function WineTable({
               </td>
               <td>{locationText(w) ?? 'bez umístění'}</td>
               <td>
-                <Stars value={w.personalRating} />
+                <Rating value={w.personalRating} variant="compact" emptyText="Bez hodnocení" />
               </td>
               <td className="num">{w.quantity}</td>
             </tr>

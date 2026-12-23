@@ -9,7 +9,7 @@ import type { deriveWineSignals } from '../signals.js';
 import { humidityRange, temperatureRange } from '../signals.js';
 
 type WineSignal = ReturnType<typeof deriveWineSignals>[number];
-import { DeviceIcon, Icon as UiIcon } from '@homebrain/ui';
+import { DeviceIcon, Rating, Icon as UiIcon } from '@homebrain/ui';
 import {
   LightToggle,
   PresetChip,
@@ -73,140 +73,6 @@ export function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
     >
       <path d={PATHS[name]} />
     </svg>
-  );
-}
-
-/* ---------- Ratings ---------- */
-export function Stars({ value, compact }: { value: number | null; compact?: boolean }) {
-  if (value === null) return <span className="wine-muted">bez hodnocení</span>;
-  return (
-    <span className="wine-stars" aria-label={`Hodnocení ${num1.format(value)} z 5`}>
-      <span aria-hidden="true">★</span>
-      {compact ? ' ' : ' '}
-      {num1.format(value)}
-    </span>
-  );
-}
-
-const STAR_PATH =
-  'M12 2.8l2.85 5.78 6.38.93-4.62 4.5 1.09 6.35L12 17.36l-5.7 3 1.09-6.35-4.62-4.5 6.38-.93z';
-
-/**
- * Card rating (overview grid): filled stars for the score, outline stars for the rest of the
- * 0–5 scale, half stars when the rating has a half. Unrated wine → nothing (no placeholder).
- */
-export function CardStars({ value }: { value: number | null | undefined }) {
-  const uid = `wcs${useId().replace(/[^\w-]/g, '')}`;
-  if (value === null || value === undefined || !Number.isFinite(value)) return null;
-  const v = Math.max(0, Math.min(5, Math.round(value * 2) / 2));
-  return (
-    <span
-      className="wine-cardstars"
-      role="img"
-      aria-label={`Hodnocení ${num1.format(v)} z 5`}
-      data-testid="wine-card-stars"
-    >
-      {[1, 2, 3, 4, 5].map((n) => {
-        const kind = v >= n ? 'full' : v >= n - 0.5 ? 'half' : 'empty';
-        const clip = `${uid}-h${n}`;
-        return (
-          <svg
-            key={n}
-            className="wine-cardstar"
-            data-kind={kind}
-            viewBox="0 0 24 24"
-            aria-hidden="true"
-            focusable="false"
-          >
-            {kind === 'half' && (
-              <clipPath id={clip}>
-                <rect x="0" y="0" width="12" height="24" />
-              </clipPath>
-            )}
-            <path className="wine-cardstar-o" d={STAR_PATH} />
-            {kind !== 'empty' && (
-              <path
-                className="wine-cardstar-f"
-                d={STAR_PATH}
-                clipPath={kind === 'half' ? `url(#${clip})` : undefined}
-              />
-            )}
-          </svg>
-        );
-      })}
-    </span>
-  );
-}
-
-/** Read-only five-star strip with half-star support (gold = rating colour). */
-export function StarStrip({ value, size = 18 }: { value: number; size?: number }) {
-  return (
-    <span className="wine-starstrip" aria-hidden="true" style={{ fontSize: size }}>
-      {[1, 2, 3, 4, 5].map((n) => (
-        <span
-          key={n}
-          className="wine-starstrip-s"
-          style={{ ['--fill' as string]: `${Math.max(0, Math.min(1, value - n + 1)) * 100}%` }}
-        >
-          ★
-        </span>
-      ))}
-    </span>
-  );
-}
-
-/**
- * Personal rating input (WIN-022): five 44px star buttons, whole stars;
- * pressing the current value again lowers it by a half star (4 → 3,5).
- */
-export function RatingControl({
-  value,
-  disabled,
-  onChange,
-  id,
-}: {
-  value: number | null;
-  disabled?: boolean;
-  onChange: (next: number | null) => void;
-  id?: string;
-}) {
-  return (
-    <div
-      className="wine-rate"
-      role="group"
-      aria-label="Moje hodnocení"
-      id={id}
-      data-testid="wine-rate"
-    >
-      {[1, 2, 3, 4, 5].map((n) => {
-        const fill = value === null ? 0 : Math.max(0, Math.min(1, value - n + 1));
-        return (
-          <button
-            key={n}
-            type="button"
-            className="wine-rate-star"
-            aria-label={`${n} z 5`}
-            aria-pressed={value !== null && value >= n}
-            disabled={disabled}
-            style={{ ['--fill' as string]: `${fill * 100}%` }}
-            onClick={() => onChange(value === n ? n - 0.5 : n)}
-            data-testid={`wine-rate-${n}`}
-          >
-            <span aria-hidden="true">★</span>
-          </button>
-        );
-      })}
-      {value !== null && (
-        <button
-          type="button"
-          className="wine-link wine-rate-clear"
-          disabled={disabled}
-          onClick={() => onChange(null)}
-        >
-          Smazat
-        </button>
-      )}
-    </div>
   );
 }
 
@@ -298,7 +164,7 @@ export function MetricsRow({ wines }: { wines: readonly WineRecord[] }) {
         <span className="wine-metric-lbl">Moje hodnocení</span>
         <span className="wine-metric-rv">
           <strong>{m.ratingAvg === null ? '–' : num1.format(m.ratingAvg)}</strong>
-          {m.ratingAvg !== null && <StarStrip value={m.ratingAvg} size={16} />}
+          <Rating value={m.ratingAvg} />
         </span>
         <span className="wine-metric-sub">
           {m.ratingCount ? `průměr z ${m.ratingCount} vín` : 'zatím bez hodnocení'}

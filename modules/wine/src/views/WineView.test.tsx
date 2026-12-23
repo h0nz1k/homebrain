@@ -142,6 +142,10 @@ it('zápis vlastního hodnocení (celá hvězda, opakovaný klik = půl hvězdy)
   );
   await act(async () => fireEvent.click(screen.getByTestId('wine-rate-2')));
   expect((await screen.findAllByTestId('hb-toast')).at(-1)!.textContent).toContain('1,5 z 5');
+  // shared RatingInput (#273): one group named Hodnocení, half star announced as mixed
+  expect(screen.getByRole('group', { name: 'Hodnocení' })).toBe(screen.getByTestId('wine-rate'));
+  expect(screen.getByTestId('wine-rate-2').getAttribute('aria-pressed')).toBe('mixed');
+  expect(screen.getByRole('heading', { name: 'Hodnocení 1,5 z 5' })).toBeTruthy();
   const id = (await api.list()).find((w) => w.personalRating === 1.5);
   expect(id).toBeTruthy();
 });
