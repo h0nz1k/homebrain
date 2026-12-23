@@ -17,7 +17,7 @@ export const moduleLabels = Object.freeze({
   family: 'Rodina',
   access: 'Přístup',
   network: 'Síť',
-  server: 'Server',
+  server: 'Infrastruktura',
   agents: 'Agenti',
   anomaly: 'Hlídání domu',
   communication: 'Zprávy',
@@ -73,6 +73,8 @@ const modulesByName = new Map(
   ]),
 );
 modulesByName.set(normalize('Vinotéka'), 'wine');
+// The module was called Server until #265; older PR entries keep resolving.
+modulesByName.set(normalize('Server'), 'server');
 
 /** Resolve a module ID or its Czech name from a PR entry. */
 export function resolveModule(name) {

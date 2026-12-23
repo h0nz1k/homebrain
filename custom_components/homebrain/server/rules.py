@@ -32,6 +32,20 @@ _DSM_STATUS_CZ: Final = {
     "warning": "má varování",
     "failing": "selhává",
 }
+# Cloud backup location (Google Drive). Newest automatic backup older than the first limit =
+# warning, older than the second = critical; both assume a daily schedule.
+CLOUD_BACKUP_AGE_H: Final = (30.0, 72.0)
+# A schedule rarer than daily moves the limits to its longest gap plus this slack (hours);
+# for a daily schedule the result equals CLOUD_BACKUP_AGE_H.
+CLOUD_SCHEDULE_SLACK_H: Final = (6.0, 48.0)
+# Used space of the cloud account: warn and critical thresholds (%).
+CLOUD_STORAGE: Final = (85.0, 95.0)
+# The google_drive coordinator polls every 6 h; two missed polls mark the storage as stale.
+CLOUD_STORAGE_STALE_H: Final = 13.0
+# Backup state unreadable for longer than this many hours = one warning.
+CLOUD_UNREADABLE_WARN_H: Final = 6.0
+# Worst first; the card and the section roll-up share this order.
+CLOUD_STATUS_ORDER: Final = ("critical", "warning", "unknown", "loading", "info", "ok")
 _ORDER: Final = {"critical": 0, "warning": 1}
 _KIND: Final = {
     "node": 0,
@@ -49,6 +63,13 @@ _KIND: Final = {
     "nas_temp": 12,
     "nas_drive_temp": 13,
     "printer_supply": 14,
+    "cloud_backup_missing": 15,
+    "cloud_backup_stale": 16,
+    "cloud_backup_failed": 17,
+    "cloud_agent_error": 18,
+    "cloud_backup_unencrypted": 19,
+    "cloud_storage": 20,
+    "cloud_unreadable": 21,
 }
 
 
@@ -90,6 +111,85 @@ def temperature_level(sensor: dict[str, Any]) -> str:
     warn = sensor.get("warning") or TEMPERATURE[0]
     crit = sensor.get("critical") or max(TEMPERATURE[1], warn)
     return level(sensor.get("value"), warn, crit)
+
+
+def cloud_backup_limits(interval_hours: float | None) -> tuple[float, float]:
+    """Age limits (warning, critical) in hours for a schedule with the given longest gap.
+
+    Daily or unknown schedule: CLOUD_BACKUP_AGE_H. A rarer schedule (chosen weekdays) adds the
+    slack to its longest gap, so a weekly backup is late after 174 h, not after 30 h.
+    """
+    if interval_hours is None or interval_hours <= 24:
+        return CLOUD_BACKUP_AGE_H
+    return (
+        interval_hours + CLOUD_SCHEDULE_SLACK_H[0],
+        interval_hours + CLOUD_SCHEDULE_SLACK_H[1],
+    )
+
+
+def cloud_backup_age_level(age_hours: float | None, limits: tuple[float, float]) -> str:
+    """Older than the first limit = warning, older than the second = critical."""
+    if age_hours is None:
+        return "unknown"
+    if age_hours > limits[1]:
+        return "critical"
+    if age_hours > limits[0]:
+        return "warning"
+    return "ok"
+
+
+def cloud_issues(storage: dict[str, Any], backups: dict[str, Any]) -> list[dict[str, Any]]:
+    """Findings of one cloud location as ``{kind, level, value}``; the panel words them.
+
+    ``level`` is critical, warning or info. Info (location is not a backup target) never
+    reaches the page verdict. A location that is not a target is judged by its storage only.
+    """
+    issues: list[dict[str, Any]] = []
+
+    def add(kind: str, lvl: str, value: float | None = None) -> None:
+        issues.append({"kind": kind, "level": lvl, "value": value})
+
+    state = backups.get("state")
+    if state == "unknown":
+        hours = backups.get("unreadable_hours")
+        if hours is not None and hours > CLOUD_UNREADABLE_WARN_H:
+            add("cloud_unreadable", "warning", hours)
+    elif backups.get("target") is False:
+        add("cloud_not_target", "info")
+    elif state == "error":
+        add("cloud_agent_error", "warning")
+    elif state == "ok":
+        last = backups.get("last")
+        if last is None:
+            add("cloud_backup_missing", "critical")
+        else:
+            limits = tuple(backups.get("limits_hours") or CLOUD_BACKUP_AGE_H)
+            age = last.get("age_hours")
+            lvl = cloud_backup_age_level(age, limits)
+            if lvl in _ORDER:
+                add("cloud_backup_stale", lvl, age)
+        if backups.get("failed"):
+            add("cloud_backup_failed", "warning")
+        if last is not None and last.get("encrypted") is False:
+            add("cloud_backup_unencrypted", "warning")
+    if storage.get("state") != "unavailable":
+        percent = storage.get("percent")
+        lvl = level(percent, *CLOUD_STORAGE)
+        if lvl in _ORDER:
+            add("cloud_storage", lvl, percent)
+    return issues
+
+
+def cloud_status(backups: dict[str, Any], issues: list[dict[str, Any]]) -> str:
+    """One status per location: the worst finding, else loading / unknown / info / ok."""
+    levels = {issue["level"] for issue in issues}
+    for lvl in ("critical", "warning"):
+        if lvl in levels:
+            return lvl
+    state = backups.get("state")
+    if state in ("unknown", "loading"):
+        return state
+    return "info" if "info" in levels else "ok"
 
 
 def verdict(snap: dict[str, Any]) -> dict[str, Any]:
@@ -171,6 +271,11 @@ def verdict(snap: dict[str, Any]) -> dict[str, Any]:
                 add("printer_supply", toner["label"], toner["level"], "warning")
                 reasons[-1]["target"] = f"server-printer-{printer['id']}"
                 reasons[-1]["supply_type"] = toner["type"]
+    for location in (snap.get("cloud") or {}).get("items") or []:
+        for issue in location.get("issues") or []:
+            if issue["level"] in _ORDER:
+                add(issue["kind"], location.get("label", ""), issue.get("value"), issue["level"])
+                reasons[-1]["target"] = f"server-cloud-{location['id']}"
     reasons.sort(key=lambda r: (_ORDER[r["level"]], _KIND[r["kind"]], -(r["value"] or 0)))
     # One temperature line is enough (all cores heat up together).
     seen_temp = False

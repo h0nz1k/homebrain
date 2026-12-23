@@ -16,7 +16,8 @@ export interface Reason {
     | 'nas_security'
     | 'nas_temp'
     | 'nas_drive_temp'
-    | 'printer_supply';
+    | 'printer_supply'
+    | CloudIssueKind;
   target?: string;
   supply_type?: string | null;
   label: string;
@@ -210,6 +211,80 @@ export interface PrinterItem {
   };
 }
 
+/** Finding of the backend rules for one cloud location; the panel words it (`cloudIssueText`). */
+export type CloudIssueKind =
+  | 'cloud_backup_missing'
+  | 'cloud_backup_stale'
+  | 'cloud_backup_failed'
+  | 'cloud_agent_error'
+  | 'cloud_backup_unencrypted'
+  | 'cloud_storage'
+  | 'cloud_unreadable';
+
+export interface CloudIssue {
+  /** `cloud_not_target` is info only and never part of the page verdict. */
+  kind: CloudIssueKind | 'cloud_not_target';
+  level: 'critical' | 'warning' | 'info';
+  /** Hours (age, unreadable time) or percent (storage), by kind. */
+  value: number | null;
+}
+
+export interface CloudStorage {
+  /** `stale` = sensors older than 13 h, `unavailable` = no usable value. */
+  state: 'ok' | 'stale' | 'unavailable';
+  used_bytes: number | null;
+  /** `null` for an account without a storage limit. */
+  total_bytes: number | null;
+  free_bytes: number | null;
+  percent: number | null;
+  level: Level;
+  /** Optional sensors, disabled by default in Home Assistant. */
+  backups_bytes?: number | null;
+  drive_bytes?: number | null;
+  trash_bytes?: number | null;
+  updated_at: string | null;
+}
+
+export interface CloudBackups {
+  /** `error` = the location reported an error, `unknown` = the backup state cannot be read. */
+  state: 'ok' | 'loading' | 'unknown' | 'error';
+  /** Whether automatic backups are stored here; `null` while unknown. */
+  target: boolean | null;
+  running: boolean;
+  /** The newest automatic backup did not reach this location. */
+  failed: boolean;
+  /** When the backup list was last read (it is cached for 15 minutes). */
+  read_at: string | null;
+  last: { date: string; size_bytes: number; encrypted: boolean; age_hours: number } | null;
+  /** Automatic backups stored in this location. */
+  copies: number | null;
+  /** Configured number of kept copies; `null` = unlimited. */
+  retention: number | null;
+  next: string | null;
+  limits_hours: [number, number];
+  unreadable_hours: number | null;
+}
+
+/** One cloud backup location. Identified by an opaque id; the account is never sent. */
+export interface CloudItem {
+  id: string;
+  provider: 'google_drive';
+  label: string;
+  /** Backup folder, already validated by the backend (https, drive.google.com). */
+  url: string | null;
+  status: 'ok' | 'info' | 'warning' | 'critical' | 'unknown' | 'loading';
+  issues: CloudIssue[];
+  storage: CloudStorage;
+  backups: CloudBackups;
+}
+
+export interface CloudSnapshot {
+  status: CloudItem['status'] | 'off';
+  /** Home Assistant time zone; backup times are shown in it. */
+  time_zone?: string;
+  items: CloudItem[];
+}
+
 export interface ServerSnapshot {
   available: boolean;
   state: 'ok' | 'down' | 'unconfigured';
@@ -245,6 +320,7 @@ export interface ServerSnapshot {
   proxmox?: ProxmoxSnapshot;
   nas?: NasSnapshot;
   printers?: PrinterItem[];
+  cloud?: CloudSnapshot;
   thresholds?: { memory: [number, number]; disk: [number, number]; backup_days?: number };
 }
 export type SeriesKey =

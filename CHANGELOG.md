@@ -4,6 +4,22 @@
 
 ## Nevydáno
 
+## 2026.12.0-rc.9 · 2026-12-22
+
+Modul Server se nově jmenuje Infrastruktura a přibyla v něm karta Google Drive s obsazeným místem a stavem záloh Home Assistantu.
+
+### Nové
+
+- Infrastruktura: Karta Google Drive ukazuje obsazené místo a stav záloh Home Assistantu v cloudu. ([#268](https://github.com/h0nz1k/homebrain/pull/268), [#265](https://github.com/h0nz1k/homebrain/issues/265))
+
+### Vylepšené
+
+- Infrastruktura: Modul Server se nově jmenuje Infrastruktura a má novou ikonu, adresa stránky zůstává. ([#268](https://github.com/h0nz1k/homebrain/pull/268), [#265](https://github.com/h0nz1k/homebrain/issues/265))
+
+<details>
+<summary>Interní změny: 1</summary>
+</details>
+
 ## 2026.12.0-rc.8 · 2026-12-21
 
 Počasí má jednu oblohu podle aktuálního stavu pro celou stránku, sjednocené zarovnání sekcí, čitelnější štítky a správné rozsahy srážek přes půlnoc. Oproti main nic nechybí.
@@ -24,7 +40,7 @@ Nová karta Tiskárna v modulu Server, Vinotéka bez falešného „zastaralé�
 
 ### Nové
 
-- Server: Karta Tiskárna zobrazuje stav tisku, náplně a počty otisků z Home Assistantu. ([#253](https://github.com/h0nz1k/homebrain/pull/253), [#251](https://github.com/h0nz1k/homebrain/issues/251))
+- Infrastruktura: Karta Tiskárna zobrazuje stav tisku, náplně a počty otisků z Home Assistantu. ([#253](https://github.com/h0nz1k/homebrain/pull/253), [#251](https://github.com/h0nz1k/homebrain/issues/251))
 - Energie: Volitelné vazby historie (kumulativní čítač kWh) doplní náklady, srovnání období, faktury a nabídky o dobu před vznikem denního čítače. ([#258](https://github.com/h0nz1k/homebrain/pull/258), [#255](https://github.com/h0nz1k/homebrain/issues/255))
 
 ### Vylepšené
@@ -172,7 +188,7 @@ Přehled, jednotlivé hodiny i desetidenní předpověď spojuje jedna souvislá
 
 ### Vylepšené
 
-- Server: Přehled virtuálních strojů může zobrazit využití jejich disků podle přiřazených měření. ([#213](https://github.com/h0nz1k/homebrain/pull/213), [#210](https://github.com/h0nz1k/homebrain/issues/210))
+- Infrastruktura: Přehled virtuálních strojů může zobrazit využití jejich disků podle přiřazených měření. ([#213](https://github.com/h0nz1k/homebrain/pull/213), [#210](https://github.com/h0nz1k/homebrain/issues/210))
 
 ## 0.1.0-rc.87 · 2026-12-08
 
@@ -196,7 +212,7 @@ Přehled, jednotlivé hodiny i desetidenní předpověď spojuje jedna souvislá
 
 ### Nové
 
-- Server: Server zobrazuje stav a využití síťového úložiště Synology DSM. ([#197](https://github.com/h0nz1k/homebrain/pull/197), [#195](https://github.com/h0nz1k/homebrain/issues/195))
+- Infrastruktura: Server zobrazuje stav a využití síťového úložiště Synology DSM. ([#197](https://github.com/h0nz1k/homebrain/pull/197), [#195](https://github.com/h0nz1k/homebrain/issues/195))
 - Síť: Přehled sítě zobrazuje internetovou bránu a dostupnost připojení. ([#198](https://github.com/h0nz1k/homebrain/pull/198), [#196](https://github.com/h0nz1k/homebrain/issues/196))
 
 ## 0.1.0-rc.83 · 2026-12-04
@@ -277,7 +293,7 @@ Nový panel Agenti spojuje provozní stav, využití a frontu práce.
 - Roboti: Lépe vynikne uklízená místnost i upozornění, že robot na pokyn neodpověděl. ([#171](https://github.com/h0nz1k/homebrain/pull/171), [#165](https://github.com/h0nz1k/homebrain/issues/165))
 - Roboti: Stavová karta ukazuje čekající příkaz a lépe se vejde na telefon. ([#172](https://github.com/h0nz1k/homebrain/pull/172), [#165](https://github.com/h0nz1k/homebrain/issues/165))
 - Rodina: Školní údaje se na nástěnném ani kuchyňském kiosku nezobrazují. ([#173](https://github.com/h0nz1k/homebrain/pull/173))
-- Server: Přehled Proxmoxu zobrazuje podrobnosti o hostiteli, virtuálních strojích a síti. ([#174](https://github.com/h0nz1k/homebrain/pull/174), [#174](https://github.com/h0nz1k/homebrain/issues/174))
+- Infrastruktura: Přehled Proxmoxu zobrazuje podrobnosti o hostiteli, virtuálních strojích a síti. ([#174](https://github.com/h0nz1k/homebrain/pull/174), [#174](https://github.com/h0nz1k/homebrain/issues/174))
 
 <details>
 <summary>Interní změny: 3</summary>
@@ -303,7 +319,7 @@ Nový panel Agenti spojuje provozní stav, využití a frontu práce.
 
 ### Nové
 
-- Server: Přehled serveru umí načíst virtuální stroje, úložiště a zálohy přímo z Proxmox VE. ([#149](https://github.com/h0nz1k/homebrain/pull/149), [#148](https://github.com/h0nz1k/homebrain/issues/148), [#149](https://github.com/h0nz1k/homebrain/issues/149))
+- Infrastruktura: Přehled serveru umí načíst virtuální stroje, úložiště a zálohy přímo z Proxmox VE. ([#149](https://github.com/h0nz1k/homebrain/pull/149), [#148](https://github.com/h0nz1k/homebrain/issues/148), [#149](https://github.com/h0nz1k/homebrain/issues/149))
 - Topení: Karta Doporučení pomáhá zhodnotit tepelnou ztrátu a nastavení topné křivky. ([#147](https://github.com/h0nz1k/homebrain/pull/147), [#146](https://github.com/h0nz1k/homebrain/issues/146), [#147](https://github.com/h0nz1k/homebrain/issues/147))
 
 ### Vylepšené
@@ -588,7 +604,7 @@ Nový modul Topení ukazuje zjednodušené schéma a umožňuje sledovat provoz,
 
 ### Nové
 
-- Server: Modul Server ukazuje vytížení serveru, disků, sítě a virtuálních strojů. ([#66](https://github.com/h0nz1k/homebrain/pull/66))
+- Infrastruktura: Modul Server ukazuje vytížení serveru, disků, sítě a virtuálních strojů. ([#66](https://github.com/h0nz1k/homebrain/pull/66))
 
 <details>
 <summary>Interní změny: 1</summary>

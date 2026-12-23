@@ -2,7 +2,7 @@
  * ServerView — Server page regrouped by device (Refs #208).
  *
  * Layout: Hero (verdict, no rings) → Zařízení card (device tiles) → Host section
- * → Guests section → NAS section(s).
+ * → Guests section → NAS section(s) → cloud location(s) → printer(s).
  *
  * Does NOT modify packages/ui device-icon or tokens; consumes DeviceIcon/nasBays
  * as-is from @homebrain/ui.
@@ -26,6 +26,9 @@ import {
 import { getServerApi, type ServerApi } from '../api.js';
 import {
   barTone,
+  cloudAnchor,
+  cloudStatus,
+  dayTimeLabel,
   daysAgoLabel,
   daysLabel,
   diskName,
@@ -39,6 +42,7 @@ import {
   heroModel,
   hostConsumers,
   hostCores,
+  isHostReason,
   levelTone,
   loadModel,
   NB,
@@ -50,10 +54,18 @@ import {
   type BarTone,
   type HostConsumer,
 } from '../format.js';
-import type { Level, NasItem, ProxmoxSnapshot, ServerHistory, ServerSnapshot } from '../types.js';
+import type {
+  CloudItem,
+  Level,
+  NasItem,
+  ProxmoxSnapshot,
+  ServerHistory,
+  ServerSnapshot,
+} from '../types.js';
 import { Bar, revealCard, Trend, worst } from './parts.js';
 import { PrinterCard, printerStatus } from './PrinterCard.js';
 import { NasCard } from './NasCard.js';
+import { CloudIcon, CloudSection } from './CloudCard.js';
 import { ProxmoxGuests } from './ProxmoxGuests.js';
 import { ProxmoxStorages } from './ProxmoxHost.js';
 import { serverStyles } from './serverStyles.js';
@@ -61,16 +73,6 @@ import { serverStyles } from './serverStyles.js';
 const POLL_MS = 10_000;
 const HISTORY_MS = 5 * 60_000;
 const DEFAULT_LIMITS: [number, number] = [85, 95];
-
-// NAS reason kinds — used to separate host issues from NAS issues
-const NAS_KINDS = new Set<ServerSnapshot['verdict']['reasons'][number]['kind']>([
-  'nas',
-  'nas_volume',
-  'nas_drive',
-  'nas_security',
-  'nas_temp',
-  'nas_drive_temp',
-]);
 
 function useServer(api: ServerApi | null) {
   const [snap, setSnap] = useState<ServerSnapshot | null>(null);
@@ -156,9 +158,7 @@ function toneLabel(t: BarTone): string {
 function hostTone(snap: ServerSnapshot): BarTone {
   const proxmox = snap.proxmox?.status === 'ok' ? snap.proxmox : undefined;
   if (proxmox?.node?.status === 'offline') return 'crit';
-  const reasons = snap.verdict.reasons.filter(
-    (r) => !NAS_KINDS.has(r.kind) && r.kind !== 'printer_supply',
-  );
+  const reasons = snap.verdict.reasons.filter(isHostReason);
   if (reasons.some((r) => r.level === 'critical')) return 'crit';
   if (reasons.some((r) => r.level === 'warning')) return 'warn';
   return 'ok';
@@ -179,6 +179,10 @@ function nasTone(status: NasItem['status']): BarTone {
   return 'neutral';
 }
 
+/** Cloud locations to show; none when the integration is missing (`status: off`). */
+const cloudItems = (snap: ServerSnapshot): CloudItem[] =>
+  snap.cloud && snap.cloud.status !== 'off' ? snap.cloud.items : [];
+
 /** Count total devices and devices needing attention for the hero subline. */
 function deviceCounts(snap: ServerSnapshot): { total: number; warn: number } {
   const proxmox = snap.proxmox?.status === 'ok' ? snap.proxmox : undefined;
@@ -188,7 +192,13 @@ function deviceCounts(snap: ServerSnapshot): { total: number; warn: number } {
 
   const hasHost = snap.state === 'ok' || !!proxmox;
   const printers = snap.printers ?? [];
-  const total = Number(hasHost) + Number(hasGuests && hasHost) + nasItems.length + printers.length;
+  const clouds = cloudItems(snap);
+  const total =
+    Number(hasHost) +
+    Number(hasGuests && hasHost) +
+    nasItems.length +
+    clouds.length +
+    printers.length;
   const ht = hostTone(snap);
   const gt = hasGuests ? guestsTone(snap) : 'ok';
   const nasWarn = nasItems.filter((i) => i.status === 'warn' || i.status === 'crit').length;
@@ -196,6 +206,7 @@ function deviceCounts(snap: ServerSnapshot): { total: number; warn: number } {
     Number(hasHost && (ht === 'warn' || ht === 'crit')) +
     Number(hasHost && (gt === 'warn' || gt === 'crit')) +
     nasWarn +
+    clouds.filter((item) => item.status === 'warning' || item.status === 'critical').length +
     printers.filter((item) => item.low || item.state === 'stopped').length;
   return { total, warn };
 }
@@ -286,6 +297,8 @@ type TileValue = { text: string; tone?: 'warn' | 'crit' };
 
 interface DeviceTileProps {
   kind: DeviceKind;
+  /** Own drawing instead of the DeviceIcon of `kind` (cloud location). */
+  icon?: ReactNode;
   iconState?: DeviceIconState;
   statusLabel?: string;
   bays?: 1 | 2 | 4;
@@ -299,6 +312,7 @@ interface DeviceTileProps {
 
 function DeviceTile({
   kind,
+  icon,
   iconState,
   statusLabel,
   bays,
@@ -320,7 +334,7 @@ function DeviceTile({
       onClick={() => revealCard(targetId)}
     >
       <span className="srv-dt-icon">
-        <DeviceIcon kind={kind} bays={bays} size={48} state={iconState} />
+        {icon ?? <DeviceIcon kind={kind} bays={bays} size={48} state={iconState} />}
       </span>
       <span className="srv-dt-body">
         <span className="srv-dt-name">{name}</span>
@@ -479,6 +493,49 @@ function DevicesCard({ snap }: { snap: ServerSnapshot }) {
               values={prioritize(nasVals).slice(0, 3)}
               targetId={idx === 0 ? SERVER_ANCHORS.nas : `server-nas-${item.serial ?? idx}`}
               testId={`server-device-tile-nas-${idx}`}
+            />
+          );
+        })}
+        {/* Cloud tiles – after NAS, before the printer, like the sections below */}
+        {cloudItems(snap).map((item) => {
+          const status = cloudStatus(item.status);
+          const { storage, backups } = item;
+          const storageTone = barTone(storage.percent, limits.disk);
+          const [ageWarn, ageCrit] = backups.limits_hours;
+          const age = backups.last?.age_hours;
+          const cloudVals: TileValue[] = [];
+          if (storage.percent != null)
+            cloudVals.push({
+              text: `Zaplněno${NB}${fmtPct(storage.percent)}`,
+              tone: storageTone === 'warn' || storageTone === 'crit' ? storageTone : undefined,
+            });
+          else if (storage.used_bytes != null)
+            cloudVals.push({ text: `Využito${NB}${fmtBytes(storage.used_bytes)}` });
+          if (backups.state === 'ok' && backups.target !== false) {
+            const when = backups.last
+              ? dayTimeLabel(backups.last.date, snap.cloud?.time_zone)
+              : null;
+            cloudVals.push(
+              when && age != null
+                ? {
+                    text: `Záloha ${when}`,
+                    tone: age > ageCrit ? 'crit' : age > ageWarn ? 'warn' : undefined,
+                  }
+                : { text: 'Žádná záloha', tone: 'crit' },
+            );
+          }
+          return (
+            <DeviceTile
+              key={item.id}
+              kind="generic"
+              icon={<CloudIcon size={48} />}
+              name={item.label}
+              role="Cloudové zálohy"
+              tone={status.tone}
+              statusLabel={status.label}
+              values={prioritize(cloudVals).slice(0, 3)}
+              targetId={cloudAnchor(item.id)}
+              testId="server-device-tile-cloud"
             />
           );
         })}
@@ -1040,20 +1097,20 @@ export default function ServerView({ connection }: ModuleViewProps) {
   let body: ReactNode;
   if (!api)
     body = (
-      <EmptyState title="Server není k dispozici">
+      <EmptyState title="Infrastruktura není k dispozici">
         Potřebuje připojení k Home Assistantu.
       </EmptyState>
     );
   else if (error && !snap)
     body = (
-      <ErrorState title="Server se nenačetl" onRetry={reload} data-testid="server-error">
+      <ErrorState title="Infrastruktura se nenačetla" onRetry={reload} data-testid="server-error">
         {error}
       </ErrorState>
     );
   else if (!snap)
     body = (
       <div className="srv-loading" data-testid="server-loading">
-        <Skeleton variant="block" height="168px" label="Načítám server…" />
+        <Skeleton variant="block" height="168px" label="Načítám infrastrukturu…" />
         <div className="srv-device-tiles srv-device-tiles--skeleton">
           {[0, 1, 2].map((i) => (
             <Skeleton key={i} variant="card" height="96px" lines={2} />
@@ -1079,7 +1136,9 @@ export default function ServerView({ connection }: ModuleViewProps) {
     // Show host/guests sections when Glances is ok OR Proxmox is ok (proxmox-noglances case)
     const showSections = snap.state === 'ok' || !!proxmoxOk;
     // Show devices card when there are multiple devices visible (including proxmox-noglances)
-    const showDevicesCard = (total >= 2 && showSections) || !!snap.printers?.length;
+    const clouds = cloudItems(snap);
+    const showDevicesCard =
+      (total >= 2 && showSections) || !!snap.printers?.length || clouds.length > 0;
 
     // Consumers block (5d): computed here and passed into ProxmoxGuests
     const consumers: HostConsumer[] = proxmoxOk ? hostConsumers(snap) : [];
@@ -1137,6 +1196,7 @@ export default function ServerView({ connection }: ModuleViewProps) {
         {(!glancesMissing ||
           snap.verdict.reasons.length > 0 ||
           proxmox?.status === 'ok' ||
+          clouds.length > 0 ||
           !!snap.printers?.length) && <Hero snap={snap} />}
         {showDevicesCard && <DevicesCard snap={snap} />}
         {showSections && (
@@ -1182,6 +1242,10 @@ export default function ServerView({ connection }: ModuleViewProps) {
             anchorId={idx === 0 ? SERVER_ANCHORS.nas : `server-nas-${item.serial ?? idx}`}
           />
         ))}
+        {/* Cloud backup locations — after NAS, before the printer */}
+        {clouds.map((item) => (
+          <CloudSection key={item.id} item={item} timeZone={snap.cloud?.time_zone} />
+        ))}
         {snap.printers?.map((item) => (
           <PrinterCard key={item.id} item={item} api={api} updatedAt={snap.updated_at} />
         ))}
@@ -1191,7 +1255,7 @@ export default function ServerView({ connection }: ModuleViewProps) {
   return (
     <div className="srv" data-testid="server-view">
       <style>{serverStyles}</style>
-      <h1 className="hb-sr-only">Server</h1>
+      <h1 className="hb-sr-only">Infrastruktura</h1>
       {body}
     </div>
   );
