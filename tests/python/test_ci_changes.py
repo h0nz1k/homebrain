@@ -54,3 +54,11 @@ def test_docs_only_runs_nothing() -> None:
         "e2e": "false",
         "e2e_specs": "",
     }
+
+
+def test_coffee_backend_runs_python_and_coffee_browser_specs() -> None:
+    result = jobs("custom_components/homebrain/coffee/store.py")
+    assert result["python"] == "true"
+    assert result["js"] == "false"
+    assert result["e2e"] == "true"
+    assert "tests/e2e/coffee.spec.ts" in result["e2e_specs"].split()

@@ -25,10 +25,10 @@
     "vitest": "catalog:"
   },
   "dependencies": {
+    "@homebrain/catalogue-media": "workspace:*",
     "@homebrain/ha-client": "workspace:*",
     "@homebrain/signals": "workspace:*",
-    "@homebrain/ui": "workspace:*",
-    "@zxing/library": "^0.21.3"
+    "@homebrain/ui": "workspace:*"
   },
   "peerDependencies": {
     "react": "^19.0.0"

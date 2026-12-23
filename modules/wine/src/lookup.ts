@@ -2,6 +2,7 @@
  * Universal wine lookup (#81): types of the `homebrain/wine/lookup*` WS commands plus the
  * pure helpers the add/enrich UI shares (GTIN check, Vivino link, proposal → form, diff).
  */
+import { normalizeEan } from '@homebrain/catalogue-media';
 import type { Confidence, WineColorCode, WineRecord, WineType } from './domain/index.js';
 
 export type LookupProviderId = 'local' | 'znovin' | 'openfoodfacts' | 'web' | 'ai_task';
@@ -155,18 +156,7 @@ export type NewWine = Pick<WineRecord, 'name' | 'producer' | 'color' | 'wineType
 
 /* ------------------------------------------------------------------ helpers */
 
-/** EAN-8 / UPC-A / EAN-13 / GTIN-14 mod-10 check (same rule as the integration). */
-export function gtinValid(code: string): boolean {
-  if (!/^\d+$/.test(code) || ![8, 12, 13, 14].includes(code.length)) return false;
-  const digits = [...code].map(Number);
-  const check = digits.pop()!;
-  const total = digits.reverse().reduce((sum, d, n) => sum + d * (n % 2 === 0 ? 3 : 1), 0);
-  return (10 - (total % 10)) % 10 === check;
-}
-export function normalizeEan(value: string): string | null {
-  const code = value.replace(/[\s-]/g, '');
-  return gtinValid(code) ? code : null;
-}
+export { gtinValid, normalizeEan } from '@homebrain/catalogue-media';
 
 export const VIVINO_SEARCH = 'https://www.vivino.com/search/wines?q=';
 /** Community ratings live on Vivino (no API, no scraping) – we only link its search. */

@@ -9,23 +9,25 @@ local DB → Znovín → Open Food Facts (EAN) → producer/distributor page →
 from __future__ import annotations
 
 import asyncio
-import base64
-import binascii
 import html as html_lib
-import json
 import logging
 import re
-import secrets
 import time
 import unicodedata
 from dataclasses import dataclass, field
-from pathlib import Path
 from typing import Any
 from urllib.parse import quote, urljoin, urlsplit
 
 from homeassistant.exceptions import HomeAssistantError
 
-from ..const import DOMAIN
+from ..label_photo import LABEL_TTL_S as LABEL_TTL_S
+from ..label_photo import ai_entities as ai_entities
+from ..label_photo import ai_entity, label_photos
+from ..label_photo import cleanup_label_photos as cleanup_label_photos
+from ..label_photo import write_label as _write_label
+from ..product_lookup import decode_photo as _decode_photo
+from ..product_lookup import ld_products as _ld_products
+from ..product_lookup import off_product
 from . import enrich as zn
 from .domain import WINE_COLORS, WINE_TYPES, WineError, normalize_ean
 from .safe_fetch import SafeFetcher, check_public_url
@@ -34,9 +36,6 @@ _LOGGER = logging.getLogger(__name__)
 
 PROVIDER_TIMEOUT_S = 25
 AI_TIMEOUT_S = 90
-MAX_PHOTO_BYTES = 3_000_000
-PHOTO_TYPES = {b"\xff\xd8\xff": "image/jpeg", b"\x89PNG": "image/png", b"RIFF": "image/webp"}
-OFF_API = "https://world.openfoodfacts.org/api/v2/product/{ean}.json"
 OFF_FIELDS = (
     "code,product_name,product_name_cs,product_name_en,generic_name,brands,quantity,"
     "product_quantity,product_quantity_unit,categories_tags,labels_tags,origins,"
@@ -44,7 +43,6 @@ OFF_FIELDS = (
 )
 OFF_IMAGE_HOSTS = ("images.openfoodfacts.org", "static.openfoodfacts.org")
 VIVINO_SEARCH = "https://www.vivino.com/search/wines?q={q}"
-LABEL_TTL_S = 300
 
 # ---------------------------------------------------------------- text heuristics
 
@@ -317,19 +315,8 @@ class LookupQuery:
 
 
 def decode_photo(data: str) -> tuple[bytes, str]:
-    """Base64 / data URL → bytes + sniffed type (JPEG/PNG/WebP only, ≤ 3 MB)."""
-    if "," in data[:100] and data.startswith("data:"):
-        data = data.split(",", 1)[1]
-    try:
-        raw = base64.b64decode(data, validate=True)
-    except (binascii.Error, ValueError) as err:
-        raise WineError("LOOKUP_PHOTO_INVALID") from err
-    if len(raw) > MAX_PHOTO_BYTES:
-        raise WineError("LOOKUP_PHOTO_TOO_LARGE")
-    for magic, mime in PHOTO_TYPES.items():
-        if raw.startswith(magic) and (mime != "image/webp" or raw[8:12] == b"WEBP"):
-            return raw, mime
-    raise WineError("LOOKUP_PHOTO_INVALID")
+    """Decode a label photo using wine's existing error contract."""
+    return _decode_photo(data, WineError)
 
 
 def build_query(msg: dict[str, Any], wine: dict[str, Any] | None = None) -> LookupQuery:
@@ -520,18 +507,8 @@ class OpenFoodFactsProvider(Provider):
 
     async def lookup(self, ctx: LookupContext, query: LookupQuery) -> list[dict[str, Any]]:
         assert query.ean
-        url = f"{OFF_API.format(ean=query.ean)}?fields={OFF_FIELDS}"
-        body, _final, _ctype = await ctx.web.get(url, "json")
-        try:
-            data = json.loads(body)
-        except ValueError as err:
-            raise WineError("LOOKUP_PARSE_FAILED") from err
-        if not isinstance(data, dict) or data.get("status") != 1:
-            return []
-        product = data.get("product")
-        if not isinstance(product, dict):
-            return []
-        return [self.map_product(query.ean, product)]
+        product = await off_product(ctx.web, query.ean, OFF_FIELDS, WineError)
+        return [self.map_product(query.ean, product)] if product is not None else []
 
     def map_product(self, ean: str, product: dict[str, Any]) -> dict[str, Any]:
         name = next(
@@ -600,31 +577,8 @@ class OpenFoodFactsProvider(Provider):
         )
 
 
-_LD = re.compile(r'<script[^>]+type="application/ld\+json"[^>]*>(.*?)</script>', re.S | re.I)
 _META = re.compile(r"<meta\s+[^>]*>", re.I)
 _ATTR = re.compile(r'(\w[\w:-]*)\s*=\s*"([^"]*)"')
-
-
-def _ld_products(page: str) -> list[dict[str, Any]]:
-    found: list[dict[str, Any]] = []
-
-    def walk(node: Any) -> None:
-        if isinstance(node, list):
-            for item in node[:50]:
-                walk(item)
-        elif isinstance(node, dict):
-            kind = node.get("@type")
-            kinds = kind if isinstance(kind, list) else [kind]
-            if "Product" in kinds:
-                found.append(node)
-            walk(node.get("@graph"))
-
-    for block in _LD.findall(page)[:10]:
-        try:
-            walk(json.loads(block))
-        except ValueError:
-            continue
-    return found
 
 
 def parse_web_page(page: str, url: str) -> dict[str, Any] | None:
@@ -744,32 +698,6 @@ _AI_KEYS = {
 }
 
 
-def ai_entities(hass: Any) -> list[tuple[str, int]]:
-    out = []
-    for state in hass.states.async_all("ai_task"):
-        features = state.attributes.get("supported_features") or 0
-        if isinstance(features, int) and features & 1 and state.state != "unavailable":
-            out.append((state.entity_id, features))
-    return out
-
-
-def ai_entity(hass: Any, need_photo: bool) -> str | None:
-    """First capable ``ai_task`` entity (sorted); only a fallback, see ``AiTaskProvider``.
-
-    The owner's preferred entity is not read here: it lives in ``ai_task``'s private
-    ``hass.data`` (#27). ``ai_task.generate_data`` without ``entity_id`` uses it publicly.
-    """
-    entities = dict(ai_entities(hass))
-    for entity_id in sorted(entities):
-        if not need_photo or entities[entity_id] & 2:
-            return entity_id
-    return None
-
-
-def label_photos(hass: Any) -> dict[str, tuple[Path, str, float]]:
-    return hass.data.setdefault(DOMAIN, {}).setdefault("wine_label_photos", {})
-
-
 class AiTaskProvider(Provider):
     id = "ai_task"
     label = "AI v Home Assistantu"
@@ -854,16 +782,6 @@ class AiTaskProvider(Provider):
                 note="Návrh AI – před uložením zkontrolujte.",
             )
         ]
-
-
-def _write_label(config_dir: str, photo: bytes, mime: str) -> tuple[str, Path]:
-    folder = Path(config_dir) / "homebrain" / "tmp"
-    folder.mkdir(parents=True, exist_ok=True)
-    ext = {"image/png": ".png", "image/webp": ".webp"}.get(mime, ".jpg")
-    token = secrets.token_hex(16)
-    path = folder / f"label-{token}{ext}"
-    path.write_bytes(photo)
-    return token, path
 
 
 OFF_PROVIDER = OpenFoodFactsProvider()
@@ -960,13 +878,3 @@ async def run_lookup(
         key=lambda p: (p["existing"] is None, rank.get(p["confidence"], 2), -len(p["fields"]))
     )
     return {"proposals": proposals, "providers": statuses}
-
-
-def cleanup_label_photos(hass: Any) -> None:
-    """Drop expired temp label photos (normally removed right after the AI call)."""
-    now = time.monotonic()
-    photos = label_photos(hass)
-    for token, (path, _mime, at) in list(photos.items()):
-        if now - at > LABEL_TTL_S:
-            photos.pop(token, None)
-            path.unlink(missing_ok=True)

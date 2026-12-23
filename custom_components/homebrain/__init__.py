@@ -24,6 +24,7 @@ from .access import ws as access_ws
 from .agents import ws as agents_ws
 from .anomaly import ws as anomaly_ws
 from .bindings import get_bindings
+from .coffee import websocket as coffee_ws
 from .const import (
     DOMAIN,
     KIOSK_PANEL_ICON,
@@ -177,6 +178,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
             "waste": _commands(websocket_waste_history)(hass),
             "robots": robots_reg,
             "wine": lambda reg: wine_ws.async_register(hass, reg),
+            "coffee": lambda reg: coffee_ws.async_register(hass, reg),
             "recipes": lambda reg: recipes_ws.async_register(hass, reg),
             "access": lambda reg: access_ws.async_register(hass, reg),
             "network": _commands(*network_ws.COMMANDS)(hass),
@@ -365,6 +367,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             "energy": _setup_energy,
             "waste": _async_setup_waste_history,
             "wine": _setup_wine,
+            "coffee": coffee_ws.async_setup,
             "recipes": _setup_recipes,
             "access": _setup_access,
             "robots": _setup_robots,
@@ -446,6 +449,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         hass,
         (
             ("wine", _unload_wine),
+            ("coffee", coffee_ws.async_close_store),
             ("recipes", recipes_ws.async_close_store),
             ("access", access_ws.async_stop),
             ("weather", _unload_weather),

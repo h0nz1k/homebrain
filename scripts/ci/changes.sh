@@ -30,7 +30,7 @@ add_module() {
     today) add_glob tests/e2e/anomaly*.spec.ts ;;
   esac
   case "$m" in
-    energy | health | wine | today) add_glob tests/e2e/back-navigation.spec.ts ;;
+    energy | health | wine | coffee | today) add_glob tests/e2e/back-navigation.spec.ts ;;
   esac
   case "$m" in
     waste) add_glob tests/e2e/toast.spec.ts ;;
@@ -84,6 +84,7 @@ while IFS= read -r f || [ -n "$f" ]; do
       m=${f#modules/}
       add_module "${m%%/*}"
       ;;
+    custom_components/homebrain/coffee/*) add_module coffee ;;
     scripts/waste/*) add_glob tests/e2e/waste*.spec.ts ;;
     apps/* | packages/* | tests/e2e/* | playwright.config.ts | package.json | pnpm-lock.yaml | pnpm-workspace.yaml | tsconfig*.json | .nvmrc)
       e2e_full=true

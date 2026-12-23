@@ -1,4 +1,4 @@
-"""Short-lived media source for wine label photos handed to HA ``ai_task`` (#81).
+"""Short-lived media source for catalogue label photos handed to HA ``ai_task`` (#81).
 
 ``ai_task.generate_data`` only accepts attachments as media-source IDs that resolve to a
 local file. The wine lookup writes the owner's label photo to
@@ -21,7 +21,7 @@ from homeassistant.components.media_source import (
 from homeassistant.core import HomeAssistant
 
 from .const import DOMAIN
-from .wine.lookup import LABEL_TTL_S, cleanup_label_photos, label_photos
+from .label_photo import LABEL_TTL_S, cleanup_label_photos, label_photos
 
 
 async def async_get_media_source(hass: HomeAssistant) -> MediaSource:

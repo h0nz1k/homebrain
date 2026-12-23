@@ -44,6 +44,7 @@ Běhy na `main` se proto už navzájem neruší (`cancel-in-progress` jen pro PR
 | `nightly.yml`, `release.yml` | – | – | – |
 | `ci.yml`, `scripts/ci/**` | ✓ | ✓ | vše |
 | `custom_components/homebrain/panels.json` (kontrakt panelů → `ha-client`, `routing.spec.ts`) | ✓ | ✓ | vše |
+| `custom_components/homebrain/coffee/**` | – | ✓ | `coffee*.spec.ts` + `shell` + `back-navigation` |
 | `*.py`, `custom_components/**`, `tests/python/**`, `requirements-test.txt`, `pyproject.toml` | – | ✓ | – |
 | `.githooks/**`, `scripts/install-hooks.sh`, `scripts/codemap*` (testy: `test_githooks.py`, `test_codemap.py`) | – | ✓ | – |
 | `*.test.ts(x)`, `__tests__/`, `vitest*.ts` | ✓ | – | – |
@@ -55,7 +56,7 @@ Běhy na `main` se proto už navzájem neruší (`cancel-in-progress` jen pro PR
 
 Moduly navíc: producenti signálů (`energy health weather wine waste today anomaly`) → `today*.spec.ts`;
 `today` → `anomaly*.spec.ts` (karta Hlídání domu na Dnes a kiosku);
-`energy health wine today` → `back-navigation.spec.ts`; `waste` → `toast.spec.ts`.
+`energy health wine coffee today` → `back-navigation.spec.ts`; `waste` → `toast.spec.ts`.
 Nový modul bez vlastního specu dostane aspoň `shell.spec.ts`. **Přidáváte-li spec, který testuje
 jiný modul než jeho prefix, doplňte mapování v `changes.sh` i zde.**
 

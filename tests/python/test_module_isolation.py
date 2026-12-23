@@ -202,7 +202,7 @@ async def test_blocking_call_fixture_detects_loop_io(
     await hass.async_block_till_done()
     found = list(fail_on_blocking_calls)
     fail_on_blocking_calls.clear()
-    assert any("wine/lookup.py" in item for item in found), found
+    assert any("label_photo.py" in item for item in found), found
 
 
 def _guard():

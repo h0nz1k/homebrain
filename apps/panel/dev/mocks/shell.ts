@@ -48,6 +48,7 @@ const DEV_VISIBLE: Record<string, string[]> = {
   // HA admin owner (e.g. „Otevřít zařízení“ in Hlídání domu opens the HA device page).
   owner: Object.keys(PANEL_PATHS_BY_MODULE),
   adult: [
+    'coffee',
     'kitchen',
     'energy',
     'family',
