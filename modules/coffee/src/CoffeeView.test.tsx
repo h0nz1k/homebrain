@@ -4,8 +4,8 @@ import { createEntityStore } from '@homebrain/ha-client';
 import { afterEach, expect, it, vi } from 'vitest';
 import { setCoffeeApiFactory } from './api.js';
 import CoffeeView from './CoffeeView.js';
-import { CoffeeCard, PackArt } from './components.js';
-import { createMockCoffeeApi } from './mock.js';
+import { CoffeeCard, PackArt, TasteScale } from './components.js';
+import { EMPTY_COFFEE, createMockCoffeeApi } from './mock.js';
 
 function setup(scenario?: string) {
   const api = createMockCoffeeApi(scenario);
@@ -374,21 +374,43 @@ it('shows the scale of the roast level and the reason for the first coffee to dr
   expect(screen.getByLabelText('Řadit podle')).toBeTruthy();
   expect(screen.getAllByText('1 balení bez data')).toHaveLength(1);
   fireEvent.click(within(summary).getByRole('button', { name: 'Ukázková směs' }));
-  const roast = await screen.findByText('Pražení');
-  expect(roast.nextElementSibling?.textContent).toBe('3 z 5');
+  expect(await screen.findByText('Pražení 3 z 5')).toBeTruthy();
   const hero = document.querySelector('.cf-hero [role=img]')!;
   expect(hero.getAttribute('aria-label')).toBe('Hodnocení 4,5 z 5');
   expect(hero.querySelectorAll('.hb-rating-star')[4]?.getAttribute('data-kind')).toBe('half');
   expect(hero.querySelector('.hb-rating-num')?.textContent).toBe('4,5');
 });
 
+const CARD_ORDER = ['intensity', 'bitterness', 'acidity', 'sweetness'];
+const rowsOf = (scale: Element | null) =>
+  Array.from(scale?.querySelectorAll('.cf-scale-row') ?? []).map((row) => ({
+    field: row.getAttribute('data-field'),
+    spoken: row.querySelector('.cf-visually-hidden')?.textContent,
+    shown: row.querySelector('.cf-scale-num')?.textContent,
+    fills: Array.from(row.querySelectorAll('.cf-scale-dots>span')).map((dot) =>
+      dot.getAttribute('data-fill'),
+    ),
+  }));
+
 it.each([
-  ['Ukázková směs', 'Hodnocení 4,5 z 5', 6, 'Podle výrobce'],
-  ['Jemný filtr', 'Hodnocení 4 z 5', 2, 'Podle obchodu'],
-  ['Výběrové zrno', null, 0, null],
+  [
+    'Ukázková směs',
+    'Hodnocení 4,5 z 5',
+    ['Síla 4,5 z 5', 'Hořkost 3 z 5', 'Kyselost 2 z 5', 'Sladkost 3,5 z 5'],
+    6,
+    'Podle výrobce',
+  ],
+  [
+    'Jemný filtr',
+    'Hodnocení 4 z 5',
+    ['Síla 2,5 z 5', 'Hořkost neuvedena', 'Kyselost 4 z 5', 'Sladkost neuvedena'],
+    2,
+    'Podle obchodu',
+  ],
+  ['Výběrové zrno', null, [], 0, null],
 ] as const)(
-  'shows the rating on the card and the taste profile only in the detail for %s',
-  async (name, rating, count, source) => {
+  'shows rating and the four taste scales on the card and the full profile in the detail for %s',
+  async (name, rating, spoken, count, source) => {
     setup();
     const opener = (await screen.findAllByRole('button', { name })).find((button) =>
       button.matches('.cf-card-main'),
@@ -397,15 +419,120 @@ it.each([
     const stars = card.querySelector('.hb-rating');
     expect(stars?.getAttribute('aria-label') ?? null).toBe(rating);
     expect(stars?.querySelectorAll('.hb-rating-star').length ?? 0).toBe(rating ? 5 : 0);
-    expect(opener.getAttribute('aria-describedby')).toBe(stars?.id ?? null);
-    expect(card.textContent).not.toMatch(/Intenzita|Kyselost|Hořkost/);
+    // The button keeps the coffee name; rating and taste only describe it.
+    expect(opener.getAttribute('aria-label')).toBe(name);
+    const scale = card.querySelector('.cf-scale');
+    const rows = rowsOf(scale);
+    expect(rows.map((row) => row.spoken)).toEqual(spoken);
+    if (spoken.length) expect(rows.map((row) => row.field)).toEqual(CARD_ORDER);
+    expect(opener.getAttribute('aria-describedby')?.split(' ') ?? []).toEqual(
+      [stars?.id, scale?.id].filter(Boolean),
+    );
+    // Stock comes after the taste block.
+    if (scale) expect(scale.nextElementSibling?.matches('.cf-stock')).toBe(true);
+    for (const hidden of scale?.querySelectorAll('.cf-scale-row>:not(.cf-visually-hidden)') ?? [])
+      expect(hidden.getAttribute('aria-hidden')).toBe('true');
     fireEvent.click(opener);
-    const profile = within(await screen.findByRole('region', { name: 'Chuťový profil' }));
-    expect(profile.queryAllByRole('term')).toHaveLength(count);
+    const region = await screen.findByRole('region', { name: 'Chuťový profil' });
+    const detail = region.querySelector('.cf-scale[data-size="detail"]');
+    expect(rowsOf(detail)).toHaveLength(count);
+    expect(region.querySelector('.cf-taste-values, .cf-taste-scale')).toBeNull();
+    const profile = within(region);
     if (source) expect(profile.getByText(source)).toBeTruthy();
     else expect(profile.getByRole('button', { name: 'Doplnit profil' })).toBeTruthy();
   },
 );
+
+it('lists the detail in card order with body and roast last, sharing the card icons', async () => {
+  setup();
+  fireEvent.click(
+    (await screen.findAllByRole('button', { name: 'Ukázková směs' })).find((button) =>
+      button.matches('.cf-card-main'),
+    )!,
+  );
+  const region = await screen.findByRole('region', { name: 'Chuťový profil' });
+  const rows = rowsOf(region.querySelector('.cf-scale'));
+  expect(rows.map((row) => row.field)).toEqual([...CARD_ORDER, 'body', 'roastLevel']);
+  expect(rows.map((row) => row.spoken).slice(4)).toEqual(['Plnost 4 z 5', 'Pražení 3 z 5']);
+  const icons = Array.from(region.querySelectorAll('.cf-scale-icon')).map(
+    (slot) => slot.querySelectorAll('svg').length,
+  );
+  expect(icons).toEqual([1, 1, 1, 1, 0, 0]);
+});
+
+it('renders 5, 1, a half point and null as dots and Czech numbers', () => {
+  const values = { intensity: 5, bitterness: 1, acidity: 1.5, sweetness: null };
+  const { container } = render(
+    <TasteScale
+      coffee={{ ...EMPTY_COFFEE, ...values } as never}
+      rows={[
+        ['intensity', 'bean'],
+        ['bitterness', 'chocolate'],
+        ['acidity', 'citrus'],
+        ['sweetness', 'sugar'],
+      ]}
+    />,
+  );
+  const rows = rowsOf(container.querySelector('.cf-scale'));
+  expect(rows).toEqual([
+    {
+      field: 'intensity',
+      spoken: 'Síla 5 z 5',
+      shown: '5',
+      fills: ['1', '1', '1', '1', '1'],
+    },
+    {
+      field: 'bitterness',
+      spoken: 'Hořkost 1 z 5',
+      shown: '1',
+      fills: ['1', '0', '0', '0', '0'],
+    },
+    {
+      field: 'acidity',
+      spoken: 'Kyselost 1,5 z 5',
+      shown: '1,5',
+      fills: ['1', '0.5', '0', '0', '0'],
+    },
+    { field: 'sweetness', spoken: 'Sladkost neuvedena', shown: '–', fills: [] },
+  ]);
+  expect(container.querySelector('[data-field="sweetness"] .cf-scale-num')).toHaveProperty(
+    'dataset.empty',
+    'true',
+  );
+  expect(container.querySelectorAll('svg[aria-hidden="true"]')).toHaveLength(4);
+});
+
+it('hides the taste block on a card whose four scales are all empty', async () => {
+  const { coffees, today } = await createMockCoffeeApi().list();
+  const coffee = coffees.find((item) => item.name === 'Ukázková směs')!;
+  render(
+    <CoffeeCard
+      coffee={{ ...coffee, intensity: null, bitterness: null, acidity: null, sweetness: null }}
+      today={today}
+      busy={false}
+      writable={false}
+      onOpen={vi.fn()}
+      onPackage={vi.fn()}
+      save={vi.fn()}
+    />,
+  );
+  // Body and roast alone do not bring the block back.
+  expect(document.querySelector('.cf-scale')).toBeNull();
+  expect(
+    screen.getByRole('button', { name: 'Ukázková směs' }).getAttribute('aria-describedby'),
+  ).toBe(document.querySelector('.hb-rating')?.id);
+});
+
+it('calls intensity Síla in the sort and the form', async () => {
+  setup();
+  const sort = (await screen.findByLabelText('Řadit podle')) as HTMLSelectElement;
+  expect(Array.from(sort.options).map((option) => option.textContent)).toContain('Síla');
+  expect(sort.textContent).not.toContain('Intenzita');
+  fireEvent.click(screen.getByRole('button', { name: 'Přidat kávu' }));
+  const form = within(await screen.findByRole('dialog'));
+  expect(form.getByLabelText('Síla')).toBeTruthy();
+  expect(form.queryByLabelText('Intenzita')).toBeNull();
+});
 
 it('saves an untouched profile as null and clears an existing value', async () => {
   const api = setup('empty');
@@ -426,12 +553,12 @@ it('saves an untouched profile as null and clears an existing value', async () =
   );
   fireEvent.click((await screen.findAllByRole('button', { name: 'Ranní vzorek' })).at(-1)!);
   fireEvent.click(await screen.findByRole('button', { name: 'Doplnit profil' }));
-  fireEvent.change(screen.getByLabelText('Intenzita'), { target: { value: '2.5' } });
+  fireEvent.change(screen.getByLabelText('Síla'), { target: { value: '2.5' } });
   fireEvent.click(screen.getByRole('button', { name: 'Uložit' }));
   await waitFor(async () => expect((await api.list()).coffees[0]?.intensity).toBe(2.5));
   fireEvent.click(await screen.findByRole('button', { name: 'Upravit kávu' }));
-  expect((screen.getByLabelText('Intenzita') as HTMLSelectElement).value).toBe('2.5');
-  fireEvent.change(screen.getByLabelText('Intenzita'), { target: { value: '' } });
+  expect((screen.getByLabelText('Síla') as HTMLSelectElement).value).toBe('2.5');
+  fireEvent.change(screen.getByLabelText('Síla'), { target: { value: '' } });
   fireEvent.click(screen.getByRole('button', { name: 'Uložit' }));
   await waitFor(async () => expect((await api.list()).coffees[0]?.intensity).toBeNull());
 });

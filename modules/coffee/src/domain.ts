@@ -22,7 +22,7 @@ export const EXPIRY = {
 } as const;
 
 export const TASTE_LABELS = {
-  intensity: 'Intenzita',
+  intensity: 'Síla',
   acidity: 'Kyselost',
   bitterness: 'Hořkost',
   body: 'Plnost',
