@@ -38,7 +38,8 @@ test('katalog: všechny sdílené prvky, tokeny a oznámení naživo', async ({ 
     expect(fill).not.toBe('');
     expect(fill).not.toBe(warn);
     const input = page.locator(`#rating-input [data-theme="${theme}"]`);
-    await expect(input.locator('[aria-busy="true"] button[disabled]')).toHaveCount(5);
+    // busy blocks the five stars and Smazat
+    await expect(input.locator('[aria-busy="true"] button[disabled]')).toHaveCount(6);
   }
   // Tokeny se čtou z computed style v obou tématech.
   const value = page.locator('#colors .cat-pane[data-theme="dark"] .cat-val').first();

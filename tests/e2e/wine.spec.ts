@@ -125,6 +125,10 @@ test('Vinotéka: přehled, hledání, drawer filtrů, otevření poslední lahve
   await expect(detail.getByTestId('wine-price-lots').locator('li').first()).toContainText('Kč');
   // Shared RatingInput (#273): tap = whole star, tap again = half less, Smazat clears.
   const rate = detail.getByRole('group', { name: 'Hodnocení' });
+  if (await rate.getByRole('button', { name: 'Smazat' }).count()) {
+    await rate.getByRole('button', { name: 'Smazat' }).click();
+    await expect(rate.getByRole('button', { name: 'Smazat' })).toHaveCount(0);
+  }
   await rate.getByRole('button', { name: '3 z 5' }).click();
   await expect(page.getByTestId('hb-toast').last()).toContainText('Hodnocení uloženo: 3 z 5');
   await rate.getByRole('button', { name: '3 z 5' }).click();

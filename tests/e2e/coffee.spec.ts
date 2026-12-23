@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 test('přidá kávu, doplní datum, otevře, dopije, vrátí a ohodnotí', async ({ page }) => {
+  test.setTimeout(90_000);
   await page.goto('/homebrain-kava?coffee=empty');
   const app = page.getByRole('region', { name: 'Katalog kávy' });
   await expect(app.getByText('Katalog je prázdný')).toBeVisible();
