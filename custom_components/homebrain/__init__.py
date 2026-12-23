@@ -65,6 +65,7 @@ from .recipes import websocket as recipes_ws
 from .robots.history import RobotHistory
 from .robots.schedules import RobotScheduler
 from .robots.schedules_ws import SCHEDULE_COMMANDS
+from .robots.two_phase import TwoPhaseRunner
 from .robots.ws import (
     HISTORY_COMMANDS,
     PRESET_COMMANDS,
@@ -333,9 +334,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             lambda vacuum: known_room_ids(hass, vacuum),
         )
         hass.data[DOMAIN]["robot_scheduler"] = manager
+        # „Vysát, potom vytřít“ as two runs (#277): the pending mop phases.
+        two_phase = TwoPhaseRunner(hass, lambda: get_bindings(entry).get("robots", {}))
+        hass.data[DOMAIN]["robot_two_phase"] = two_phase
 
         async def _start(_hass: HomeAssistant) -> None:
             await manager.async_start()
+            await two_phase.async_start()
 
         entry.async_on_unload(async_at_started(hass, _start))
         # Cleaning history from HA states (no Roborock calls); room names → ids via cache.
@@ -427,6 +432,8 @@ async def _unload_robots(hass: HomeAssistant) -> None:
         await history.async_stop()
     if (manager := hass.data.get(DOMAIN, {}).pop("robot_scheduler", None)) is not None:
         await manager.async_stop()
+    if (two_phase := hass.data.get(DOMAIN, {}).pop("robot_two_phase", None)) is not None:
+        await two_phase.async_stop()
 
 
 async def _unload_waste(hass: HomeAssistant) -> None:

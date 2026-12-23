@@ -267,7 +267,12 @@ async def test_ws_history_and_mark(hass, hass_ws_client):
     await client.send_json_auto_id({"type": "homebrain/robots/history"})
     msg = await client.receive_json()
     assert msg["success"]
-    assert msg["result"]["robots"]["1"] == {"last_cleaned": [], "runs": [], "active": None}
+    assert msg["result"]["robots"]["1"] == {
+        "last_cleaned": [],
+        "runs": [],
+        "active": None,
+        "two_phase": None,
+    }
     assert manager._trackers[1].mark is not None
     await client.send_json_auto_id({"type": "homebrain/robots/history/subscribe"})
     assert (await client.receive_json())["success"]

@@ -33,7 +33,7 @@ from .presets import (
     async_start_cleaning,
 )
 from .rooms import RoomCache
-from .sequence import vac_then_mop_supported
+from .sequence import vac_then_mop_support
 
 
 def robot_room_cache(hass: HomeAssistant) -> RoomCache:
@@ -88,6 +88,9 @@ async def websocket_robots_get(
         rooms = await cache.async_get(vacuum, refresh=msg["refresh"])
         settings = slot_settings(entry.options, slot)
         model = model_for_vacuum(hass, vacuum)
+        mode_entity = bindings.get(f"robot{slot}_cleaning_mode")
+        mode_state = hass.states.get(mode_entity) if mode_entity else None
+        mode_options = mode_state.attributes.get("options") if mode_state else None
         robots.append(
             {
                 "slot": slot,
@@ -97,8 +100,15 @@ async def websocket_robots_get(
                 "vacuum": vacuum,
                 "model": model,
                 "max_passes": max_passes_for_model(model),
-                # „Vysát, potom vytřít“ offered only when the robot reports the feature.
-                "vac_then_mop": vac_then_mop_supported(hass, vacuum),
+                # „Vysát, potom vytřít“: "native" (robot's own mode), "two_phase" (HomeBrain
+                # runs vacuum, then mop; #277) or None. Older backends sent a boolean.
+                "vac_then_mop": vac_then_mop_support(
+                    hass,
+                    vacuum,
+                    [o for o in mode_options if isinstance(o, str)]
+                    if isinstance(mode_options, list)
+                    else [],
+                ),
                 "maps": rooms["maps"],
                 "maps_error": rooms["error"],
                 "maps_updated_at": rooms["updated_at"],
@@ -380,6 +390,10 @@ def history_manager(hass: HomeAssistant) -> Any:
     return hass.data.get(DOMAIN, {}).get("robot_history")
 
 
+def two_phase_runner(hass: HomeAssistant) -> Any:
+    return hass.data.get(DOMAIN, {}).get("robot_two_phase")
+
+
 @websocket_api.websocket_command({vol.Required("type"): "homebrain/robots/history"})
 @require_access
 @websocket_api.async_response
@@ -395,6 +409,11 @@ async def websocket_robots_history(
     await manager.async_load()
     access = user_access(hass, connection.user)
     robots = manager.payload()["robots"]
+    if (runner := two_phase_runner(hass)) is not None:
+        await runner.async_data()
+        for slot, value in robots.items():
+            # „Vysát, potom vytřít“ in two runs (#277): pending mop phase / why it was cancelled.
+            value["two_phase"] = runner.status(int(slot))
     connection.send_result(
         msg["id"],
         {"robots": {k: v for k, v in robots.items() if access.slot_allowed(int(k))}},
@@ -439,8 +458,31 @@ def websocket_robots_history_mark(
     connection.send_result(msg["id"], {"ok": True})
 
 
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "homebrain/robots/two_phase/cancel",
+        vol.Required("slot"): _SLOT,
+        vol.Optional("reason", default="user"): vol.In(("user", "stop")),
+    }
+)
+@require_access
+@websocket_api.async_response
+async def websocket_two_phase_cancel(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Drop the robot's waiting mop phase („Zrušit vytírání“, stop / dock from the panel).
+
+    Sends nothing to the robot; a running phase 1 keeps running.
+    """
+    require_slot(hass, connection.user, msg["slot"])
+    runner = two_phase_runner(hass)
+    cancelled = runner is not None and await runner.async_cancel(msg["slot"], msg["reason"])
+    connection.send_result(msg["id"], {"cancelled": cancelled})
+
+
 HISTORY_COMMANDS = (
     websocket_robots_history,
     websocket_robots_history_subscribe,
     websocket_robots_history_mark,
+    websocket_two_phase_cancel,
 )

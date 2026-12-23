@@ -35,6 +35,9 @@ Timing (all in HA's configured time zone, ``dt_util`` local time):
   that config entry option names an existing notify service.
 
 Starting reuses :func:`presets.async_start_cleaning` (same path as ``robots/start``).
+A two-phase „Vysát, potom vytřít“ (#277, :mod:`.two_phase`) is ONE run: while its mop phase is
+pending the run stays open and the next job of that robot waits; the log reports ``ok`` only
+after phase 2 ran, a cancelled mop phase turns the run into ``failed`` (reason ``mop_<why>``).
 """
 
 from __future__ import annotations
@@ -86,6 +89,20 @@ NOTIFY_EXCLUDED: Final = ("send_message", "persistent_notification")
 _TIME_RE: Final = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 _ID_RE: Final = re.compile(r"^[a-f0-9]{8,32}$")
 RESULTS: Final = ("started", "ok", "failed", "error", "gave_up", "skipped")
+# Mop phase cancelled by the user (stop, cancel, new start): logged, never notified.
+USER_CANCEL_REASONS: Final = frozenset({"user", "stop", "new_start"})
+MOP_CANCEL_TEXT: Final = {
+    "ended_early": "vysávání skončilo předčasně",
+    "started_elsewhere": "robot mezitím spustil jiný úklid",
+    "robot_error": "robot hlásí chybu",
+    "dock_error": "dok hlásí chybu",
+    "completion_unknown": "nepodařilo se ověřit, že vysávání doběhlo",
+    "expired": "od vysávání uběhly víc než 4 hodiny",
+    "timeout": "vysávání trvalo příliš dlouho",
+    "quiet_hours": "vytírání by spadlo do nočního klidu",
+    "restart": "Home Assistant se restartoval při spouštění vytírání",
+    "mop_start_failed": "vytírání se nepodařilo spustit",
+}
 
 
 class ScheduleError(Exception):
@@ -450,7 +467,7 @@ class RobotScheduler:
                 changed = True
                 continue
             slot = schedule["slot"]
-            if slot in self._active or slot in started_slots:
+            if slot in self._active or slot in started_slots or self._mop_pending(slot):
                 # Conflict: wait for this robot's scheduled run to finish (queue, no retry).
                 job["next_try"] = (now + QUEUE_INTERVAL).isoformat()
                 job["reason"] = "queued"
@@ -482,7 +499,7 @@ class RobotScheduler:
         manual: bool = False,
     ) -> bool:
         try:
-            await async_start_cleaning(
+            result = await async_start_cleaning(
                 self.hass,
                 self._bindings(),
                 schedule["slot"],
@@ -491,6 +508,8 @@ class RobotScheduler:
                 rooms=schedule["rooms"],
                 settings=schedule["settings"],
                 known_rooms=self._known_rooms,
+                source="schedule",
+                schedule=schedule,
             )
         except Exception as err:  # noqa: BLE001 - any failure is logged + notified
             code = err.code if isinstance(err, PresetError) else "failed"
@@ -508,6 +527,8 @@ class RobotScheduler:
             "started": now,
             "seen_cleaning": False,
         }
+        if result.get("two_phase") and (runner := self._runner()) is not None:
+            await runner.async_link_run(schedule["slot"], run["id"])
         return True
 
     async def _give_up(
@@ -532,6 +553,8 @@ class RobotScheduler:
             state = self.hass.states.get(vacuum) if vacuum else None
             current = state.state if state else "unavailable"
             data = await self.async_data()
+            if current != "error" and self._mop_pending(slot):
+                continue  # two-phase run: phase 1 or the wait for phase 2 (one run, #277)
             if current == "error":
                 error_entity = bindings.get(f"robot{slot}_error")
                 error_state = self.hass.states.get(error_entity) if error_entity else None
@@ -558,6 +581,53 @@ class RobotScheduler:
             del self._active[slot]
             changed = True
         return changed
+
+    # two-phase runs (#277) ------------------------------------------------------------------
+    def _runner(self) -> Any:
+        return self.hass.data.get(DOMAIN, {}).get("robot_two_phase")
+
+    def _mop_pending(self, slot: int) -> bool:
+        runner = self._runner()
+        return runner is not None and runner.pending(slot) is not None
+
+    def quiet_now(self, now: datetime) -> bool:
+        """Quiet hours right now (the two-phase runner never mops a scheduled run in them)."""
+        if self._data is None:
+            return False
+        return self._quiet(self._data, dt_util.as_local(now).time())
+
+    async def async_two_phase_ended(
+        self, pending: Mapping[str, Any], reason: str | None, now: datetime | None = None
+    ) -> None:
+        """Mop phase of a scheduled run: started (``None``) or cancelled (``reason``).
+
+        Called from the start path, possibly while the tick holds the lock: no locking here.
+        """
+        now = dt_util.as_local(now or dt_util.now())
+        slot, run_id = pending["slot"], pending.get("run_id")
+        active = self._active.get(slot)
+        mine = active is not None and active["run_id"] == run_id
+        if reason is None:
+            if mine and active is not None:
+                active["started"], active["seen_cleaning"] = now, False  # watch phase 2
+            return
+        if mine:
+            del self._active[slot]
+        data = await self.async_data()
+        run = next((r for r in data["runs"] if run_id and r["id"] == run_id), None)
+        if run is not None and run["result"] == "error":
+            return  # the robot error was already logged and notified
+        if run is not None:
+            run["result"], run["reason"] = "failed", f"mop_{reason}"
+            await self._save()
+        if reason in USER_CANCEL_REASONS:
+            return
+        schedule = {"id": pending.get("schedule_id") or "", "name": pending.get("schedule_name")}
+        await self._notify(
+            schedule,
+            f"Plán „{schedule['name'] or 'úklid'}“: vytírání se nespustilo – "
+            f"{MOP_CANCEL_TEXT.get(reason, reason)}.",
+        )
 
     # log + notify -------------------------------------------------------------------------
     def _log(
