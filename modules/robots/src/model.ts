@@ -15,10 +15,12 @@ import {
   fanChoices,
   modeFromOption,
   mopRouteChoices,
+  parseVacThenMop,
   waterChoices,
   type CleanMode,
   type DockAction,
   type DockSwitchBindings,
+  type VacThenMopSupport,
 } from './commands.js';
 import { maxPassesForModel } from './passes.js';
 
@@ -39,8 +41,8 @@ export interface RobotMeta {
   /** HA device model (e.g. ``roborock.vacuum.a144``). */
   model?: string | null;
   max_passes?: number;
-  /** Robot reports the „vacuum, then mop“ feature (HA Roborock device features; #272). */
-  vac_then_mop?: boolean;
+  /** „Vysát, potom vytřít“: `native` (#272), `two_phase` (#277) or none; older backends: boolean. */
+  vac_then_mop?: boolean | 'native' | 'two_phase' | null;
 }
 
 export interface TankInfo {
@@ -88,8 +90,8 @@ export interface RobotModel {
   mapStamp: string | null;
   /** Max cleaning passes per room for this model. */
   maxPasses: number;
-  /** „Vysát, potom vytřít“ supported (backend capability; older backends → false). */
-  vacThenMop: boolean;
+  /** „Vysát, potom vytřít“ support (backend; older backends' `true` → native). */
+  vacThenMop: VacThenMopSupport;
   model: string | null;
   /** Newest `last_updated` of the robot's live state entities (data age). */
   updatedAt: string | null;
@@ -270,7 +272,7 @@ export function buildRobot(
     mapImage: imageUrl(get(b('map_image'))),
     mapStamp: text(get(b('map_image'))),
     maxPasses,
-    vacThenMop: meta?.vac_then_mop === true,
+    vacThenMop: parseVacThenMop(meta?.vac_then_mop),
     model,
     updatedAt: newest(
       [

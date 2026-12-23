@@ -173,14 +173,14 @@ describe('Počet průchodů podle modelu', () => {
 
 describe('Vysát, potom vytřít (#272)', () => {
   it('is offered only with the capability AND the vac_and_mop option', () => {
-    // Demo: robot 1 reports the capability, robot 3 has vac_and_mop but not the capability.
+    // Demo: robot 1 reports the capability, robot 2 has vac_and_mop but not the capability.
     expect(robotCapabilities(robot(1)).modes).toContain('vac_then_mop');
-    expect(robotCapabilities(robot(3)).modes).toEqual(['vacuum', 'mop', 'both']);
+    expect(robotCapabilities(robot(2)).modes).toEqual(['vacuum', 'mop', 'both']);
     const noOption = { ...robot(1), modeOptions: ['vacuum', 'mop'] };
     expect(robotCapabilities(noOption).modes).toEqual(['vacuum', 'mop']);
     // Stored data stays valid; an unsupported robot falls back to „keep“.
     const stored = effectiveSettings({ mode: 'vac_then_mop', passes: 1 });
-    expect(fitSettings(stored, robotCapabilities(robot(3))).mode).toBeNull();
+    expect(fitSettings(stored, robotCapabilities(robot(2))).mode).toBeNull();
     expect(fitSettings(stored, robotCapabilities(robot(1))).mode).toBe('vac_then_mop');
   });
 
@@ -226,14 +226,54 @@ describe('Vysát, potom vytřít (#272)', () => {
     calls.length = 0;
     expect(() =>
       mock.handlers['homebrain/robots/start']({
-        slot: 3,
+        slot: 2,
         rooms: [1],
         settings: { mode: 'vac_then_mop' },
       }),
     ).toThrow('vac_then_mop_unsupported');
-    mock.handlers['homebrain/robots/start']({ slot: 3, rooms: [1], settings: { mode: 'both' } });
+    mock.handlers['homebrain/robots/start']({ slot: 2, rooms: [1], settings: { mode: 'both' } });
     expect(calls.some((c) => JSON.stringify(c).includes('app_set_clean_sequence_type'))).toBe(
       false,
     );
+  });
+});
+
+describe('Vysát, potom vytřít dvěma úklidy (#277)', () => {
+  it('robot 3 of the demo gets the mode with mop rules for the route', () => {
+    const caps = robotCapabilities(robot(3));
+    expect(caps.vacThenMop).toBe('two_phase');
+    expect(caps.modes).toContain('vac_then_mop');
+    expect(resolvedRoute('deep', 'vac_then_mop', 'two_phase')).toBe('deep');
+    const { next, downgradedRoute } = applyMode(
+      { mode: 'mop', fan: null, route: 'deep' },
+      'vac_then_mop',
+      ['max'],
+      ['standard', 'deep'],
+      'two_phase',
+    );
+    expect(next.route).toBe('deep');
+    expect(downgradedRoute).toBe(false);
+  });
+
+  it('dev mock: phase 1 vacuums now, never the sequence command, no „nepotvrzuje“', () => {
+    const calls: Record<string, unknown>[] = [];
+    const waiting: number[] = [];
+    const mock = createPresetsDemo(
+      robot,
+      (message) => calls.push(message),
+      (slot) => waiting.push(slot),
+    );
+    const result = mock.handlers['homebrain/robots/start']({
+      slot: 3,
+      rooms: [1],
+      settings: { mode: 'vac_then_mop', passes: 2 },
+    });
+    expect(result).toMatchObject({ started: true, two_phase: true, unconfirmed: [] });
+    expect(startCleaningToasts(result)).toEqual([]);
+    expect(waiting).toEqual([3]);
+    expect(JSON.stringify(calls)).not.toContain('app_set_clean_sequence_type');
+    expect(calls.at(-1)).toMatchObject({
+      service_data: { command: 'app_segment_clean', params: [{ segments: [1], repeat: 2 }] },
+    });
   });
 });

@@ -46,6 +46,20 @@ export const CLEAN_MODE_LABELS: Record<CleanMode, string> = {
 };
 /** Help line under the selected `vac_then_mop` mode. */
 export const VAC_THEN_MOP_HELP = 'Nejdřív vysaje všechny vybrané místnosti, pak je vytře.';
+/** Help line on a robot that gets the mode as two runs (#277). */
+export const TWO_PHASE_HELP = `${VAC_THEN_MOP_HELP} Spouští se jako dva úklidy.`;
+/**
+ * How a robot offers `vac_then_mop` (`robots/get` → `vac_then_mop`): `native` = the robot's own
+ * sequence, `two_phase` = HomeBrain runs vacuum, then mop (#277), `null` = not offered.
+ */
+export type VacThenMopSupport = 'native' | 'two_phase' | null;
+/** Older backends sent a boolean (`true` = native). */
+export function parseVacThenMop(value: unknown): VacThenMopSupport {
+  if (value === true || value === 'native') return 'native';
+  return value === 'two_phase' ? 'two_phase' : null;
+}
+export const modeHelp = (support: VacThenMopSupport) =>
+  support === 'two_phase' ? TWO_PHASE_HELP : VAC_THEN_MOP_HELP;
 // `both` before `vac_then_mop`: `vac_and_mop` maps back to „Obojí“.
 const MODE_OPTION: Record<CleanMode, string> = {
   vacuum: 'vacuum',
@@ -65,18 +79,25 @@ export function modeOptionAvailable(mode: CleanMode, options: string[]): boolean
 }
 /**
  * Modes a robot offers: its select has the option, and `vac_then_mop` additionally needs the
- * robot's own capability (`vac_then_mop` from `robots/get`) – never a model list.
+ * robot's own capability (`vac_then_mop` from `robots/get`) – never a model list. Two-phase
+ * robots need `vacuum` and `mop` instead of `vac_and_mop`.
  */
-export function availableModes(options: string[], vacThenMop: boolean): CleanMode[] {
-  return CLEAN_MODES.filter(
-    (mode) => modeOptionAvailable(mode, options) && (mode !== 'vac_then_mop' || vacThenMop),
+export function availableModes(options: string[], support: VacThenMopSupport): CleanMode[] {
+  return CLEAN_MODES.filter((mode) =>
+    mode !== 'vac_then_mop'
+      ? modeOptionAvailable(mode, options)
+      : support === 'native'
+        ? modeOptionAvailable(mode, options)
+        : support === 'two_phase' && options.includes('vacuum') && options.includes('mop'),
   );
 }
 /**
  * Vacuum AND mop in one run (together or one after the other): every rule of „Obojí“
  * (no Max+, deep routes → standard, water shown, time estimate) goes through this helper.
+ * A two-phase `vac_then_mop` mops in a run of its own: deep routes stay (mop rules).
  */
-export const modeCombined = (mode: CleanMode | null) => mode === 'both' || mode === 'vac_then_mop';
+export const modeCombined = (mode: CleanMode | null, support: VacThenMopSupport = null) =>
+  mode === 'both' || (mode === 'vac_then_mop' && support !== 'two_phase');
 
 export const FAN_LABELS: Record<string, string> = {
   quiet: 'Tiché',
@@ -165,7 +186,8 @@ export const waterChoices = (options: string[], current: string | null) =>
   selectChoices(options, current, WATER_LABELS, WATER_CORE);
 export const mopRouteChoices = (options: string[], current: string | null) =>
   selectChoices(options, current, MOP_ROUTE_LABELS, ROUTE_CORE);
-export const modeMops = (mode: CleanMode | null) => mode === 'mop' || modeCombined(mode);
+export const modeMops = (mode: CleanMode | null) =>
+  mode === 'mop' || mode === 'both' || mode === 'vac_then_mop';
 
 /** One optional select change („Voda: Vysoká“) – only when the value really changes. */
 export interface SelectChange {
@@ -186,6 +208,8 @@ export interface CleanPlanInput {
   repeat?: number;
   water?: SelectChange;
   mopRoute?: SelectChange;
+  /** `vac_then_mop` support of the robot (two-phase: phase 1 = mode „vacuum“, deep routes stay). */
+  vacThenMop?: VacThenMopSupport;
 }
 
 /** „Uklidit vybrané“: optional mode + suction change, then rooms in the chosen order. */
@@ -195,7 +219,12 @@ export function planCleanRooms(input: CleanPlanInput): ServiceCallPlan[] {
     plan.push({
       service: 'select.select_option',
       entityId: input.modeSelect,
-      data: { option: MODE_OPTION[input.mode] },
+      data: {
+        option:
+          input.mode === 'vac_then_mop' && input.vacThenMop === 'two_phase'
+            ? 'vacuum'
+            : MODE_OPTION[input.mode],
+      },
       summary: `Režim: ${CLEAN_MODE_LABELS[input.mode]}`,
     });
   if (input.fan && input.fan !== input.currentFan)
@@ -209,7 +238,10 @@ export function planCleanRooms(input: CleanPlanInput): ServiceCallPlan[] {
   const mops = modeMops(input.mode ?? input.currentMode);
   const runMode = input.mode ?? input.currentMode;
   const deepRoute = input.mopRoute?.value === 'deep' || input.mopRoute?.value === 'deep_plus';
-  const mopRouteValue = deepRoute && modeCombined(runMode) ? 'standard' : input.mopRoute?.value;
+  const mopRouteValue =
+    deepRoute && modeCombined(runMode, input.vacThenMop ?? null)
+      ? 'standard'
+      : input.mopRoute?.value;
   const mopRoute =
     input.mopRoute && mopRouteValue !== input.mopRoute.value
       ? { ...input.mopRoute, value: mopRouteValue ?? input.mopRoute.value }

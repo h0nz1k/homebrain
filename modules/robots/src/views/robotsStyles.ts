@@ -143,6 +143,11 @@ export const robotsStyles = `
 .rb-progress em { position: absolute; top: 12px; left: 0; font-style: normal; font-size: 13px; color: var(--hb-t2); }
 .rb-hero-foot { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; margin-top: 18px; }
 .rb-hero-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+/* Two-phase „Vysát, potom vytřít“ (#277): mop phase waiting, cancel ≥ 44 px. */
+.rb-two-phase { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-top: 12px; padding: 8px 8px 8px 12px; border-radius: var(--hb-radius-sm); background: color-mix(in srgb, var(--hb-ac) 12%, transparent); }
+.rb-two-phase > span { font-weight: 600; }
+.rb-two-phase .hb-btn { min-height: 44px; }
+.rb-two-phase-note { margin-top: 10px; }
 
 .rb-battery { display: flex; align-items: center; gap: 10px; }
 .rb-battery svg { width: 44px; height: 22px; }

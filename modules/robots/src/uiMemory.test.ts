@@ -49,7 +49,7 @@ describe('robots UI memory', () => {
     expect(validateSlotMemory({ mode: 'vac_then_mop' }, caps, [])).toEqual({
       mode: 'vac_then_mop',
     });
-    const plain = robotCapabilities({ ...robot, vacThenMop: false });
+    const plain = robotCapabilities({ ...robot, vacThenMop: null });
     expect(validateSlotMemory({ mode: 'vac_then_mop' }, plain, [])).toBeNull();
   });
 

@@ -37,9 +37,9 @@ import {
   DOCK_ACTION_LABELS,
   MOP_ROUTE_LABELS,
   WATER_LABELS,
-  VAC_THEN_MOP_HELP,
   availableModes,
   modeCombined,
+  modeHelp,
   modeMops,
   planCleanRooms,
   planDockAction,
@@ -70,6 +70,12 @@ import {
   staleLabels,
   type RobotHistory,
 } from '../history.js';
+import {
+  TWO_PHASE_CANCEL_LABEL,
+  TWO_PHASE_PENDING_LABEL,
+  cancelTwoPhase,
+  twoPhaseCancelText,
+} from '../twoPhase.js';
 import {
   PENDING_TEXT,
   actionOfPlan,
@@ -236,9 +242,12 @@ export default function RobotsView({ store, bindings, connection, session }: Mod
     // eslint-disable-next-line react-hooks/exhaustive-deps -- version = store update tick
     [slotKey, bindings, metas, store, version],
   );
+  // Bumped after a start / mop cancel: reload the two-phase state even without a push.
+  const [historyBump, setHistoryBump] = useState(0);
   const history = useCleanHistory(
     connection,
     robots.map((robot) => (robot.status.busy ? 1 : 0)).join(''),
+    historyBump,
   );
   const historyNow = useNow(60_000, true);
   const [picked, setPicked] = useState<number | null>(null);
@@ -310,6 +319,7 @@ export default function RobotsView({ store, bindings, connection, session }: Mod
         presetData={presets[String(active.slot)] ?? null}
         onPresetsChanged={loadPresets}
         history={history?.[String(active.slot)] ?? null}
+        onHistoryChanged={() => setHistoryBump((n) => n + 1)}
       />
       {connection && (
         <SchedulesCard
@@ -340,6 +350,7 @@ function RobotPanel({
   presetData,
   onPresetsChanged,
   history,
+  onHistoryChanged = () => undefined,
 }: {
   robot: RobotModel;
   readOnly: boolean;
@@ -349,8 +360,26 @@ function RobotPanel({
   presetData: RobotPresetData | null;
   onPresetsChanged: () => void;
   history: RobotHistory | null;
+  onHistoryChanged?: () => void;
 }) {
   const [order, setOrder] = useState<number[]>([]);
+  // Two-phase „Vysát, potom vytřít“ (#277): mop phase waiting / why it was cancelled.
+  const twoPhase = history?.two_phase ?? null;
+  const mopPending = twoPhase !== null && twoPhase.state !== 'cancelled';
+  const [cancellingMop, setCancellingMop] = useState(false);
+  const cancelMop = async () => {
+    if (!connection || cancellingMop) return;
+    setCancellingMop(true);
+    try {
+      await cancelTwoPhase(connection, robot.slot, 'user');
+      notify.success('Vytírání zrušeno.');
+    } catch {
+      notify.error('Vytírání se nepodařilo zrušit.');
+    } finally {
+      setCancellingMop(false);
+      onHistoryChanged();
+    }
+  };
   // Inline controls start from the robot's remembered default setup (else its current
   // values); a tap overrides them for this run only.
   const defaults = presetData?.defaults ?? null;
@@ -395,7 +424,7 @@ function RobotPanel({
     const downgradedRoute =
       !!mopRoute &&
       DEEP_ROUTES.includes(mopRoute as (typeof DEEP_ROUTES)[number]) &&
-      modeCombined(next);
+      modeCombined(next, robot.vacThenMop);
     if (downgradedRoute) setMopRoute('standard');
   };
   const passes = passesPick ?? defaults?.passes ?? 1;
@@ -671,6 +700,7 @@ function RobotPanel({
             return;
           }
           notify.success(`Úklid „${preset.name}“ spuštěn. Čekám na stav robota.`);
+          if (result.two_phase || mopPending) onHistoryChanged();
           markSent('start', async () => {
             await startCleaning(connection, { slot: robot.slot, preset_id: preset.id });
           });
@@ -767,6 +797,7 @@ function RobotPanel({
         } else {
           notify.success('Příkaz odeslán. Čekám na skutečný stav z Home Assistantu.');
           for (const text of startCleaningToasts(result)) notify.info(text);
+          if (result.two_phase || mopPending) onHistoryChanged();
           setOrder([]);
           markSent(action, async () => {
             await startCleaning(connection, start);
@@ -777,6 +808,11 @@ function RobotPanel({
         const sendPlan = async () => {
           await runPlan(connection, plan, [robot.vacuum]);
           if (action === 'start' || action === 'resume') void markCommand(connection, robot.slot);
+          // Back to the dock from HomeBrain = no mopping afterwards (#277).
+          if (action === 'home' && mopPending)
+            void cancelTwoPhase(connection, robot.slot, 'stop')
+              .catch(() => undefined)
+              .finally(onHistoryChanged);
         };
         await sendPlan();
         notify.success('Příkaz odeslán. Čekám na skutečný stav z Home Assistantu.');
@@ -1072,6 +1108,30 @@ function RobotPanel({
                   <span style={{ width: `${Math.max(2, Math.min(100, robot.progress))}%` }} />
                   <em>Hotovo {Math.round(robot.progress)} %</em>
                 </div>
+              )}
+              {mopPending && (
+                <div className="rb-two-phase" data-testid="robots-two-phase" role="status">
+                  <span>{TWO_PHASE_PENDING_LABEL}</span>
+                  {!readOnly && (
+                    <Button
+                      data-testid="robots-two-phase-cancel"
+                      disabled={!canAct || cancellingMop}
+                      loading={cancellingMop}
+                      onClick={() => void cancelMop()}
+                    >
+                      {TWO_PHASE_CANCEL_LABEL}
+                    </Button>
+                  )}
+                </div>
+              )}
+              {twoPhase?.state === 'cancelled' && (
+                <p
+                  className="rb-micro rb-hint rb-two-phase-note"
+                  data-testid="robots-two-phase-cancelled"
+                  role="status"
+                >
+                  {twoPhaseCancelText(twoPhase.reason)}
+                </p>
               )}
               <div className="rb-hero-foot">
                 <Battery
@@ -1465,7 +1525,7 @@ function RobotPanel({
                   )}
                   {mode === 'vac_then_mop' && (
                     <p className="rb-micro rb-hint" data-testid="robots-mode-help">
-                      {VAC_THEN_MOP_HELP}
+                      {modeHelp(robot.vacThenMop)}
                     </p>
                   )}
                   {robot.fanChoices.length > 1 && (
@@ -1499,7 +1559,7 @@ function RobotPanel({
                     />
                   )}
                   {mops &&
-                    modeCombined(mode) &&
+                    modeCombined(mode, robot.vacThenMop) &&
                     robot.mopRoute?.choices.some((r) =>
                       DEEP_ROUTES.includes(r as (typeof DEEP_ROUTES)[number]),
                     ) && (
@@ -1517,10 +1577,9 @@ function RobotPanel({
                       className="rb-adv"
                       iconKind="mop"
                       value={mopRoute}
-                      options={routesForMode(robot.mopRoute.choices, mode).map((m) => [
-                        m,
-                        MOP_ROUTE_LABELS[m] ?? m,
-                      ])}
+                      options={routesForMode(robot.mopRoute.choices, mode, robot.vacThenMop).map(
+                        (m) => [m, MOP_ROUTE_LABELS[m] ?? m],
+                      )}
                       onChange={(value) => {
                         setMopRoute(value);
                       }}
@@ -1581,7 +1640,7 @@ function RobotPanel({
                             fan,
                             water: modeMops(mode ?? robot.mode) ? water : null,
                             route: modeMops(mode ?? robot.mode)
-                              ? resolvedRoute(mopRoute, mode)
+                              ? resolvedRoute(mopRoute, mode, robot.vacThenMop)
                               : null,
                             passes,
                           },
@@ -1609,6 +1668,7 @@ function RobotPanel({
                                 current: robot.mopRoute.value,
                               }
                             : undefined,
+                          vacThenMop: robot.vacThenMop,
                         }),
                       })
                     }

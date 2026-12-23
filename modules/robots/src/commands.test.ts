@@ -2,7 +2,11 @@ import { describe, expect, it } from 'vitest';
 import {
   CLEAN_MODE_LABELS,
   availableModes,
+  modeCombined,
   modeFromOption,
+  modeHelp,
+  modeMops,
+  parseVacThenMop,
   DOCK_ACTION_KEYS,
   findResetButton,
   mopRouteChoices,
@@ -33,11 +37,40 @@ describe('clean plan: water, mop route, passes', () => {
   });
   it('offers „Vysát, potom vytřít“ only with capability and the vac_and_mop option', () => {
     const options = ['vacuum', 'vac_and_mop', 'mop'];
-    expect(availableModes(options, true)).toEqual(['vacuum', 'mop', 'both', 'vac_then_mop']);
-    expect(availableModes(options, false)).toEqual(['vacuum', 'mop', 'both']);
-    expect(availableModes(['vacuum', 'mop'], true)).toEqual(['vacuum', 'mop']);
+    expect(availableModes(options, 'native')).toEqual(['vacuum', 'mop', 'both', 'vac_then_mop']);
+    expect(availableModes(options, null)).toEqual(['vacuum', 'mop', 'both']);
+    expect(availableModes(['vacuum', 'mop'], 'native')).toEqual(['vacuum', 'mop']);
     // The select reads back as „Obojí“ (the sequence setting is not readable).
     expect(modeFromOption('vac_and_mop')).toBe('both');
+  });
+  it('two-phase robots (#277): vacuum + mop options, help line, old boolean tolerated', () => {
+    expect(availableModes(['vacuum', 'mop', 'custom'], 'two_phase')).toEqual([
+      'vacuum',
+      'mop',
+      'vac_then_mop',
+    ]);
+    expect(availableModes(['vacuum', 'vac_and_mop'], 'two_phase')).toEqual(['vacuum', 'both']);
+    expect(parseVacThenMop(true)).toBe('native');
+    expect(parseVacThenMop('native')).toBe('native');
+    expect(parseVacThenMop('two_phase')).toBe('two_phase');
+    expect(parseVacThenMop(false)).toBeNull();
+    expect(parseVacThenMop(undefined)).toBeNull();
+    expect(modeHelp('two_phase')).toBe(
+      'Nejdřív vysaje všechny vybrané místnosti, pak je vytře. Spouští se jako dva úklidy.',
+    );
+    expect(modeHelp('native')).toBe('Nejdřív vysaje všechny vybrané místnosti, pak je vytře.');
+    // Mop rules for phase 2: the deep route stays; phase 1 is described as vacuum.
+    expect(modeCombined('vac_then_mop', 'two_phase')).toBe(false);
+    expect(modeMops('vac_then_mop')).toBe(true);
+    const plan = planCleanRooms({
+      ...base,
+      mode: 'vac_then_mop',
+      vacThenMop: 'two_phase',
+      mopRoute: { entity: 'select.r_route', value: 'deep', current: 'fast' },
+    });
+    expect(plan.find((step) => step.summary.startsWith('Mopování'))?.data).toEqual({
+      option: 'deep',
+    });
   });
   it('sequential mode: deep route falls back to standard like „Obojí“', () => {
     const plan = planCleanRooms({
