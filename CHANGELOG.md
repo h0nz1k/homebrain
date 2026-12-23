@@ -4,6 +4,19 @@
 
 ## Nevydáno
 
+## 2026.12.0-rc.10 · 2026-12-23
+
+Nový modul Káva: katalog káv se zásobou po baleních, daty spotřeby, hodnocením, chuťovým profilem a fotkami.
+
+### Nové
+
+- Káva: Přidává katalog kávy, zásobu po baleních, trvanlivost a hodnocení domácnosti. ([#264](https://github.com/h0nz1k/homebrain/pull/264), [#263](https://github.com/h0nz1k/homebrain/issues/263))
+
+### Vylepšené
+
+- Káva: Přidává sdílený chuťový profil kávy s volitelnými hodnotami a řazením podle intenzity. ([#264](https://github.com/h0nz1k/homebrain/pull/264), [#263](https://github.com/h0nz1k/homebrain/issues/263))
+- Káva: Navrhuje produktové fotky v nejvyšším dostupném rozlišení a ukládá je po potvrzení. ([#264](https://github.com/h0nz1k/homebrain/pull/264), [#263](https://github.com/h0nz1k/homebrain/issues/263))
+
 ## 2026.12.0-rc.9 · 2026-12-22
 
 Modul Server se nově jmenuje Infrastruktura a přibyla v něm karta Google Drive s obsazeným místem a stavem záloh Home Assistantu.

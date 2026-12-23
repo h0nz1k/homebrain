@@ -2216,6 +2216,36 @@
           "issues": [265]
         }
       ]
+    },
+    {
+      "version": "2026.12.0-rc.10",
+      "tag": "v2026.12.0-rc.10",
+      "date": "2026-12-23",
+      "prerelease": true,
+      "summary": "Nový modul Káva: katalog káv se zásobou po baleních, daty spotřeby, hodnocením, chuťovým profilem a fotkami.",
+      "entries": [
+        {
+          "type": "new",
+          "module": "coffee",
+          "text": "Přidává katalog kávy, zásobu po baleních, trvanlivost a hodnocení domácnosti.",
+          "pr": 264,
+          "issues": [263]
+        },
+        {
+          "type": "improved",
+          "module": "coffee",
+          "text": "Přidává sdílený chuťový profil kávy s volitelnými hodnotami a řazením podle intenzity.",
+          "pr": 264,
+          "issues": [263]
+        },
+        {
+          "type": "improved",
+          "module": "coffee",
+          "text": "Navrhuje produktové fotky v nejvyšším dostupném rozlišení a ukládá je po potvrzení.",
+          "pr": 264,
+          "issues": [263]
+        }
+      ]
     }
   ],
   "unreleased": { "entries": [] }
