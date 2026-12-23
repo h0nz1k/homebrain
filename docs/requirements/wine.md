@@ -196,9 +196,9 @@ jen **kompozice a funkce**. Zlatá výhradně pro hvězdy hodnocení.
 
 ### WIN-022 – Zápis vlastního hodnocení
 
-- **Popis:** `RatingControl` (5 hvězd po 44 px, opakovaný klik na aktuální hodnotu = −0,5, „Smazat“); zápis přes WS `homebrain/wine/update` (`personalRating`). Sekce „Hodnocení“ = ohodnocená vína seřazená podle hodnocení s průměrem.
+- **Popis:** Sdílený `RatingInput` z `@homebrain/ui` (5 hvězd po 44 px, opakovaný klik na aktuální hodnotu = −0,5, „Smazat“) pod nadpisem „Hodnocení“ v detailu; uloží se hned po klepnutí přes WS `homebrain/wine/update` (`personalRating`). Zobrazení jen sdíleným `Rating` (#273): pět hvězd na kartě, kompaktní hvězda s číslem v tabulce a importu z Vivina, barva z tokenů `--hb-rating-*`. Sekce „Hodnocení“ = ohodnocená vína seřazená podle hodnocení s průměrem.
 - **Priorita:** MVP
-- **Akceptace:** Unit test zápisu celé i půl hvězdy; mimo 0–5 → `RATING_OUT_OF_RANGE`.
+- **Akceptace:** Unit test zápisu celé i půl hvězdy; mimo 0–5 → `RATING_OUT_OF_RANGE`; modul nedefinuje vlastní hvězdy ani komponentu hodnocení (hlídací test v `packages/ui`).
 
 ### WIN-023 – Moje vína (oblíbené)
 

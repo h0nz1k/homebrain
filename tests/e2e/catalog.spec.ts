@@ -20,6 +20,26 @@ test('katalog: všechny sdílené prvky, tokeny a oznámení naživo', async ({ 
   ]) {
     await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
   }
+  // Hodnocení (#273): stavy v obou tématech, barva z vlastního tokenu, ne z --hb-warn.
+  for (const theme of ['light', 'dark']) {
+    const pane = page.locator(`#rating [data-theme="${theme}"]`);
+    await expect(pane.getByRole('img', { name: 'Hodnocení 3,5 z 5' })).toHaveCount(3);
+    const fill = await pane
+      .locator('.hb-rating-star-f')
+      .first()
+      .evaluate((el) => getComputedStyle(el).fill);
+    const warn = await pane.evaluate((el) => {
+      const probe = el.appendChild(document.createElement('span'));
+      probe.style.color = 'var(--hb-warn)';
+      const color = getComputedStyle(probe).color;
+      probe.remove();
+      return color;
+    });
+    expect(fill).not.toBe('');
+    expect(fill).not.toBe(warn);
+    const input = page.locator(`#rating-input [data-theme="${theme}"]`);
+    await expect(input.locator('[aria-busy="true"] button[disabled]')).toHaveCount(5);
+  }
   // Tokeny se čtou z computed style v obou tématech.
   const value = page.locator('#colors .cat-pane[data-theme="dark"] .cat-val').first();
   await expect(value).not.toHaveText('—');

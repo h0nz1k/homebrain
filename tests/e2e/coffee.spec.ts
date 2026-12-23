@@ -38,10 +38,25 @@ test('přidá kávu, doplní datum, otevře, dopije, vrátí a ohodnotí', async
     .getByRole('button', { name: 'Vrátit zpět' })
     .click();
   await expect(bag.getByText('Otevřené', { exact: true })).toBeVisible();
-  await page.getByLabel('Počet hvězd').selectOption('4.5');
+  // Stars save on tap like wine (#273); the note draft survives and has its own button.
+  const rating = page.getByRole('group', { name: 'Hodnocení' });
   await page.getByLabel('Poznámka').fill('Jemná chuť.');
-  await page.getByRole('button', { name: 'Uložit hodnocení' }).click();
-  await expect(page.getByLabel('Hodnocení 4,5 z 5')).toBeVisible();
+  await rating.getByRole('button', { name: '5 z 5' }).click();
+  await expect(page.getByText('Hodnocení uloženo: 5 z 5')).toBeVisible();
+  await rating.getByRole('button', { name: '5 z 5' }).click();
+  await expect(page.getByText('Hodnocení uloženo: 4,5 z 5')).toBeVisible();
+  await expect(rating.getByRole('button', { name: '5 z 5' })).toHaveAttribute(
+    'aria-pressed',
+    'mixed',
+  );
+  await expect(page.getByLabel('Poznámka')).toHaveValue('Jemná chuť.');
+  await page.getByRole('button', { name: 'Uložit poznámku' }).click();
+  await expect(page.getByText('Poznámka uložena')).toBeVisible();
+  await expect(page.getByRole('img', { name: 'Hodnocení 4,5 z 5' }).first()).toBeVisible();
+  for (const button of await rating.getByRole('button').all()) {
+    const box = (await button.boundingBox())!;
+    expect(box.height).toBeGreaterThanOrEqual(44);
+  }
 });
 
 test('z přehledu otevře balení bez data a zavře list tlačítkem Zpět', async ({ page }) => {
@@ -206,3 +221,14 @@ if (process.env.HB_COFFEE_R5_SCREENSHOTS === '1') {
     });
   }
 }
+
+test('karta v katalogu ukáže pět hvězd celých, bez oříznutí', async ({ page }) => {
+  await page.goto('/homebrain-kava');
+  const card = page.locator('.cf-card').filter({ hasText: 'Ukázková směs' });
+  const stars = card.getByRole('img', { name: 'Hodnocení 4,5 z 5' });
+  await expect(stars).toBeVisible();
+  await expect(stars.locator('.hb-rating-star')).toHaveCount(5);
+  const cardBox = (await card.boundingBox())!;
+  const last = (await stars.locator('.hb-rating-star').last().boundingBox())!;
+  expect(last.x + last.width).toBeLessThanOrEqual(cardBox.x + cardBox.width);
+});
