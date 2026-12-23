@@ -78,3 +78,15 @@ test('oznámení: všechny tóny v obou motivech, bez pohybu a bez čtení náhl
   await expect(toast).toHaveCount(0);
   await expect(matrix.getByRole('region')).toHaveCount(8);
 });
+
+test('ikony chuti v katalogu: všechny čtyři a bez přetečení na 360 px', async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== 'mobile-s21', 'jen telefon 360 px');
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto('/catalog.html');
+  const icons = page.locator('#icon');
+  for (const name of ['bean', 'chocolate', 'citrus', 'sugar'])
+    await expect(icons.getByRole('img', { name, exact: true }).first()).toBeVisible();
+  expect(await page.locator('html').evaluate((root) => root.scrollWidth)).toBeLessThanOrEqual(360);
+});
