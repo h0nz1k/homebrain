@@ -147,7 +147,7 @@ export const robotsStyles = `
 .rb-two-phase { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-top: 12px; padding: 8px 8px 8px 12px; border-radius: var(--hb-radius-sm); background: color-mix(in srgb, var(--hb-ac) 12%, transparent); }
 .rb-two-phase > span { font-weight: 600; }
 .rb-two-phase .hb-btn { min-height: 44px; }
-.rb-two-phase-note { margin-top: 10px; }
+.rb-hero .rb-two-phase-note { margin: 10px 0 0; }
 
 .rb-battery { display: flex; align-items: center; gap: 10px; }
 .rb-battery svg { width: 44px; height: 22px; }
