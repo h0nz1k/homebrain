@@ -19,7 +19,7 @@ test('přidá kávu, doplní datum, otevře, dopije, vrátí a ohodnotí', async
   await sheet.getByRole('button', { name: 'Uložit', exact: true }).click();
   await expect(page.getByText('Datum uloženo.')).toBeVisible();
 
-  await expect(page.locator('.cf-card-taste')).toHaveText('Intenzita 4,5/5 · Kyselost 2/5');
+  await expect(page.locator('.cf-card')).not.toContainText('Intenzita');
   await page.getByRole('button', { name: 'Ranní vzorek', exact: true }).last().click();
   await expect(page.getByRole('heading', { name: 'Ranní vzorek' })).toBeVisible();
   const profile = page.getByRole('region', { name: 'Chuťový profil' });
@@ -81,6 +81,45 @@ test('doplní jedno datum oběma balením bez data a nápověda formátu zůstá
   await expect(card.getByRole('button', { name: 'Doplnit datum' })).toHaveCount(0);
   await card.getByRole('button', { name: 'Výběrové zrno', exact: true }).click();
   await expect(page.locator('.cf-package').filter({ hasText: '08/2027' })).toHaveCount(2);
+});
+
+test('karty v řadě mají patičky ve stejné výšce a text se vejde celý', async ({ page }) => {
+  await page.goto('/homebrain-kava');
+  const cards = page.locator('.cf-card');
+  await expect(cards).toHaveCount(7);
+  const boxes = await cards.evaluateAll((nodes) =>
+    nodes.map((node) => ({
+      row: Math.round(node.getBoundingClientRect().top),
+      footer: Math.round(node.querySelector('.cf-card-footer')!.getBoundingClientRect().top),
+    })),
+  );
+  for (const { row, footer } of boxes)
+    expect(footer).toBe(boxes.find((box) => box.row === row)!.footer);
+  // A rating must not make the roaster line taller than on the unrated cards.
+  const brands = await page
+    .locator('.cf-card-brand')
+    .evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().height));
+  expect(new Set(brands.map((height) => height.toFixed(1))).size).toBe(1);
+  // The plain and the clickable summary tile share their text lines.
+  const lines = await page
+    .locator('.cf-summary .cf-metric:not(.cf-metric-urgent)')
+    .evaluateAll((tiles) =>
+      tiles.map((tile) =>
+        Array.from(tile.children).map((line) => Math.round(line.getBoundingClientRect().top)),
+      ),
+    );
+  expect(lines).toHaveLength(2);
+  expect(lines[1]).toEqual(lines[0]);
+  const clipped = await page
+    .locator('.cf-card-copy, .cf-card-copy *')
+    .evaluateAll(
+      (nodes) =>
+        nodes.filter(
+          (node) =>
+            node.scrollWidth > node.clientWidth + 1 && getComputedStyle(node).display !== 'inline',
+        ).length,
+    );
+  expect(clipped).toBe(0);
 });
 
 if (process.env.HB_COFFEE_SCREENSHOTS === '1') {
@@ -145,9 +184,6 @@ if (process.env.HB_COFFEE_R5_SCREENSHOTS === '1') {
       const cards = page.locator('.cf-cards');
       await expect(cards.locator('.cf-card')).toHaveCount(7);
       await expect(cards.locator('.cf-art[data-product] img')).toHaveJSProperty('complete', true);
-      await expect(cards.locator('.cf-card-taste').first()).toHaveText(
-        'Intenzita 4,5/5 · Kyselost 2/5 · Hořkost 3/5',
-      );
       await screenshot('katalog');
 
       await cards.getByRole('button', { name: 'Ukázková směs', exact: true }).click();

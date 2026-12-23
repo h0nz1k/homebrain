@@ -79,7 +79,7 @@ function packageOf(coffee: Coffee, id: string, changes: Partial<CoffeePackage>):
 const samplePhoto =
   'data:image/svg+xml,' +
   encodeURIComponent(
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 400"><rect width="360" height="400" fill="#e1c9a7"/><path d="M75 60h210l18 288H57Z" fill="#294a41"/><path d="M75 60h210v24H75Z" fill="#1e3731"/><rect x="95" y="156" width="170" height="104" rx="8" fill="#fcf1da"/><ellipse cx="180" cy="190" rx="13" ry="18" fill="#965a40" transform="rotate(32 180 190)"/><text x="180" y="234" text-anchor="middle" fill="#294a41" font-size="18" font-family="sans-serif">VZOR</text></svg>',
+    '<svg width="360" height="400" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 400"><rect width="360" height="400" fill="#e1c9a7"/><path d="M75 60h210l18 288H57Z" fill="#294a41"/><path d="M75 60h210v24H75Z" fill="#1e3731"/><rect x="95" y="156" width="170" height="104" rx="8" fill="#fcf1da"/><ellipse cx="180" cy="190" rx="13" ry="18" fill="#965a40" transform="rotate(32 180 190)"/><text x="180" y="234" text-anchor="middle" fill="#294a41" font-size="18" font-family="sans-serif">VZOR</text></svg>',
   );
 
 const productSource = 'https://example.org/kava/baleni.webp';
@@ -146,7 +146,14 @@ function seed(): Coffee[] {
       [{ bestBefore: dateOffset(21), priceCzk: 210, purchasedOn: dateOffset(-12) }],
     ],
     [
-      { name: 'Večerní kapsle', brand: 'Dílna Zrnko', form: 'capsules', defaultWeightG: 55 },
+      {
+        name: 'Večerní kapsle',
+        brand: 'Dílna Zrnko',
+        form: 'capsules',
+        defaultWeightG: 55,
+        intensity: 4,
+        acidity: 1.5,
+      },
       [{ bestBefore: dateOffset(40).slice(0, 7) }],
     ],
     [
@@ -160,10 +167,17 @@ function seed(): Coffee[] {
       [{ state: 'opened', openedOn: dateOffset(-4) }, {}],
     ],
     [
-      { name: 'Ranní šálek', brand: 'Dílna Zrnko', form: 'instant', defaultWeightG: 100 },
+      {
+        name: 'Ranní šálek',
+        brand: 'Dílna Zrnko',
+        form: 'instant',
+        defaultWeightG: 100,
+        intensity: 3,
+        acidity: 2.5,
+      },
       [{ bestBefore: dateOffset(135) }],
     ],
-    [{ name: 'Zkušební dávka', brand: 'Pražírna Vzor', form: 'beans' }, [{}]],
+    [{ name: 'Zkušební dávka', brand: 'Pražírna Vzor', form: 'beans', intensity: 3.5 }, [{}]],
     [
       { name: 'Malá ochutnávka', brand: 'Dílna Zrnko', rating: 3.5 },
       [{ state: 'finished', finishedOn: dateOffset(-7), bestBefore: dateOffset(-18) }],

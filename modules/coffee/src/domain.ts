@@ -15,7 +15,7 @@ export const FORMS = {
 export const SPECIES = { arabica: 'Arabika', robusta: 'Robusta', blend: 'Směs' } as const;
 export const STATES = { sealed: 'Zavřené', opened: 'Otevřené', finished: 'Dopité' } as const;
 export const EXPIRY = {
-  expired: 'Po datu trvanlivosti',
+  expired: 'Po datu',
   soon: 'Brzy vyprší',
   ok: 'V trvanlivosti',
   unknown: 'Datum chybí',
@@ -34,7 +34,6 @@ export const TASTE_SOURCES = {
   retailer: 'Podle obchodu',
   own: 'Vlastní hodnocení',
 } as const;
-export const CARD_TASTE_FIELDS = ['intensity', 'acidity', 'bitterness'] as const;
 
 export interface CoffeeFields {
   name: string;
@@ -238,7 +237,7 @@ export function packageLabel(pkg: CoffeePackage): string {
 /** Say why a bag leads „Vypít dřív“; mirrors the ranks in `urgency`, states only recorded dates. */
 export function urgentReason(pkg: CoffeePackage, today: string): string {
   const status = expiryStatus(pkg, today);
-  if (status === 'expired') return `Po datu trvanlivosti od ${displayDate(pkg.bestBefore)}`;
+  if (status === 'expired') return `Po datu (${displayDate(pkg.bestBefore)})`;
   if (status === 'soon') return `Minimální trvanlivost do ${displayDate(pkg.bestBefore)}`;
   if (pkg.state === 'opened')
     return pkg.openedOn ? `Otevřeno ${displayDate(pkg.openedOn)}` : 'Otevřené balení';

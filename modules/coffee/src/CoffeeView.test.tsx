@@ -25,30 +25,36 @@ afterEach(() => {
 });
 
 it.each([
-  ['Jemný filtr', true, 'Trvanlivost do 06.05.2026'],
-  ['Večerní kapsle', true, 'Trvanlivost do 05/2026'],
+  ['Jemný filtr', true, 'Do 06.05.2026'],
+  ['Večerní kapsle', true, 'Do 05/2026'],
   ['Malá ochutnávka', true, 'Bez zásoby'],
   ['Výběrové zrno', false, 'Datum chybí'],
+  ['Ukázková směs', false, 'Do 13.04.2026'],
   ['Ukázková směs', false, '1 balení bez data'],
-  ['Jemný filtr', false, 'Trvanlivost do 06.05.2026'],
-] as const)('shows a single footer message for %s (writable: %s)', async (name, writable, text) => {
-  const { coffees, today } = await createMockCoffeeApi().list();
-  render(
-    <CoffeeCard
-      coffee={coffees.find((coffee) => coffee.name === name)!}
-      today={today}
-      busy={false}
-      writable={writable}
-      onOpen={vi.fn()}
-      onPackage={vi.fn()}
-      save={vi.fn()}
-    />,
-  );
-  const card = screen.getByRole('listitem');
-  const message = within(card).getByText(text);
-  expect(message.closest('.cf-card-footer')).toBe(card.lastElementChild);
-  expect(within(card).queryByRole('button', { name: 'Doplnit datum' })).toBeNull();
-});
+  ['Jemný filtr', false, 'Do 06.05.2026'],
+  ['Výběrové zrno', false, 'Otevřeno 11.04.2026'],
+] as const)(
+  'shows expiry facts in the footer of %s (writable: %s)',
+  async (name, writable, text) => {
+    const { coffees, today } = await createMockCoffeeApi().list();
+    render(
+      <CoffeeCard
+        coffee={coffees.find((coffee) => coffee.name === name)!}
+        today={today}
+        busy={false}
+        writable={writable}
+        onOpen={vi.fn()}
+        onPackage={vi.fn()}
+        save={vi.fn()}
+      />,
+    );
+    const card = screen.getByRole('listitem');
+    const message = within(card).getByText(text);
+    expect(message.closest('.cf-card-footer')).toBe(card.querySelector('.cf-card-footer'));
+    expect(message.closest('.cf-card-footer')).not.toBeNull();
+    expect(within(card).queryByRole('button', { name: 'Doplnit datum' })).toBeNull();
+  },
+);
 
 it('offers the missing-date action in the footer alongside the card opener', async () => {
   const { coffees, today } = await createMockCoffeeApi().list();
@@ -66,9 +72,11 @@ it('offers the missing-date action in the footer alongside the card opener', asy
     />,
   );
   const fill = screen.getByRole('button', { name: 'Doplnit datum' });
-  expect(fill.parentElement).toBe(screen.getByRole('listitem').lastElementChild);
+  expect(fill.parentElement).toBe(screen.getByRole('listitem').querySelector('.cf-card-footer'));
   expect(screen.getByRole('button', { name: coffee.name }).contains(fill)).toBe(false);
-  expect(screen.queryByText(/Trvanlivost do/)).toBeNull();
+  // An expired bag keeps its own date next to the action for the undated one.
+  expect(within(fill.parentElement!).getByText('Po datu')).toBeTruthy();
+  expect(within(fill.parentElement!).getByText('Do 13.04.2026')).toBeTruthy();
   fireEvent.click(fill);
   expect(onPackage).toHaveBeenCalledWith('date', coffee, coffee.packages[2]);
 });
@@ -264,7 +272,7 @@ it('reports how many bags were saved after a partial failure and retries only th
 it('shows the scale of the roast level and the reason for the first coffee to drink', async () => {
   setup();
   const summary = await screen.findByRole('region', { name: 'Přehled zásoby' });
-  expect(within(summary).getByText('Po datu trvanlivosti od 13.04.2026')).toBeTruthy();
+  expect(within(summary).getByText('Po datu (13.04.2026)')).toBeTruthy();
   expect(screen.getByLabelText('Řadit podle')).toBeTruthy();
   expect(screen.getAllByText('1 balení bez data')).toHaveLength(1);
   fireEvent.click(within(summary).getByRole('button', { name: 'Ukázková směs' }));
@@ -276,19 +284,21 @@ it('shows the scale of the roast level and the reason for the first coffee to dr
 });
 
 it.each([
-  ['Ukázková směs', 'Intenzita 4,5/5 · Kyselost 2/5 · Hořkost 3/5', 6, 'Podle výrobce'],
-  ['Jemný filtr', 'Intenzita 2,5/5 · Kyselost 4/5', 2, 'Podle obchodu'],
+  ['Ukázková směs', 'Hodnocení 4,5 z 5', 6, 'Podle výrobce'],
+  ['Jemný filtr', 'Hodnocení 4 z 5', 2, 'Podle obchodu'],
   ['Výběrové zrno', null, 0, null],
 ] as const)(
-  'shows recorded taste values on the card and in the detail for %s',
-  async (name, tasteLine, count, source) => {
+  'shows the rating on the card and the taste profile only in the detail for %s',
+  async (name, rating, count, source) => {
     setup();
     const opener = (await screen.findAllByRole('button', { name })).find((button) =>
       button.matches('.cf-card-main'),
     )!;
-    const line = opener.querySelector('.cf-card-taste');
-    expect(line?.textContent ?? null).toBe(tasteLine);
-    if (line) expect(opener.getAttribute('aria-describedby')).toBe(line.id);
+    const card = opener.closest('li')!;
+    const stars = card.querySelector('.cf-rating');
+    expect(stars?.getAttribute('aria-label') ?? null).toBe(rating);
+    expect(opener.getAttribute('aria-describedby')).toBe(stars?.parentElement?.id ?? null);
+    expect(card.textContent).not.toMatch(/Intenzita|Kyselost|Hořkost/);
     fireEvent.click(opener);
     const profile = within(await screen.findByRole('region', { name: 'Chuťový profil' }));
     expect(profile.queryAllByRole('term')).toHaveLength(count);

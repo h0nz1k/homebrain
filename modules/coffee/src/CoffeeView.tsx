@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useId, useState } from 'react';
 import { navigatePanel, navigateUp, type ModuleViewProps } from '@homebrain/ha-client';
 import { viewerStyles } from '@homebrain/catalogue-media';
 import {
@@ -9,12 +9,19 @@ import {
   type DetailData,
   type Write,
 } from './api.js';
-import { CoffeeCard, CoffeeDetail, type Feedback, type OpenPackage } from './components.js';
+import {
+  CoffeeCard,
+  CoffeeDetail,
+  ExpiryTag,
+  type Feedback,
+  type OpenPackage,
+} from './components.js';
 import {
   EMPTY_FILTERS,
   EXPIRY,
   FORMS,
   catalogue,
+  expiryStatus,
   firstPackage,
   kindCount,
   missingDates,
@@ -58,6 +65,7 @@ function FiltersBar({
   setSort: (sort: Sort) => void;
 }) {
   const [expanded, setExpanded] = useState(false);
+  const hintId = useId();
   const count =
     Number(filters.inStock) +
     Number(filters.favourite) +
@@ -79,7 +87,11 @@ function FiltersBar({
         </label>
         <label className="cf-sort">
           Řadit podle
-          <select value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
+          <select
+            value={sort}
+            aria-describedby={sort === 'urgent' ? hintId : undefined}
+            onChange={(e) => setSort(e.target.value as Sort)}
+          >
             {Object.entries(SORTS).map(([v, label]) => (
               <option key={v} value={v}>
                 {label}
@@ -90,12 +102,12 @@ function FiltersBar({
         <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
           Filtry{count ? ` (${count})` : ''}
         </button>
+        {sort === 'urgent' && (
+          <p className="cf-hint cf-sort-hint" id={hintId}>
+            Nejdřív prošlé a brzy končící, pak otevřené.
+          </p>
+        )}
       </div>
-      {sort === 'urgent' && (
-        <p className="cf-hint">
-          Pořadí: po datu trvanlivosti, brzy vyprší, otevřené, ostatní podle data, bez data.
-        </p>
-      )}
       {expanded && (
         <div className="cf-filters">
           {(
@@ -311,8 +323,10 @@ export function CoffeeView(props: ModuleViewProps) {
     0,
   );
   const missing = inStock.reduce((n, coffee) => n + missingDates(coffee).length, 0);
+  const missingKinds = inStock.filter((coffee) => missingDates(coffee).length).length;
   const first = inStock[0];
   const urgent = first && firstPackage(first, today);
+  const urgentStatus = urgent && expiryStatus(urgent, today);
   // The sheet edits the live record: a multi-bag date save can stay open after a partial failure.
   const packageOverlay =
     overlay?.type === 'package'
@@ -404,14 +418,18 @@ export function CoffeeView(props: ModuleViewProps) {
               <strong>{packageCount(count)}</strong>
               <span>{kindCount(inStock.length)}</span>
             </div>
-            <div className="cf-metric">
+            <div className="cf-metric cf-metric-urgent">
               <span>Vypít dřív</span>
               {first && urgent ? (
                 <>
                   <button type="button" onClick={() => open(first.id)}>
                     {first.name}
                   </button>
-                  <span>{urgentReason(urgent, today)}</span>
+                  {urgentStatus === 'expired' || urgentStatus === 'soon' ? (
+                    <ExpiryTag status={urgentStatus} text={urgentReason(urgent, today)} />
+                  ) : (
+                    <span>{urgentReason(urgent, today)}</span>
+                  )}
                 </>
               ) : (
                 <strong>Bez zásoby</strong>
@@ -427,6 +445,13 @@ export function CoffeeView(props: ModuleViewProps) {
             >
               <span>Datum chybí</span>
               <strong>{packageCount(missing)}</strong>
+              <span>
+                {filters.missing
+                  ? 'Zobrazit vše'
+                  : missing
+                    ? kindCount(missingKinds)
+                    : 'Vše doplněno'}
+              </span>
             </button>
           </section>
           <FiltersBar

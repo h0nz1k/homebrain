@@ -29,22 +29,33 @@ export const coffeeStyles = `
 .cf-page input:focus,.cf-sheet input:focus,.cf-page select:focus,.cf-sheet select:focus,.cf-page textarea:focus,.cf-sheet textarea:focus{outline:2px solid var(--hb-ac);outline-offset:1px}
 .cf-page input::placeholder,.cf-sheet input::placeholder{color:var(--hb-t2);opacity:1}
 .cf-muted{color:var(--hb-t2)}
-.cf-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.cf-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
 .cf-metric,.cf-page .cf-metric-button{
- display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:5px;text-align:left;
+ display:flex;flex-direction:column;justify-content:flex-start;align-items:flex-start;gap:5px;text-align:left;
  min-width:0;padding:12px 15px;border:1px solid var(--hb-b1);border-radius:14px;background:var(--hb-s1)
 }
-.cf-metric span{font-size:12px;color:var(--hb-t2);font-weight:570}
+.cf-metric span{font-size:13px;color:var(--hb-t2);font-weight:570}
 .cf-metric strong{font-size:clamp(15px,2.4vw,25px);letter-spacing:-.03em;overflow-wrap:anywhere}
-.cf-metric button{min-height:0;padding:11px 0;margin-block:-11px;font-size:clamp(15px,2.4vw,25px);letter-spacing:-.03em;line-height:1.2;text-align:left;border:0;background:transparent;color:var(--hb-ac);overflow-wrap:anywhere}
+.cf-metric button{min-height:0;padding:11px 0;margin-block:-11px;font-size:clamp(15px,2.4vw,25px);letter-spacing:-.03em;line-height:1.2;text-align:left;border:0;background:transparent;color:var(--hb-t1);overflow-wrap:anywhere}
+/* Both clickable tiles react as a whole and carry the same chevron at their right edge. */
+.cf-metric{position:relative;line-height:1.35}
+.cf-metric:has(button)::after,.cf-metric-button::after{content:'';position:absolute;inset-inline-end:15px;top:50%;width:9px;height:9px;border:solid var(--hb-ac);border-width:2px 2px 0 0;transform:translateY(-50%) rotate(45deg);pointer-events:none}
+.cf-page .cf-summary .cf-metric:has(button),.cf-page .cf-summary .cf-metric-button{padding-inline-end:34px}
+.cf-metric button::before{content:'';position:absolute;inset:0}
+/* The clickable tile is a button; it keeps the text lines of the plain tile. */
+.cf-page .cf-summary .cf-metric-button{line-height:1.35;font-size:inherit}
 .cf-metric button:hover{background:transparent;text-decoration:underline}
 .cf-page .cf-metric-button[aria-pressed=true]{border-color:var(--hb-ac);background:var(--hb-ac-s)}
+.cf-metric .cf-tag,.cf-metric .cf-tag>span{color:var(--hb-t1)}
+.cf-toolbar-main>button{background:var(--hb-s1);border-color:var(--cf-field-edge)}
 .cf-toolbar{display:grid;gap:10px}
-.cf-toolbar-main{display:grid;grid-template-columns:minmax(0,1fr) minmax(112px,180px) auto;align-items:end;gap:8px}
-.cf-sort{position:relative;display:grid;gap:4px;font-size:12px;font-weight:570;color:var(--hb-t2)}
+.cf-toolbar-main{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:8px}
+.cf-sort{position:relative;display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:8px;white-space:nowrap;font-size:13px;font-weight:570;color:var(--hb-t2)}
 .cf-page .cf-sort select{appearance:none;padding-inline-end:28px;font-size:14px;color:var(--hb-t1)}
 .cf-sort::after{content:'';position:absolute;inset-inline-end:11px;bottom:20px;width:7px;height:7px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg);pointer-events:none}
-.cf-hint{display:block;font-size:12px;line-height:1.35;color:var(--hb-t2)}
+.cf-hint{display:block;font-size:13px;line-height:1.35;color:var(--hb-t2)}
+/* The tags on the cards show the order; the wording serves assistive technology. */
+.cf-sort-hint{position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%)}
 .cf-field{display:grid;gap:5px;align-content:start;min-width:0}
 .cf-filters{display:flex;flex-wrap:wrap;align-items:end;gap:10px;padding:10px;border:1px solid var(--hb-b1);border-radius:12px;background:var(--hb-s1)}
 .cf-filters>label:not(.cf-check),.cf-form label:not(.cf-check,.cf-file){display:grid;gap:5px;font-weight:560}
@@ -53,46 +64,54 @@ export const coffeeStyles = `
 .cf-visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .cf-cards,.cf-packages,.cf-timeline{list-style:none;padding:0;margin:0}
 .cf-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,200px),1fr));gap:12px;align-items:stretch}
-.cf-card{container-type:inline-size;display:flex;flex-direction:column;min-width:0;position:relative;background:var(--hb-s1);border:1px solid var(--hb-b1);border-radius:15px;overflow:hidden}
+.cf-card{display:flex;flex-direction:column;min-width:0;position:relative;background:var(--hb-s1);border:1px solid var(--hb-b1);border-radius:15px;overflow:hidden}
+/* Cards in a row share the line between identity and expiry. */
+@supports (grid-template-rows:subgrid){
+ .cf-card{display:grid;grid-row:span 2;grid-template-columns:minmax(0,1fr);grid-template-rows:subgrid;row-gap:0}
+}
 .cf-page .cf-card-main{display:flex;flex-direction:column;align-items:stretch;flex:1;min-width:0;border:0;border-radius:0;text-align:left;padding:0;background:transparent}
+/* The whole card opens the detail; its own actions stay above that area. */
+.cf-card-main::after{content:'';position:absolute;inset:0}
+.cf-page .cf-heart,.cf-page .cf-card-footer button{z-index:1}
 .cf-card-main:hover .cf-name{text-decoration:underline}
 .cf-page .cf-card-main:focus-visible{outline-offset:-3px}
-.cf-card-copy{display:grid;align-content:start;justify-items:start;gap:5px;padding:11px 12px 12px;min-width:0;flex:1;line-height:1.35}
+.cf-card-copy{display:grid;align-content:start;justify-items:start;gap:5px;padding:11px 12px 8px;min-width:0;flex:1;line-height:1.35}
 .cf-name{font-size:17px;font-weight:690;letter-spacing:-.018em;overflow-wrap:anywhere}
 .cf-card-copy .cf-muted,.cf-stock{font-size:13px;font-weight:475;overflow-wrap:anywhere}
-.cf-stock{margin-block:2px}
+.cf-card-brand{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:2px 8px;width:100%}
+.cf-card-brand>span{display:flex}
+.cf-card-brand .cf-rating{gap:4px;color:var(--hb-t1);font-weight:620}
+.cf-stock{margin-block:2px;color:var(--hb-t1)}
+.cf-card-dates>span:first-child{color:var(--hb-t1);font-weight:570}
 .cf-art{position:relative;display:grid;place-items:center;aspect-ratio:1.38;background:#e8d9c1;overflow:hidden;min-width:0;width:100%}
 .cf-art[data-form=ground]{background:#e8cbc0}
 .cf-art[data-form=capsules]{background:#ddd4e7}
 .cf-art[data-form=instant]{background:#e3d3b9}
 [data-theme=dark] .cf-art{filter:brightness(.88)}
 .cf-art svg{display:block;width:auto;height:100%;max-width:100%;max-height:160px}
-.cf-art img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
-.cf-art[data-product]{background:#fff;isolation:isolate}
+.cf-art img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+/* A portrait photo is shown whole. Behind it only its left edge strip is stretched, so the backdrop never repeats the package. */
+.cf-art .cf-art-backdrop{inset:-10px auto auto 0;width:2500%;height:calc(100% + 20px);max-width:none;object-fit:fill;filter:blur(6px)}
+.cf-art .cf-art-photo{inset:0 auto auto 50%;width:auto;max-width:none;transform:translateX(-50%);-webkit-mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent);mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent)}
+.cf-art[data-product]{background:#efe8dd;isolation:isolate}
 [data-theme=dark] .cf-art[data-product]{background:radial-gradient(90% 70% at 50% 42%,#c9c4bb,#aaa59c);filter:none}
 .cf-art[data-product] img{width:auto;height:auto;margin:auto;max-width:min(calc(100% - 16px),var(--cf-natural-width,100%));max-height:min(calc(100% - 12px),var(--cf-natural-height,100%));mix-blend-mode:multiply}
-.cf-art .cf-art-backdrop{object-fit:fill;filter:blur(8px);transform:scale(1.2)}
 .cf-page .cf-heart{position:absolute;top:7px;right:7px;width:44px;min-width:44px;padding:0;display:grid;place-items:center;border-radius:50%;background:var(--hb-s1)}
 .cf-heart[aria-pressed=true]{color:var(--hb-crit)}
 .cf-heart span{font-size:23px;line-height:1}
-/* Taste line: each value carries its separator in a left gutter; the line is shifted and clipped by that gutter, so a wrapped row never starts with a dot. */
-.cf-card-taste{display:flex;flex-wrap:wrap;row-gap:2px;margin-left:-13px;clip-path:inset(0 0 0 13px);color:var(--hb-t2);font-size:12px;font-variant-numeric:tabular-nums}
-.cf-card-taste>span{position:relative;padding-left:13px;white-space:nowrap}
-.cf-card-taste-sep{position:absolute;left:0;width:13px;text-align:center}
-.cf-card-taste-short{display:none}
-@container (max-width:180px){
- .cf-card-taste[data-count="3"] .cf-card-taste-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
- .cf-card-taste[data-count="3"] .cf-card-taste-short{display:inline}
- .cf-card-taste[data-count="3"] .cf-card-taste-short::before{content:attr(data-short)}
-}
-.cf-card-footer{display:flex;align-items:center;min-height:44px;margin:0 12px 10px;font-size:13px;overflow-wrap:anywhere}
+.cf-card-footer{display:flex;flex-direction:column;align-items:flex-start;gap:5px;margin:0 12px;padding:0 0 12px;font-size:13px;overflow-wrap:anywhere}
+.cf-card-dates{display:grid;gap:2px;color:var(--hb-t2);font-variant-numeric:tabular-nums}
+/* A text action: 44 px target, but only its text line takes up space in the card. */
+.cf-card-footer>:has(+button){margin-bottom:-12px}
+.cf-page .cf-card-footer button{position:relative;margin:0 0 -12px;padding:0;border:0;background:transparent;color:var(--hb-ac);text-align:left}
+.cf-page .cf-card-footer button:hover{background:transparent;text-decoration:underline}
 .cf-rating{display:inline-flex;align-items:center;gap:6px;color:var(--hb-t2);font-size:13px;font-variant-numeric:tabular-nums}
 .cf-stars{display:inline-flex;gap:1px}
 .cf-star{width:1.15em;height:1.15em;flex:none;overflow:visible}
 .cf-star path{stroke-width:1.6;stroke-linejoin:round}
 .cf-star>path{fill:none;stroke:var(--hb-t3)}
 .cf-star svg path{fill:var(--hb-warn);stroke:var(--hb-warn)}
-.cf-tag{display:inline-block;width:fit-content;max-width:100%;padding:4px 7px;border-radius:6px;background:var(--hb-s3);color:var(--hb-t1);font-size:12px;font-weight:590;overflow-wrap:anywhere}
+.cf-tag{display:inline-block;width:fit-content;max-width:100%;padding:4px 7px;border-radius:6px;background:var(--hb-s3);color:var(--hb-t1);font-size:13px;font-weight:590;overflow-wrap:anywhere}
 .cf-tag[data-expiry=expired]{background:var(--hb-crit-s);color:var(--hb-t1);box-shadow:inset 0 0 0 1px var(--hb-crit)}
 .cf-tag[data-expiry=soon]{background:var(--hb-warn-s);color:var(--hb-t1);box-shadow:inset 0 0 0 1px var(--hb-warn)}
 .cf-tag[data-expiry=ok]{background:var(--hb-ok-s)}
@@ -188,6 +207,14 @@ export const coffeeStyles = `
  .cf-card-footer{margin-inline:8px}
  .cf-name{font-size:15px}
  .cf-art svg{max-height:125px}
+}
+/* Phone: the coffee to drink first gets a full row and the two counts sit below it. */
+@media (max-width: 600px){
+ .cf-summary{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .cf-metric,.cf-page .cf-metric-button{flex-flow:row wrap;align-items:baseline;align-content:flex-start;gap:3px 8px;min-height:0}
+ .cf-metric>span:first-child{flex-basis:100%}
+ .cf-metric-urgent{order:-1;grid-column:1/-1}
+ .cf-cards .cf-art{aspect-ratio:1.7}
 }
 @media (max-width: 395px){
  .cf-toolbar-main{grid-template-columns:minmax(0,1fr) auto}

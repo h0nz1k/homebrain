@@ -96,7 +96,7 @@ describe('coffee calendar and inventory', () => {
     const intensities = catalogue(coffees, EMPTY_FILTERS, 'intensity', today).map(
       (coffee) => coffee.intensity,
     );
-    expect(intensities).toEqual([4.5, 2.5, null, null, null, null, null]);
+    expect(intensities).toEqual([4.5, 4, 3.5, 3, 2.5, null, null]);
   });
 
   it('formats Czech counts with non-breaking spaces', () => {
@@ -161,7 +161,7 @@ describe('coffee calendar and inventory', () => {
     const [expired, , opened] = coffees[0]!.packages;
     expect(packageLabel(expired!)).toBe('Zavřené · 250\u00a0g · nakoupeno 21.01.2026');
     expect(packageLabel({ ...opened!, weightG: null })).toBe('Otevřené');
-    expect(urgentReason(expired!, MOCK_TODAY)).toBe('Po datu trvanlivosti od 13.04.2026');
+    expect(urgentReason(expired!, MOCK_TODAY)).toBe('Po datu (13.04.2026)');
     expect(urgentReason(coffees[2]!.packages[0]!, MOCK_TODAY)).toBe(
       'Minimální trvanlivost do 05/2026',
     );

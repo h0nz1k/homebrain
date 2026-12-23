@@ -2,7 +2,6 @@ import { useId, useRef, useState, type FormEvent } from 'react';
 import { LabelViewer, preparePhoto } from '@homebrain/catalogue-media';
 import { EVENT_LABELS, errorText, type CoffeeEvent, type DetailData, type Write } from './api.js';
 import {
-  CARD_TASTE_FIELDS,
   EXPIRY,
   FORMS,
   ROAST_LEVEL_MAX,
@@ -28,15 +27,13 @@ import { UNKNOWN, type PackageFormMode, type Save } from './forms.js';
 
 export type OpenPackage = (mode: PackageFormMode, coffee: Coffee, pkg?: CoffeePackage) => void;
 
-const CARD_TASTE_SHORT = { intensity: 'Int.', acidity: 'Kys.', bitterness: 'Hoř.' } as const;
-
 const STATUS_ICONS: Record<Expiry, string> = { expired: '!', soon: '◷', ok: '✓', unknown: '–' };
 
-/** A readable expiry label for the package's quality date. */
-export function ExpiryTag({ status }: { status: Expiry }) {
+/** A readable expiry label for the package's quality date; `text` replaces the general wording. */
+export function ExpiryTag({ status, text = EXPIRY[status] }: { status: Expiry; text?: string }) {
   return (
     <span className="cf-tag" data-expiry={status}>
-      <span aria-hidden="true">{STATUS_ICONS[status]}</span> {EXPIRY[status]}
+      <span aria-hidden="true">{STATUS_ICONS[status]}</span> {text}
     </span>
   );
 }
@@ -71,6 +68,20 @@ export function Rating({ value }: { value: number | null }) {
   );
 }
 
+/** One star with the value, for the narrow catalogue card. */
+function CardRating({ value }: { value: number }) {
+  return (
+    <span className="cf-rating" role="img" aria-label={`Hodnocení ${number(value)} z 5`}>
+      <svg className="cf-star" viewBox="0 0 24 24" aria-hidden="true">
+        <svg>
+          <path d={STAR} />
+        </svg>
+      </svg>
+      <span aria-hidden="true">{number(value)}/5</span>
+    </span>
+  );
+}
+
 /** Show the selected photo variant, with a studio tile for a sourced product shot. */
 export function PackArt({ coffee, full = false }: { coffee: Coffee; full?: boolean }) {
   const product = Boolean(coffee.image?.sourceUrl);
@@ -86,6 +97,7 @@ export function PackArt({ coffee, full = false }: { coffee: Coffee; full?: boole
           {!product && <img className="cf-art-backdrop" src={src} alt="" aria-hidden="true" />}
           <img
             key={src}
+            className={product ? undefined : 'cf-art-photo'}
             src={src}
             alt=""
             onLoad={
@@ -132,7 +144,7 @@ export function PackArt({ coffee, full = false }: { coffee: Coffee; full?: boole
   );
 }
 
-/** Show stock and give the next bag's date or the missing-date action a consistent footer. */
+/** Identity, stock and rating, then expiry with its date and the missing-date action. Taste is in the detail. */
 export function CoffeeCard({
   coffee,
   today,
@@ -153,10 +165,13 @@ export function CoffeeCard({
   const first = firstPackage(coffee, today);
   const expiry = first && expiryStatus(first, today);
   const missing = missingDates(coffee)[0];
-  const missingNote = missingDateNote(coffee);
+  const dates = [
+    first?.bestBefore && `Do ${displayDate(first.bestBefore)}`,
+    first?.state === 'opened' && first.openedOn && `Otevřeno ${displayDate(first.openedOn)}`,
+    missingDateNote(coffee),
+  ].filter((text): text is string => Boolean(text));
   const canFillDate = writable && missing;
-  const tasteId = useId();
-  const taste = CARD_TASTE_FIELDS.filter((field) => coffee[field] != null);
+  const ratingId = useId();
   return (
     <li className="cf-card">
       <button
@@ -164,32 +179,20 @@ export function CoffeeCard({
         type="button"
         onClick={onOpen}
         aria-label={coffee.name}
-        aria-describedby={taste.length ? tasteId : undefined}
+        aria-describedby={coffee.rating == null ? undefined : ratingId}
       >
         <PackArt coffee={coffee} />
         <span className="cf-card-copy">
           <strong className="cf-name">{coffee.name}</strong>
-          <span className="cf-muted">{coffee.brand ?? UNKNOWN}</span>
-          <Rating value={coffee.rating} />
+          <span className="cf-card-brand">
+            <span className="cf-muted">{coffee.brand ?? UNKNOWN}</span>
+            {coffee.rating != null && (
+              <span id={ratingId}>
+                <CardRating value={coffee.rating} />
+              </span>
+            )}
+          </span>
           {first && <span className="cf-stock">{stockLabel(coffee)}</span>}
-          {expiry && expiry !== 'unknown' && <ExpiryTag status={expiry} />}
-          {taste.length > 0 && (
-            <span className="cf-card-taste" id={tasteId} data-count={taste.length}>
-              {taste.map((field, index) => (
-                <span key={field}>
-                  {index > 0 && <span className="cf-card-taste-sep">{' · '}</span>}
-                  <span className="cf-card-taste-label">{TASTE_LABELS[field]}</span>
-                  <span
-                    className="cf-card-taste-short"
-                    aria-hidden="true"
-                    data-short={CARD_TASTE_SHORT[field]}
-                  />{' '}
-                  {number(coffee[field]!)}/{ROAST_LEVEL_MAX}
-                </span>
-              ))}
-            </span>
-          )}
-          {missingNote && canFillDate && <span className="cf-muted">{missingNote}</span>}
         </span>
       </button>
       {writable && (
@@ -214,18 +217,22 @@ export function CoffeeCard({
         </button>
       )}
       <div className="cf-card-footer">
-        {canFillDate ? (
+        {expiry ? (
+          <ExpiryTag status={expiry} />
+        ) : (
+          <span className="cf-muted">{stockLabel(coffee)}</span>
+        )}
+        {dates.length > 0 && (
+          <span className="cf-card-dates">
+            {dates.map((text) => (
+              <span key={text}>{text}</span>
+            ))}
+          </span>
+        )}
+        {canFillDate && (
           <button type="button" disabled={busy} onClick={() => onPackage('date', coffee, missing)}>
             Doplnit datum
           </button>
-        ) : (
-          <span className="cf-muted">
-            {!first
-              ? stockLabel(coffee)
-              : !missing && first.bestBefore
-                ? `Trvanlivost do ${displayDate(first.bestBefore)}`
-                : (missingNote ?? EXPIRY.unknown)}
-          </span>
         )}
       </div>
     </li>
