@@ -146,15 +146,113 @@ it('opens and finishes a bag, undoes the finish and saves a shared half-star rat
   const result = await screen.findByText('Dopito.');
   fireEvent.click(within(result).getByRole('button', { name: 'Vrátit zpět' }));
   expect(await screen.findByText('Změna vrácena.')).toBeTruthy();
-  await waitFor(() =>
-    expect(
-      screen.getByRole('button', { name: 'Uložit hodnocení' }).getAttribute('disabled'),
-    ).toBeNull(),
+  await waitFor(() => expect(screen.getByTestId('cf-rate-2').getAttribute('disabled')).toBeNull());
+  fireEvent.click(screen.getByTestId('cf-rate-2'));
+  expect(await screen.findByText('Hodnocení uloženo: 2 z 5')).toBeTruthy();
+  await waitFor(() => expect(screen.getByTestId('cf-rate-2').getAttribute('disabled')).toBeNull());
+  fireEvent.click(screen.getByTestId('cf-rate-2'));
+  expect(await screen.findByText('Hodnocení uloženo: 1,5 z 5')).toBeTruthy();
+  expect(screen.getAllByRole('img', { name: 'Hodnocení 1,5 z 5' }).length).toBeGreaterThan(0);
+});
+
+/** Open the detail of a mock coffee and spy on its writes. */
+async function openDetail(name: string) {
+  const api = setup();
+  const write = vi.spyOn(api, 'write');
+  fireEvent.click(
+    (await screen.findAllByRole('button', { name })).find((b) => b.matches('.cf-card-main'))!,
   );
-  fireEvent.change(screen.getByLabelText('Počet hvězd'), { target: { value: '3.5' } });
-  fireEvent.change(screen.getByLabelText('Poznámka'), { target: { value: 'Jemná chuť.' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Uložit hodnocení' }));
-  expect(await screen.findByLabelText('Hodnocení 3,5 z 5')).toBeTruthy();
+  await screen.findByRole('group', { name: 'Hodnocení' });
+  return { api, write };
+}
+
+it('saves stars on tap with only the rating and keeps the note draft', async () => {
+  const { write } = await openDetail('Jemný filtr');
+  const section = screen.getByRole('region', { name: /^Hodnocení/ });
+  expect(within(section).getByRole('heading', { level: 2 }).textContent).toBe('Hodnocení 4 z 5');
+  const note = within(section).getByLabelText('Poznámka') as HTMLTextAreaElement;
+  fireEvent.change(note, { target: { value: 'Rozepsaná poznámka' } });
+  fireEvent.click(screen.getByTestId('cf-rate-2'));
+  expect(await screen.findByText('Hodnocení uloženo: 2 z 5')).toBeTruthy();
+  expect(write.mock.calls[0]?.[0]).toEqual({
+    action: 'update',
+    coffee_id: expect.any(String),
+    changes: { rating: 2 },
+  });
+  expect(within(section).getByRole('heading', { level: 2 }).textContent).toBe('Hodnocení 2 z 5');
+  expect(note.value).toBe('Rozepsaná poznámka');
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: 'Smazat' }).getAttribute('disabled')).toBeNull(),
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Smazat' }));
+  expect(await screen.findByText('Hodnocení smazáno')).toBeTruthy();
+  expect(write.mock.calls[1]?.[0]).toMatchObject({ changes: { rating: null } });
+  expect(note.value).toBe('Rozepsaná poznámka');
+});
+
+it('saves the note with its own button and only the note field', async () => {
+  const { write } = await openDetail('Jemný filtr');
+  fireEvent.change(screen.getByLabelText('Poznámka'), { target: { value: '  Jemná chuť.  ' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Uložit poznámku' }));
+  expect(await screen.findByText('Poznámka uložena')).toBeTruthy();
+  expect(write.mock.calls[0]?.[0]).toEqual({
+    action: 'update',
+    coffee_id: expect.any(String),
+    changes: { note: 'Jemná chuť.' },
+  });
+  // stars stay as stored
+  expect(screen.getByRole('heading', { name: /^Hodnocení 4 z 5$/, level: 2 })).toBeTruthy();
+});
+
+it('shows a failed star save and returns to the stored value', async () => {
+  const { write } = await openDetail('Jemný filtr');
+  write.mockRejectedValueOnce(new Error('offline'));
+  fireEvent.click(screen.getByTestId('cf-rate-1'));
+  expect((await screen.findAllByRole('alert')).length).toBeGreaterThan(0);
+  await waitFor(() =>
+    expect(screen.getByTestId('cf-rate-4').getAttribute('aria-pressed')).toBe('true'),
+  );
+  expect(screen.getByTestId('cf-rate-1').getAttribute('disabled')).toBeNull();
+  expect(screen.getByRole('heading', { name: /^Hodnocení 4 z 5$/, level: 2 })).toBeTruthy();
+});
+
+it('keeps an existing 0 rating visible and erasable', async () => {
+  const api = setup();
+  const list = api.list.bind(api);
+  vi.spyOn(api, 'list').mockImplementation(async () => {
+    const result = await list();
+    return { ...result, coffees: result.coffees.map((c) => ({ ...c, rating: 0 })) };
+  });
+  cleanup();
+  render(<CoffeeView store={createEntityStore()} bindings={{}} />);
+  const opener = (await screen.findAllByRole('button', { name: 'Jemný filtr' })).find((b) =>
+    b.matches('.cf-card-main'),
+  )!;
+  expect(opener.closest('li')!.querySelector('[aria-label="Hodnocení 0 z 5"]')).not.toBeNull();
+  fireEvent.click(opener);
+  expect(await screen.findByRole('button', { name: 'Smazat' })).toBeTruthy();
+});
+
+it('read-only role sees the stars and note without any rating controls', async () => {
+  const api = createMockCoffeeApi();
+  setCoffeeApiFactory(() => api);
+  render(
+    <CoffeeView
+      store={createEntityStore()}
+      bindings={{}}
+      session={{ modules: { coffee: 'read' } } as never}
+    />,
+  );
+  fireEvent.click(
+    (await screen.findAllByRole('button', { name: 'Jemný filtr' })).find((b) =>
+      b.matches('.cf-card-main'),
+    )!,
+  );
+  const section = await screen.findByRole('region', { name: /^Hodnocení/ });
+  expect(within(section).getByRole('img', { name: 'Hodnocení 4 z 5' })).toBeTruthy();
+  expect(within(section).queryByRole('group')).toBeNull();
+  expect(within(section).queryByRole('button')).toBeNull();
+  expect(within(section).queryByLabelText('Poznámka')).toBeNull();
 });
 
 it('shows a retryable backend error', async () => {
@@ -278,9 +376,10 @@ it('shows the scale of the roast level and the reason for the first coffee to dr
   fireEvent.click(within(summary).getByRole('button', { name: 'Ukázková směs' }));
   const roast = await screen.findByText('Pražení');
   expect(roast.nextElementSibling?.textContent).toBe('3 z 5');
-  const half = document.querySelectorAll('.cf-hero .cf-star')[4]!;
-  expect(half.getAttribute('data-share')).toBe('0.5');
-  expect(half.querySelector('svg')?.getAttribute('width')).toBe('12');
+  const hero = document.querySelector('.cf-hero [role=img]')!;
+  expect(hero.getAttribute('aria-label')).toBe('Hodnocení 4,5 z 5');
+  expect(hero.querySelectorAll('.hb-rating-star')[4]?.getAttribute('data-kind')).toBe('half');
+  expect(hero.querySelector('.hb-rating-num')?.textContent).toBe('4,5');
 });
 
 it.each([
@@ -295,9 +394,10 @@ it.each([
       button.matches('.cf-card-main'),
     )!;
     const card = opener.closest('li')!;
-    const stars = card.querySelector('.cf-rating');
+    const stars = card.querySelector('.hb-rating');
     expect(stars?.getAttribute('aria-label') ?? null).toBe(rating);
-    expect(opener.getAttribute('aria-describedby')).toBe(stars?.parentElement?.id ?? null);
+    expect(stars?.querySelectorAll('.hb-rating-star').length ?? 0).toBe(rating ? 5 : 0);
+    expect(opener.getAttribute('aria-describedby')).toBe(stars?.id ?? null);
     expect(card.textContent).not.toMatch(/Intenzita|Kyselost|Hořkost/);
     fireEvent.click(opener);
     const profile = within(await screen.findByRole('region', { name: 'Chuťový profil' }));

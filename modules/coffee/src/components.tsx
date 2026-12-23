@@ -1,5 +1,6 @@
 import { useId, useRef, useState, type FormEvent } from 'react';
 import { LabelViewer, preparePhoto } from '@homebrain/catalogue-media';
+import { Rating, RatingInput, formatRating } from '@homebrain/ui';
 import { EVENT_LABELS, errorText, type CoffeeEvent, type DetailData, type Write } from './api.js';
 import {
   EXPIRY,
@@ -34,50 +35,6 @@ export function ExpiryTag({ status, text = EXPIRY[status] }: { status: Expiry; t
   return (
     <span className="cf-tag" data-expiry={status}>
       <span aria-hidden="true">{STATUS_ICONS[status]}</span> {text}
-    </span>
-  );
-}
-
-const STAR = 'M12 2.6l2.9 6 6.5.9-4.7 4.6 1.1 6.5-5.8-3.1-5.8 3.1 1.1-6.5-4.7-4.6 6.5-.9z';
-
-/**
- * Show the shared rating as stars and an accessible numeric value. Each star is an outline with
- * its filled share clipped by a nested viewport, so a half star is half filled at any zoom or font.
- */
-export function Rating({ value }: { value: number | null }) {
-  if (value === null) return <span className="cf-muted">Bez hodnocení</span>;
-  return (
-    <span className="cf-rating" aria-label={`Hodnocení ${number(value)} z 5`}>
-      <span className="cf-stars" aria-hidden="true">
-        {Array.from({ length: 5 }, (_, index) => {
-          const share = Math.min(1, Math.max(0, value - index));
-          return (
-            <svg key={index} className="cf-star" viewBox="0 0 24 24" data-share={share}>
-              <path d={STAR} />
-              {share > 0 && (
-                <svg width={24 * share} height="24" viewBox={`0 0 ${24 * share} 24`}>
-                  <path d={STAR} />
-                </svg>
-              )}
-            </svg>
-          );
-        })}
-      </span>
-      <span aria-hidden="true">{number(value)}</span>
-    </span>
-  );
-}
-
-/** One star with the value, for the narrow catalogue card. */
-function CardRating({ value }: { value: number }) {
-  return (
-    <span className="cf-rating" role="img" aria-label={`Hodnocení ${number(value)} z 5`}>
-      <svg className="cf-star" viewBox="0 0 24 24" aria-hidden="true">
-        <svg>
-          <path d={STAR} />
-        </svg>
-      </svg>
-      <span aria-hidden="true">{number(value)}/5</span>
     </span>
   );
 }
@@ -186,12 +143,8 @@ export function CoffeeCard({
           <strong className="cf-name">{coffee.name}</strong>
           <span className="cf-card-brand">
             <span className="cf-muted">{coffee.brand ?? UNKNOWN}</span>
-            {coffee.rating != null && (
-              <span id={ratingId}>
-                <CardRating value={coffee.rating} />
-              </span>
-            )}
           </span>
+          <Rating id={ratingId} value={coffee.rating} />
           {first && <span className="cf-stock">{stockLabel(coffee)}</span>}
         </span>
       </button>
@@ -394,50 +347,45 @@ function PackageRow({
   );
 }
 
-function RatingForm({ coffee, busy, save }: { coffee: Coffee; busy: boolean; save: Save }) {
+/**
+ * Household rating and note in the detail (#273). Stars save on tap like the wine detail; the
+ * note keeps its own draft and button. Each write sends only its own field, so saving stars keeps
+ * the note being typed and the stored note, and a failed save leaves the stored value on screen.
+ */
+function RatingSection({ coffee, busy, save }: { coffee: Coffee; busy: boolean; save: Save }) {
+  const [note, setNote] = useState(coffee.note ?? '');
+  function rate(next: number | null) {
+    void save(
+      { action: 'update', coffee_id: coffee.id, changes: { rating: next } },
+      next === null ? 'Hodnocení smazáno' : `Hodnocení uloženo: ${formatRating(next)} z 5`,
+    );
+  }
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const form = new FormData(e.currentTarget);
-    const value = String(form.get('rating'));
     void save(
-      {
-        action: 'update',
-        coffee_id: coffee.id,
-        changes: {
-          rating: value === '' ? null : Number(value),
-          note: String(form.get('note')).trim() || null,
-        },
-      },
-      'Hodnocení uloženo.',
+      { action: 'update', coffee_id: coffee.id, changes: { note: note.trim() || null } },
+      'Poznámka uložena',
     );
   }
   return (
-    <form className="cf-form" onSubmit={submit}>
-      <label>
-        Počet hvězd
-        <select name="rating" defaultValue={coffee.rating ?? ''} disabled={busy}>
-          <option value="">Bez hodnocení</option>
-          {Array.from({ length: 11 }, (_, i) => (
-            <option value={i / 2} key={i}>
-              {number(i / 2)} z 5
-            </option>
-          ))}
-        </select>
-      </label>
-      <label>
-        Poznámka
-        <textarea
-          name="note"
-          maxLength={4000}
-          defaultValue={coffee.note ?? ''}
-          disabled={busy}
-          rows={3}
-        />
-      </label>
-      <button type="submit" disabled={busy}>
-        Uložit hodnocení
-      </button>
-    </form>
+    <>
+      <RatingInput value={coffee.rating} busy={busy} onChange={rate} data-testid="cf-rate" />
+      <form className="cf-form" onSubmit={submit}>
+        <label>
+          Poznámka
+          <textarea
+            name="note"
+            maxLength={4000}
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            rows={3}
+          />
+        </label>
+        <button type="submit" disabled={busy}>
+          Uložit poznámku
+        </button>
+      </form>
+    </>
   );
 }
 
@@ -550,6 +498,7 @@ export function CoffeeDetail({
   ].sort((a, b) => (b.purchasedOn ?? '').localeCompare(a.purchasedOn ?? ''));
   const events = data?.events ?? [];
   const target = { coffee_id: coffee.id };
+  const ratingId = useId();
   async function changePhoto(file: File | undefined) {
     if (!file || photoLock.current) return;
     photoLock.current = true;
@@ -597,7 +546,7 @@ export function CoffeeDetail({
         <div className="cf-hero-copy">
           <h1>{coffee.name}</h1>
           <p className="cf-muted">{coffee.brand ?? UNKNOWN}</p>
-          <Rating value={coffee.rating} />
+          <Rating value={coffee.rating} size="detail" showValue emptyText="Bez hodnocení" />
           {coffee.archived && <p>Archivováno</p>}
           {writable && (
             <div className="cf-actions">
@@ -744,13 +693,18 @@ export function CoffeeDetail({
               </p>
             )}
           </section>
-          <section className="cf-box">
-            <h2>Hodnocení domácnosti</h2>
+          <section className="cf-box" aria-labelledby={`${ratingId}-h`}>
+            <h2 id={`${ratingId}-h`}>
+              Hodnocení{' '}
+              {coffee.rating != null && (
+                <strong className="cf-rating-v">{formatRating(coffee.rating)} z 5</strong>
+              )}
+            </h2>
             {writable ? (
-              <RatingForm coffee={coffee} busy={busy} save={save} />
+              <RatingSection coffee={coffee} busy={busy} save={save} />
             ) : (
               <>
-                <Rating value={coffee.rating} />
+                <Rating value={coffee.rating} size="detail" emptyText="Bez hodnocení" />
                 {coffee.note && <p>{coffee.note}</p>}
               </>
             )}
