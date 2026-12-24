@@ -119,19 +119,23 @@ it('omits the strip when only the energy binding exists', () => {
 it('requests daily energy only from its existing statistic when expanded', async () => {
   const store = createEntityStore();
   store.update({ [ID]: reading('1.33', 'kW') });
-  const send = vi.fn(async () => ({ change: 0.02 }));
+  const send = vi.fn<(message: { type: string }) => Promise<{ change: number }>>();
+  send.mockResolvedValue({ change: 0.02 });
+  const connection: ConnectionLike = {
+    sendMessagePromise: async <T,>(message: { type: string }) => (await send(message)) as T,
+  };
   render(
     <CoffeeMakerStrip
       store={store}
       bindings={{ [POWER]: ID, [ENERGY]: 'sensor.demo_energy' }}
-      connection={{ sendMessagePromise: send } as ConnectionLike}
+      connection={connection}
     />,
   );
   expect(send).not.toHaveBeenCalled();
   fireEvent.click(strip());
   expect(strip().getAttribute('aria-expanded')).toBe('true');
-  expect(screen.getByText('1,33\u00a0kW')).toBeTruthy();
-  expect(await screen.findByText('0,02\u00a0kWh')).toBeTruthy();
+  expect(screen.getByText('1,33 kW')).toBeTruthy();
+  expect(await screen.findByText('0,02 kWh')).toBeTruthy();
   expect(send).toHaveBeenCalledExactlyOnceWith(
     expect.objectContaining({
       type: 'recorder/statistic_during_period',

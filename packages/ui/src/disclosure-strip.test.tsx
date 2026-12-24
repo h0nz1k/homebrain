@@ -10,6 +10,7 @@ it('keeps the readings and status on one accessible disclosure button', () => {
     title: 'Kávovar',
     readings: <span>54 W</span>,
     status: <span>Pracuje</span>,
+    label: 'Kávovar 54 W Pracuje',
     controls: 'details',
     onToggle,
   };
