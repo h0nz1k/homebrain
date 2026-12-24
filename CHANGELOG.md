@@ -4,6 +4,21 @@
 
 ## Nevydáno
 
+## 2026.12.0-rc.11 · 2026-12-24
+
+Víno a káva mají stejné hodnocení hvězdičkami: stejný vzhled, půlhvězdy i číslo na kartě. Uložená hodnocení se nemění. Režim robotů „Vysát, potom vytřít“ v tomto vydání není, čeká na zkoušku.
+
+### Vylepšené
+
+- Víno: Hodnocení používá sdílené hvězdy a nadpis Hodnocení. ([#276](https://github.com/h0nz1k/homebrain/pull/276), [#273](https://github.com/h0nz1k/homebrain/issues/273))
+- Káva: Hvězdy se ukládají hned po klepnutí a poznámka má vlastní tlačítko. ([#276](https://github.com/h0nz1k/homebrain/pull/276), [#273](https://github.com/h0nz1k/homebrain/issues/273))
+- Káva: Karta v katalogu ukazuje číslo hodnocení a u nehodnocené kávy text Bez hodnocení. ([#276](https://github.com/h0nz1k/homebrain/pull/276), [#273](https://github.com/h0nz1k/homebrain/issues/273))
+- Víno: Karta vína ukazuje číslo hodnocení a patička je stejně vysoko i bez hodnocení. ([#276](https://github.com/h0nz1k/homebrain/pull/276), [#273](https://github.com/h0nz1k/homebrain/issues/273))
+
+<details>
+<summary>Interní změny: 2</summary>
+</details>
+
 ## 2026.12.0-rc.10 · 2026-12-23
 
 Nový modul Káva: katalog káv se zásobou po baleních, daty spotřeby, hodnocením, chuťovým profilem a fotkami.

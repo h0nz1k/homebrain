@@ -2246,6 +2246,57 @@
           "issues": [263]
         }
       ]
+    },
+    {
+      "version": "2026.12.0-rc.11",
+      "tag": "v2026.12.0-rc.11",
+      "date": "2026-12-24",
+      "prerelease": true,
+      "summary": "Víno a káva mají stejné hodnocení hvězdičkami: stejný vzhled, půlhvězdy i číslo na kartě. Uložená hodnocení se nemění. Režim robotů „Vysát, potom vytřít“ v tomto vydání není, čeká na zkoušku.",
+      "entries": [
+        {
+          "type": "internal",
+          "module": "general",
+          "text": "Test historie změn nezávisí na počtu vydání.",
+          "pr": 279,
+          "issues": []
+        },
+        {
+          "type": "improved",
+          "module": "wine",
+          "text": "Hodnocení používá sdílené hvězdy a nadpis Hodnocení.",
+          "pr": 276,
+          "issues": [273]
+        },
+        {
+          "type": "improved",
+          "module": "coffee",
+          "text": "Hvězdy se ukládají hned po klepnutí a poznámka má vlastní tlačítko.",
+          "pr": 276,
+          "issues": [273]
+        },
+        {
+          "type": "internal",
+          "module": "general",
+          "text": "Sdílené komponenty Rating a RatingInput s vlastními barevnými tokeny.",
+          "pr": 276,
+          "issues": [273]
+        },
+        {
+          "type": "improved",
+          "module": "coffee",
+          "text": "Karta v katalogu ukazuje číslo hodnocení a u nehodnocené kávy text Bez hodnocení.",
+          "pr": 276,
+          "issues": [273]
+        },
+        {
+          "type": "improved",
+          "module": "wine",
+          "text": "Karta vína ukazuje číslo hodnocení a patička je stejně vysoko i bez hodnocení.",
+          "pr": 276,
+          "issues": [273]
+        }
+      ]
     }
   ],
   "unreleased": { "entries": [] }
