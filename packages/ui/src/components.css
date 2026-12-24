@@ -3230,6 +3230,18 @@ button.hb-cell-main:focus-visible {
   fill: none;
   stroke: var(--hb-rating-empty);
 }
+/* On a white card a 1 px grey outline nearly vanishes; light gets a heavier edge and a tint so
+   all five stars stay countable at 15 px. */
+[data-theme='light'] .hb-rating-star[data-kind='empty'] .hb-rating-star-o {
+  fill: color-mix(in srgb, var(--hb-rating-empty) 14%, transparent);
+  stroke-width: 2.2;
+}
+@media (prefers-color-scheme: light) {
+  [data-theme='system'] .hb-rating-star[data-kind='empty'] .hb-rating-star-o {
+    fill: color-mix(in srgb, var(--hb-rating-empty) 14%, transparent);
+    stroke-width: 2.2;
+  }
+}
 .hb-rating-star:is([data-kind='full'], [data-kind='half']) .hb-rating-star-o {
   stroke: var(--hb-rating-edge);
 }
@@ -3250,6 +3262,11 @@ button.hb-cell-main:focus-visible {
   gap: 4px;
 }
 .hb-rating-none {
+  /* Same row height as the stars, so card footers line up with rated neighbours. */
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--hb-rating-size, 15px);
+  line-height: 1;
   color: var(--hb-t3);
   font-size: 13px;
 }

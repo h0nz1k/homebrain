@@ -397,6 +397,12 @@ it.each([
     const stars = card.querySelector('.hb-rating');
     expect(stars?.getAttribute('aria-label') ?? null).toBe(rating);
     expect(stars?.querySelectorAll('.hb-rating-star').length ?? 0).toBe(rating ? 5 : 0);
+    expect(stars?.querySelector('.hb-rating-num')?.textContent ?? null).toBe(
+      rating?.replace(/^Hodnocení (\S+) z 5$/, '$1') ?? null,
+    );
+    expect(card.querySelector('.hb-rating-none')?.textContent ?? null).toBe(
+      rating ? null : 'Bez hodnocení',
+    );
     expect(opener.getAttribute('aria-describedby')).toBe(stars?.id ?? null);
     expect(card.textContent).not.toMatch(/Intenzita|Kyselost|Hořkost/);
     fireEvent.click(opener);

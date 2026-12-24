@@ -65,8 +65,8 @@ export const wineStyles =
 .wine-metric-rv{display:flex;align-items:center;gap:var(--hb-sp-2)}
 .wine-metric-rv strong{font-size:26px;line-height:1.2;font-weight:600;font-variant-numeric:tabular-nums}
 .wine-metric-sub{color:var(--hb-t3);font-size:var(--hb-font-sm)}
-.wine-card-foot:has(.hb-rating){padding-top:10px}
-.wine-card-body:has(.hb-rating) .wine-meta--prod{margin-bottom:6px}
+.wine-card-foot{padding-top:10px}
+.wine-card-body .wine-meta--prod{margin-bottom:6px}
 /* cooler – collapsed by default into the strip (a full-width button); the overview card (WIN-018) opens under it; its settings live in the dialog .wine-cs (WIN-028) */
 .wine-cooler{--tone:var(--hb-t3);--wine-cooler-px:var(--hb-sp-4);display:flex;flex-direction:column;min-width:0;border:1px solid var(--hb-b1);border-left:4px solid var(--tone);border-radius:var(--hb-radius-card);background:var(--hb-s1);box-shadow:var(--hb-card-shadow)}
 .wine-cooler[data-tone=ok]{--tone:var(--hb-ok)}.wine-cooler[data-tone=warn]{--tone:var(--hb-warn)}.wine-cooler[data-tone=crit]{--tone:var(--hb-crit)}

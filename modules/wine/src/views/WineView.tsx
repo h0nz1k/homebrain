@@ -95,11 +95,14 @@ function WineCard({
           </span>
           <span className="wine-meta">{metaLine(wine)}</span>
           <span className="wine-meta wine-meta--prod">{wine.producer}</span>
-          {wine.personalRating !== null && (
-            <span className="wine-card-foot">
-              <Rating value={wine.personalRating} data-testid="wine-card-stars" />
-            </span>
-          )}
+          <span className="wine-card-foot">
+            <Rating
+              value={wine.personalRating}
+              showValue
+              emptyText="–"
+              data-testid="wine-card-stars"
+            />
+          </span>
         </span>
       </button>
       <button
