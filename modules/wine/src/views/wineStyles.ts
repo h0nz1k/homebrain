@@ -1,4 +1,5 @@
 import { viewerStyles } from '@homebrain/catalogue-media';
+import { disclosureStripStyles } from '@homebrain/ui';
 import { addStyles } from './addStyles.js';
 
 /**
@@ -70,9 +71,8 @@ export const wineStyles =
 /* cooler – collapsed by default into the strip (a full-width button); the overview card (WIN-018) opens under it; its settings live in the dialog .wine-cs (WIN-028) */
 .wine-cooler{--tone:var(--hb-t3);--wine-cooler-px:var(--hb-sp-4);display:flex;flex-direction:column;min-width:0;border:1px solid var(--hb-b1);border-left:4px solid var(--tone);border-radius:var(--hb-radius-card);background:var(--hb-s1);box-shadow:var(--hb-card-shadow)}
 .wine-cooler[data-tone=ok]{--tone:var(--hb-ok)}.wine-cooler[data-tone=warn]{--tone:var(--hb-warn)}.wine-cooler[data-tone=crit]{--tone:var(--hb-crit)}
-.wine-cooler-strip{display:flex;align-items:center;gap:var(--hb-sp-3);width:100%;min-width:0;min-height:48px;margin:0;padding:8px var(--wine-cooler-px) 8px var(--hb-sp-3);border:0;border-radius:inherit;background:none;color:var(--hb-t1);text-align:left;cursor:pointer;transition:background .15s}
-.wine-cooler-strip:hover{background:color-mix(in srgb,var(--hb-ac) 7%,transparent)}
-.wine-root .wine-cooler-strip:focus-visible{outline:2px solid var(--hb-ac);outline-offset:-2px}
+${disclosureStripStyles('.wine-cooler-strip', '.wine-strip-chev', '.wine-root .wine-cooler-strip')}
+.wine-cooler-strip{--hb-strip-padding:8px var(--wine-cooler-px) 8px var(--hb-sp-3)}
 .wine-cooler[data-expanded] .wine-cooler-strip{border-bottom:1px solid var(--hb-b1);border-bottom-left-radius:0;border-bottom-right-radius:0}
 .wine-strip-art{flex:none;display:grid;place-items:center;width:32px;height:32px}
 .wine-strip-art .hb-device-icon{display:block}
@@ -90,8 +90,6 @@ export const wineStyles =
 .wine-strip-state-t{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .wine-strip-none~.wine-strip-chev{margin-left:auto}
 .wine-strip-badge{flex:none;display:inline-flex;align-items:center;gap:3px;min-height:24px;padding:0 8px 0 6px;border:1px solid var(--hb-b2);border-radius:var(--hb-radius-pill,999px);background:var(--hb-s2);color:var(--hb-t1);font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
-.wine-strip-chev{flex:none;color:var(--hb-t2);transform:rotate(90deg);transition:transform .2s ease}
-.wine-cooler-strip[aria-expanded=true] .wine-strip-chev{transform:rotate(-90deg)}
 /* expanding: height (grid rows 0fr → 1fr) + opacity, ~200 ms; clipped only while it runs so the light halo and focus rings are not cut afterwards */
 .wine-cooler-body{display:grid;grid-template-rows:1fr;min-width:0;animation:wine-cooler-open .2s ease}
 .wine-cooler-body[hidden]{display:none}
@@ -229,7 +227,7 @@ button.wine-zone-tile:hover{background:color-mix(in srgb,var(--hb-ac) 8%,var(--h
 [data-theme='light'] .wine-ctl-note[data-kind=unconfirmed]{color:#985200}
 /* strip on a phone-wide column: no title, zones as columns (label over value) across the whole width, state as icon only */
 @container (max-width:600px){
- .wine-cooler-strip{gap:var(--hb-sp-2);padding:6px var(--hb-sp-2) 6px var(--hb-sp-2)}
+ .wine-cooler-strip{--hb-strip-gap:var(--hb-sp-2);--hb-strip-padding:6px var(--hb-sp-2)}
  .wine-strip-title{display:none}
  .wine-strip-zones{flex:1 1 0;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:var(--hb-sp-1,4px)}
  .wine-strip-zone{flex-direction:column;align-items:flex-start;gap:0}

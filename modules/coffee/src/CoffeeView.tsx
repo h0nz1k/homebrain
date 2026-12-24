@@ -39,6 +39,7 @@ import {
   PackageForm,
   type PackageFormMode,
 } from './forms.js';
+import { CoffeeMakerStrip } from './CoffeeMakerStrip.js';
 import { coffeeStyles } from './styles.js';
 
 type Overlay =
@@ -340,6 +341,7 @@ export function CoffeeView(props: ModuleViewProps) {
   return (
     <section className="cf-page" aria-label="Katalog kávy">
       <style>{coffeeStyles + viewerStyles}</style>
+      {!selectedId && <CoffeeMakerStrip {...props} />}
       {feedback && !overlay && (
         <div className="cf-feedback" role={feedback.error ? 'alert' : 'status'}>
           {feedback.text}

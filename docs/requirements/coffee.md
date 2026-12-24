@@ -29,14 +29,16 @@
 
 - **KÁV-013** Hodnocení zobrazují a zadávají jen sdílené `Rating` a `RatingInput` z `@homebrain/ui`, stejně jako ve Vinotéce (#273). Karta v katalogu má pět hvězd na vlastním řádku, detail sekci „Hodnocení“. Klepnutí na hvězdu uloží hned jen `rating` (stejné hlášky jako víno: „Hodnocení uloženo: 4 z 5“, „Hodnocení smazáno“); poznámka má vlastní pole a tlačítko „Uložit poznámku“ a posílá jen `note`. Uložení hvězd nesmaže rozepsanou poznámku, chyba se ukáže a hvězdy se vrátí na uloženou hodnotu. Uložená hodnota 0 se zobrazí a jde smazat. Role jen pro čtení vidí hvězdy a poznámku bez ovládání.
 
-## Hodnocení
-
-- **KÁV-013** Hodnocení zobrazují a zadávají jen sdílené `Rating` a `RatingInput` z `@homebrain/ui`, stejně jako ve Vinotéce (#273). Karta v katalogu má pět hvězd na vlastním řádku, detail sekci „Hodnocení“. Klepnutí na hvězdu uloží hned jen `rating` (stejné hlášky jako víno: „Hodnocení uloženo: 4 z 5“, „Hodnocení smazáno“); poznámka má vlastní pole a tlačítko „Uložit poznámku“ a posílá jen `note`. Uložení hvězd nesmaže rozepsanou poznámku, chyba se ukáže a hvězdy se vrátí na uloženou hodnotu. Uložená hodnota 0 se zobrazí a jde smazat. Role jen pro čtení vidí hvězdy a poznámku bez ovládání.
-
 ## Fotografie
 
 - **KÁV-012** Home Assistant stáhne variantu produktové fotografie s nejvyšším rozlišením, která projde limity stahování a zpracování. Před uložením lze potvrdit náhled s rozměry v pixelech. Katalog používá náhled, detail a přiblížení plnou kopii do 2000 px. U produktové fotografie se ukládá zdrojová adresa a bílé pozadí splývá s plochou karty. Vlastní snímek má tlumené pozadí odvozené z fotografie.
 
+## Kávovar
+
+- **KÁV-014** ([#278](https://github.com/h0nz1k/homebrain/issues/278)) Nad katalogem je výchozí sbalený sdílený pruh `DisclosureStrip` s ikonou `coffee-maker` a slovním stavem. Z existující vazby `energy_appliance_coffee_maker_power` přepočítá W/kW a ukáže „Vypnutý“ pod 1 W, „Zapnutý“ od 1 W a „Pracuje“ od 15 W. Při poklesu do pohotovosti zůstává stav „Pracuje“ 30 s, při vypnutí skončí ihned. Po načtení platí okamžitý stav. Nedostupná či neplatná hodnota znamená „Stav neznámý“, stálá hodnota je platná bez ohledu na stáří. Bez vazby pruh chybí. Rozbalení ukáže aktuální příkon, denní spotřebu podle dostupných statistik Energie a vysvětlení, že „Pracuje“ zahrnuje i nahřívání nebo proplach. Pruh slouží pouze ke čtení.
+
 ## Ověření
+
+Syntetický stav kávovaru nastaví `?coffeeMaker=off|idle|running|unknown|unbound`.
 
 Dev panel s parametrem `?coffee=empty` ukáže prázdný katalog, `?coffee=error` zobrazí chybu načtení. Výchozí katalog používá syntetická data vztažená k pevnému dni a zahrnuje balení s rozdílnými cenami a trvanlivostí, bez data, dlouho otevřené, dopité a archivované.

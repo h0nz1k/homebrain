@@ -17,6 +17,7 @@ test('katalog: všechny sdílené prvky, tokeny a oznámení naživo', async ({ 
     'ErrorState',
     'Skeleton',
     'ConfirmDialog',
+    'DisclosureStrip',
   ]) {
     await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
   }
@@ -40,6 +41,17 @@ test('katalog: všechny sdílené prvky, tokeny a oznámení naživo', async ({ 
     const input = page.locator(`#rating-input [data-theme="${theme}"]`);
     // busy blocks the five stars and Smazat
     await expect(input.locator('[aria-busy="true"] button[disabled]')).toHaveCount(6);
+  }
+  const strip = page.locator('#disclosure-strip [data-theme="light"]').getByRole('button');
+  await expect(strip).toHaveAttribute('aria-expanded', 'false');
+  await strip.click();
+  await expect(strip).toHaveAttribute('aria-expanded', 'true');
+  await expect(
+    page.locator('#disclosure-strip [data-theme="light"]').getByText('Cílová teplota 12 °C'),
+  ).toBeVisible();
+  for (const sheet of await page.getByTestId('coffee-maker-icon-states').all()) {
+    await expect(sheet.locator('[data-detail="simple"]')).toHaveCount(3);
+    await expect(sheet.locator('[data-detail="full"]')).toHaveCount(3);
   }
   // Tokeny se čtou z computed style v obou tématech.
   const value = page.locator('#colors .cat-pane[data-theme="dark"] .cat-val').first();

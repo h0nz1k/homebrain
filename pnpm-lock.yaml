@@ -253,6 +253,9 @@ importers:
       '@homebrain/ha-client':
         specifier: workspace:*
         version: link:../../packages/ha-client
+      '@homebrain/module-energy':
+        specifier: workspace:*
+        version: link:../energy
       '@homebrain/ui':
         specifier: workspace:*
         version: link:../../packages/ui

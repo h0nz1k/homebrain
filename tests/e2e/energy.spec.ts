@@ -56,7 +56,12 @@ test('karta Spotřebiče a dokončená myčka', async ({ page }) => {
   ).toBeVisible();
   await expect(page.getByTestId('energy-appliance-heat_pump')).toContainText('% dne');
   await expect(page.getByTestId('energy-appliance-dishwasher')).toContainText('Dokončeno');
-  await expect(page.getByTestId('energy-appliance-coffee_maker')).toContainText('Pohotovost');
+  const coffeeMaker = page.getByTestId('energy-appliance-coffee_maker');
+  await expect(coffeeMaker).toContainText('Pohotovost');
+  await expect(coffeeMaker.locator('svg[data-kind="coffee-maker"]')).toHaveAttribute(
+    'data-state',
+    'idle',
+  );
   await expect(page.getByTestId('energy-signals')).toContainText('Myčka dokončila');
   // Read-only: the card offers no controls for the appliance switches.
   await expect(card.getByRole('button')).toHaveCount(0);

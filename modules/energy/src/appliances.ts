@@ -13,6 +13,9 @@ const APPLIANCE_MAX_AGE = 48 * HOUR;
 /** Below this power the appliance counts as switched off (not standby). */
 const OFF_BELOW_W = 1;
 
+/** Shared running threshold of the coffee maker's metered power, in watts. */
+export const COFFEE_MAKER_RUNNING_W = 15;
+
 export interface ApplianceSlotConfig {
   slot: ApplianceSlot;
   label: string;
@@ -25,7 +28,7 @@ export interface ApplianceSlotConfig {
 export const APPLIANCE_SLOTS = [
   { slot: 'heat_pump', label: 'Tepelné čerpadlo', runningW: 100, cyclic: false },
   { slot: 'dishwasher', label: 'Myčka', runningW: 5, cyclic: true },
-  { slot: 'coffee_maker', label: 'Kávovar', runningW: 15, cyclic: false },
+  { slot: 'coffee_maker', label: 'Kávovar', runningW: COFFEE_MAKER_RUNNING_W, cyclic: false },
   { slot: 'dehumidifier', label: 'Odvlhčovač', runningW: 30, cyclic: false },
 ] as const satisfies readonly { slot: string; label: string; runningW: number; cyclic: boolean }[];
 export type ApplianceSlot = (typeof APPLIANCE_SLOTS)[number]['slot'];

@@ -328,3 +328,37 @@ test('hodnocení a tlačítka v detailu nepřesahují odsazení karty', async ({
   });
   expect(overflow).toBeLessThanOrEqual(1);
 });
+
+test('kávovar ukazuje stav i bez barvy a detail příkonu bez ovládání zásuvky', async ({ page }) => {
+  const strip = page.getByTestId('coffee-maker-strip');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/homebrain-kava?coffeeMaker=running');
+  await expect(strip).toHaveAccessibleName('Kávovar Pracuje');
+  await expect(strip).toHaveAttribute('aria-expanded', 'false');
+  const steam = strip.locator('[data-anim="coffee-steam"]');
+  await expect(steam).toHaveCSS('animation-name', 'none');
+  await expect(strip.locator('[data-coffee-stream]')).toBeAttached();
+  const card = page.locator('.cf-maker');
+  const phone = page.viewportSize()!.width === 360;
+  expect((await card.boundingBox())!.height).toBeLessThanOrEqual(phone ? 64 : 56);
+  expect(await strip.evaluate((el) => el.scrollWidth)).toBeLessThanOrEqual(
+    (await strip.boundingBox())!.width,
+  );
+  await strip.click();
+  await expect(strip).toHaveAttribute('aria-expanded', 'true');
+  await expect(card.getByText('1,33 kW')).toBeVisible();
+  await expect(card.getByText('Spotřeba dnes')).toBeVisible();
+  await expect(card.getByText(/nahřívání nebo proplach/)).toBeVisible();
+  await expect(card.getByRole('button')).toHaveCount(1);
+  expect(await card.evaluate((el) => el.scrollWidth)).toBeLessThanOrEqual(
+    (await card.boundingBox())!.width,
+  );
+  expect(await page.locator('html').evaluate((el) => el.scrollWidth)).toBeLessThanOrEqual(
+    page.viewportSize()!.width,
+  );
+  await page.reload();
+  await expect(strip).toHaveAttribute('aria-expanded', 'false');
+  await page.goto('/homebrain-kava?coffeeMaker=unbound');
+  await expect(page.getByRole('heading', { name: 'Káva', exact: true })).toBeVisible();
+  await expect(card).toHaveCount(0);
+});

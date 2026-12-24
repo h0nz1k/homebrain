@@ -1,5 +1,6 @@
 import type { Spec } from '../types';
 import { controlSpecs } from './controls';
+import { disclosureStripSpecs } from './disclosure-strip';
 import { deviceSpecs } from './devices';
 import { feedbackSpecs } from './feedback';
 import { liveSpecs } from './live';
@@ -15,6 +16,7 @@ export const specs: Spec[] = [
   ...settingsSpecs,
   ...surfaceSpecs,
   ...rowSpecs,
+  ...disclosureStripSpecs,
   ...stateSpecs,
   ...signalSpecs,
   ...feedbackSpecs,

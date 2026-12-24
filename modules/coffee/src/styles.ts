@@ -1,3 +1,5 @@
+import { disclosureStripStyles } from '@homebrain/ui';
+
 /** Coffee panel and portal styles inherit the HomeBrain shell's light and dark tokens. */
 export const coffeeStyles = `
 .cf-page,.cf-sheet{font-size:14px;color:var(--hb-t1)}
@@ -229,4 +231,17 @@ export const coffeeStyles = `
  .cf-hero .hb-rating[data-size=detail]{--hb-rating-size:18px}
  .cf-fields .cf-field{grid-column:1/-1}
 }
+
+/* Compact, read-only appliance disclosure at the top of the catalogue. */
+.cf-maker{min-width:0;border:1px solid var(--hb-b1);border-radius:var(--hb-radius-card);background:var(--hb-s1);box-shadow:var(--hb-card-shadow);--hb-strip-padding:7px var(--hb-sp-3)}
+${disclosureStripStyles('.cf-page .cf-maker-strip')}
+.cf-page .cf-maker-strip[aria-expanded=true]{border-bottom:1px solid var(--hb-b1);border-bottom-left-radius:0;border-bottom-right-radius:0}
+.cf-maker-strip .hb-device-icon,.cf-maker-state .hb-svg-icon{display:block;flex:none}
+.cf-maker-title{min-width:0;font-size:15px;font-weight:600}
+.cf-maker-state{display:flex;align-items:center;gap:6px;margin-inline-start:auto;color:var(--hb-t2);font-weight:600}
+.cf-maker-state[data-state=running]{color:var(--hb-ok)}
+.cf-maker-details{padding:10px var(--hb-sp-3) 12px;color:var(--hb-t2)}
+.cf-maker-details dl{display:flex;flex-wrap:wrap;gap:8px 24px;margin:0 0 6px}
+.cf-maker-details dl div{display:flex;gap:8px}
+.cf-maker-details dd{margin:0;color:var(--hb-t1);font-weight:600}
 `;

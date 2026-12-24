@@ -9,7 +9,7 @@ import type { deriveWineSignals } from '../signals.js';
 import { humidityRange, temperatureRange } from '../signals.js';
 
 type WineSignal = ReturnType<typeof deriveWineSignals>[number];
-import { DeviceIcon, Rating, Icon as UiIcon } from '@homebrain/ui';
+import { DeviceIcon, DisclosureStrip, Rating, Icon as UiIcon } from '@homebrain/ui';
 import {
   LightToggle,
   PresetChip,
@@ -398,21 +398,28 @@ function CoolerStrip({
       ].join(', ')
     : 'nenakonfigurována';
   return (
-    <button
-      type="button"
+    <DisclosureStrip
       className="wine-cooler-strip"
-      data-testid="wine-cooler-strip"
-      aria-expanded={expanded}
-      aria-controls={bodyId}
-      aria-label={`Vinotéka: ${summary}. ${expanded ? 'Sbalit' : 'Rozbalit'}.`}
-      onClick={onToggle}
-    >
-      <span className="wine-strip-art" data-lit={lit ? '' : undefined}>
-        <DeviceIcon kind="wine-cooler" size={32} state={lit ? 'running' : 'idle'} />
-      </span>
-      {cooler.configured ? (
-        <>
+      chevronClassName="wine-strip-chev"
+      testId="wine-cooler-strip"
+      expanded={expanded}
+      controls={bodyId}
+      label={`Vinotéka: ${summary}. ${expanded ? 'Sbalit' : 'Rozbalit'}.`}
+      onToggle={onToggle}
+      icon={
+        <span className="wine-strip-art" data-lit={lit ? '' : undefined}>
+          <DeviceIcon kind="wine-cooler" size={32} state={lit ? 'running' : 'idle'} />
+        </span>
+      }
+      title={
+        cooler.configured ? (
           <span className="wine-strip-title">Vinotéka</span>
+        ) : (
+          <span className="wine-strip-none">Vinotéka nenakonfigurována</span>
+        )
+      }
+      readings={
+        cooler.configured && (
           <span className="wine-strip-zones">
             {zones.map((z) => (
               <span
@@ -429,6 +436,10 @@ function CoolerStrip({
               </span>
             ))}
           </span>
+        )
+      }
+      status={
+        cooler.configured && (
           <span
             className="wine-cooler-state wine-strip-state"
             data-tone={stateTone}
@@ -440,24 +451,24 @@ function CoolerStrip({
             <UiIcon name={calm ? 'check' : TONE_ICON[stateTone]} size={20} />
             {!calm && <span className="wine-strip-state-t">{word}</span>}
           </span>
-          {signalCount > 0 && (
-            <span
-              className="wine-strip-badge"
-              data-testid="wine-strip-signals"
-              role="img"
-              aria-label={`${signalCount} upozornění`}
-              title={`${signalCount} upozornění`}
-            >
-              <UiIcon name="info" size={14} />
-              {signalCount}
-            </span>
-          )}
-        </>
-      ) : (
-        <span className="wine-strip-none">Vinotéka nenakonfigurována</span>
-      )}
-      <UiIcon name="chevron" size={20} className="wine-strip-chev" />
-    </button>
+        )
+      }
+      accessory={
+        cooler.configured &&
+        signalCount > 0 && (
+          <span
+            className="wine-strip-badge"
+            data-testid="wine-strip-signals"
+            role="img"
+            aria-label={`${signalCount} upozornění`}
+            title={`${signalCount} upozornění`}
+          >
+            <UiIcon name="info" size={14} />
+            {signalCount}
+          </span>
+        )
+      }
+    />
   );
 }
 
