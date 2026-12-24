@@ -21,3 +21,4 @@ export * from './callout.js';
 export * from './range-stepper.js';
 export * from './device-kind.js';
 export * from './device-icon.js';
+export * from './rating.js';

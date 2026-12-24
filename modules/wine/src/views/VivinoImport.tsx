@@ -1,9 +1,10 @@
 import { useState } from 'react';
+import { Rating } from '@homebrain/ui';
 import type { WineApi } from '../api.js';
 import type { VivinoImportResult, VivinoPlanItem } from '../lookup.js';
 import { errorText } from './Detail.js';
 import { Icon } from './parts.js';
-import { lookupErrorText, num1 } from './labels.js';
+import { lookupErrorText } from './labels.js';
 
 const MATCH_CS: Record<VivinoPlanItem['match'], string> = {
   exact: 'Přesná shoda',
@@ -173,11 +174,7 @@ export function VivinoImport({ api, onImported }: { api: WineApi; onImported: ()
                       </span>
                     )}
                   </span>
-                  {i.rating !== null && (
-                    <span className="wine-stars" aria-label={`Hodnocení ${num1.format(i.rating)}`}>
-                      ★ {num1.format(i.rating)}
-                    </span>
-                  )}
+                  <Rating value={i.rating} variant="compact" />
                 </li>
               );
             })}

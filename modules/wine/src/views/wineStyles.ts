@@ -65,17 +65,8 @@ export const wineStyles =
 .wine-metric-rv{display:flex;align-items:center;gap:var(--hb-sp-2)}
 .wine-metric-rv strong{font-size:26px;line-height:1.2;font-weight:600;font-variant-numeric:tabular-nums}
 .wine-metric-sub{color:var(--hb-t3);font-size:var(--hb-font-sm)}
-.wine-starstrip{display:inline-flex;gap:1px;line-height:1}
-.wine-starstrip-s{background:linear-gradient(90deg,var(--wine-gold) var(--fill),color-mix(in srgb,var(--hb-t3) 45%,transparent) var(--fill));-webkit-background-clip:text;background-clip:text;color:transparent}
-.wine-cardstars{--star-fill:var(--wine-gold);--star-edge:var(--wine-gold);display:inline-flex;align-items:center;gap:3px;line-height:1}
-[data-theme='light'] .wine-cardstars{--star-fill:#e9a516;--star-edge:#b77400}
-.wine-cardstar{width:15px;height:15px;flex:none;overflow:visible}
-.wine-cardstar-o{fill:none;stroke:color-mix(in srgb,var(--hb-t3) 85%,transparent);stroke-width:1.6;stroke-linejoin:round}
-.wine-cardstar[data-kind=full] .wine-cardstar-o,.wine-cardstar[data-kind=half] .wine-cardstar-o{stroke:var(--star-edge)}
-.wine-cardstar-f{fill:var(--star-fill);stroke:var(--star-edge);stroke-width:1.6;stroke-linejoin:round}
-.wine-card-foot:has(.wine-cardstars){padding-top:10px}
-.wine-card-body:has(.wine-cardstars) .wine-meta--prod{margin-bottom:6px}
-.wine-stars{color:var(--wine-gold);font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap}
+.wine-card-foot{padding-top:10px}
+.wine-card-body .wine-meta--prod{margin-bottom:6px}
 /* cooler – collapsed by default into the strip (a full-width button); the overview card (WIN-018) opens under it; its settings live in the dialog .wine-cs (WIN-028) */
 .wine-cooler{--tone:var(--hb-t3);--wine-cooler-px:var(--hb-sp-4);display:flex;flex-direction:column;min-width:0;border:1px solid var(--hb-b1);border-left:4px solid var(--tone);border-radius:var(--hb-radius-card);background:var(--hb-s1);box-shadow:var(--hb-card-shadow)}
 .wine-cooler[data-tone=ok]{--tone:var(--hb-ok)}.wine-cooler[data-tone=warn]{--tone:var(--hb-warn)}.wine-cooler[data-tone=crit]{--tone:var(--hb-crit)}
@@ -395,12 +386,8 @@ button.wine-zone-tile:hover{background:color-mix(in srgb,var(--hb-ac) 8%,var(--h
 .wine-scorebox-v strong,.wine-stockbox strong{font-size:22px;font-weight:600;font-variant-numeric:tabular-nums}
 .wine-stockbox[data-empty] strong{color:var(--hb-crit)}
 .wine-myrating{display:flex;flex-direction:column;gap:var(--hb-sp-2)}
-.wine-sec-title{font-weight:600;font-size:var(--hb-font-body)}
-.wine-rate{display:flex;align-items:center;gap:2px;flex-wrap:wrap}
-.wine-rate-star{width:44px;height:44px;border:0;border-radius:var(--hb-radius-chip,10px);background:none;cursor:pointer;font-size:28px;line-height:1;padding:0}
-.wine-rate-star span{background:linear-gradient(90deg,var(--wine-gold) var(--fill),color-mix(in srgb,var(--hb-t3) 45%,transparent) var(--fill));-webkit-background-clip:text;background-clip:text;color:transparent}
-.wine-rate-star:hover{background:var(--hb-s2)}
-.wine-rate-clear{margin-left:var(--hb-sp-2)}
+.wine-sec-title{margin:0;font-weight:600;font-size:var(--hb-font-body)}
+.wine-myrating-v{color:var(--hb-rating-ink);font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap}
 .wine-tabs{display:flex;gap:var(--hb-sp-4);border-bottom:1px solid var(--hb-b1);overflow-x:auto;scrollbar-width:none}
 .wine-tab{flex:none;min-height:44px;border:0;background:none;padding:0 2px;color:var(--hb-t2);cursor:pointer;font-weight:500;font-size:var(--hb-font-sm);border-bottom:2px solid transparent;margin-bottom:-1px}
 .wine-tab[aria-selected=true]{color:var(--hb-ac);border-bottom-color:var(--hb-ac);font-weight:600}
