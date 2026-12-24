@@ -29,6 +29,7 @@ export type DeviceKind =
   | 'tv' // large flat-panel TV on a pedestal foot
   | 'dehumidifier' // portable dehumidifier: louvres, drop emblem, water tank
   | 'wine-cooler' // two-zone wine cooler: tall black body, glass door, bottles on shelves
+  | 'coffee-maker' // built-in 45 cm fully automatic machine
   | 'printer'; // multifunction laser printer, with a compact silhouette for small icons
 
 /** model/label substring patterns, case-insensitive */
@@ -134,6 +135,7 @@ const APPLIANCE_KINDS: ReadonlyArray<readonly [DeviceKind, readonly string[]]> =
   ['tv', ['tv', 'television', 'plasma_tv']],
   ['dehumidifier', ['dehumidifier']],
   ['wine-cooler', ['wine_cooler', 'wine_cellar', 'wine']],
+  ['coffee-maker', ['coffee_maker', 'coffee_machine']],
   ['printer', ['printer', 'mfp', 'laser_printer', 'ipp']],
 ];
 const APPLIANCE_BY_ALIAS: ReadonlyMap<string, DeviceKind> = new Map(

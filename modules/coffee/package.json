@@ -27,6 +27,7 @@
   "dependencies": {
     "@homebrain/catalogue-media": "workspace:*",
     "@homebrain/ha-client": "workspace:*",
+    "@homebrain/module-energy": "workspace:*",
     "@homebrain/ui": "workspace:*"
   },
   "peerDependencies": {
