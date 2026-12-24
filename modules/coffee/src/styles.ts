@@ -122,21 +122,28 @@ export const coffeeStyles = `
 @media (min-width: 900px){
  .cf-detail-grid{grid-template-areas:"stock taste" "stock info";grid-template-rows:auto 1fr}
 }
-.cf-taste-values{display:grid;gap:8px;margin:0;max-width:480px}
-.cf-taste-values>div,.cf-taste-values dd{display:grid;grid-template-columns:1fr 1.65fr;gap:10px;align-items:center}
-.cf-taste-values dd{margin:0;grid-template-columns:minmax(0,1fr) 6ch;white-space:nowrap;font-variant-numeric:tabular-nums}
-.cf-taste-scale{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
-.cf-taste-scale{--cf-taste-track:var(--hb-s3)}
-.cf-taste-scale>span{height:7px;border-radius:4px;background:var(--cf-taste-track);box-shadow:inset 0 0 0 1px var(--hb-b2)}
-.cf-taste-scale>[data-fill="1"]{background:var(--hb-ac-solid);box-shadow:none}
-.cf-taste-scale>[data-fill="0.5"]{background:linear-gradient(to right,var(--hb-ac-solid) 50%,var(--cf-taste-track) 50%)}
-/* Dark surfaces sit too close to --hb-s3; half of --hb-t3 over the card keeps the empty track readable. */
-[data-theme=dark] .cf-taste-scale{--cf-taste-track:color-mix(in srgb,var(--hb-t3) 50%,var(--hb-s1))}
-[data-theme=dark] .cf-taste-scale>span{box-shadow:none}
-@media (prefers-color-scheme: dark){
- [data-theme=system] .cf-taste-scale{--cf-taste-track:color-mix(in srgb,var(--hb-t3) 50%,var(--hb-s1))}
- [data-theme=system] .cf-taste-scale>span{box-shadow:none}
+/* Taste scale (card + detail): one grid, so icon, word, dots and number line up across rows. */
+.cf-scale{
+ --cf-dot:7px;--cf-dot-gap:3px;--cf-dot-on:var(--hb-ac);--cf-dot-off:color-mix(in srgb,var(--hb-t3) 40%,var(--hb-s1));
+ display:grid;grid-template-columns:auto 1fr auto auto;align-items:center;column-gap:6px;row-gap:3px;
+ font-size:13px;line-height:20px;white-space:nowrap
 }
+.cf-scale-row{display:contents}
+.cf-scale-icon{display:grid;color:var(--hb-t2)}
+.cf-scale-word{font-weight:520;color:var(--hb-t1)}
+.cf-scale-dots{display:flex;gap:var(--cf-dot-gap);margin-inline-start:2px}
+.cf-scale-dots>span{width:var(--cf-dot);height:var(--cf-dot);border-radius:50%;background:var(--cf-dot-off)}
+.cf-scale-dots>[data-fill="1"]{background:var(--cf-dot-on)}
+.cf-scale-dots>[data-fill="0.5"]{background:linear-gradient(90deg,var(--cf-dot-on) 50%,var(--cf-dot-off) 50%)}
+.cf-scale-num{min-width:2.6ch;text-align:right;font-weight:650;font-variant-numeric:tabular-nums}
+.cf-scale-num[data-empty]{color:var(--hb-t2);font-weight:500}
+/* Dark: 45 % of --hb-t3 keeps the empty dot visible against the card. */
+[data-theme=dark] .cf-scale{--cf-dot-off:color-mix(in srgb,var(--hb-t3) 45%,var(--hb-s1))}
+@media (prefers-color-scheme: dark){
+ [data-theme=system] .cf-scale{--cf-dot-off:color-mix(in srgb,var(--hb-t3) 45%,var(--hb-s1))}
+}
+.cf-card-copy .cf-scale{justify-self:stretch;margin-block:3px 1px;padding-block:7px;border-block:1px solid color-mix(in srgb,var(--hb-t1) 8%,transparent)}
+.cf-scale[data-size=detail]{--cf-dot:9px;--cf-dot-gap:4px;column-gap:10px;row-gap:8px;font-size:14px;line-height:22px;max-width:380px}
 .cf-taste-empty{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .cf-detail-info,.cf-detail-stock{display:grid;gap:12px;min-width:0}
 .cf-page .cf-back{width:max-content;background:transparent}
@@ -214,6 +221,10 @@ export const coffeeStyles = `
  .cf-toolbar-main{grid-template-columns:minmax(0,1fr) auto}
  .cf-search{grid-column:1/-1}
  .cf-card:has(.cf-heart) .cf-art svg{transform:translate(-5px,6px) scale(.85)}
+ /* Two 142 px columns at 360 px: smaller icon and dots keep the longest word clear of the dots. */
+ .cf-card-copy .cf-scale{--cf-dot:6px;--cf-dot-gap:2px;column-gap:4px}
+ .cf-card-copy .cf-scale-icon svg{width:15px;height:15px}
+ .cf-card-copy .cf-scale-num{min-width:0}
  .cf-box{padding:12px}
  .cf-hero .hb-rating[data-size=detail]{--hb-rating-size:18px}
  .cf-fields .cf-field{grid-column:1/-1}

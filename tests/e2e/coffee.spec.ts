@@ -10,7 +10,7 @@ test('přidá kávu, doplní datum, otevře, dopije, vrátí a ohodnotí', async
   await sheet.getByLabel('Název', { exact: true }).fill('Ranní vzorek');
   await sheet.getByLabel('Značka / pražírna').fill('Pražírna Vzor');
   await sheet.getByLabel('Počet balení').fill('2');
-  await sheet.getByLabel('Intenzita').selectOption('4.5');
+  await sheet.getByLabel('Síla').selectOption('4.5');
   await sheet.getByLabel('Kyselost').selectOption('2');
   await sheet.getByLabel('Zdroj profilu').selectOption('own');
   await sheet.getByRole('button', { name: 'Uložit kávu' }).click();
@@ -20,12 +20,15 @@ test('přidá kávu, doplní datum, otevře, dopije, vrátí a ohodnotí', async
   await sheet.getByRole('button', { name: 'Uložit', exact: true }).click();
   await expect(page.getByText('Datum uloženo.')).toBeVisible();
 
-  await expect(page.locator('.cf-card')).not.toContainText('Intenzita');
+  const added = page.locator('.cf-card').filter({ hasText: 'Ranní vzorek' });
+  await expect(added.locator('.cf-scale-num')).toHaveText(['4,5', '–', '2', '–']);
+  await expect(added.getByText('Hořkost neuvedena')).toHaveCount(1);
   await page.getByRole('button', { name: 'Ranní vzorek', exact: true }).last().click();
   await expect(page.getByRole('heading', { name: 'Ranní vzorek' })).toBeVisible();
   const profile = page.getByRole('region', { name: 'Chuťový profil' });
-  await expect(profile.getByText('4,5 z 5')).toBeVisible();
-  await expect(profile.getByText('2 z 5')).toBeVisible();
+  await expect(profile.getByText('Síla 4,5 z 5')).toHaveCount(1);
+  await expect(profile.getByText('Kyselost 2 z 5')).toHaveCount(1);
+  await expect(profile.locator('.cf-scale-num')).toHaveText(['4,5', '2']);
   await expect(profile.getByText('Vlastní hodnocení')).toBeVisible();
   await expect(profile.getByText('Hořkost')).toHaveCount(0);
   const bag = page.locator('.cf-package').filter({ hasText: '08/2026' });
@@ -132,7 +135,9 @@ test('karty v řadě mají patičky ve stejné výšce a text se vejde celý', a
       (nodes) =>
         nodes.filter(
           (node) =>
-            node.scrollWidth > node.clientWidth + 1 && getComputedStyle(node).display !== 'inline',
+            node.scrollWidth > node.clientWidth + 1 &&
+            getComputedStyle(node).display !== 'inline' &&
+            !node.matches('.cf-visually-hidden'),
         ).length,
     );
   expect(clipped).toBe(0);
@@ -204,7 +209,7 @@ if (process.env.HB_COFFEE_R5_SCREENSHOTS === '1') {
 
       await cards.getByRole('button', { name: 'Ukázková směs', exact: true }).click();
       const profile = page.getByRole('region', { name: 'Chuťový profil' });
-      await expect(profile.getByRole('term')).toHaveCount(6);
+      await expect(profile.locator('.cf-scale-row')).toHaveCount(6);
       await expect(page.locator('.cf-hero .cf-art[data-product] img')).toHaveJSProperty(
         'complete',
         true,
@@ -212,12 +217,12 @@ if (process.env.HB_COFFEE_R5_SCREENSHOTS === '1') {
       await screenshot('detail-plny');
       await page.getByRole('button', { name: 'Upravit kávu' }).click();
       const form = page.getByRole('dialog');
-      await expect(form.getByLabel('Intenzita')).toHaveValue('4.5');
+      await expect(form.getByLabel('Síla')).toHaveValue('4.5');
       await screenshot('uprava');
 
       await page.goto(`/homebrain-kava?theme=${theme}`);
       await cards.getByRole('button', { name: 'Jemný filtr', exact: true }).click();
-      await expect(profile.getByRole('term')).toHaveCount(2);
+      await expect(profile.locator('.cf-scale-row')).toHaveCount(2);
       await screenshot('detail-castecny');
     });
   }
@@ -232,6 +237,75 @@ test('karta v katalogu ukáže pět hvězd celých, bez oříznutí', async ({ p
   const cardBox = (await card.boundingBox())!;
   const last = (await stars.locator('.hb-rating-star').last().boundingBox())!;
   expect(last.x + last.width).toBeLessThanOrEqual(cardBox.x + cardBox.width);
+});
+
+test('chuť na kartě se při 360 px vejde do dvou sloupců a tečky jsou čitelné v obou tématech', async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== 'mobile-s21', 'jen telefon 360 px');
+  await page.setViewportSize({ width: 360, height: 800 });
+  for (const theme of ['light', 'dark']) {
+    await page.goto(`/homebrain-kava?theme=${theme}`);
+    await expect(page.locator('.cf-card')).toHaveCount(7);
+    const lefts = await page
+      .locator('.cf-card')
+      .evaluateAll(
+        (cards) => new Set(cards.map((c) => Math.round(c.getBoundingClientRect().left))).size,
+      );
+    expect(lefts).toBe(2);
+    const scales = page.locator('.cf-card .cf-scale');
+    await expect(scales).toHaveCount(5);
+    const report = await scales.evaluateAll((nodes) =>
+      nodes.map((scale) => {
+        const box = scale.getBoundingClientRect();
+        const card = scale.closest('.cf-card')!.getBoundingClientRect();
+        const parse = (color: string) => {
+          const probe = document.createElement('canvas').getContext('2d')!;
+          probe.fillStyle = color;
+          probe.fillRect(0, 0, 1, 1);
+          return Array.from(probe.getImageData(0, 0, 1, 1).data.slice(0, 3));
+        };
+        const luminance = (rgb: number[]) => {
+          const [r, g, b] = rgb.map((v) => {
+            const c = v / 255;
+            return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+          });
+          return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+        };
+        const filled = scale.querySelector('.cf-scale-dots>[data-fill="1"]');
+        const surface = luminance(
+          parse(getComputedStyle(scale.closest('.cf-card')!).backgroundColor),
+        );
+        const dot = filled ? luminance(parse(getComputedStyle(filled).backgroundColor)) : surface;
+        const contrast = (Math.max(dot, surface) + 0.05) / (Math.min(dot, surface) + 0.05);
+        const rows = Array.from(scale.querySelectorAll('.cf-scale-row')).map((row) => {
+          const word = row.querySelector('.cf-scale-word')!;
+          const dots = row.querySelector('.cf-scale-dots')!.getBoundingClientRect();
+          const num = row.querySelector('.cf-scale-num')!.getBoundingClientRect();
+          return {
+            gap: Math.round(dots.left - word.getBoundingClientRect().right),
+            oneLine:
+              word.getBoundingClientRect().height <
+              1.5 * parseFloat(getComputedStyle(word).lineHeight),
+            clipped: word.scrollWidth > word.clientWidth + 1,
+            font: parseFloat(getComputedStyle(word).fontSize),
+            inside: num.right <= box.right + 0.5 && box.right <= card.right,
+          };
+        });
+        return { overflow: scale.scrollWidth - scale.clientWidth, contrast, rows };
+      }),
+    );
+    for (const { overflow, contrast, rows } of report) {
+      expect(overflow).toBeLessThanOrEqual(0);
+      expect(contrast).toBeGreaterThanOrEqual(3);
+      expect(rows).toHaveLength(4);
+      for (const row of rows) {
+        expect(row.gap).toBeGreaterThanOrEqual(4);
+        expect(row).toMatchObject({ oneLine: true, clipped: false, inside: true });
+        expect(row.font).toBeGreaterThanOrEqual(13);
+      }
+    }
+  }
 });
 
 test('hodnocení a tlačítka v detailu nepřesahují odsazení karty', async ({ page }) => {
