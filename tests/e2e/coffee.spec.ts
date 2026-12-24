@@ -246,7 +246,8 @@ test('hodnocení a tlačítka v detailu nepřesahují odsazení karty', async ({
     const inner =
       node.getBoundingClientRect().right - parseFloat(getComputedStyle(node).paddingRight);
     return Math.max(
-      ...[...node.querySelectorAll('.hb-rating, .cf-actions button')].map(
+      ...Array.from(
+        node.querySelectorAll('.hb-rating, .cf-actions button'),
         (child) => child.getBoundingClientRect().right - inner,
       ),
     );
