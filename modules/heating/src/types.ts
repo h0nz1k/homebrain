@@ -264,6 +264,7 @@ export interface HeatingSnapshot {
       water_target?: T;
       water_hysteresis?: T;
       water_heating_on?: B;
+      /** Heating circulator + lower air heater; historical name, not proof of water heating. */
       water_heating_running?: B;
     } | null;
   };

@@ -85,7 +85,8 @@ hides that row or card (never a `–` / `0` placeholder).
 | `extras.pool_auto` | pool mode automatic (on) / manual (off) |
 | `extras.pool_target` | pool target temperature |
 | `extras.fish_water_temp`, `extras.fish_water_target`, `extras.fish_water_hysteresis` | fish room water temperature, target, hysteresis |
-| `extras.fish_water_heating_on`, `extras.fish_water_heating_running` | fish room water heating switched on / running now |
+| `extras.fish_water_heating_on` | fish room water heating switched on |
+| `extras.fish_water_heating_running` | fish room heating circulator and lower air heater running (historical key name; it also runs for air heating, so it does not mean the water is being heated) |
 
 Top-level map option `plc_utc_offset_minutes` (default `60`): the fixed UTC offset of the PLC
 clock (Foxtrot clocks usually stay on winter time all year). Program times are PLC wall-clock
