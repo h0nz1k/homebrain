@@ -1,6 +1,6 @@
 import { useId, useRef, useState, type FormEvent } from 'react';
 import { LabelViewer, preparePhoto } from '@homebrain/catalogue-media';
-import { Rating, RatingInput, formatRating } from '@homebrain/ui';
+import { Icon, Rating, RatingInput, formatRating, type IconName } from '@homebrain/ui';
 import { EVENT_LABELS, errorText, type CoffeeEvent, type DetailData, type Write } from './api.js';
 import {
   EXPIRY,
@@ -101,7 +101,7 @@ export function PackArt({ coffee, full = false }: { coffee: Coffee; full?: boole
   );
 }
 
-/** Identity, stock and rating, then expiry with its date and the missing-date action. Taste is in the detail. */
+/** Identity, rating and the four main taste scales, then stock and expiry with its date and the missing-date action. */
 export function CoffeeCard({
   coffee,
   today,
@@ -129,6 +129,11 @@ export function CoffeeCard({
   ].filter((text): text is string => Boolean(text));
   const canFillDate = writable && missing;
   const ratingId = useId();
+  const tasteId = useId();
+  const hasTaste = CARD_TASTES.some(([field]) => coffee[field] != null);
+  const describedBy = [coffee.rating == null ? null : ratingId, hasTaste ? tasteId : null]
+    .filter(Boolean)
+    .join(' ');
   return (
     <li className="cf-card">
       <button
@@ -136,7 +141,7 @@ export function CoffeeCard({
         type="button"
         onClick={onOpen}
         aria-label={coffee.name}
-        aria-describedby={coffee.rating == null ? undefined : ratingId}
+        aria-describedby={describedBy || undefined}
       >
         <PackArt coffee={coffee} />
         <span className="cf-card-copy">
@@ -145,6 +150,7 @@ export function CoffeeCard({
             <span className="cf-muted">{coffee.brand ?? UNKNOWN}</span>
           </span>
           <Rating id={ratingId} value={coffee.rating} showValue emptyText="Bez hodnocení" />
+          {hasTaste && <TasteScale coffee={coffee} rows={CARD_TASTES} id={tasteId} />}
           {first && <span className="cf-stock">{stockLabel(coffee)}</span>}
         </span>
       </button>
@@ -389,6 +395,86 @@ function RatingSection({ coffee, busy, save }: { coffee: Coffee; busy: boolean; 
   );
 }
 
+type TasteField = keyof typeof TASTE_LABELS;
+
+/** Card scales in fixed order, each with its shared icon; the detail adds body and roast after them. */
+const CARD_TASTES: readonly [TasteField, IconName][] = [
+  ['intensity', 'bean'],
+  ['bitterness', 'chocolate'],
+  ['acidity', 'citrus'],
+  ['sweetness', 'sugar'],
+];
+const DETAIL_TASTES: readonly [TasteField, IconName | null][] = [
+  ...CARD_TASTES,
+  ['body', null],
+  ['roastLevel', null],
+];
+/** „neuvedena/neuvedeno“ agrees with the word: every scale is feminine except Pražení. */
+const UNSET: Record<TasteField, string> = {
+  intensity: 'neuvedena',
+  bitterness: 'neuvedena',
+  acidity: 'neuvedena',
+  sweetness: 'neuvedena',
+  body: 'neuvedena',
+  roastLevel: 'neuvedeno',
+};
+
+/**
+ * The one taste scale for card and detail: icon, word, five dots (half points fill half a dot)
+ * and the number. A null value keeps its row with an en dash so cards line up. Screen readers get
+ * one sentence per row („Síla 4 z 5“, „Hořkost neuvedena“); dots, icons and digits are hidden.
+ * It only renders values – it does not hide rows, edit or sort; callers choose the rows.
+ */
+export function TasteScale({
+  coffee,
+  rows,
+  id,
+  size = 'card',
+}: {
+  coffee: Coffee;
+  rows: readonly (readonly [TasteField, IconName | null])[];
+  id?: string;
+  size?: 'card' | 'detail';
+}) {
+  return (
+    <span className="cf-scale" id={id} data-size={size}>
+      {rows.map(([field, icon], index) => {
+        const label = TASTE_LABELS[field];
+        const value = coffee[field];
+        return (
+          <span key={field} className="cf-scale-row" data-field={field}>
+            <span className="cf-visually-hidden">
+              {value == null
+                ? `${label} ${UNSET[field]}`
+                : `${label} ${number(value)} z ${ROAST_LEVEL_MAX}`}
+            </span>
+            {index < rows.length - 1 && <span className="cf-visually-hidden">, </span>}
+            <span className="cf-scale-icon" aria-hidden="true">
+              {icon && <Icon name={icon} size={17} />}
+            </span>
+            <span className="cf-scale-word" aria-hidden="true">
+              {label}
+            </span>
+            <span className="cf-scale-dots" aria-hidden="true">
+              {value != null &&
+                Array.from({ length: ROAST_LEVEL_MAX }, (_, step) => (
+                  <span key={step} data-fill={Math.max(0, Math.min(1, value - step))} />
+                ))}
+            </span>
+            <span
+              className="cf-scale-num"
+              aria-hidden="true"
+              data-empty={value == null || undefined}
+            >
+              {value == null ? '–' : number(value)}
+            </span>
+          </span>
+        );
+      })}
+    </span>
+  );
+}
+
 /** Show recorded sensory values, notes and their shared attribution. */
 function TasteProfile({
   coffee,
@@ -399,31 +485,12 @@ function TasteProfile({
   onEdit?: () => void;
   busy: boolean;
 }) {
-  const values = Object.entries(TASTE_LABELS).flatMap(([field, label]) => {
-    const value = coffee[field as keyof typeof TASTE_LABELS];
-    return value == null ? [] : [{ field, label, value }];
-  });
+  const rows = DETAIL_TASTES.filter(([field]) => coffee[field] != null);
   return (
     <section className="cf-box cf-taste" aria-label="Chuťový profil">
       <h2>Chuťový profil</h2>
-      {values.length > 0 ? (
-        <dl className="cf-taste-values">
-          {values.map(({ field, label, value }) => (
-            <div key={field}>
-              <dt>{label}</dt>
-              <dd>
-                <span className="cf-taste-scale" aria-hidden="true">
-                  {Array.from({ length: ROAST_LEVEL_MAX }, (_, step) => (
-                    <span key={step} data-fill={Math.max(0, Math.min(1, value - step))} />
-                  ))}
-                </span>
-                <span>
-                  {number(value)} z {ROAST_LEVEL_MAX}
-                </span>
-              </dd>
-            </div>
-          ))}
-        </dl>
+      {rows.length > 0 ? (
+        <TasteScale coffee={coffee} rows={rows} size="detail" />
       ) : (
         <div className="cf-taste-empty">
           <p className="cf-muted">Hodnoty zatím nejsou uvedené.</p>
@@ -439,7 +506,7 @@ function TasteProfile({
           <strong>Chuťové tóny</strong> · {coffee.flavourNotes}
         </p>
       )}
-      {(coffee.tasteSource || values.length > 0) && (
+      {(coffee.tasteSource || rows.length > 0) && (
         <p className="cf-muted">
           {coffee.tasteSource ? TASTE_SOURCES[coffee.tasteSource] : 'Zdroj neuveden'}
         </p>
