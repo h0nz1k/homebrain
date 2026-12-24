@@ -23,7 +23,11 @@
 
 ## Chuťový profil
 
-- **KÁV-011** Druh kávy má jeden společný profil s volitelnou intenzitou, kyselostí, hořkostí, plností a sladkostí od 1 do 5 po půlbodech, pražením po celých bodech, chuťovými tóny a zdrojem profilu. Profil ukazuje detail; karta v katalogu má jen název, pražírnu, hodnocení, zásobu a trvanlivost. Etiketa i produktová stránka mohou navrhnout pouze hodnoty výslovně uvedené na stupnici do pěti.
+- **KÁV-011** Druh kávy má jeden společný profil s volitelnou intenzitou, kyselostí, hořkostí, plností a sladkostí od 1 do 5 po půlbodech, pražením po celých bodech, chuťovými tóny a zdrojem profilu. Karta v katalogu ukazuje pod názvem, pražírnou a hodnocením a nad zásobou blok se čtyřmi stupnicemi v pevném pořadí Síla (`intensity`), Hořkost, Kyselost, Sladkost: ikona, slovo, pět teček (půlbod = půl tečky) a číslo s desetinnou čárkou. Chybějící hodnota má místo teček pomlčku a řádek zůstává; když chybí všechny čtyři, blok se nezobrazí. Čtečka slyší „Síla 4 z 5“ nebo „Hořkost neuvedena“, tlačítko karty se dál jmenuje názvem kávy. Detail používá stejnou stupnici se stejnými ikonami a pořadím, za nimi Plnost a Pražení, a zobrazuje jen uvedené hodnoty. Uživatel vidí všude „Síla“, ne „Intenzita“. Etiketa i produktová stránka mohou navrhnout pouze hodnoty výslovně uvedené na stupnici do pěti.
+
+## Hodnocení
+
+- **KÁV-013** Hodnocení zobrazují a zadávají jen sdílené `Rating` a `RatingInput` z `@homebrain/ui`, stejně jako ve Vinotéce (#273). Karta v katalogu má pět hvězd na vlastním řádku, detail sekci „Hodnocení“. Klepnutí na hvězdu uloží hned jen `rating` (stejné hlášky jako víno: „Hodnocení uloženo: 4 z 5“, „Hodnocení smazáno“); poznámka má vlastní pole a tlačítko „Uložit poznámku“ a posílá jen `note`. Uložení hvězd nesmaže rozepsanou poznámku, chyba se ukáže a hvězdy se vrátí na uloženou hodnotu. Uložená hodnota 0 se zobrazí a jde smazat. Role jen pro čtení vidí hvězdy a poznámku bez ovládání.
 
 ## Hodnocení
 
