@@ -109,6 +109,21 @@ it('replays heating, short and long pauses, a rinse and shutdown', () => {
   expectState('Zapnutý', 'idle');
 });
 
+it('re-arms the hold when its timer fires before the deadline', () => {
+  vi.useFakeTimers();
+  const store = createEntityStore();
+  const set = (value: string) => act(() => store.update({ [ID]: reading(value) }));
+  render(<CoffeeMakerStrip store={store} bindings={{ [POWER]: ID }} />);
+  set('1330');
+  set('4');
+  // The timer is due in 30 s, but the clock lags 50 ms behind it.
+  vi.setSystemTime(Date.now() - 50);
+  act(() => vi.advanceTimersByTime(30_000));
+  expect(within(strip()).getByText('Pracuje')).toBeTruthy();
+  act(() => vi.advanceTimersByTime(50));
+  expect(within(strip()).getByText('Zapnutý')).toBeTruthy();
+});
+
 it('omits the strip when only the energy binding exists', () => {
   const { container } = render(
     <CoffeeMakerStrip store={createEntityStore()} bindings={{ [ENERGY]: 'sensor.demo_energy' }} />,

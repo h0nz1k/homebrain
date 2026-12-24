@@ -29,17 +29,19 @@ function useCoffeePower(store: EntityStore, powerId: string) {
   useEffect(() => {
     let power: CoffeePower = { watts: coffeeWatts(store.getSnapshot(powerId)), holdUntil: null };
     let timer: ReturnType<typeof setTimeout>;
-    const publish = () =>
-      setReading({ watts: power.watts, state: coffeePowerState(power, Date.now()) });
+    // Re-arm after an early timer so the hold cannot outlive its deadline.
+    const publish = () => {
+      clearTimeout(timer);
+      const now = Date.now();
+      setReading({ watts: power.watts, state: coffeePowerState(power, now) });
+      if (power.holdUntil !== null && power.holdUntil > now)
+        timer = setTimeout(publish, power.holdUntil - now);
+    };
 
     publish();
     const unsubscribe = store.subscribe(powerId, () => {
-      clearTimeout(timer);
-      const now = Date.now();
-      power = observeCoffeePower(power, coffeeWatts(store.getSnapshot(powerId)), now);
+      power = observeCoffeePower(power, coffeeWatts(store.getSnapshot(powerId)), Date.now());
       publish();
-      if (power.holdUntil !== null && power.holdUntil > now)
-        timer = setTimeout(publish, power.holdUntil - now);
     });
     return () => {
       unsubscribe();
