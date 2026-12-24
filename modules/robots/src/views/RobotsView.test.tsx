@@ -141,7 +141,14 @@ function setup(
       }
       if (message.type === 'homebrain/robots/start') {
         sent.push(message as Record<string, unknown>);
-        return { started: true, applied: ['start'], skipped: [] } as T;
+        const sequential =
+          (message as { settings?: { mode?: string } }).settings?.mode === 'vac_then_mop';
+        return {
+          started: true,
+          applied: ['start'],
+          skipped: [],
+          unconfirmed: sequential ? ['sequence'] : [],
+        } as T;
       }
       sent.push(message as Record<string, unknown>);
       if (hold && message.type === 'call_service') await hold;
@@ -194,6 +201,29 @@ it('selects rooms in order and sends only after confirmation', async () => {
   });
   expect((await screen.findAllByText(/Čekám na skutečný stav/)).length).toBeGreaterThan(0);
   expect(screen.getByTestId('robots-room-3').getAttribute('aria-pressed')).toBe('false');
+});
+
+it('Vysát, potom vytřít: jen u robota se schopností, s nápovědou a neutrální poznámkou', async () => {
+  const { sent } = setup();
+  fireEvent.click(await screen.findByTestId('robots-room-3'));
+  const option = screen.getByRole('radio', { name: 'Vysát, potom vytřít' });
+  expect(screen.queryByTestId('robots-mode-help')).toBeNull();
+  fireEvent.click(option);
+  expect(screen.getByTestId('robots-mode-help').textContent).toBe(
+    'Nejdřív vysaje všechny vybrané místnosti, pak je vytře.',
+  );
+  fireEvent.click(screen.getByTestId('robots-start'));
+  await act(async () => {
+    fireEvent.click(screen.getByTestId('robots-confirm-send'));
+  });
+  expect(sent[0]).toMatchObject({ settings: { mode: 'vac_then_mop' } });
+  expect(
+    (await screen.findAllByText(/Robot přepnutí režimu nepotvrzuje\./)).length,
+  ).toBeGreaterThan(0);
+  // Robot 2 has no such capability: three modes only.
+  fireEvent.click(screen.getByTestId('robots-floor-2'));
+  expect(screen.queryByRole('radio', { name: 'Vysát, potom vytřít' })).toBeNull();
+  expect(screen.getByRole('radio', { name: 'Obojí' })).toBeTruthy();
 });
 
 it('resumes after a fixed error only through the confirmation sheet', async () => {

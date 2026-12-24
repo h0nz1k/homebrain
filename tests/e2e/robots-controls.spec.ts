@@ -62,6 +62,45 @@ for (const theme of ['dark', 'light'] as const) {
   }
 }
 
+for (const theme of ['dark', 'light'] as const) {
+  test(`čtyři režimy na 360 px: 2 × 2 bez ořezu, 44 px cíle (${theme})`, async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 800 });
+    await page.goto(`/homebrain-roboti${theme === 'light' ? '?theme=light' : ''}`);
+    const controls = page.getByTestId('robots-controls');
+    const modes = controls.getByRole('radiogroup', { name: 'Režim' });
+    await expect(modes.getByRole('radio')).toHaveCount(4);
+    await modes.getByRole('radio', { name: 'Vysát, potom vytřít' }).click();
+    await expect(page.getByTestId('robots-mode-help')).toHaveText(
+      'Nejdřív vysaje všechny vybrané místnosti, pak je vytře.',
+    );
+    const boxes = await modes.locator('button').evaluateAll((buttons) =>
+      buttons.map((b) => {
+        const r = b.getBoundingClientRect();
+        const label = b.querySelector('.rb-seg-opt-label') as HTMLElement;
+        return {
+          left: Math.round(r.left),
+          top: Math.round(r.top),
+          height: r.height,
+          clipped: label.scrollWidth > label.clientWidth + 0.5,
+          ellipsis: getComputedStyle(label).textOverflow === 'ellipsis',
+        };
+      }),
+    );
+    expect(new Set(boxes.map((b) => b.top)).size).toBe(2);
+    expect(new Set(boxes.map((b) => b.left)).size).toBe(2);
+    for (const b of boxes) {
+      expect(b.height).toBeGreaterThanOrEqual(44);
+      expect(b.clipped || b.ellipsis).toBe(false);
+    }
+    await assertControlsLayout(controls);
+    // Robot 2 does not report the capability: three modes, no help line.
+    await page.getByTestId('robots-floor-2').click();
+    await expect(
+      page.getByTestId('robots-controls').getByRole('radio', { name: 'Vysát, potom vytřít' }),
+    ).toHaveCount(0);
+  });
+}
+
 test('pamatuje pokročilé a průchody po reloadu (localStorage / user-data)', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/homebrain-roboti');

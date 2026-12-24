@@ -432,6 +432,7 @@ it.each([
     if (scale) expect(scale.nextElementSibling?.matches('.cf-stock')).toBe(true);
     for (const hidden of scale?.querySelectorAll('.cf-scale-row>:not(.cf-visually-hidden)') ?? [])
       expect(hidden.getAttribute('aria-hidden')).toBe('true');
+
     expect(stars?.querySelector('.hb-rating-num')?.textContent ?? null).toBe(
       rating?.replace(/^Hodnocení (\S+) z 5$/, '$1') ?? null,
     );

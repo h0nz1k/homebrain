@@ -193,6 +193,27 @@ export const robotsStyles = `
   min-height: 44px;
   padding-inline: 4px;
 }
+/* Four cleaning modes (#272): always 2 × 2 (the editor's „Ponechat“ makes a 5th, the last one
+   then spans the row); „Vysát, potom vytřít“ may wrap to two lines instead of an ellipsis. */
+.hb-seg-wrap.rb-mode-grid .hb-seg {
+  grid-auto-flow: row;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  overflow: visible;
+}
+.hb-seg-wrap.rb-mode-grid .hb-seg > button:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+.hb-seg-wrap.rb-mode-grid .hb-seg button {
+  min-height: 44px;
+  white-space: normal;
+  line-height: 1.15;
+}
+.hb-seg-wrap.rb-mode-grid .rb-seg-opt-label {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  text-align: center;
+}
 .rb-opt-tile.hb-chip {
   flex-direction: row;
   align-items: center;

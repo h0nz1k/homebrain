@@ -42,7 +42,7 @@ test('vlastní nastavení + místnost, vypnutí, smazání', async ({ page }) =>
   const editor = page.getByTestId('robots-schedule-editor');
   await page.getByTestId('robots-schedule-name').fill('Chodba tiše');
   await page.getByTestId('robots-schedule-preset-custom').click();
-  await editor.getByRole('radio', { name: 'Vysát' }).click();
+  await editor.getByRole('radio', { name: 'Vysát', exact: true }).click();
   await editor.getByRole('radio', { name: 'Tiché' }).click();
   await page.getByTestId('robots-schedule-room-2').click();
   await page.getByTestId('robots-schedule-save').click();

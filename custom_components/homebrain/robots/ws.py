@@ -33,6 +33,7 @@ from .presets import (
     async_start_cleaning,
 )
 from .rooms import RoomCache
+from .sequence import vac_then_mop_supported
 
 
 def robot_room_cache(hass: HomeAssistant) -> RoomCache:
@@ -96,6 +97,8 @@ async def websocket_robots_get(
                 "vacuum": vacuum,
                 "model": model,
                 "max_passes": max_passes_for_model(model),
+                # „Vysát, potom vytřít“ offered only when the robot reports the feature.
+                "vac_then_mop": vac_then_mop_supported(hass, vacuum),
                 "maps": rooms["maps"],
                 "maps_error": rooms["error"],
                 "maps_updated_at": rooms["updated_at"],

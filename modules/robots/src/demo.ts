@@ -289,6 +289,8 @@ export function createRobotsDemo(nowMs: number, scenario: RobotsScenario = 'defa
       vacuum: vacuumId,
       model: r.model,
       max_passes: maxPassesForModel(r.model),
+      // Synthetic capability: robot 1 offers „Vysát, potom vytřít“, the others do not.
+      vac_then_mop: r.slot === 1,
       maps: [
         {
           flag: r.slot === 3 ? 1 : 0,

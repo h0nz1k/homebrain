@@ -248,6 +248,21 @@ function modeBoth() {
   );
 }
 
+/** „Vysát, potom vytřít“: robot first, an arrow, then the drop (Obojí = side by side). */
+function modeVacThenMop() {
+  return (
+    <Ico>
+      <G>
+        <circle cx="6.5" cy="8" r="4.5" />
+        <circle cx="6.5" cy="5.8" r="1.2" fill="currentColor" stroke="none" />
+        <path d="M6.5 14.5v3a2 2 0 0 0 2 2H12" />
+        <path d="M10.2 17.4l2 2.1-2 2.1" />
+        <path d="M18.5 11.5c1.1 1.5 2 2.8 2 4.2a2 2 0 1 1-4 0c0-1.4.9-2.7 2-4.2Z" />
+      </G>
+    </Ico>
+  );
+}
+
 function passLines(n: number) {
   const gap = 4.5;
   const y0 = 12 - ((n - 1) * gap) / 2;
@@ -268,6 +283,7 @@ export function cleaningOptionIcon(kind: CleaningIconKind, key: string): ReactEl
     if (m === 'vacuum') return modeVacuum();
     if (m === 'mop') return modeMop();
     if (m === 'both') return modeBoth();
+    if (m === 'vac_then_mop') return modeVacThenMop();
     return null;
   }
   if (kind === 'passes') {
@@ -315,7 +331,7 @@ export function krakenDisplayedOptionKeys(): { kind: CleaningIconKind; key: stri
   ];
   const waterKraken = ['off', 'slight', 'low', 'medium', 'moderate', 'high', 'extreme'];
   const mopKraken = ['standard', 'deep', 'deep_plus', 'fast', 'smart_mode', 'custom'];
-  const modes: CleanMode[] = ['vacuum', 'mop', 'both'];
+  const modes: CleanMode[] = ['vacuum', 'mop', 'both', 'vac_then_mop'];
   const out: { kind: CleaningIconKind; key: string }[] = [];
   for (const key of modes) out.push({ kind: 'mode', key });
   for (const key of fansForMode(fanChoices(fanKraken, 'balanced'), 'both'))

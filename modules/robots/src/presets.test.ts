@@ -4,8 +4,12 @@ import { buildRobot } from './model.js';
 import {
   createPresetsDemo,
   effectiveSettings,
+  SEQUENCE_UNCONFIRMED_NOTE,
+  applyMode,
   fitSettings,
   planStart,
+  resolvedRoute,
+  startCleaningToasts,
   robotCapabilities,
   settingsSummary,
   validateDraft,
@@ -40,7 +44,7 @@ describe('presets', () => {
 
   it('offers only what the robot exposes and drops blocked/unknown options', () => {
     const caps = robotCapabilities(robot(1));
-    expect(caps.modes).toEqual(['vacuum', 'mop', 'both']);
+    expect(caps.modes).toEqual(['vacuum', 'mop', 'both', 'vac_then_mop']);
     expect(caps.water).not.toContain('off');
     expect(caps.water).not.toContain('custom');
     expect(
@@ -164,5 +168,72 @@ describe('Počet průchodů podle modelu', () => {
     ).toMatchObject({ passes: 2 });
     expect(robot(1).maxPasses).toBe(2);
     expect(robot(3).maxPasses).toBe(3);
+  });
+});
+
+describe('Vysát, potom vytřít (#272)', () => {
+  it('is offered only with the capability AND the vac_and_mop option', () => {
+    // Demo: robot 1 reports the capability, robot 3 has vac_and_mop but not the capability.
+    expect(robotCapabilities(robot(1)).modes).toContain('vac_then_mop');
+    expect(robotCapabilities(robot(3)).modes).toEqual(['vacuum', 'mop', 'both']);
+    const noOption = { ...robot(1), modeOptions: ['vacuum', 'mop'] };
+    expect(robotCapabilities(noOption).modes).toEqual(['vacuum', 'mop']);
+    // Stored data stays valid; an unsupported robot falls back to „keep“.
+    const stored = effectiveSettings({ mode: 'vac_then_mop', passes: 1 });
+    expect(fitSettings(stored, robotCapabilities(robot(3))).mode).toBeNull();
+    expect(fitSettings(stored, robotCapabilities(robot(1))).mode).toBe('vac_then_mop');
+  });
+
+  it('follows the rules of „Obojí“ (Max+, deep routes, summary)', () => {
+    const { next, downgradedFan, downgradedRoute } = applyMode(
+      { mode: 'vacuum', fan: 'max_plus', route: 'deep_plus' },
+      'vac_then_mop',
+      ['max', 'max_plus'],
+      ['standard', 'deep_plus'],
+    );
+    expect(next).toMatchObject({ mode: 'vac_then_mop', fan: 'max', route: 'standard' });
+    expect(downgradedFan && downgradedRoute).toBe(true);
+    expect(resolvedRoute('deep', 'vac_then_mop')).toBe('standard');
+    expect(
+      settingsSummary({ mode: 'vac_then_mop', fan: 'max', water: 'high', route: null, passes: 1 }),
+    ).toEqual(['Vysát, potom vytřít', 'Sání Max', 'Voda Vysoká']);
+  });
+
+  it('shows a neutral note when the robot cannot confirm the sequence', () => {
+    expect(
+      startCleaningToasts({ started: true, applied: [], skipped: [], unconfirmed: ['sequence'] }),
+    ).toEqual([SEQUENCE_UNCONFIRMED_NOTE]);
+    expect(
+      startCleaningToasts({ started: false, applied: [], skipped: [], unconfirmed: ['sequence'] }),
+    ).toEqual([]);
+  });
+
+  it('dev mock: sequence right before the start, refused without capability', () => {
+    const calls: Record<string, unknown>[] = [];
+    const mock = createPresetsDemo(robot, (message) => calls.push(message));
+    const result = mock.handlers['homebrain/robots/start']({
+      slot: 1,
+      rooms: [2],
+      settings: { mode: 'vac_then_mop' },
+    });
+    expect(result.unconfirmed).toEqual(['sequence']);
+    const commands = calls.map((c) => (c.service_data as { command?: string }).command);
+    expect(commands.slice(-2)).toEqual(['app_set_clean_sequence_type', 'app_segment_clean']);
+    expect(calls.at(-2)).toMatchObject({ service_data: { params: { type: 1 } } });
+    calls.length = 0;
+    mock.handlers['homebrain/robots/start']({ slot: 1, rooms: [2], settings: { mode: 'both' } });
+    expect(calls.at(-2)).toMatchObject({ service_data: { params: { type: 0 } } });
+    calls.length = 0;
+    expect(() =>
+      mock.handlers['homebrain/robots/start']({
+        slot: 3,
+        rooms: [1],
+        settings: { mode: 'vac_then_mop' },
+      }),
+    ).toThrow('vac_then_mop_unsupported');
+    mock.handlers['homebrain/robots/start']({ slot: 3, rooms: [1], settings: { mode: 'both' } });
+    expect(calls.some((c) => JSON.stringify(c).includes('app_set_clean_sequence_type'))).toBe(
+      false,
+    );
   });
 });

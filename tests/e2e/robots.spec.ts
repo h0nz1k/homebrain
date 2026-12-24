@@ -64,11 +64,17 @@ test('patra, stav, chyba s návodem a úklid místností v pořadí', async ({ p
   const calls = await page.evaluate(
     () => (window as unknown as { __hbRobotCalls: Record<string, unknown>[] }).__hbRobotCalls,
   );
+  // Robot 1 supports „Vysát, potom vytřít“: every other run resets the sequence first.
   expect(calls.map((call) => `${call.domain}.${call.service}`)).toEqual([
     'select.select_option',
     'vacuum.send_command',
+    'vacuum.send_command',
   ]);
-  expect(calls[1]!.service_data).toEqual({
+  expect(calls[1]!.service_data).toMatchObject({
+    command: 'app_set_clean_sequence_type',
+    params: { type: 0 },
+  });
+  expect(calls[2]!.service_data).toEqual({
     command: 'app_segment_clean',
     params: [{ segments: [3, 2], repeat: 1 }],
   });
@@ -141,7 +147,7 @@ test('ovládání: stejně široké segmenty, pokročilé (voda, mopování, pr�
   await expect(page.getByRole('radiogroup', { name: 'Voda' })).toHaveCount(0);
   await page.getByRole('radio', { name: 'Pokročilé' }).click();
   await expect(page.getByRole('radiogroup', { name: 'Průchody' })).toBeVisible();
-  await page.getByRole('radio', { name: 'Vysát' }).click();
+  await page.getByRole('radio', { name: 'Vysát', exact: true }).click();
   await expect(page.getByRole('radiogroup', { name: 'Voda' })).toHaveCount(0);
   await page.getByRole('radio', { name: 'Obojí' }).click();
   await expect(page.getByRole('radiogroup', { name: 'Voda' })).toBeVisible();

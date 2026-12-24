@@ -29,6 +29,10 @@
 
 - **KÁV-013** Hodnocení zobrazují a zadávají jen sdílené `Rating` a `RatingInput` z `@homebrain/ui`, stejně jako ve Vinotéce (#273). Karta v katalogu má pět hvězd na vlastním řádku, detail sekci „Hodnocení“. Klepnutí na hvězdu uloží hned jen `rating` (stejné hlášky jako víno: „Hodnocení uloženo: 4 z 5“, „Hodnocení smazáno“); poznámka má vlastní pole a tlačítko „Uložit poznámku“ a posílá jen `note`. Uložení hvězd nesmaže rozepsanou poznámku, chyba se ukáže a hvězdy se vrátí na uloženou hodnotu. Uložená hodnota 0 se zobrazí a jde smazat. Role jen pro čtení vidí hvězdy a poznámku bez ovládání.
 
+## Hodnocení
+
+- **KÁV-013** Hodnocení zobrazují a zadávají jen sdílené `Rating` a `RatingInput` z `@homebrain/ui`, stejně jako ve Vinotéce (#273). Karta v katalogu má pět hvězd na vlastním řádku, detail sekci „Hodnocení“. Klepnutí na hvězdu uloží hned jen `rating` (stejné hlášky jako víno: „Hodnocení uloženo: 4 z 5“, „Hodnocení smazáno“); poznámka má vlastní pole a tlačítko „Uložit poznámku“ a posílá jen `note`. Uložení hvězd nesmaže rozepsanou poznámku, chyba se ukáže a hvězdy se vrátí na uloženou hodnotu. Uložená hodnota 0 se zobrazí a jde smazat. Role jen pro čtení vidí hvězdy a poznámku bez ovládání.
+
 ## Fotografie
 
 - **KÁV-012** Home Assistant stáhne variantu produktové fotografie s nejvyšším rozlišením, která projde limity stahování a zpracování. Před uložením lze potvrdit náhled s rozměry v pixelech. Katalog používá náhled, detail a přiblížení plnou kopii do 2000 px. U produktové fotografie se ukládá zdrojová adresa a bílé pozadí splývá s plochou karty. Vlastní snímek má tlumené pozadí odvozené z fotografie.
