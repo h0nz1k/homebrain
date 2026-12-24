@@ -3,6 +3,7 @@ import { controlSpecs } from './controls';
 import { deviceSpecs } from './devices';
 import { feedbackSpecs } from './feedback';
 import { liveSpecs } from './live';
+import { ratingSpecs } from './rating';
 import { rowSpecs } from './rows';
 import { settingsSpecs } from './settings';
 import { signalSpecs } from './signals';
@@ -18,6 +19,7 @@ export const specs: Spec[] = [
   ...signalSpecs,
   ...feedbackSpecs,
   ...controlSpecs,
+  ...ratingSpecs,
   ...liveSpecs,
   ...deviceSpecs,
 ];

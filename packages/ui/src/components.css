@@ -3196,3 +3196,133 @@ button.hb-cell-main:focus-visible {
     transform: translateY(6px);
   }
 }
+
+/* ── Hodnocení (Rating, RatingInput) – jedna hvězda a barva pro víno i kávu (#273) ───────── */
+.hb-rating {
+  --hb-rating-size: 15px;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--hb-sp-2);
+  line-height: 1;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+.hb-rating[data-size='detail'] {
+  --hb-rating-size: 22px;
+}
+.hb-rating-stars {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.hb-rating-star {
+  width: var(--hb-rating-size, 15px);
+  height: var(--hb-rating-size, 15px);
+  flex: none;
+  overflow: visible;
+}
+.hb-rating-star-o,
+.hb-rating-star-f {
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+}
+.hb-rating-star-o {
+  fill: none;
+  stroke: var(--hb-rating-empty);
+}
+/* On a white card a 1 px grey outline nearly vanishes; light gets a heavier edge and a tint so
+   all five stars stay countable at 15 px. */
+[data-theme='light'] .hb-rating-star[data-kind='empty'] .hb-rating-star-o {
+  fill: color-mix(in srgb, var(--hb-rating-empty) 14%, transparent);
+  stroke-width: 2.2;
+}
+@media (prefers-color-scheme: light) {
+  [data-theme='system'] .hb-rating-star[data-kind='empty'] .hb-rating-star-o {
+    fill: color-mix(in srgb, var(--hb-rating-empty) 14%, transparent);
+    stroke-width: 2.2;
+  }
+}
+.hb-rating-star:is([data-kind='full'], [data-kind='half']) .hb-rating-star-o {
+  stroke: var(--hb-rating-edge);
+}
+.hb-rating-star-f {
+  fill: var(--hb-rating-fill);
+  stroke: var(--hb-rating-edge);
+}
+.hb-rating-num {
+  color: var(--hb-rating-ink);
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.hb-rating[data-size='detail'] .hb-rating-num {
+  font-size: var(--hb-font-body, 15px);
+}
+.hb-rating[data-variant='compact'] {
+  gap: 4px;
+}
+.hb-rating-none {
+  /* Same row height as the stars, so card footers line up with rated neighbours. */
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--hb-rating-size, 15px);
+  line-height: 1;
+  color: var(--hb-t3);
+  font-size: 13px;
+}
+.hb-rating-input {
+  --hb-rating-size: 28px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+}
+/* Two classes on purpose: module-wide resets such as `.cf-page button` must not restyle the stars. */
+.hb-rating-input .hb-rating-btn {
+  display: inline-grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 44px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--hb-radius-sm, 10px);
+  background: none;
+  line-height: 1;
+  cursor: pointer;
+}
+.hb-rating-input .hb-rating-btn:hover:not(:disabled) {
+  background: var(--hb-s2);
+}
+.hb-rating-input .hb-rating-btn:disabled,
+.hb-rating-input .hb-rating-clear:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+.hb-rating-input[aria-busy='true'] .hb-rating-btn:disabled {
+  cursor: progress;
+}
+.hb-rating-input .hb-rating-clear {
+  box-sizing: border-box;
+  min-height: 44px;
+  margin-left: var(--hb-sp-2);
+  padding: 0 var(--hb-sp-2);
+  border: 0;
+  border-radius: var(--hb-radius-sm, 10px);
+  background: none;
+  color: var(--hb-ac);
+  font: inherit;
+  font-size: var(--hb-font-sm, 14px);
+  font-weight: 500;
+  line-height: 1.25;
+  cursor: pointer;
+}
+.hb-rating-input .hb-rating-clear:hover:not(:disabled) {
+  background: var(--hb-s2);
+}
+.hb-rating-btn:focus-visible,
+.hb-rating-clear:focus-visible {
+  outline: 2px solid var(--hb-ac);
+  outline-offset: 2px;
+}
