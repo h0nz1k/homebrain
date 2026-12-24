@@ -149,7 +149,7 @@ export function CoffeeCard({
           <span className="cf-card-brand">
             <span className="cf-muted">{coffee.brand ?? UNKNOWN}</span>
           </span>
-          <Rating id={ratingId} value={coffee.rating} />
+          <Rating id={ratingId} value={coffee.rating} showValue emptyText="Bez hodnocení" />
           {hasTaste && <TasteScale coffee={coffee} rows={CARD_TASTES} id={tasteId} />}
           {first && <span className="cf-stock">{stockLabel(coffee)}</span>}
         </span>

@@ -307,3 +307,23 @@ test('chuť na kartě se při 360 px vejde do dvou sloupců a tečky jsou čitel
     }
   }
 });
+
+test('hodnocení a tlačítka v detailu nepřesahují odsazení karty', async ({ page }) => {
+  await page.goto('/homebrain-kava');
+  await page
+    .locator('.cf-cards')
+    .getByRole('button', { name: 'Ukázková směs', exact: true })
+    .click();
+  const hero = page.locator('.cf-hero');
+  await expect(hero.getByRole('img', { name: 'Hodnocení 4,5 z 5' })).toBeVisible();
+  const overflow = await hero.evaluate((node) => {
+    const inner =
+      node.getBoundingClientRect().right - parseFloat(getComputedStyle(node).paddingRight);
+    return Math.max(
+      ...[...node.querySelectorAll('.hb-rating, .cf-actions button')].map(
+        (child) => child.getBoundingClientRect().right - inner,
+      ),
+    );
+  });
+  expect(overflow).toBeLessThanOrEqual(1);
+});

@@ -149,7 +149,7 @@ export const coffeeStyles = `
 .cf-page .cf-back{width:max-content;background:transparent}
 .cf-hero{grid-template-columns:minmax(90px,145px) minmax(0,1fr);align-items:center}
 .cf-hero .cf-art{border-radius:10px;aspect-ratio:1}
-.cf-hero-copy{display:grid;justify-items:start;gap:8px}
+.cf-hero-copy{display:grid;grid-template-columns:minmax(0,1fr);justify-items:start;gap:8px}
 .cf-hero h1{font-size:clamp(23px,3vw,34px)}
 .cf-page .cf-zoom{padding:0;border:0;overflow:hidden;cursor:zoom-in}
 .cf-actions,.cf-methods{display:flex;flex-wrap:wrap;gap:7px;align-items:center}
@@ -226,6 +226,7 @@ export const coffeeStyles = `
  .cf-card-copy .cf-scale-icon svg{width:15px;height:15px}
  .cf-card-copy .cf-scale-num{min-width:0}
  .cf-box{padding:12px}
+ .cf-hero .hb-rating[data-size=detail]{--hb-rating-size:18px}
  .cf-fields .cf-field{grid-column:1/-1}
 }
 `;
