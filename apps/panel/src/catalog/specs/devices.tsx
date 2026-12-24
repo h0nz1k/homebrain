@@ -26,6 +26,7 @@ const KINDS: DeviceKind[] = [
   'tv',
   'dehumidifier',
   'wine-cooler',
+  'coffee-maker',
   'printer',
 ];
 
@@ -170,6 +171,32 @@ export const deviceSpecs: Spec[] = [
             </div>
           )),
         )}
+        <div
+          data-testid="coffee-maker-icon-states"
+          style={{ display: 'flex', flexWrap: 'wrap', gap: 24 }}
+        >
+          {([24, 64] as const).map((size) => (
+            <div key={size}>
+              <div style={{ ...LABEL_STYLE, textAlign: 'left', marginBottom: 8 }}>
+                Kávovar · {size} px
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                {(
+                  [
+                    ['off', 'Vypnutý'],
+                    ['idle', 'Zapnutý'],
+                    ['running', 'Pracuje'],
+                  ] as const
+                ).map(([state, label]) => (
+                  <div key={state} style={CELL_STYLE}>
+                    <DeviceIcon kind="coffee-maker" size={size} state={state} title={label} />
+                    <span style={LABEL_STYLE}>{label}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
         <div data-testid="printer-icon-states">
           <div style={{ ...LABEL_STYLE, textAlign: 'left', marginBottom: 10 }}>Tiskárna</div>
           {SIZES.map((size) => (

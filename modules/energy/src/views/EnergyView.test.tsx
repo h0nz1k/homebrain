@@ -172,7 +172,8 @@ describe('EnergyView', () => {
       screen.getByTestId(`energy-appliance-${slot}`).querySelector('.hb-device-icon')!;
     expect(iconOf('heat_pump').getAttribute('data-kind')).toBe('heat-pump');
     expect(iconOf('dehumidifier').getAttribute('data-kind')).toBe('dehumidifier');
-    expect(iconOf('coffee_maker').getAttribute('data-kind')).toBe('generic');
+    expect(iconOf('coffee_maker').getAttribute('data-kind')).toBe('coffee-maker');
+    expect(iconOf('coffee_maker').getAttribute('data-state')).toBe('idle');
     expect(iconOf('dishwasher').getAttribute('data-kind')).toBe('dishwasher');
     expect(iconOf('dishwasher').getAttribute('data-animated')).toBeNull();
     expect(screen.getByTestId('energy-signals').textContent).toContain('Myčka dokončila');

@@ -33,6 +33,12 @@
 
 - **KÁV-012** Home Assistant stáhne variantu produktové fotografie s nejvyšším rozlišením, která projde limity stahování a zpracování. Před uložením lze potvrdit náhled s rozměry v pixelech. Katalog používá náhled, detail a přiblížení plnou kopii do 2000 px. U produktové fotografie se ukládá zdrojová adresa a bílé pozadí splývá s plochou karty. Vlastní snímek má tlumené pozadí odvozené z fotografie.
 
+## Kávovar
+
+- **KÁV-014** ([#278](https://github.com/h0nz1k/homebrain/issues/278)) Nad katalogem je výchozí sbalený sdílený pruh `DisclosureStrip` s ikonou `coffee-maker` a slovním stavem. Z existující vazby `energy_appliance_coffee_maker_power` přepočítá W/kW a ukáže „Vypnutý“ pod 1 W, „Zapnutý“ od 1 W a „Pracuje“ od 15 W. Při poklesu do pohotovosti zůstává stav „Pracuje“ 30 s, při vypnutí skončí ihned. Po načtení platí okamžitý stav. Nedostupná či neplatná hodnota znamená „Stav neznámý“, stálá hodnota je platná bez ohledu na stáří. Bez vazby pruh chybí. Rozbalení ukáže aktuální příkon, denní spotřebu podle dostupných statistik Energie a vysvětlení, že „Pracuje“ zahrnuje i nahřívání nebo proplach. Pruh slouží pouze ke čtení.
+
 ## Ověření
+
+Syntetický stav kávovaru nastaví `?coffeeMaker=off|idle|running|unknown|unbound`.
 
 Dev panel s parametrem `?coffee=empty` ukáže prázdný katalog, `?coffee=error` zobrazí chybu načtení. Výchozí katalog používá syntetická data vztažená k pevnému dni a zahrnuje balení s rozdílnými cenami a trvanlivostí, bez data, dlouho otevřené, dopité a archivované.

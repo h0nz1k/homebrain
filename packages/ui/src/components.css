@@ -3143,6 +3143,9 @@ button.hb-cell-main:focus-visible {
   .hb-device-icon .hb-dev-spin {
     animation: hb-dev-spin 2.8s linear infinite;
   }
+  .hb-device-icon .hb-dev-coffee-steam {
+    animation: hb-dev-coffee-steam 1.6s ease-out infinite;
+  }
   .hb-device-icon .hb-dev-drip {
     animation: hb-dev-drip 1.8s ease-in infinite;
   }
@@ -3160,6 +3163,19 @@ button.hb-cell-main:focus-visible {
 @keyframes hb-dev-spin {
   to {
     transform: rotate(360deg);
+  }
+}
+@keyframes hb-dev-coffee-steam {
+  0% {
+    opacity: 0.3;
+    transform: translateY(1px);
+  }
+  55% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-2px);
   }
 }
 @keyframes hb-dev-drip {
