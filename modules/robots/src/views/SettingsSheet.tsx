@@ -242,7 +242,7 @@ function VolumeControl({
         step={1}
         unit="%"
         value={draft ?? value}
-        current={value}
+        current={draft !== null && draft !== value ? value : undefined}
         disabled={disabled}
         onChange={change}
       />
