@@ -120,18 +120,17 @@ export function DockActionIcon({ action }: { action: keyof typeof DOCK_ACTION_PA
   );
 }
 
-/** „Nastavení“ (settings sheet, #272). */
+/** „Nastavení“ (settings sheet, #272): cog with six teeth. */
 export function GearIcon() {
   return (
-    <svg viewBox={VB} className="rb-ico" aria-hidden="true" fill="none">
-      <circle cx="12" cy="12" r="3" stroke="currentColor" strokeWidth={SW} />
+    <svg viewBox={VB} className="rb-ico" aria-hidden="true" style={{ fill: 'none' }}>
       <path
-        d="M12 2.8v2.4m0 13.6v2.4M2.8 12h2.4m13.6 0h2.4M5.5 5.5l1.7 1.7m9.6 9.6 1.7 1.7m0-13-1.7 1.7m-9.6 9.6-1.7 1.7"
+        d="M10.3 3.5h3.4l.5 2.3 1.6.9 2.2-.8 1.7 2.9-1.8 1.6v1.8l1.8 1.6-1.7 2.9-2.2-.8-1.6.9-.5 2.3h-3.4l-.5-2.3-1.6-.9-2.2.8-1.7-2.9 1.8-1.6v-1.8L4.3 8.8 6 5.9l2.2.8 1.6-.9Z"
         stroke="currentColor"
         strokeWidth={SW}
-        strokeLinecap="round"
+        strokeLinejoin="round"
       />
-      <circle cx="12" cy="12" r="6.2" stroke="currentColor" strokeWidth={SW} />
+      <circle cx="12" cy="12" r="2.6" stroke="currentColor" strokeWidth={SW} />
     </svg>
   );
 }
@@ -139,7 +138,7 @@ export function GearIcon() {
 /** „Pípnout“ – the robot announces where it is (`vacuum.locate`). */
 export function SpeakerIcon() {
   return (
-    <svg viewBox={VB} className="rb-ico" aria-hidden="true" fill="none">
+    <svg viewBox={VB} className="rb-ico" aria-hidden="true" style={{ fill: 'none' }}>
       <path
         d="M4.5 9.5h3l4.5-4v13l-4.5-4h-3Zm11-1a5 5 0 0 1 0 7m2.5-9.5a8.5 8.5 0 0 1 0 12"
         stroke="currentColor"

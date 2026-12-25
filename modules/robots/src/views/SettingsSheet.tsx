@@ -86,7 +86,7 @@ export function SettingsSheet({ robot, busy, onClose, onCall }: SettingsSheetPro
       closeLabel="Zavřít nastavení"
       data-testid="robots-settings"
     >
-      <div className="rb-set">
+      <div className="rb-set" tabIndex={-1} data-autofocus>
         {error && (
           <p className="rb-form-error" role="alert" data-testid="settings-error">
             {error}

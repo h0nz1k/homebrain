@@ -1055,6 +1055,7 @@ export const robotsStyles = `
 }
 /* Settings sheet (#272): one row per setting, 44 px targets, values always from HA. */
 .rb-set { display: grid; min-width: 0; }
+.rb-set:focus { outline: none; }
 .rb-set > .rb-form-error { margin-bottom: 8px; }
 .rb-set-block { display: grid; gap: 10px; padding: 12px 0; min-width: 0; }
 .rb-set-block + .rb-set-block,
@@ -1065,9 +1066,11 @@ export const robotsStyles = `
 .rb-set-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; }
 .rb-set-label { display: grid; gap: 2px; min-width: 0; font-weight: 600; color: var(--hb-t1); }
 .rb-set-label .rb-micro { font-weight: 400; }
-.rb-set-row > .hb-btn { flex: none; min-height: 44px; }
+.rb-set-row > .hb-btn { flex: none; min-height: 44px; color: var(--hb-t1); font-weight: 600; }
 .rb-set-row > .hb-switch { margin-right: 6px; }
 .rb-set-switch[data-unknown]::after { transform: translateX(10px); }
+/* The shared switch is 32 px tall: a transparent ring makes the touch target 44 px. */
+.rb-set-switch::before { content: ""; position: absolute; inset: -6px; }
 .rb-set-times { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 0 0 12px; }
 .rb-set-times:not([data-attached]) { padding-top: 12px; }
 .rb-set-time input { min-height: 44px; }
