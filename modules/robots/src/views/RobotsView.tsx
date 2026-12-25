@@ -58,6 +58,7 @@ import { orderBadge, pruneOrder, toggleRoom } from '../rooms.js';
 import { RobotArt } from './RobotArt.js';
 import { GuideSheet, useGuides } from './GuideSheet.js';
 import { PresetSheet, type PresetEditorTarget } from './PresetSheet.js';
+import { SettingsSheet } from './SettingsSheet.js';
 import { SchedulesCard } from './SchedulesCard.js';
 import { HistoryCard } from './HistoryCard.js';
 import { useCleanHistory } from './useCleanHistory.js';
@@ -132,6 +133,7 @@ import {
   CheckIcon,
   DockActionIcon,
   EditIcon,
+  GearIcon,
   HomeIcon,
   InfoIcon,
   PauseIcon,
@@ -310,6 +312,7 @@ export default function RobotsView({ store, bindings, connection, session }: Mod
         presetData={presets[String(active.slot)] ?? null}
         onPresetsChanged={loadPresets}
         history={history?.[String(active.slot)] ?? null}
+        canSettings={!readOnly && canManage(session, 'robots')}
       />
       {connection && (
         <SchedulesCard
@@ -340,6 +343,7 @@ function RobotPanel({
   presetData,
   onPresetsChanged,
   history,
+  canSettings,
 }: {
   robot: RobotModel;
   readOnly: boolean;
@@ -349,6 +353,8 @@ function RobotPanel({
   presetData: RobotPresetData | null;
   onPresetsChanged: () => void;
   history: RobotHistory | null;
+  /** Owner may change the robot's own settings (settings sheet, #272). */
+  canSettings: boolean;
 }) {
   const [order, setOrder] = useState<number[]>([]);
   // Inline controls start from the robot's remembered default setup (else its current
@@ -466,6 +472,7 @@ function RobotPanel({
   const [saving, setSaving] = useState(false);
   const notify = useToast();
   const [guidePart, setGuidePart] = useState<GuidePart | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const photoDir = photoBase(robot);
   const guides = useGuides(photoDir);
   const maintItems = maintenanceItems(robot, guides);
@@ -836,6 +843,11 @@ function RobotPanel({
       setSending(false);
     }
   };
+  // Settings sheet writes go out at once (no confirmation), only to this robot's entities.
+  const callSetting = async (plan: ServiceCallPlan) => {
+    if (!connection || !canAct) throw new Error('ovládání není dostupné');
+    await runPlan(connection, [plan], [robot.vacuum], robot.dockSwitches, robot.settings ?? {});
+  };
   const care = (
     <Card
       as="article"
@@ -1134,6 +1146,16 @@ function RobotPanel({
                       </>
                     )}
                   </Button>
+                  {canSettings && (tone === 'docked' || tone === 'charging') && (
+                    <Button
+                      data-testid="open-settings"
+                      disabled={!canAct}
+                      onClick={() => setSettingsOpen(true)}
+                    >
+                      <GearIcon />
+                      Nastavení
+                    </Button>
+                  )}
                 </div>
               </div>
             </div>
@@ -1647,6 +1669,14 @@ function RobotPanel({
       </div>
       {/* Sheets live outside .rb-grid: its entry animation leaves a transform that would
           make the fixed scrim relative to the grid. */}
+      {settingsOpen && (
+        <SettingsSheet
+          robot={robot}
+          busy={sending}
+          onClose={() => setSettingsOpen(false)}
+          onCall={callSetting}
+        />
+      )}
       {guidePart && (
         <GuideSheet
           part={guidePart}

@@ -19,6 +19,10 @@ export const ROBOT_SERVICE_ALLOWLIST = [
   'button.press',
   'switch.turn_on',
   'switch.turn_off',
+  // Settings sheet (#272): only the robot's own bound settings entities (`SettingsTargets`).
+  'number.set_value',
+  'time.set_value',
+  'vacuum.locate',
 ] as const;
 export type RobotService = (typeof ROBOT_SERVICE_ALLOWLIST)[number];
 /** Vendor „vacuum, then mop“ switch – sent only by the backend start (needs wire codes). */
@@ -365,6 +369,14 @@ export function isRobotDockSwitch(entityId: string, dockSwitches: DockSwitchBind
   );
 }
 
+/** The robot's own Nerušit / Dětský zámek switch (settings sheet). */
+function isSettingsSwitch(entityId: string, settings: Partial<SettingsTargets>): boolean {
+  return (
+    /^switch\.[a-z0-9_]+$/.test(entityId) &&
+    (entityId === settings.dndEntity || entityId === settings.childLockEntity)
+  );
+}
+
 /** Plan a single explicit start or stop on a discovered dock switch. */
 export function planDockAction(
   action: DockAction,
@@ -382,16 +394,133 @@ export function planDockAction(
   ];
 }
 
+/** Dust collection modes of the dock select (`unknown` is never offered). */
+export const DUST_LABELS: Record<string, string> = {
+  smart: 'Automaticky',
+  light: 'Nízký',
+  balanced: 'Vyvážený',
+  max: 'Maximum',
+};
+
+/**
+ * Settings entities bound to ONE robot (#272). `runPlan` accepts settings writes only to these
+ * targets; a number/time/switch/select of another device is refused even if the service is
+ * allowlisted. Values are read in `buildRobot`; nothing here talks to HA.
+ */
+export interface SettingsTargets {
+  volumeEntity: string | null;
+  dndEntity: string | null;
+  dndStartEntity: string | null;
+  dndEndEntity: string | null;
+  childLockEntity: string | null;
+  dustCollectionEntity: string | null;
+}
+export type SettingsSwitch = 'dnd' | 'childLock';
+const SETTING_SWITCH_LABELS: Record<SettingsSwitch, [string, string]> = {
+  dnd: ['Nerušit zapnuto', 'Nerušit vypnuto'],
+  childLock: ['Dětský zámek zapnut', 'Dětský zámek vypnut'],
+};
+const HH_MM = /^([01]\d|2[0-3]):[0-5]\d$/;
+const HH_MM_SS = /^([01]\d|2[0-3]):[0-5]\d:[0-5]\d$/;
+
+/** „Hlasitost na 40 %“ – `number.set_value` with a whole 0–100 value. */
+export function planVolume(entityId: string, value: number): ServiceCallPlan {
+  return {
+    service: 'number.set_value',
+    entityId,
+    data: { value },
+    summary: `Hlasitost na ${value} %`,
+  };
+}
+/** Turn the robot's Nerušit / Dětský zámek switch on or off. */
+export function planSettingSwitch(
+  kind: SettingsSwitch,
+  entityId: string,
+  on: boolean,
+): ServiceCallPlan {
+  return {
+    service: on ? 'switch.turn_on' : 'switch.turn_off',
+    entityId,
+    summary: SETTING_SWITCH_LABELS[kind][on ? 0 : 1],
+  };
+}
+/** Nerušit start/end from a complete `HH:MM` (HA `time.set_value` takes `time: HH:MM:SS`). */
+export function planDndTime(
+  edge: 'start' | 'end',
+  entityId: string,
+  hhmm: string,
+): ServiceCallPlan | null {
+  if (!HH_MM.test(hhmm)) return null;
+  return {
+    service: 'time.set_value',
+    entityId,
+    data: { time: `${hhmm}:00` },
+    summary: `Nerušit ${edge === 'start' ? 'od' : 'do'} ${hhmm}`,
+  };
+}
+export function planDustCollection(entityId: string, option: string): ServiceCallPlan | null {
+  if (!(option in DUST_LABELS)) return null;
+  return {
+    service: 'select.select_option',
+    entityId,
+    data: { option },
+    summary: `Vyprazdňování: ${DUST_LABELS[option]}`,
+  };
+}
+/** „Pípnout“: the robot announces itself (HA `vacuum.locate`). */
+export function planLocate(vacuum: string): ServiceCallPlan {
+  return { service: 'vacuum.locate', entityId: vacuum, summary: 'Lokalizovat robota' };
+}
+
+/** True when a settings-type step targets another device or carries an invalid value. */
+function settingsViolation(
+  step: ServiceCallPlan,
+  vacuums: readonly string[],
+  settings: Partial<SettingsTargets>,
+): boolean {
+  const data = step.data ?? {};
+  const keys = Object.keys(data);
+  switch (step.service) {
+    case 'number.set_value': {
+      const value = data.value;
+      return (
+        !settings.volumeEntity ||
+        step.entityId !== settings.volumeEntity ||
+        keys.length !== 1 ||
+        typeof value !== 'number' ||
+        !Number.isInteger(value) ||
+        value < 0 ||
+        value > 100
+      );
+    }
+    case 'time.set_value':
+      return (
+        !step.entityId ||
+        (step.entityId !== settings.dndStartEntity && step.entityId !== settings.dndEndEntity) ||
+        keys.length !== 1 ||
+        typeof data.time !== 'string' ||
+        !HH_MM_SS.test(data.time)
+      );
+    case 'vacuum.locate':
+      return !vacuums.includes(step.entityId) || keys.length > 0;
+    default:
+      return false;
+  }
+}
+
 /**
  * Sends the plan in order through HA `call_service`; rejects anything off the allowlist.
  * `button.press` additionally needs `vacuums` (the configured robots) and a reset-button target.
- * Switch calls require the current robot’s discovery bindings and carry no service data.
+ * Switch calls require the current robot’s discovery bindings (or its Nerušit / Dětský zámek
+ * binding) and carry no service data. Settings writes (`number`/`time`/`vacuum.locate`, the
+ * dust select) need `settings` of the same robot and a value from the allowed range.
  */
 export async function runPlan(
   connection: ConnectionLike,
   plan: ServiceCallPlan[],
   vacuums: readonly string[] = [],
   dockSwitches: DockSwitchBindings = {},
+  settings: Partial<SettingsTargets> = {},
 ): Promise<void> {
   const allowed = new Set<string>(ROBOT_SERVICE_ALLOWLIST);
   for (const step of plan) {
@@ -403,9 +532,20 @@ export async function runPlan(
       throw new ServiceNotAllowedError(`${step.service} ${step.entityId}`);
     if (
       (step.service === 'switch.turn_on' || step.service === 'switch.turn_off') &&
-      (!isRobotDockSwitch(step.entityId, dockSwitches) || Object.keys(step.data ?? {}).length)
+      ((!isRobotDockSwitch(step.entityId, dockSwitches) &&
+        !isSettingsSwitch(step.entityId, settings)) ||
+        Object.keys(step.data ?? {}).length)
     )
       throw new ServiceNotAllowedError(`${step.service} ${step.entityId}`);
+    if (settingsViolation(step, vacuums, settings))
+      throw new ServiceNotAllowedError(`${step.service} ${step.entityId}`);
+    if (
+      step.service === 'select.select_option' &&
+      settings.dustCollectionEntity &&
+      step.entityId === settings.dustCollectionEntity &&
+      !(String(step.data?.option) in DUST_LABELS)
+    )
+      throw new ServiceNotAllowedError(`${step.service} ${String(step.data?.option)}`);
     // The clean sequence (#272) needs the robot's wire codes: backend `robots/start` only.
     if (step.service === 'vacuum.send_command' && step.data?.command === SEQUENCE_COMMAND)
       throw new ServiceNotAllowedError(`${step.service} ${SEQUENCE_COMMAND}`);

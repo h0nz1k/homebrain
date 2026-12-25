@@ -42,6 +42,20 @@ describe('robot model', () => {
     expect(robot.name).toBe('Alfa');
     expect(robot.rooms).toEqual([]);
   });
+  it('demo robots carry their own settings (robot 2 volume unavailable)', () => {
+    const [one, two] = [1, 2].map((slot) =>
+      buildRobot(
+        slot,
+        demo.bindings,
+        get,
+        demo.ws.robots.find((m) => m.slot === slot),
+      ),
+    );
+    expect(one?.settings).toMatchObject({ volume: 40, dnd: true, dndStart: '22:00:00' });
+    expect(one?.settings?.volumeEntity).toBe('number.demo_robot_1_volume');
+    expect(two?.settings?.volume).toBeNull();
+    expect(two?.settings?.volumeEntity).toBe('number.demo_robot_2_volume');
+  });
   it('builds the image proxy URL from the access token', () => {
     expect(
       imageUrl({
