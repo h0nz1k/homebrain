@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useId, useState } from 'react';
 import { navigatePanel, navigateUp, type ModuleViewProps } from '@homebrain/ha-client';
 import { viewerStyles } from '@homebrain/catalogue-media';
+import { ErrorState, Skeleton, toast } from '@homebrain/ui';
 import {
   EVENT_LABELS,
   errorText,
@@ -9,13 +10,7 @@ import {
   type DetailData,
   type Write,
 } from './api.js';
-import {
-  CoffeeCard,
-  CoffeeDetail,
-  ExpiryTag,
-  type Feedback,
-  type OpenPackage,
-} from './components.js';
+import { CoffeeCard, CoffeeDetail, ExpiryTag, type OpenPackage } from './components.js';
 import {
   EMPTY_FILTERS,
   EXPIRY,
@@ -170,12 +165,13 @@ function FiltersBar({
   );
 }
 
-/** HomeBrain panel for tracking coffee kinds, physical bags and shared ratings. */
+/** HomeBrain panel for tracking coffee kinds, physical bags and shared ratings. Load, save and empty feedback use `@homebrain/ui`; coffee-only visuals stay in this module. */
 export function CoffeeView(props: ModuleViewProps) {
   const api = useMemo(() => getCoffeeApi(props.connection), [props.connection]);
   const [inventory, setInventory] = useState<{ coffees: Coffee[]; today: string }>();
-  const [loadError, setLoadError] = useState('');
+  const [loadFailed, setLoadFailed] = useState(false);
   const [detailError, setDetailError] = useState('');
+  const [detailErrorFor, setDetailErrorFor] = useState<string>();
   const [reload, setReload] = useState(0);
   const [localId, setLocalId] = useState<string>();
   const [data, setData] = useState<DetailData>();
@@ -183,7 +179,6 @@ export function CoffeeView(props: ModuleViewProps) {
   const [sort, setSort] = useState<Sort>('urgent');
   const [overlay, setOverlay] = useState<Overlay>();
   const [busy, setBusy] = useState(false);
-  const [feedback, setFeedback] = useState<Feedback>();
   const lock = useRef(false);
   const pendingRequest = useRef<{ key: string; id: string } | null>(null);
   const selectedId = props.route ? props.route.path.split('/').filter(Boolean)[0] : localId;
@@ -196,6 +191,10 @@ export function CoffeeView(props: ModuleViewProps) {
   const coffees = inventory?.coffees ?? [];
   const selected = coffees.find((coffee) => coffee.id === selectedId);
   const matchingData = data?.coffee.id === selectedId ? data : undefined;
+  if (detailErrorFor !== selectedId) {
+    setDetailErrorFor(selectedId);
+    setDetailError('');
+  }
 
   useEffect(() => {
     if (!api || !canLoad) return;
@@ -204,11 +203,11 @@ export function CoffeeView(props: ModuleViewProps) {
       (result) => {
         if (active) {
           setInventory(result);
-          setLoadError('');
+          setLoadFailed(false);
         }
       },
-      (error: unknown) => {
-        if (active) setLoadError(errorText(error));
+      () => {
+        if (active) setLoadFailed(true);
       },
     );
     return () => {
@@ -235,34 +234,35 @@ export function CoffeeView(props: ModuleViewProps) {
     };
   }, [api, selectedId, canLoad]);
 
+  /** Reloads the catalogue after a failed list fetch. Detail refetch stays on the selected id. */
+  function loadData() {
+    setLoadFailed(false);
+    setReload((n) => n + 1);
+  }
+
   function open(id: string) {
-    setFeedback(undefined);
     setDetailError('');
     if (props.route) navigatePanel(`/coffee/${encodeURIComponent(id)}`);
     else setLocalId(id);
   }
 
   function back() {
-    setFeedback(undefined);
     if (props.route) navigateUp('/coffee');
     else setLocalId(undefined);
   }
 
   const onPackage: OpenPackage = (mode, coffee, pkg) => {
-    setFeedback(undefined);
     setOverlay({ type: 'package', mode, coffee, pkg });
   };
 
   function close() {
     setOverlay(undefined);
-    setFeedback((previous) => (previous?.error ? undefined : previous));
   }
 
   async function save(input: Write, message?: string) {
     if (!api || lock.current || !writable) return false;
     lock.current = true;
     setBusy(true);
-    setFeedback(undefined);
     const key = JSON.stringify(input);
     const id = pendingRequest.current?.key === key ? pendingRequest.current.id : operationId();
     pendingRequest.current = { key, id };
@@ -288,8 +288,11 @@ export function CoffeeView(props: ModuleViewProps) {
           event_id: result.eventId,
         };
       }
-      setFeedback({ text: message ?? `${EVENT_LABELS[input.action]}.`, undo });
+      const text = message ?? `${EVENT_LABELS[input.action]}.`;
+      if (undo) toast.undo(text, () => void save(undo), { id: 'cf-save' });
+      else toast.success(text, { id: 'cf-save' });
       if (selectedId === coffee.id) {
+        setDetailError('');
         try {
           const detail = await api.get(coffee.id);
           setData(detail);
@@ -308,7 +311,7 @@ export function CoffeeView(props: ModuleViewProps) {
       ) {
         setReload((n) => n + 1);
       }
-      setFeedback({ error: true, text: errorText(error) });
+      toast.error(errorText(error), { id: 'cf-save' });
       return false;
     } finally {
       lock.current = false;
@@ -342,38 +345,17 @@ export function CoffeeView(props: ModuleViewProps) {
     <section className="cf-page" aria-label="Katalog kávy">
       <style>{coffeeStyles + viewerStyles}</style>
       {!selectedId && <CoffeeMakerStrip {...props} />}
-      {feedback && !overlay && (
-        <div className="cf-feedback" role={feedback.error ? 'alert' : 'status'}>
-          {feedback.text}
-          {feedback.undo && (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => feedback.undo && void save(feedback.undo)}
-            >
-              Vrátit zpět
-            </button>
-          )}
-        </div>
-      )}
-      {!api || loadError ? (
-        <section className="cf-box cf-empty">
-          <h1>Káva</h1>
-          <p role="alert">{loadError || 'Připojení ke katalogu není k dispozici.'}</p>
-          {api && (
-            <button type="button" onClick={() => setReload((n) => n + 1)}>
-              Zkusit znovu
-            </button>
-          )}
-        </section>
+      {!api || loadFailed ? (
+        <ErrorState
+          title="Připojení ke katalogu není k dispozici"
+          onRetry={api ? () => void loadData() : undefined}
+        />
       ) : !inventory ? (
-        <p role="status">Načítám kávu…</p>
+        <Skeleton lines={4} />
       ) : selectedId ? (
         <>
           {detailError && (
-            <p role="alert" className="cf-error">
-              {detailError}
-            </p>
+            <ErrorState compact title={detailError || 'Nepodařilo se načíst detail'} />
           )}
           {selected ? (
             <CoffeeDetail
@@ -383,7 +365,6 @@ export function CoffeeView(props: ModuleViewProps) {
               {...{ today, busy, writable, onPackage, save }}
               onBack={back}
               onEdit={() => {
-                setFeedback(undefined);
                 setOverlay({ type: 'edit' });
               }}
             />
@@ -406,7 +387,6 @@ export function CoffeeView(props: ModuleViewProps) {
                 className="cf-primary"
                 disabled={busy}
                 onClick={() => {
-                  setFeedback(undefined);
                   setOverlay({ type: 'add' });
                 }}
               >
@@ -497,11 +477,6 @@ export function CoffeeView(props: ModuleViewProps) {
           onClose={close}
           busy={busy}
         >
-          {feedback?.error && (
-            <p className="cf-error" role="alert">
-              {feedback.text}
-            </p>
-          )}
           {packageOverlay ? (
             <PackageForm {...packageOverlay} {...{ today, busy, save }} onClose={close} />
           ) : (

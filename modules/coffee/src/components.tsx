@@ -1,7 +1,15 @@
 import { useId, useRef, useState, type FormEvent } from 'react';
 import { LabelViewer, preparePhoto } from '@homebrain/catalogue-media';
-import { Icon, Rating, RatingInput, formatRating, type IconName } from '@homebrain/ui';
-import { EVENT_LABELS, errorText, type CoffeeEvent, type DetailData, type Write } from './api.js';
+import {
+  EmptyState,
+  Icon,
+  Rating,
+  RatingInput,
+  formatRating,
+  toast,
+  type IconName,
+} from '@homebrain/ui';
+import { EVENT_LABELS, errorText, type CoffeeEvent, type DetailData } from './api.js';
 import {
   EXPIRY,
   FORMS,
@@ -492,14 +500,14 @@ function TasteProfile({
       {rows.length > 0 ? (
         <TasteScale coffee={coffee} rows={rows} size="detail" />
       ) : (
-        <div className="cf-taste-empty">
-          <p className="cf-muted">Hodnoty zatím nejsou uvedené.</p>
+        <>
+          <EmptyState title="Hodnoty zatím nejsou uvedené." />
           {onEdit && (
             <button type="button" disabled={busy} onClick={onEdit}>
               Doplnit profil
             </button>
           )}
-        </div>
+        </>
       )}
       {coffee.flavourNotes && (
         <p>
@@ -515,7 +523,7 @@ function TasteProfile({
   );
 }
 
-/** Display catalogue facts and package operations with separate purchase and event histories. */
+/** Display catalogue facts and package operations with separate purchase and event histories. Empty lists use `@homebrain/ui`; photo failures go to the shared toast. */
 export function CoffeeDetail({
   coffee,
   data,
@@ -540,7 +548,6 @@ export function CoffeeDetail({
   const trigger = useRef<HTMLButtonElement>(null);
   const photoLock = useRef(false);
   const [zoom, setZoom] = useState(false);
-  const [photoError, setPhotoError] = useState('');
   const [photoBusy, setPhotoBusy] = useState(false);
   const facts: [string, string | number | null][] = [
     ['Řada', coffee.line],
@@ -570,12 +577,11 @@ export function CoffeeDetail({
     if (!file || photoLock.current) return;
     photoLock.current = true;
     setPhotoBusy(true);
-    setPhotoError('');
     try {
       const photo = await preparePhoto(file);
       await save({ ...target, action: 'set_image', photo });
     } catch (err) {
-      setPhotoError(errorText(err));
+      toast.error(errorText(err));
     } finally {
       photoLock.current = false;
       setPhotoBusy(false);
@@ -667,7 +673,7 @@ export function CoffeeDetail({
                   ))}
               </ul>
             ) : (
-              <p className="cf-muted">Tato káva zatím nemá žádné balení.</p>
+              <EmptyState title="Tato káva zatím nemá žádné balení." />
             )}
           </section>
           <section className="cf-box">
@@ -689,7 +695,7 @@ export function CoffeeDetail({
                 })}
               </ul>
             ) : (
-              <p className="cf-muted">Zatím bez záznamu ceny.</p>
+              <EmptyState title="Zatím bez záznamu ceny." />
             )}
           </section>
           <section className="cf-box">
@@ -710,7 +716,7 @@ export function CoffeeDetail({
                 ))}
               </ul>
             ) : (
-              <p className="cf-muted">Zatím bez zaznamenaných změn.</p>
+              <EmptyState title="Zatím bez zaznamenaných změn." />
             )}
           </section>
         </div>
@@ -754,11 +760,6 @@ export function CoffeeDetail({
                 </button>
               </div>
             )}
-            {photoError && (
-              <p role="alert" className="cf-error">
-                {photoError}
-              </p>
-            )}
           </section>
           <section className="cf-box" aria-labelledby={`${ratingId}-h`}>
             <h2 id={`${ratingId}-h`}>
@@ -781,5 +782,3 @@ export function CoffeeDetail({
     </>
   );
 }
-
-export type Feedback = { text: string; error?: boolean; undo?: Write };
