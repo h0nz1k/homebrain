@@ -18,7 +18,7 @@ test('přidá kávu, doplní datum, otevře, dopije, vrátí a ohodnotí', async
   await page.getByRole('button', { name: 'Doplnit datum' }).click();
   await sheet.getByLabel('Minimální trvanlivost').fill('08/2026');
   await sheet.getByRole('button', { name: 'Uložit', exact: true }).click();
-  await expect(page.getByText('Datum uloženo.')).toBeVisible();
+  await expect(page.getByTestId('hb-toast').filter({ hasText: 'Datum uloženo.' })).toBeVisible();
 
   const added = page.locator('.cf-card').filter({ hasText: 'Ranní vzorek' });
   await expect(added.locator('.cf-scale-num')).toHaveText(['4,5', '–', '2', '–']);
@@ -37,25 +37,29 @@ test('přidá kávu, doplní datum, otevře, dopije, vrátí a ohodnotí', async
   await bag.getByRole('button', { name: 'Dopito', exact: true }).click();
   await expect(bag.getByText('Dopité', { exact: true })).toBeVisible();
   await page
-    .getByRole('status')
+    .getByTestId('hb-toast')
     .filter({ hasText: 'Dopito.' })
-    .getByRole('button', { name: 'Vrátit zpět' })
+    .getByRole('button', { name: 'Vrátit' })
     .click();
   await expect(bag.getByText('Otevřené', { exact: true })).toBeVisible();
   // Stars save on tap like wine (#273); the note draft survives and has its own button.
   const rating = page.getByRole('group', { name: 'Hodnocení' });
   await page.getByLabel('Poznámka').fill('Jemná chuť.');
   await rating.getByRole('button', { name: '5 z 5' }).click();
-  await expect(page.getByText('Hodnocení uloženo: 5 z 5')).toBeVisible();
+  await expect(
+    page.getByTestId('hb-toast').filter({ hasText: 'Hodnocení uloženo: 5 z 5' }),
+  ).toBeVisible();
   await rating.getByRole('button', { name: '5 z 5' }).click();
-  await expect(page.getByText('Hodnocení uloženo: 4,5 z 5')).toBeVisible();
+  await expect(
+    page.getByTestId('hb-toast').filter({ hasText: 'Hodnocení uloženo: 4,5 z 5' }),
+  ).toBeVisible();
   await expect(rating.getByRole('button', { name: '5 z 5' })).toHaveAttribute(
     'aria-pressed',
     'mixed',
   );
   await expect(page.getByLabel('Poznámka')).toHaveValue('Jemná chuť.');
   await page.getByRole('button', { name: 'Uložit poznámku' }).click();
-  await expect(page.getByText('Poznámka uložena')).toBeVisible();
+  await expect(page.getByTestId('hb-toast').filter({ hasText: 'Poznámka uložena' })).toBeVisible();
   await expect(page.getByRole('img', { name: 'Hodnocení 4,5 z 5' }).first()).toBeVisible();
   for (const button of await rating.getByRole('button').all()) {
     const box = (await button.boundingBox())!;
@@ -96,7 +100,9 @@ test('doplní jedno datum oběma balením bez data a nápověda formátu zůstá
   await all.check();
   await field.fill('08/2027');
   await dialog.getByRole('button', { name: 'Uložit', exact: true }).click();
-  await expect(page.getByText('Datum uloženo u 2 balení.')).toBeVisible();
+  await expect(
+    page.getByTestId('hb-toast').filter({ hasText: 'Datum uloženo u 2 balení.' }),
+  ).toBeVisible();
   await expect(card.getByRole('button', { name: 'Doplnit datum' })).toHaveCount(0);
   await card.getByRole('button', { name: 'Výběrové zrno', exact: true }).click();
   await expect(page.locator('.cf-package').filter({ hasText: '08/2027' })).toHaveCount(2);
