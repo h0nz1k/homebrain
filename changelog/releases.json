@@ -2297,6 +2297,50 @@
           "issues": [273]
         }
       ]
+    },
+    {
+      "version": "2026.12.0-rc.12",
+      "tag": "v2026.12.0-rc.12",
+      "date": "2026-12-25",
+      "prerelease": true,
+      "summary": "Káva ukazuje stav kávovaru a chuť přímo na kartě v katalogu, Topení už nevydává čerpadlo rybárny za ohřev vody. Novinky pro robotické vysavače, které jsou na hlavní větvi, v této verzi nejsou.",
+      "entries": [
+        {
+          "type": "new",
+          "module": "coffee",
+          "text": "Karta v katalogu ukazuje sílu, hořkost, kyselost a sladkost jako pět teček s číslem.",
+          "pr": 280,
+          "issues": [273, 275]
+        },
+        {
+          "type": "improved",
+          "module": "coffee",
+          "text": "Detail používá stejnou stupnici chuti s ikonami a místo „Intenzita“ je všude „Síla“.",
+          "pr": 280,
+          "issues": [273, 275]
+        },
+        {
+          "type": "fixed",
+          "module": "heating",
+          "text": "Rybárna: signál oběhového čerpadla a dolní jednotky se už nevydává za ohřev vody.",
+          "pr": 284,
+          "issues": []
+        },
+        {
+          "type": "new",
+          "module": "coffee",
+          "text": "Katalog Káva ukazuje stav kávovaru podle měřeného příkonu.",
+          "pr": 282,
+          "issues": [275, 278]
+        },
+        {
+          "type": "improved",
+          "module": "energy",
+          "text": "Kávovar má vlastní stavovou ikonu.",
+          "pr": 282,
+          "issues": [275, 278]
+        }
+      ]
     }
   ],
   "unreleased": { "entries": [] }

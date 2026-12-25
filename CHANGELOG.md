@@ -4,6 +4,24 @@
 
 ## Nevydáno
 
+## 2026.12.0-rc.12 · 2026-12-25
+
+Káva ukazuje stav kávovaru a chuť přímo na kartě v katalogu, Topení už nevydává čerpadlo rybárny za ohřev vody. Novinky pro robotické vysavače, které jsou na hlavní větvi, v této verzi nejsou.
+
+### Nové
+
+- Káva: Karta v katalogu ukazuje sílu, hořkost, kyselost a sladkost jako pět teček s číslem. ([#280](https://github.com/h0nz1k/homebrain/pull/280), [#273](https://github.com/h0nz1k/homebrain/issues/273), [#275](https://github.com/h0nz1k/homebrain/issues/275))
+- Káva: Katalog Káva ukazuje stav kávovaru podle měřeného příkonu. ([#282](https://github.com/h0nz1k/homebrain/pull/282), [#275](https://github.com/h0nz1k/homebrain/issues/275), [#278](https://github.com/h0nz1k/homebrain/issues/278))
+
+### Vylepšené
+
+- Káva: Detail používá stejnou stupnici chuti s ikonami a místo „Intenzita“ je všude „Síla“. ([#280](https://github.com/h0nz1k/homebrain/pull/280), [#273](https://github.com/h0nz1k/homebrain/issues/273), [#275](https://github.com/h0nz1k/homebrain/issues/275))
+- Energie: Kávovar má vlastní stavovou ikonu. ([#282](https://github.com/h0nz1k/homebrain/pull/282), [#275](https://github.com/h0nz1k/homebrain/issues/275), [#278](https://github.com/h0nz1k/homebrain/issues/278))
+
+### Opravy
+
+- Topení: Rybárna: signál oběhového čerpadla a dolní jednotky se už nevydává za ohřev vody. ([#284](https://github.com/h0nz1k/homebrain/pull/284))
+
 ## 2026.12.0-rc.11 · 2026-12-24
 
 Víno a káva mají stejné hodnocení hvězdičkami: stejný vzhled, půlhvězdy i číslo na kartě. Uložená hodnocení se nemění. Režim robotů „Vysát, potom vytřít“ v tomto vydání není, čeká na zkoušku.
