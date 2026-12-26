@@ -378,3 +378,35 @@ it('pokud robot při potvrzování opustí dok, příkaz se neodešle', async ()
   expect(screen.queryByTestId('robots-confirm')).toBeNull();
   expect(sent).toHaveLength(0);
 });
+
+it('Nastavení: jen v doku a pro správce; zápis jde hned jen na entitu robota', async () => {
+  const { sent } = setup('off', undefined, 'docked');
+  // Robot 1 waits in its dock; the gear opens the sheet without a confirmation step.
+  fireEvent.click(await screen.findByTestId('open-settings'));
+  expect(screen.getByTestId('robots-settings')).toBeTruthy();
+  await act(async () => {
+    fireEvent.click(screen.getByTestId('settings-locate'));
+  });
+  expect(sent.filter((m) => m.type === 'call_service')).toEqual([
+    {
+      type: 'call_service',
+      domain: 'vacuum',
+      service: 'locate',
+      service_data: {},
+      target: { entity_id: 'vacuum.demo_robot_1' },
+    },
+  ]);
+  fireEvent.click(screen.getByRole('button', { name: 'Zavřít nastavení' }));
+  expect(screen.queryByTestId('robots-settings')).toBeNull();
+  // Cleaning robot (default scenario robot 1): no settings button.
+  cleanup();
+  setup();
+  await screen.findByTestId('robots-room-2');
+  expect(screen.queryByTestId('open-settings')).toBeNull();
+});
+
+it('Nastavení: uživatel bez správy robotů tlačítko nevidí', async () => {
+  setup('off', undefined, 'docked', SESSION);
+  await screen.findByTestId('robots-home');
+  expect(screen.queryByTestId('open-settings')).toBeNull();
+});

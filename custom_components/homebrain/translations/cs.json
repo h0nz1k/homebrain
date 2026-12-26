@@ -182,7 +182,13 @@
           "robot1_mop_intensity": "Výběr množství vody mopu",
           "robot1_mop_mode": "Výběr trasy mopování",
           "robot1_selected_map": "Výběr mapy",
-          "robot1_map_image": "Obrázek mapy"
+          "robot1_map_image": "Obrázek mapy",
+          "robot1_volume": "Hlasitost robota (number)",
+          "robot1_do_not_disturb": "Přepínač Nerušit",
+          "robot1_dnd_start": "Začátek režimu Nerušit (time)",
+          "robot1_dnd_end": "Konec režimu Nerušit (time)",
+          "robot1_child_lock": "Dětský zámek (switch)",
+          "robot1_dust_collection": "Výběr režimu vyprazdňování doku"
         }
       },
       "robots_2": {
@@ -214,7 +220,13 @@
           "robot2_mop_intensity": "Výběr množství vody mopu",
           "robot2_mop_mode": "Výběr trasy mopování",
           "robot2_selected_map": "Výběr mapy",
-          "robot2_map_image": "Obrázek mapy"
+          "robot2_map_image": "Obrázek mapy",
+          "robot2_volume": "Hlasitost robota (number)",
+          "robot2_do_not_disturb": "Přepínač Nerušit",
+          "robot2_dnd_start": "Začátek režimu Nerušit (time)",
+          "robot2_dnd_end": "Konec režimu Nerušit (time)",
+          "robot2_child_lock": "Dětský zámek (switch)",
+          "robot2_dust_collection": "Výběr režimu vyprazdňování doku"
         }
       },
       "robots_3": {
@@ -246,7 +258,13 @@
           "robot3_mop_intensity": "Výběr množství vody mopu",
           "robot3_mop_mode": "Výběr trasy mopování",
           "robot3_selected_map": "Výběr mapy",
-          "robot3_map_image": "Obrázek mapy"
+          "robot3_map_image": "Obrázek mapy",
+          "robot3_volume": "Hlasitost robota (number)",
+          "robot3_do_not_disturb": "Přepínač Nerušit",
+          "robot3_dnd_start": "Začátek režimu Nerušit (time)",
+          "robot3_dnd_end": "Konec režimu Nerušit (time)",
+          "robot3_child_lock": "Dětský zámek (switch)",
+          "robot3_dust_collection": "Výběr režimu vyprazdňování doku"
         }
       },
       "recipes": {
