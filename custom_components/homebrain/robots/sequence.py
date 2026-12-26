@@ -17,12 +17,18 @@ Verified against HA core 2026.12 (``RoborockCoordinators.v1``, ``coordinator.dui
 .is_clean_then_mop_mode_supported``, ``StatusTrait.fan_power/water_box_mode/mop_mode`` and
 ``fan_speed_mapping/water_mode_mapping/mop_route_mapping`` + ``*_options``). The installed
 library does not keep the sequence type in the status, so the setting cannot be read back.
+
+Robots whose features say the mode is NOT supported (#277) get it from HomeBrain as two runs
+(:mod:`.two_phase`): :func:`vac_then_mop_support` tells the three cases apart and
+:func:`last_clean_record` reads the robot's newest clean record (``clean_summary`` trait,
+python-roborock ``CleanRecord.begin/end/complete/error/finish_reason``) to prove a run finished.
 """
 
 from __future__ import annotations
 
 import logging
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
+from datetime import datetime
 from typing import Any, Final
 
 from homeassistant.core import HomeAssistant
@@ -35,6 +41,10 @@ ROBOROCK_DOMAIN: Final = "roborock"
 SEQUENCE_COMMAND: Final = "app_set_clean_sequence_type"
 SEQ_TOGETHER: Final = 0
 SEQ_VAC_THEN_MOP: Final = 1
+# „Vysát, potom vytřít“ support (``robots/get`` → ``vac_then_mop``): the robot's own sequence
+# command, or HomeBrain's two runs (vacuum, then mop). Anything else = not offered.
+NATIVE: Final = "native"
+TWO_PHASE: Final = "two_phase"
 
 # (status raw code attribute, code → name mapping, options list) per setting field.
 _FIELDS: Final = {
@@ -71,17 +81,79 @@ def _v1_coordinator(hass: HomeAssistant, vacuum: str | None) -> Any | None:
     return None
 
 
-def vac_then_mop_supported(hass: HomeAssistant, vacuum: str | None) -> bool:
-    """True only when the robot's own device features report the clean-then-mop mode."""
+def clean_then_mop_capability(hass: HomeAssistant, vacuum: str | None) -> bool | None:
+    """The robot's own ``is_clean_then_mop_mode_supported``; ``None`` = unknown (no coordinator,
+    other shape, exception)."""
     try:
         coordinator = _v1_coordinator(hass, vacuum)
         if coordinator is None:
-            return False
+            return None
         features = getattr(coordinator.properties_api, "device_features", None)
-        return getattr(features, "is_clean_then_mop_mode_supported", None) is True
+        value = getattr(features, "is_clean_then_mop_mode_supported", None)
     except Exception:  # noqa: BLE001 - integration internals may change; never break the panel
         _LOGGER.debug("Roborock clean-then-mop capability unavailable", exc_info=True)
-        return False
+        return None
+    return value if isinstance(value, bool) else None
+
+
+def vac_then_mop_supported(hass: HomeAssistant, vacuum: str | None) -> bool:
+    """True only when the robot's own device features report the clean-then-mop mode."""
+    return clean_then_mop_capability(hass, vacuum) is True
+
+
+def vac_then_mop_support(
+    hass: HomeAssistant, vacuum: str | None, mode_options: Iterable[str]
+) -> str | None:
+    """:data:`NATIVE`, :data:`TWO_PHASE` or ``None`` (not offered).
+
+    Two runs only when the capability is explicitly ``False`` on the robot's own coordinator
+    and its mode select offers both ``vacuum`` and ``mop``; an unknown capability is never
+    two-phase. No model list.
+    """
+    capability = clean_then_mop_capability(hass, vacuum)
+    if capability is True:
+        return NATIVE
+    if capability is False and {"vacuum", "mop"} <= set(mode_options):
+        return TWO_PHASE
+    return None
+
+
+def last_clean_record(hass: HomeAssistant, vacuum: str | None) -> dict[str, Any] | None:
+    """``{begin, end, complete}`` of the robot's newest clean record, else ``None`` (unknown).
+
+    ``end`` is ``None`` while the record is still open. ``complete`` is ``True`` only when the
+    record says so (``complete == 1``, no ``error``, finish reason absent or „finished“),
+    ``False`` when it reports an interrupted run and ``None`` when it does not say.
+    """
+    try:
+        coordinator = _v1_coordinator(hass, vacuum)
+        if coordinator is None:
+            return None
+        summary = getattr(coordinator.properties_api, "clean_summary", None)
+        record = getattr(summary, "last_clean_record", None)
+        if record is None:
+            return None
+        begin = getattr(record, "begin_datetime", None)
+        end = getattr(record, "end_datetime", None)
+        flag = _raw_code(getattr(record, "complete", None))
+        error = getattr(record, "error", None)
+        reason = getattr(record, "finish_reason", None)
+    except Exception:  # noqa: BLE001 - see clean_then_mop_capability
+        _LOGGER.debug("Roborock clean record unavailable", exc_info=True)
+        return None
+    if not isinstance(begin, datetime):
+        return None
+    finished_reason = reason is None or str(getattr(reason, "name", "")).startswith("finished")
+    complete: bool | None
+    if flag is None:
+        complete = None
+    else:
+        complete = flag == 1 and not error and finished_reason
+    return {
+        "begin": begin,
+        "end": end if isinstance(end, datetime) and end > begin else None,
+        "complete": complete,
+    }
 
 
 def _raw_code(value: Any) -> int | None:

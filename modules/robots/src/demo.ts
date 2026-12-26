@@ -289,8 +289,9 @@ export function createRobotsDemo(nowMs: number, scenario: RobotsScenario = 'defa
       vacuum: vacuumId,
       model: r.model,
       max_passes: maxPassesForModel(r.model),
-      // Synthetic capability: robot 1 offers „Vysát, potom vytřít“, the others do not.
-      vac_then_mop: r.slot === 1,
+      // Synthetic capability: robot 1 has „Vysát, potom vytřít“ itself, robot 3 gets it as two
+      // runs from HomeBrain (#277), robot 2 not at all.
+      vac_then_mop: r.slot === 1 ? 'native' : r.slot === 3 ? 'two_phase' : null,
       maps: [
         {
           flag: r.slot === 3 ? 1 : 0,

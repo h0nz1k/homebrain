@@ -18,6 +18,8 @@ value (short timeout, avoids starting with the old suction/water), then starts:
 Mode ``vac_then_mop`` („Vysát, potom vytřít“, #272) is ``vac_and_mop`` on the select plus the
 vendor sequence command (type 1) sent right before the start; on robots that support it, every
 other run sends type 0 first, because the robot keeps the setting (see :mod:`.sequence`).
+Robots that report the mode as unsupported get it as two runs (#277, :mod:`.two_phase`); any
+HomeBrain start on a robot first cancels its waiting mop phase.
 """
 
 from __future__ import annotations
@@ -39,7 +41,9 @@ from .sequence import (
     SEQ_TOGETHER,
     SEQ_VAC_THEN_MOP,
     SEQUENCE_COMMAND,
+    TWO_PHASE,
     sequence_codes,
+    vac_then_mop_support,
     vac_then_mop_supported,
 )
 
@@ -788,11 +792,15 @@ async def async_start_cleaning(
     rooms: list[int] | None = None,
     settings: Mapping[str, Any] | None = None,
     known_rooms: Callable[[str], Awaitable[set[int]]] | None = None,
+    source: str = "manual",
+    schedule: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Resolve defaults ← preset ← explicit settings, check rooms, apply, then start.
 
     Shared by the ``robots/start`` WS command and the schedules (one code path, so a
     scheduled run behaves exactly like a manual start). Raises :class:`PresetError`.
+    ``vac_then_mop`` on a two-phase robot starts phase 1 and leaves the mop phase pending
+    (result ``two_phase: True``); ``source`` / ``schedule`` are kept with it.
     """
     vacuum = bindings.get(f"robot{slot}_vacuum")
     if not vacuum:
@@ -807,7 +815,24 @@ async def async_start_cleaning(
         known = await known_rooms(vacuum)
         if known and not set(room_ids) <= known:
             raise PresetError("unknown_room", "Room is not on the robot's map")
+    runner = hass.data.get(DOMAIN, {}).get("robot_two_phase")
+    if runner is not None:
+        await runner.async_cancel(slot, "new_start")  # a new start replaces a waiting mop phase
+    two_phase = effective["mode"] == VAC_THEN_MOP and _two_phase(hass, bindings, slot)
+    if two_phase and runner is None:
+        raise PresetError("vac_then_mop_unsupported", "Robot cannot vacuum, then mop")
     if (history := hass.data.get(DOMAIN, {}).get("robot_history")) is not None:
         history.mark(slot)  # a run starting in the next minutes is HomeBrain's (source)
-    result = await async_apply_and_start(hass, bindings, slot, effective, room_ids)
+    if two_phase:
+        result = await runner.async_start_run(
+            bindings, slot, effective, room_ids, source=source, schedule=schedule
+        )
+    else:
+        result = await async_apply_and_start(hass, bindings, slot, effective, room_ids)
     return {**result, "settings": effective, "rooms": room_ids}
+
+
+def _two_phase(hass: HomeAssistant, bindings: Mapping[str, str], slot: int) -> bool:
+    mode_entity = bindings.get(f"robot{slot}_cleaning_mode")
+    options = _options(hass.states.get(mode_entity) if mode_entity else None)
+    return vac_then_mop_support(hass, bindings.get(f"robot{slot}_vacuum"), options) == TWO_PHASE

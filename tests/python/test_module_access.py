@@ -541,6 +541,7 @@ async def test_robot_slot_filter(
         "homebrain/robots/defaults/get": {"slot": 2},
         "homebrain/robots/defaults/set": {"slot": 2, "defaults": None},
         "homebrain/robots/history/mark": {"slot": 2},
+        "homebrain/robots/two_phase/cancel": {"slot": 2},
         "homebrain/robots/schedules/save": {"schedule": {**SCHEDULE, "slot": 2}},
         # Moving a foreign schedule to the own robot is refused as well.
         "homebrain/robots/schedules/delete": {"schedule_id": other},

@@ -22,7 +22,8 @@ import type { DevHass, WsHandlers } from './shared.js';
  * `?scena=kuchyne|chodba|dok`, `?mistnost=uzka`, `?vektor=chyba`, `?mapapoll=<ms>`,
  * `?historie=demo|prazdna` (cleaning history; default = demo), `?stari=1` (robot 1 state and
  * map image older than the data-age thresholds, docked robot 3 map image 30 h old),
- * `?mapa3d=prehled|pohyb|dok|bez-webgl` (3D demo scenarios).
+ * `?mapa3d=prehled|pohyb|dok|bez-webgl` (3D demo scenarios),
+ * `?dvefaze=vysava|ceka|zruseno` (robot 3 two-phase „Vysát, potom vytřít“ state, #277).
  */
 export function addRobotsDemo({ hass, now, refresh }: DevHass) {
   const pageLoadedAt = Date.now();
@@ -72,6 +73,27 @@ export function addRobotsDemo({ hass, now, refresh }: DevHass) {
     now.getTime(),
     query.get('historie') === 'prazdna' ? 'empty' : 'demo',
   );
+  // Two-phase „Vysát, potom vytřít“ (#277): mop phase per slot, shown through the history answer.
+  const twoPhase: Record<string, unknown> = {};
+  const twoPhaseSeed = query.get('dvefaze');
+  if (twoPhaseSeed === 'vysava') twoPhase['3'] = { state: 'vacuum' };
+  if (twoPhaseSeed === 'ceka') twoPhase['3'] = { state: 'waiting' };
+  if (twoPhaseSeed === 'zruseno')
+    twoPhase['3'] = { state: 'cancelled', reason: 'ended_early', at: now.toISOString() };
+  const historyAnswer = () => {
+    const robots: Record<string, unknown> = { ...history };
+    for (const [slot, state] of Object.entries(twoPhase))
+      if (state)
+        robots[slot] = {
+          ...((history as Record<string, object>)[slot] ?? {
+            last_cleaned: [],
+            runs: [],
+            active: null,
+          }),
+          two_phase: state,
+        };
+    return { robots };
+  };
   // Dev only: service calls from the Roboti panel are recorded, never sent anywhere.
   const robotCalls: unknown[] = [];
   (window as unknown as { __hbRobotCalls: unknown[] }).__hbRobotCalls = robotCalls;
@@ -85,6 +107,9 @@ export function addRobotsDemo({ hass, now, refresh }: DevHass) {
         : null;
     },
     (message) => robotCalls.push(message),
+    (slot) => {
+      twoPhase[String(slot)] = { state: 'vacuum' };
+    },
   );
   // `?presets=demo`: two saved presets + a remembered default on robot 1 (screenshots).
   if (new URLSearchParams(location.search).get('presets') === 'demo') {
@@ -248,7 +273,15 @@ export function addRobotsDemo({ hass, now, refresh }: DevHass) {
     'homebrain/robots/map': (message: unknown) =>
       followPose(Number((message as { slot?: number }).slot), mapAnswer(message)),
     // Cleaning history (HA states only in the integration); `?historie=prazdna` = empty state.
-    'homebrain/robots/history': () => ({ robots: history }),
+    'homebrain/robots/history': historyAnswer,
+    'homebrain/robots/two_phase/cancel': (message: unknown) => {
+      robotCalls.push(message);
+      const slot = String((message as { slot?: number }).slot);
+      const pending = twoPhase[slot] as { state?: string } | undefined;
+      const cancelled = !!pending && pending.state !== 'cancelled';
+      if (cancelled) delete twoPhase[slot];
+      return { cancelled };
+    },
     'homebrain/robots/history/subscribe': { slot: 0 },
     'homebrain/robots/history/mark': () => ({ ok: true }),
     // Raster base layers of the demo plans (scripts/build_robot_demo_rasters.py); a local shot

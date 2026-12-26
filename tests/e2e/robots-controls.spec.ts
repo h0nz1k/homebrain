@@ -212,3 +212,51 @@ test('ikony pokročilých voleb mají alespoň 20×20 px (telefon)', async ({ pa
     expect(h).toBeGreaterThanOrEqual(20);
   }
 });
+
+test('Vysát, potom vytřít dvěma úklidy: fáze 1 bez sekvence, „Potom vytře“, zrušení (#277)', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto('/homebrain-roboti');
+  await page.getByTestId('robots-floor-3').click();
+  const controls = page.getByTestId('robots-controls');
+  await page.getByTestId('robots-room-17').click();
+  await controls.getByRole('radio', { name: 'Vysát, potom vytřít' }).click();
+  await expect(page.getByTestId('robots-mode-help')).toHaveText(
+    'Nejdřív vysaje všechny vybrané místnosti, pak je vytře. Spouští se jako dva úklidy.',
+  );
+  await expect(page.getByTestId('robots-two-phase')).toHaveCount(0);
+  await page.getByTestId('robots-start').click();
+  await page.getByTestId('robots-confirm-send').click();
+  const notice = page.getByTestId('robots-two-phase');
+  await expect(notice).toContainText('Potom vytře');
+  const calls = () =>
+    page.evaluate(
+      () => (window as unknown as { __hbRobotCalls: Record<string, unknown>[] }).__hbRobotCalls,
+    );
+  const sent = await calls();
+  // Phase 1 only: vacuum mode, then the rooms; never the vendor sequence command.
+  expect(sent.map((call) => call.service_data as { option?: string; command?: string })).toEqual([
+    { option: 'vacuum' },
+    { command: 'app_segment_clean', params: [{ segments: [17], repeat: 1 }] },
+  ]);
+  await expect(page.getByText('Robot přepnutí režimu nepotvrzuje.')).toHaveCount(0);
+  const cancel = notice.getByRole('button', { name: 'Zrušit vytírání' });
+  expect((await cancel.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await cancel.click();
+  await expect(notice).toHaveCount(0);
+  expect((await calls()).at(-1)).toEqual({
+    type: 'homebrain/robots/two_phase/cancel',
+    slot: 3,
+    reason: 'user',
+  });
+});
+
+test('Vysát, potom vytřít dvěma úklidy: automatické zrušení s důvodem (#277)', async ({ page }) => {
+  await page.goto('/homebrain-roboti?dvefaze=zruseno');
+  await page.getByTestId('robots-floor-3').click();
+  await expect(page.getByTestId('robots-two-phase-cancelled')).toHaveText(
+    'Vytírání zrušeno – vysávání skončilo předčasně.',
+  );
+  await expect(page.getByTestId('robots-two-phase')).toHaveCount(0);
+});

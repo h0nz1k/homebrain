@@ -201,3 +201,17 @@ test('Vysát, potom vytřít: předvolba s nápovědou, sekvence těsně před s
   expect(sent.at(-1)!.service_data).toMatchObject({ command: 'app_segment_clean' });
   await expect(page.getByText('Robot přepnutí režimu nepotvrzuje.').first()).toBeVisible();
 });
+
+test('Vysát, potom vytřít dvěma úklidy: předvolba robota 3 s nápovědou (#277)', async ({
+  page,
+}) => {
+  await page.goto('/homebrain-roboti');
+  await page.getByTestId('robots-floor-3').click();
+  await page.getByTestId('robots-preset-add').click();
+  const editor = page.getByTestId('robots-preset-editor');
+  await editor.getByRole('radio', { name: 'Vysát, potom vytřít' }).click();
+  await expect(editor.getByTestId('robots-mode-help')).toHaveText(
+    'Nejdřív vysaje všechny vybrané místnosti, pak je vytře. Spouští se jako dva úklidy.',
+  );
+  await expect(editor.getByTestId('robots-deep-routes-hint')).toHaveCount(0);
+});

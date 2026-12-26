@@ -110,6 +110,8 @@ function setup(
   hold?: Promise<void>,
   scenario: RobotsScenario = 'default',
   session?: HomeBrainSession,
+  /** `homebrain/robots/history` answer (default: no history). */
+  history: () => unknown = () => ({ robots: {} }),
 ) {
   const demo = createRobotsDemo(Date.now(), scenario);
   const store = createEntityStore();
@@ -122,6 +124,7 @@ function setup(
       if (message.type === 'homebrain/robots/get') return demo.ws as T;
       if (message.type === 'homebrain/robots/presets/list') return { robots: {} } as T;
       // Cleaning history (read-only) and the „HomeBrain started it“ mark are not robot calls.
+      if (message.type === 'homebrain/robots/history') return history() as T;
       if (message.type.startsWith('homebrain/robots/history')) return { robots: {} } as T;
       if (message.type === 'homebrain/robots/schedules/list')
         return createSchedulesDemo().handlers['homebrain/robots/schedules/list']() as T;
@@ -143,11 +146,14 @@ function setup(
         sent.push(message as Record<string, unknown>);
         const sequential =
           (message as { settings?: { mode?: string } }).settings?.mode === 'vac_then_mop';
+        // Robot 3 of the demo gets „Vysát, potom vytřít“ as two runs (#277).
+        const twoPhase = sequential && (message as { slot?: number }).slot === 3;
         return {
           started: true,
           applied: ['start'],
           skipped: [],
-          unconfirmed: sequential ? ['sequence'] : [],
+          unconfirmed: sequential && !twoPhase ? ['sequence'] : [],
+          ...(twoPhase ? { two_phase: true } : {}),
         } as T;
       }
       sent.push(message as Record<string, unknown>);
@@ -224,6 +230,62 @@ it('Vysát, potom vytřít: jen u robota se schopností, s nápovědou a neutrá
   fireEvent.click(screen.getByTestId('robots-floor-2'));
   expect(screen.queryByRole('radio', { name: 'Vysát, potom vytřít' })).toBeNull();
   expect(screen.getByRole('radio', { name: 'Obojí' })).toBeTruthy();
+});
+
+it('Vysát, potom vytřít dvěma úklidy: nápověda, „Potom vytře“, zrušení a důvod (#277)', async () => {
+  let twoPhase: unknown = null;
+  const { sent } = setup('off', undefined, 'default', undefined, () => ({
+    robots: twoPhase
+      ? { '3': { last_cleaned: [], runs: [], active: null, two_phase: twoPhase } }
+      : {},
+  }));
+  fireEvent.click(await screen.findByTestId('robots-floor-3'));
+  fireEvent.click(await screen.findByTestId('robots-room-17'));
+  fireEvent.click(screen.getByRole('radio', { name: 'Vysát, potom vytřít' }));
+  expect(screen.getByTestId('robots-mode-help').textContent).toBe(
+    'Nejdřív vysaje všechny vybrané místnosti, pak je vytře. Spouští se jako dva úklidy.',
+  );
+  expect(screen.queryByTestId('robots-two-phase')).toBeNull();
+  fireEvent.click(screen.getByTestId('robots-start'));
+  twoPhase = { state: 'vacuum' };
+  await act(async () => {
+    fireEvent.click(screen.getByTestId('robots-confirm-send'));
+  });
+  expect(sent[0]).toMatchObject({ slot: 3, settings: { mode: 'vac_then_mop' } });
+  // Phase 1 runs: „Potom vytře“ with a cancel action (no „nepotvrzuje“: presets.test).
+  expect((await screen.findByTestId('robots-two-phase')).textContent).toContain('Potom vytře');
+  twoPhase = null;
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Zrušit vytírání' }));
+  });
+  expect(sent.at(-1)).toEqual({
+    type: 'homebrain/robots/two_phase/cancel',
+    slot: 3,
+    reason: 'user',
+  });
+  expect(screen.queryByTestId('robots-two-phase')).toBeNull();
+});
+
+it('Vysát, potom vytřít dvěma úklidy: automatické zrušení ukáže důvod jednou větou', async () => {
+  setup('off', undefined, 'default', undefined, () => ({
+    robots: {
+      '3': {
+        last_cleaned: [],
+        runs: [],
+        active: null,
+        two_phase: {
+          state: 'cancelled',
+          reason: 'started_elsewhere',
+          at: new Date().toISOString(),
+        },
+      },
+    },
+  }));
+  fireEvent.click(await screen.findByTestId('robots-floor-3'));
+  expect((await screen.findByTestId('robots-two-phase-cancelled')).textContent).toBe(
+    'Vytírání zrušeno – robot mezitím spustil jiný úklid.',
+  );
+  expect(screen.queryByTestId('robots-two-phase')).toBeNull();
 });
 
 it('resumes after a fixed error only through the confirmation sheet', async () => {

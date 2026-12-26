@@ -10,6 +10,8 @@ import { fetchHistory, subscribeHistory, type HistoryBySlot } from '../history.j
 export function useCleanHistory(
   connection: ModuleViewProps['connection'],
   busyKey: string,
+  /** Bump to reload on demand (after a start or a cancelled mop phase). */
+  bump = 0,
 ): HistoryBySlot | null {
   const [history, setHistory] = useState<HistoryBySlot | null>(null);
   const [pushes, setPushes] = useState(0);
@@ -34,6 +36,6 @@ export function useCleanHistory(
     return () => {
       cancelled = true;
     };
-  }, [connection, busyKey, pushes]);
+  }, [connection, busyKey, pushes, bump]);
   return history;
 }

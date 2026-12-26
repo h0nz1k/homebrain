@@ -210,6 +210,7 @@ _TABLE: Final[dict[str, tuple[str, str, frozenset[str]]]] = {
         "schedules/run_now",
         "defaults/set",
         "history/mark",
+        "two_phase/cancel",
     ),
     # Quiet hours and the notify service apply to every robot.
     **_rows("robots", "manage", _NOBODY, "robots/", "schedules/settings"),
