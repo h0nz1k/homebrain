@@ -4,6 +4,18 @@
 
 ## Nevydáno
 
+## 2026.12.0-rc.13 · 2026-12-26
+
+Robot v doku má nové Nastavení (hlasitost, Nerušit, dětský zámek, režim vyprazdňování, pípnutí) a stránka Káva má sjednocený vzhled s ostatními moduly. Režim „Vysát, potom vytřít“ v této verzi ještě není.
+
+### Nové
+
+- Roboti: Robot v doku má tlačítko Nastavení: hlasitost, Nerušit, dětský zámek, režim vyprazdňování a pípnutí pro nalezení. ([#286](https://github.com/h0nz1k/homebrain/pull/286), [#272](https://github.com/h0nz1k/homebrain/issues/272))
+
+### Vylepšené
+
+- Káva: Prázdné stavy, chybové hlášky a toast zprávy přesunuty do @homebrain/ui. ([#285](https://github.com/h0nz1k/homebrain/pull/285), [#283](https://github.com/h0nz1k/homebrain/issues/283))
+
 ## 2026.12.0-rc.12 · 2026-12-25
 
 Káva ukazuje stav kávovaru a chuť přímo na kartě v katalogu, Topení už nevydává čerpadlo rybárny za ohřev vody. Novinky pro robotické vysavače, které jsou na hlavní větvi, v této verzi nejsou.

@@ -2341,6 +2341,29 @@
           "issues": [275, 278]
         }
       ]
+    },
+    {
+      "version": "2026.12.0-rc.13",
+      "tag": "v2026.12.0-rc.13",
+      "date": "2026-12-26",
+      "prerelease": true,
+      "summary": "Robot v doku má nové Nastavení (hlasitost, Nerušit, dětský zámek, režim vyprazdňování, pípnutí) a stránka Káva má sjednocený vzhled s ostatními moduly. Režim „Vysát, potom vytřít“ v této verzi ještě není.",
+      "entries": [
+        {
+          "type": "improved",
+          "module": "coffee",
+          "text": "Prázdné stavy, chybové hlášky a toast zprávy přesunuty do @homebrain/ui.",
+          "pr": 285,
+          "issues": [283]
+        },
+        {
+          "type": "new",
+          "module": "robots",
+          "text": "Robot v doku má tlačítko Nastavení: hlasitost, Nerušit, dětský zámek, režim vyprazdňování a pípnutí pro nalezení.",
+          "pr": 286,
+          "issues": [272]
+        }
+      ]
     }
   ],
   "unreleased": { "entries": [] }
