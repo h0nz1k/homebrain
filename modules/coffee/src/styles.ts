@@ -114,8 +114,8 @@ export const coffeeStyles = `
 .cf-tag>span{font-weight:800}
 .cf-box{min-width:0;display:grid;align-content:start;gap:13px;padding:15px;background:var(--hb-s1);border:1px solid var(--hb-b1);border-radius:15px}
 .cf-empty{justify-items:center;text-align:center;padding:clamp(24px,6vw,66px) 16px}
-.cf-feedback{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:9px;padding:9px 13px;background:var(--hb-ok-s);border:1px solid var(--hb-b2);border-radius:12px}
-.cf-feedback[role=alert],.cf-error{padding:9px 12px;border:1px solid var(--hb-crit);background:var(--hb-crit-s);border-radius:9px}
+/* Form validation stays local; load/save errors use ErrorState and toast. */
+.cf-error{padding:9px 12px;border:1px solid var(--hb-crit);background:var(--hb-crit-s);border-radius:9px}
 /* Detail: the taste profile spans both columns on a tablet and sits beside the packages from 900 px. */
 .cf-detail-grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);grid-template-areas:"taste taste" "stock info";gap:14px;align-items:start}
 .cf-taste{grid-area:taste}
@@ -146,7 +146,6 @@ export const coffeeStyles = `
 }
 .cf-card-copy .cf-scale{justify-self:stretch;margin-block:3px 1px;padding-block:7px;border-block:1px solid color-mix(in srgb,var(--hb-t1) 8%,transparent)}
 .cf-scale[data-size=detail]{--cf-dot:9px;--cf-dot-gap:4px;column-gap:10px;row-gap:8px;font-size:14px;line-height:22px;max-width:380px}
-.cf-taste-empty{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .cf-detail-info,.cf-detail-stock{display:grid;gap:12px;min-width:0}
 .cf-page .cf-back{width:max-content;background:transparent}
 .cf-hero{grid-template-columns:minmax(90px,145px) minmax(0,1fr);align-items:center}

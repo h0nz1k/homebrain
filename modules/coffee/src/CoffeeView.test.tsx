@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createEntityStore } from '@homebrain/ha-client';
+import { Toaster, toast, toastStore } from '@homebrain/ui';
 import { afterEach, expect, it, vi } from 'vitest';
 import { setCoffeeApiFactory } from './api.js';
 import CoffeeView from './CoffeeView.js';
@@ -13,15 +14,25 @@ function setup(scenario?: string) {
   render(
     <div data-theme="light">
       <CoffeeView store={createEntityStore()} bindings={{}} />
+      <Toaster />
     </div>,
   );
   return api;
 }
 
+/** Toast titles sit next to a severity label, so assertions read the card text. */
+async function expectToast(text: string) {
+  await waitFor(() =>
+    expect(screen.getByTestId('hb-toast').textContent?.replace(/\s+/g, ' ')).toContain(text),
+  );
+}
+
 afterEach(() => {
   cleanup();
+  toastStore.reset();
   setCoffeeApiFactory(null);
   window.history.replaceState(null, '', '/');
+  vi.restoreAllMocks();
 });
 
 it.each([
@@ -107,8 +118,12 @@ it('adds a kind and two bags without dates, then fills a date from the card', as
     target: { value: '08/2026' },
   });
   fireEvent.click(within(dateSheet).getByRole('button', { name: 'Uložit' }));
-  expect(await screen.findByText('Datum uloženo.')).toBeTruthy();
-  fireEvent.click(within(screen.getByRole('list')).getByRole('button', { name: 'Ranní vzorek' }));
+  await expectToast('Datum uloženo.');
+  fireEvent.click(
+    within(document.querySelector('.cf-cards') as HTMLElement).getByRole('button', {
+      name: 'Ranní vzorek',
+    }),
+  );
   expect(await screen.findByText('08/2026')).toBeTruthy();
   expect(screen.getAllByRole('button', { name: 'Doplnit datum' })).toHaveLength(1);
 });
@@ -131,27 +146,28 @@ it('offers stock-in for an existing brand and name and writes once per action', 
     coffee_id: 'demo-coffee-1',
   });
   expect(write.mock.calls[0]?.[1]).toMatch(/^coffee-/);
-  expect(await screen.findByText('Přidána balení.')).toBeTruthy();
+  await expectToast('Přidána balení.');
 });
 
 it('opens and finishes a bag, undoes the finish and saves a shared half-star rating', async () => {
   setup();
   fireEvent.click(await screen.findByRole('button', { name: 'Jemný filtr' }));
   fireEvent.click(await screen.findByRole('button', { name: 'Otevřít balení' }));
-  expect(await screen.findByText('Otevřeno balení.')).toBeTruthy();
+  await expectToast('Otevřeno balení.');
   await waitFor(() =>
     expect(screen.getByRole('button', { name: 'Dopito' }).getAttribute('disabled')).toBeNull(),
   );
   fireEvent.click(screen.getByRole('button', { name: 'Dopito' }));
-  const result = await screen.findByText('Dopito.');
-  fireEvent.click(within(result).getByRole('button', { name: 'Vrátit zpět' }));
-  expect(await screen.findByText('Změna vrácena.')).toBeTruthy();
+  const result = await screen.findByTestId('hb-toast');
+  expect(result.textContent).toContain('Dopito.');
+  fireEvent.click(within(result).getByRole('button', { name: 'Vrátit' }));
+  await expectToast('Změna vrácena.');
   await waitFor(() => expect(screen.getByTestId('cf-rate-2').getAttribute('disabled')).toBeNull());
   fireEvent.click(screen.getByTestId('cf-rate-2'));
-  expect(await screen.findByText('Hodnocení uloženo: 2 z 5')).toBeTruthy();
+  await expectToast('Hodnocení uloženo: 2 z 5');
   await waitFor(() => expect(screen.getByTestId('cf-rate-2').getAttribute('disabled')).toBeNull());
   fireEvent.click(screen.getByTestId('cf-rate-2'));
-  expect(await screen.findByText('Hodnocení uloženo: 1,5 z 5')).toBeTruthy();
+  await expectToast('Hodnocení uloženo: 1,5 z 5');
   expect(screen.getAllByRole('img', { name: 'Hodnocení 1,5 z 5' }).length).toBeGreaterThan(0);
 });
 
@@ -173,7 +189,7 @@ it('saves stars on tap with only the rating and keeps the note draft', async () 
   const note = within(section).getByLabelText('Poznámka') as HTMLTextAreaElement;
   fireEvent.change(note, { target: { value: 'Rozepsaná poznámka' } });
   fireEvent.click(screen.getByTestId('cf-rate-2'));
-  expect(await screen.findByText('Hodnocení uloženo: 2 z 5')).toBeTruthy();
+  await expectToast('Hodnocení uloženo: 2 z 5');
   expect(write.mock.calls[0]?.[0]).toEqual({
     action: 'update',
     coffee_id: expect.any(String),
@@ -185,7 +201,7 @@ it('saves stars on tap with only the rating and keeps the note draft', async () 
     expect(screen.getByRole('button', { name: 'Smazat' }).getAttribute('disabled')).toBeNull(),
   );
   fireEvent.click(screen.getByRole('button', { name: 'Smazat' }));
-  expect(await screen.findByText('Hodnocení smazáno')).toBeTruthy();
+  await expectToast('Hodnocení smazáno');
   expect(write.mock.calls[1]?.[0]).toMatchObject({ changes: { rating: null } });
   expect(note.value).toBe('Rozepsaná poznámka');
 });
@@ -194,7 +210,7 @@ it('saves the note with its own button and only the note field', async () => {
   const { write } = await openDetail('Jemný filtr');
   fireEvent.change(screen.getByLabelText('Poznámka'), { target: { value: '  Jemná chuť.  ' } });
   fireEvent.click(screen.getByRole('button', { name: 'Uložit poznámku' }));
-  expect(await screen.findByText('Poznámka uložena')).toBeTruthy();
+  await expectToast('Poznámka uložena');
   expect(write.mock.calls[0]?.[0]).toEqual({
     action: 'update',
     coffee_id: expect.any(String),
@@ -208,7 +224,8 @@ it('shows a failed star save and returns to the stored value', async () => {
   const { write } = await openDetail('Jemný filtr');
   write.mockRejectedValueOnce(new Error('offline'));
   fireEvent.click(screen.getByTestId('cf-rate-1'));
-  expect((await screen.findAllByRole('alert')).length).toBeGreaterThan(0);
+  expect(await screen.findByTestId('hb-toast')).toBeTruthy();
+  expect(screen.getByTestId('hb-toast').getAttribute('data-kind')).toBe('error');
   await waitFor(() =>
     expect(screen.getByTestId('cf-rate-4').getAttribute('aria-pressed')).toBe('true'),
   );
@@ -224,7 +241,12 @@ it('keeps an existing 0 rating visible and erasable', async () => {
     return { ...result, coffees: result.coffees.map((c) => ({ ...c, rating: 0 })) };
   });
   cleanup();
-  render(<CoffeeView store={createEntityStore()} bindings={{}} />);
+  render(
+    <>
+      <CoffeeView store={createEntityStore()} bindings={{}} />
+      <Toaster />
+    </>,
+  );
   const opener = (await screen.findAllByRole('button', { name: 'Jemný filtr' })).find((b) =>
     b.matches('.cf-card-main'),
   )!;
@@ -257,7 +279,11 @@ it('read-only role sees the stars and note without any rating controls', async (
 
 it('shows a retryable backend error', async () => {
   setup('error');
-  expect(await screen.findByRole('alert')).toBeTruthy();
+  const alert = await screen.findByRole('alert');
+  expect(alert.className).toContain('hb-error-state');
+  expect(
+    screen.getByRole('heading', { name: 'Připojení ke katalogu není k dispozici' }),
+  ).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Zkusit znovu' })).toBeTruthy();
 });
 
@@ -317,7 +343,7 @@ it('names the edited bag and saves one date to every undated bag as separate wri
     target: { value: '08/2027' },
   });
   fireEvent.click(within(sheet).getByRole('button', { name: 'Uložit' }));
-  expect(await screen.findByText('Datum uloženo u 2 balení.')).toBeTruthy();
+  await expectToast('Datum uloženo u 2 balení.');
   expect(write.mock.calls.map(([input]) => input)).toEqual(
     ['demo-coffee-4-1', 'demo-coffee-4-2'].map((package_id) => ({
       action: 'update_package',
@@ -349,7 +375,7 @@ it('reports how many bags were saved after a partial failure and retries only th
   expect(
     await within(sheet).findByText('Datum je uložené u 1 balení. Zbývá 1, zkuste to znovu.'),
   ).toBeTruthy();
-  expect(within(sheet).getByText('Balení už v katalogu není.')).toBeTruthy();
+  await expectToast('Balení už v katalogu není.');
   expect(screen.getByRole('dialog')).toBe(sheet);
   expect(within(sheet).getByLabelText('Použít pro všechna balení bez data (1)')).toBeTruthy();
   await waitFor(() =>
@@ -606,4 +632,126 @@ it.each([false, true])('saves the proposed photo only if confirmed (%s)', async 
     expect(Boolean(coffees[0]?.image)).toBe(confirmed);
   });
   expect(write).toHaveBeenCalledTimes(1);
+});
+
+it('calls toast.success after a save without undo', async () => {
+  const success = vi.spyOn(toast, 'success');
+  setup('empty');
+  fireEvent.click(await screen.findByRole('button', { name: 'Přidat kávu' }));
+  fireEvent.change(within(await screen.findByRole('dialog')).getByLabelText('Název'), {
+    target: { value: 'Ranní vzorek' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Uložit kávu' }));
+  await waitFor(() => expect(success).toHaveBeenCalledWith('Přidána káva.', { id: 'cf-save' }));
+});
+
+it('calls toast.error when a save fails', async () => {
+  const error = vi.spyOn(toast, 'error');
+  const { write } = await openDetail('Jemný filtr');
+  write.mockRejectedValueOnce(new Error('offline'));
+  fireEvent.click(screen.getByTestId('cf-rate-1'));
+  await waitFor(() =>
+    expect(error).toHaveBeenCalledWith('Změnu se nepodařilo načíst nebo uložit. Zkuste to znovu.', {
+      id: 'cf-save',
+    }),
+  );
+});
+
+it('calls toast.undo when a reversible package action is saved', async () => {
+  const undo = vi.spyOn(toast, 'undo');
+  setup();
+  fireEvent.click(await screen.findByRole('button', { name: 'Jemný filtr' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Otevřít balení' }));
+  await waitFor(() => expect(undo).toHaveBeenCalledTimes(1));
+  expect(undo.mock.calls[0]?.[0]).toBe('Otevřeno balení.');
+  expect(undo.mock.calls[0]?.[2]).toEqual({ id: 'cf-save' });
+});
+
+it('retries the catalogue from ErrorState', async () => {
+  const api = createMockCoffeeApi('error');
+  const list = vi.spyOn(api, 'list');
+  setCoffeeApiFactory(() => api);
+  render(
+    <>
+      <CoffeeView store={createEntityStore()} bindings={{}} />
+      <Toaster />
+    </>,
+  );
+  fireEvent.click(await screen.findByRole('button', { name: 'Zkusit znovu' }));
+  await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
+});
+
+it('shows a compact ErrorState when the detail cannot be loaded', async () => {
+  const api = setup();
+  vi.spyOn(api, 'get').mockRejectedValueOnce(new Error('offline'));
+  fireEvent.click(
+    (await screen.findAllByRole('button', { name: 'Jemný filtr' })).find((button) =>
+      button.matches('.cf-card-main'),
+    )!,
+  );
+  const alert = await screen.findByRole('alert');
+  expect(alert.className).toContain('hb-error-state');
+  expect(alert.getAttribute('data-compact')).toBe('');
+});
+
+it('shows a skeleton while the catalogue is loading', async () => {
+  const api = createMockCoffeeApi();
+  let release: (value: Awaited<ReturnType<typeof api.list>>) => void = () => undefined;
+  vi.spyOn(api, 'list').mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        release = resolve;
+      }),
+  );
+  setCoffeeApiFactory(() => api);
+  render(
+    <>
+      <CoffeeView store={createEntityStore()} bindings={{}} />
+      <Toaster />
+    </>,
+  );
+  const status = screen.getByRole('status');
+  expect(status.className).toContain('hb-skeleton');
+  expect(status.querySelectorAll('.hb-skeleton-line')).toHaveLength(4);
+  release(await createMockCoffeeApi().list());
+  expect(await screen.findByRole('heading', { name: 'Káva' })).toBeTruthy();
+});
+
+it('shows EmptyState for missing packages, prices, events and taste values', async () => {
+  const api = createMockCoffeeApi();
+  const list = api.list.bind(api);
+  vi.spyOn(api, 'list').mockImplementation(async () => {
+    const result = await list();
+    return {
+      ...result,
+      coffees: result.coffees.map((coffee) =>
+        coffee.name === 'Malá ochutnávka' ? { ...coffee, packages: [] } : coffee,
+      ),
+    };
+  });
+  setCoffeeApiFactory(() => api);
+  render(
+    <>
+      <CoffeeView store={createEntityStore()} bindings={{}} />
+      <Toaster />
+    </>,
+  );
+  fireEvent.click(
+    (await screen.findAllByRole('button', { name: 'Malá ochutnávka' })).find((button) =>
+      button.matches('.cf-card-main'),
+    )!,
+  );
+  expect(
+    await screen.findByRole('heading', { name: 'Tato káva zatím nemá žádné balení.' }),
+  ).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: '‹ Zpět do katalogu' }));
+  fireEvent.click(
+    (await screen.findAllByRole('button', { name: 'Výběrové zrno' })).find((button) =>
+      button.matches('.cf-card-main'),
+    )!,
+  );
+  expect(await screen.findByRole('heading', { name: 'Zatím bez záznamu ceny.' })).toBeTruthy();
+  expect(screen.getByRole('heading', { name: 'Zatím bez zaznamenaných změn.' })).toBeTruthy();
+  expect(screen.getByRole('heading', { name: 'Hodnoty zatím nejsou uvedené.' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Doplnit profil' })).toBeTruthy();
 });
