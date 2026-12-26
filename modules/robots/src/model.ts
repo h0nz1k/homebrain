@@ -12,6 +12,7 @@ import { activeMap, type RobotMap, type Room } from './rooms.js';
 import { normRotation, type MapRotation } from './map/geometry.js';
 import {
   DOCK_ACTION_KEYS,
+  DUST_LABELS,
   fanChoices,
   modeFromOption,
   mopRouteChoices,
@@ -19,6 +20,7 @@ import {
   type CleanMode,
   type DockAction,
   type DockSwitchBindings,
+  type SettingsTargets,
 } from './commands.js';
 import { maxPassesForModel } from './passes.js';
 
@@ -48,6 +50,25 @@ export interface TankInfo {
   label: string;
   ok: boolean;
   text: string;
+}
+
+/**
+ * Robot settings sheet (#272): values of the robot's own settings entities. A value is null when
+ * the entity is unbound OR unavailable/unknown – the sheet then shows „Nedostupné“, never a
+ * guessed default. `*Entity` is null only when the binding is missing.
+ */
+export interface RobotSettings extends SettingsTargets {
+  /** Volume 0–100 (null = unavailable). */
+  volume: number | null;
+  dnd: boolean | null;
+  /** „HH:MM:SS“ (null = unavailable). */
+  dndStart: string | null;
+  dndEnd: string | null;
+  childLock: boolean | null;
+  /** Current dust collection option key (null = unavailable). */
+  dustCollection: string | null;
+  /** Offered options that have a Czech label (`DUST_LABELS`, without `unknown`). */
+  dustCollectionOptions: string[];
 }
 
 export interface RobotModel {
@@ -95,6 +116,8 @@ export interface RobotModel {
   updatedAt: string | null;
   /** When HA last refreshed the map image (`image.*` state is its timestamp). */
   mapUpdatedAt: string | null;
+  /** Settings sheet data – null when no settings entity is bound. */
+  settings: RobotSettings | null;
 }
 
 type Get = (entityId: string | undefined) => EntityStateLike | undefined;
@@ -159,6 +182,55 @@ function selectModel(
   const value = text(state);
   const list = choices(options, value);
   return list.length > 1 ? { entity, value, choices: list } : null;
+}
+
+function onOff(state: EntityStateLike | undefined): boolean | null {
+  const value = text(state);
+  return value === 'on' ? true : value === 'off' ? false : null;
+}
+
+/**
+ * Settings of one robot from its own bindings only; a stale binding of another vacuum
+ * (`robotN_vacuum` ≠ the robot) yields null, so the sheet cannot write to a foreign device.
+ */
+function buildSettings(
+  b: (suffix: string) => string | undefined,
+  vacuumId: string,
+  get: Get,
+): RobotSettings | null {
+  if (b('vacuum') !== vacuumId) return null;
+  const id = (suffix: string) => b(suffix) ?? null;
+  const targets: SettingsTargets = {
+    volumeEntity: id('volume'),
+    dndEntity: id('do_not_disturb'),
+    dndStartEntity: id('dnd_start'),
+    dndEndEntity: id('dnd_end'),
+    childLockEntity: id('child_lock'),
+    dustCollectionEntity: id('dust_collection'),
+  };
+  if (Object.values(targets).every((entity) => entity === null)) return null;
+  const volume = num(get(targets.volumeEntity ?? undefined));
+  const time = (entity: string | null) => {
+    const value = text(get(entity ?? undefined));
+    return value && /^\d{2}:\d{2}(:\d{2})?$/.test(value)
+      ? value.length === 5
+        ? `${value}:00`
+        : value
+      : null;
+  };
+  const dust = get(targets.dustCollectionEntity ?? undefined);
+  const dustValue = text(dust);
+  const dustOptions = Array.isArray(dust?.attributes.options) ? dust.attributes.options : [];
+  return {
+    ...targets,
+    volume: volume !== null && volume >= 0 && volume <= 100 ? Math.round(volume) : null,
+    dnd: onOff(get(targets.dndEntity ?? undefined)),
+    dndStart: time(targets.dndStartEntity),
+    dndEnd: time(targets.dndEndEntity),
+    childLock: onOff(get(targets.childLockEntity ?? undefined)),
+    dustCollection: dustValue && dustValue in DUST_LABELS ? dustValue : null,
+    dustCollectionOptions: Object.keys(DUST_LABELS).filter((key) => dustOptions.includes(key)),
+  };
 }
 
 /** Return the reason a manual action cannot run against the robot’s current dock state. */
@@ -287,6 +359,7 @@ export function buildRobot(
       const stamp = text(image);
       return stamp && Number.isFinite(Date.parse(stamp)) ? stamp : (image?.last_updated ?? null);
     })(),
+    settings: buildSettings(b, vacuumId, get),
   };
 }
 

@@ -330,7 +330,40 @@ export function addRobotsDemo({ hass, now, refresh }: DevHass) {
           refresh();
         }
       }
+      applySettingCall(call);
       robotCalls.push(message);
     },
   };
+  /** Settings sheet writes land on the synthetic entity; `?nastaveni=chyba` makes them fail. */
+  function applySettingCall(call: {
+    domain?: string;
+    service?: string;
+    service_data?: Record<string, unknown>;
+    target?: { entity_id?: string };
+  }) {
+    const entityId = call.target?.entity_id ?? '';
+    const isSetting = Object.entries(robotsDemo.bindings).some(
+      ([key, id]) => id === entityId && SETTING_KEY.test(key),
+    );
+    const locate = call.domain === 'vacuum' && call.service === 'locate';
+    if (!isSetting && !locate) return;
+    if (params.get('nastaveni') === 'chyba') throw new Error('Robot neodpovídá');
+    const state = hass.states[entityId];
+    if (!state || locate) return;
+    const data = call.service_data ?? {};
+    const next =
+      call.service === 'turn_on'
+        ? 'on'
+        : call.service === 'turn_off'
+          ? 'off'
+          : call.domain === 'number'
+            ? String(data.value)
+            : call.domain === 'time'
+              ? String(data.time)
+              : String(data.option);
+    hass.states[entityId] = { ...state, state: next, last_updated: new Date().toISOString() };
+    refresh();
+  }
 }
+const SETTING_KEY =
+  /^robot\d_(volume|do_not_disturb|dnd_start|dnd_end|child_lock|dust_collection)$/;

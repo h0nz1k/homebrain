@@ -1053,4 +1053,50 @@ export const robotsStyles = `
   .rb-history-source { grid-row: 1; grid-column: 2; }
   .rb-history-text { grid-column: 1 / -1; }
 }
+/* Settings sheet (#272): one row per setting, 44 px targets, values always from HA. */
+.rb-set { display: grid; min-width: 0; }
+.rb-set:focus { outline: none; }
+.rb-set > .rb-form-error { margin-bottom: 8px; }
+.rb-set-block { display: grid; gap: 10px; padding: 12px 0; min-width: 0; }
+.rb-set-block + .rb-set-block,
+.rb-set-times + .rb-set-block,
+.rb-set-block + .rb-set-times:not([data-attached]) {
+  border-top: 1px solid color-mix(in srgb, var(--hb-t1) 10%, transparent);
+}
+.rb-set-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; }
+.rb-set-label { display: grid; gap: 2px; min-width: 0; font-weight: 600; color: var(--hb-t1); }
+.rb-set-label .rb-micro { font-weight: 400; }
+.rb-set-row > .hb-btn { flex: none; min-height: 44px; color: var(--hb-t1); font-weight: 600; }
+/* Every row ends on the sheet's right padding: no inset switch, no close button past the edge. */
+.rb-set-row > .hb-switch { margin-right: 0; }
+.hb-sheet:has(.rb-set) .hb-sheet-close { margin-right: 0; }
+.rb-set-switch[data-unknown]::after { transform: translateX(10px); }
+/* The shared switch is 32 px tall: a transparent ring makes the touch target 44 px. */
+.rb-set-switch::before { content: ""; position: absolute; inset: -6px; }
+.rb-set-times { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 0 0 12px; }
+.rb-set-times:not([data-attached]) { padding-top: 12px; }
+.rb-set-time input {
+  min-height: 44px; background: var(--hb-s2);
+  border: 1px solid color-mix(in srgb, var(--hb-t1) 30%, transparent); box-shadow: none;
+}
+/* − / + are live controls: the accent tint marks them active, grey read as disabled in light mode. */
+.rb-set-block .hb-range-step:not(:disabled) {
+  background: color-mix(in srgb, var(--hb-ac) 12%, var(--hb-s1)); color: var(--hb-ac); opacity: 1;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--hb-ac) 40%, transparent);
+}
+.rb-set-block .hb-range-step:hover:not(:disabled) { background: color-mix(in srgb, var(--hb-ac) 20%, var(--hb-s1)); }
+.rb-set-block .hb-range-step svg { stroke-width: 2.4; }
+/* The number field keeps half a character of slack on its left; pull it in so „40 %“ is centred. */
+.rb-set-block .hb-range-value input { margin-left: -0.5ch; }
+/* „teď X %“ centred on its tick; only the last 10 % at each end shift it to stay inside. */
+.rb-set-block .hb-range-now span {
+  transform: translateX(calc(-100% * (clamp(0, var(--hb-now-f) * 5, 0.5) + clamp(0, (var(--hb-now-f) - 0.9) * 5, 0.5))));
+}
+.rb-set-seg { flex-direction: column; align-items: stretch; gap: 10px; }
+.rb-set-seg .hb-seg-label { width: auto; font-size: 16px; font-weight: 600; color: var(--hb-t1); }
+.rb-set-seg .hb-seg button { min-height: 44px; }
+.rb-set-seg .hb-seg button[aria-checked="true"] {
+  background: color-mix(in srgb, var(--hb-ac) 16%, var(--hb-s1));
+  border: 1px solid var(--hb-ac); color: var(--hb-t1); font-weight: 700;
+}
 `;

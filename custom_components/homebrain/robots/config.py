@@ -36,6 +36,13 @@ ROBOT_KEY_DOMAINS: Final[dict[str, str | tuple[str, ...]]] = {
     "mop_mode": "select",
     "selected_map": "select",
     "map_image": "image",
+    # Robot settings sheet (#272): read and written directly, only for the bound robot.
+    "volume": "number",
+    "do_not_disturb": "switch",
+    "dnd_start": "time",
+    "dnd_end": "time",
+    "child_lock": "switch",
+    "dust_collection": "select",
 }
 # Clockwise map rotation per robot (the vendor app rotation is not part of the map data).
 ROTATIONS: Final = (0, 90, 180, 270)

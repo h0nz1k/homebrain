@@ -119,3 +119,33 @@ export function DockActionIcon({ action }: { action: keyof typeof DOCK_ACTION_PA
     </svg>
   );
 }
+
+/** „Nastavení“ (settings sheet, #272): cog with six teeth. */
+export function GearIcon() {
+  return (
+    <svg viewBox={VB} className="rb-ico" aria-hidden="true" style={{ fill: 'none' }}>
+      <path
+        d="M10.3 3.5h3.4l.5 2.3 1.6.9 2.2-.8 1.7 2.9-1.8 1.6v1.8l1.8 1.6-1.7 2.9-2.2-.8-1.6.9-.5 2.3h-3.4l-.5-2.3-1.6-.9-2.2.8-1.7-2.9 1.8-1.6v-1.8L4.3 8.8 6 5.9l2.2.8 1.6-.9Z"
+        stroke="currentColor"
+        strokeWidth={SW}
+        strokeLinejoin="round"
+      />
+      <circle cx="12" cy="12" r="2.6" stroke="currentColor" strokeWidth={SW} />
+    </svg>
+  );
+}
+
+/** „Pípnout“ – the robot announces where it is (`vacuum.locate`). */
+export function SpeakerIcon() {
+  return (
+    <svg viewBox={VB} className="rb-ico" aria-hidden="true" style={{ fill: 'none' }}>
+      <path
+        d="M4.5 9.5h3l4.5-4v13l-4.5-4h-3Zm11-1a5 5 0 0 1 0 7m2.5-9.5a8.5 8.5 0 0 1 0 12"
+        stroke="currentColor"
+        strokeWidth={SW}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
