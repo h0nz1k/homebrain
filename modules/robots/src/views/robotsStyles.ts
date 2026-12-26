@@ -1079,12 +1079,15 @@ export const robotsStyles = `
   min-height: 44px; background: var(--hb-s2);
   border: 1px solid color-mix(in srgb, var(--hb-t1) 30%, transparent); box-shadow: none;
 }
-/* − / + are live controls: full ink and a ring, so they don't read as disabled. */
+/* − / + are live controls: the accent tint marks them active, grey read as disabled in light mode. */
 .rb-set-block .hb-range-step:not(:disabled) {
-  color: var(--hb-t1); opacity: 1;
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--hb-t1) 22%, transparent);
+  background: color-mix(in srgb, var(--hb-ac) 12%, var(--hb-s1)); color: var(--hb-ac); opacity: 1;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--hb-ac) 40%, transparent);
 }
+.rb-set-block .hb-range-step:hover:not(:disabled) { background: color-mix(in srgb, var(--hb-ac) 20%, var(--hb-s1)); }
 .rb-set-block .hb-range-step svg { stroke-width: 2.4; }
+/* The number field keeps half a character of slack on its left; pull it in so „40 %“ is centred. */
+.rb-set-block .hb-range-value input { margin-left: -0.5ch; }
 /* „teď X %“ centred on its tick; only the last 10 % at each end shift it to stay inside. */
 .rb-set-block .hb-range-now span {
   transform: translateX(calc(-100% * (clamp(0, var(--hb-now-f) * 5, 0.5) + clamp(0, (var(--hb-now-f) - 0.9) * 5, 0.5))));
@@ -1093,6 +1096,7 @@ export const robotsStyles = `
 .rb-set-seg .hb-seg-label { width: auto; font-size: 16px; font-weight: 600; color: var(--hb-t1); }
 .rb-set-seg .hb-seg button { min-height: 44px; }
 .rb-set-seg .hb-seg button[aria-checked="true"] {
-  border: 2px solid var(--hb-ac); color: var(--hb-ac); font-weight: 700;
+  background: color-mix(in srgb, var(--hb-ac) 16%, var(--hb-s1));
+  border: 1px solid var(--hb-ac); color: var(--hb-t1); font-weight: 700;
 }
 `;
