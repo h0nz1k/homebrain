@@ -9,16 +9,17 @@ native mode never come here.
 
 Storage (``.storage/homebrain.robot_two_phase``, versioned)::
 
-    {"robots": {"<slot>": {"pending": Pending | None, "cancelled": {reason, at} | None}}}
+    {"robots": {"<slot>": {"pending": Pending | None, "cancelled": {reason, at} | None,
+                            "last_sent_at": timestamp | None}}}
 
-Pending = ``{id, slot, rooms, settings (mop phase), source: manual|schedule, schedule_id,
-schedule_name, run_id, started_at, phase: vacuum|mop_starting, ended_at, idle_since, rested,
-running}``. It is saved BEFORE phase 1 is sent and removed again when that start fails.
+Pending retains the original robot, current map, rooms, mop settings, and manual or scheduled
+run identity. It is saved before phase 1 is sent. The acknowledged dispatch, observed activity
+and initial record let a later check match completion. An unacknowledged start cannot authorize mop.
 
 Phase 2 starts only when phase 1 is provably complete: the robot's newest clean record
 (:func:`.sequence.last_clean_record`) began with this run and reports completion, the robot is
-docked/idle with no run flag and no robot or dock error, and the battery is at least the
-scheduler's ``MIN_BATTERY`` (:func:`.schedules.readiness`; low battery = wait). A dock visit in
+docked/idle with a clear run flag and no robot or dock error, and the battery is at least the
+scheduler's ``MIN_BATTERY`` (low battery = wait). A dock visit in
 the middle of the run (mop wash, emptying, recharge) is not an end: the record stays open.
 A record that cannot prove completion means no mopping (``completion_unknown``).
 
@@ -41,25 +42,28 @@ from collections.abc import Callable, Mapping
 from datetime import datetime, timedelta
 from typing import Any, Final
 
-from homeassistant.core import HomeAssistant
+from homeassistant.const import EVENT_CALL_SERVICE, EVENT_STATE_CHANGED
+from homeassistant.core import Context, Event, HomeAssistant, callback
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from ..const import DOMAIN
 from .config import ROBOT_SLOTS
-from .history import RECORD_MATCH, history_entities, parse_time, run_flag
-from .presets import async_apply_and_start, clean_rooms, clean_settings
-from .schedules import readiness
-from .sequence import last_clean_record
+from .history import history_entities, parse_time
+from .presets import PresetError, async_apply_and_start, clean_rooms, clean_settings
+from .schedules import MIN_BATTERY, battery_level, readiness
+from .sequence import clean_then_mop_capability, last_clean_record, phase_status
 
 _LOGGER = logging.getLogger(__name__)
 
 STORAGE_KEY: Final = f"{DOMAIN}.robot_two_phase"
 STORAGE_VERSION: Final = 1
 TICK: Final = timedelta(seconds=30)
-# The robot's record of phase 1 begins after HomeBrain sent the start (small clock slack).
-RECORD_SLACK: Final = timedelta(minutes=2)
+# Device timestamps have one-second resolution. A much later start belongs to another run.
+START_WINDOW: Final = timedelta(minutes=1)
+# Device time is rounded to seconds and can be slightly ahead of Home Assistant.
+OBSERVATION_SLACK: Final = timedelta(seconds=2)
 # Robot idle without a finished record of this run this long → completion unknown.
 COMPLETION_WAIT: Final = timedelta(minutes=15)
 MOP_WINDOW: Final = timedelta(hours=4)
@@ -84,7 +88,8 @@ REASONS: Final = (
 )
 # Cancelled by the user's own action: no notification, no note in the panel.
 USER_REASONS: Final = frozenset({"user", "stop", "new_start"})
-NO_ERROR: Final = ("none", "ok", "", "unknown", "unavailable")
+NO_ERROR: Final = ("none", "ok")
+UNKNOWN: Final = (None, "unknown", "unavailable", "")
 
 CANCEL: Final = "cancel"
 START: Final = "start"
@@ -111,23 +116,38 @@ def _clean_pending(raw: Any, slot: int) -> dict[str, Any] | None:
     started = parse_time(raw.get("started_at"))
     if started is None or raw.get("phase") not in PHASES or raw.get("source") not in SOURCES:
         return None
+    vacuum, rooms, settings = raw.get("vacuum"), raw.get("rooms"), raw.get("settings")
+    if (
+        not isinstance(vacuum, str)
+        or not vacuum.startswith("vacuum.")
+        or rooms != clean_rooms(rooms)
+    ):
+        return None
+    if not isinstance(settings, Mapping) or dict(settings) != mop_settings(settings):
+        return None
     ended = parse_time(raw.get("ended_at"))
     idle = parse_time(raw.get("idle_since"))
+    sent = parse_time(raw.get("sent_at"))
     return {
         "id": str(raw.get("id") or uuid.uuid4().hex[:12])[:32],
         "slot": slot,
-        "rooms": clean_rooms(raw.get("rooms")),
-        "settings": mop_settings(raw.get("settings") or {}),
+        "vacuum": vacuum,
+        "map": raw.get("map"),
+        "rooms": rooms,
+        "settings": dict(settings),
         "source": raw["source"],
         "schedule_id": str(raw["schedule_id"])[:32] if raw.get("schedule_id") else None,
         "schedule_name": str(raw["schedule_name"])[:80] if raw.get("schedule_name") else None,
         "run_id": str(raw["run_id"])[:32] if raw.get("run_id") else None,
         "started_at": _iso(started),
+        "sent_at": _iso(sent) if sent else None,
+        "previous_record": raw.get("previous_record"),
+        "active_at": raw.get("active_at"),
+        "interrupted": raw.get("interrupted") if raw.get("interrupted") in REASONS else None,
         "phase": raw["phase"],
         "ended_at": _iso(ended) if ended else None,
         "idle_since": _iso(idle) if idle else None,
         "rested": raw.get("rested") is True,
-        "running": raw.get("running") is True,
     }
 
 
@@ -147,6 +167,7 @@ def normalize_data(data: Any) -> dict[str, Any]:
             robots[str(slot)] = {
                 "pending": _clean_pending(entry.get("pending"), slot),
                 "cancelled": _clean_cancelled(entry.get("cancelled")),
+                "last_sent_at": entry.get("last_sent_at"),
             }
     return {"robots": robots}
 
@@ -165,34 +186,56 @@ class _VersionedStore(Store[dict[str, Any]]):
 
 
 def decide(
-    pending: dict[str, Any], obs: Mapping[str, Any], now: datetime, quiet: bool
+    pending: dict[str, Any], obs: Mapping[str, Any], now: datetime, quiet: bool | None
 ) -> tuple[str, str | None]:
     """Next step of a waiting mop phase: ``(cancel, why)``, ``(wait, why)`` or ``(start, None)``.
 
-    ``obs``: ``running`` (bool | None), ``robot_error``, ``dock_error`` (bool), ``record``
+    ``obs``: ``running`` (bool | None), ``robot_error``, ``dock_error`` (bool | None), ``record``
     (:func:`.sequence.last_clean_record`) and ``ready`` (:func:`.schedules.readiness`). Updates
-    the bookkeeping fields of ``pending`` (``ended_at``, ``idle_since``, ``rested``, ``running``).
+    the completion and idle bookkeeping fields of ``pending``.
     """
     started = parse_time(pending["started_at"]) or now
+    sent = parse_time(pending.get("sent_at"))
     ended = parse_time(pending.get("ended_at"))
+    active = parse_time(pending.get("active_at"))
     running = obs.get("running")
-    if running is not None:
-        pending["running"] = running
+    if pending.get("interrupted"):
+        return CANCEL, pending["interrupted"]
     if obs.get("robot_error"):
         return CANCEL, "robot_error"
     if obs.get("dock_error"):
         return CANCEL, "dock_error"
+    if obs.get("paused"):
+        return CANCEL, "ended_early"
+    if sent is None:
+        return CANCEL, "completion_unknown"
+    if active is not None and pending.get("idle_since") and running:
+        return CANCEL, "started_elsewhere"
+    if active is None and running and sent <= now <= sent + START_WINDOW:
+        active = now
+        pending["active_at"] = _iso(active)
     record = obs.get("record")
-    if record is not None and record["begin"] >= started - RECORD_SLACK:
-        if record["begin"] > (ended if ended else started + RECORD_MATCH):
-            return CANCEL, "started_elsewhere"  # a newer run than this one
-        if ended is None and record["end"] is not None:
-            if record["complete"] is None:
+    matching = False
+    if record is not None and record["begin"] >= sent.replace(microsecond=0):
+        if (
+            record["begin"] > sent + START_WINDOW
+            or (active is not None and record["begin"] > active + OBSERVATION_SLACK)
+            or record.get("start_type") not in (None, 2)  # app, including the HA command
+            or record.get("clean_type") not in (None, 3 if pending.get("rooms") else 1)
+        ):
+            return CANCEL, "started_elsewhere"
+        if record["end"] is not None:
+            if active is None or record["end"] > now or record["complete"] is None:
                 return CANCEL, "completion_unknown"
             if not record["complete"]:
                 return CANCEL, "ended_early"
+            if _iso(record["begin"]) == pending.get("previous_record") or (
+                ended is not None and record["end"] != ended
+            ):
+                return CANCEL, "completion_unknown"
             ended = record["end"]
             pending["ended_at"] = _iso(ended)
+            matching = True
     if ended is None:
         if now - started > PHASE1_LIMIT:
             return CANCEL, "timeout"
@@ -211,13 +254,20 @@ def decide(
         return (CANCEL, "started_elsewhere") if pending.get("rested") else (WAIT, "busy")
     if running is False:
         pending["rested"] = True
-    if quiet and pending["source"] == "schedule":
-        return CANCEL, "quiet_hours"
+    if pending["source"] == "schedule" and quiet is not False:
+        return CANCEL, "quiet_hours" if quiet else "completion_unknown"
     ready = obs.get("ready")
     if ready == "robot_error":
         return CANCEL, "robot_error"
-    if ready or running is None:
-        return WAIT, ready or "unavailable"
+    if (
+        not matching
+        or running is None
+        or obs.get("robot_error") is None
+        or obs.get("dock_error") is None
+    ):
+        return CANCEL, "completion_unknown"
+    if ready:
+        return (WAIT, "battery") if ready == "battery" else (CANCEL, "completion_unknown")
     return START, None
 
 
@@ -230,12 +280,19 @@ class TwoPhaseRunner:
         self._store = _VersionedStore(hass, STORAGE_VERSION, STORAGE_KEY)
         self._data: dict[str, Any] | None = None
         self._lock = asyncio.Lock()
-        self._unsub: Callable[[], None] | None = None
+        self._load_lock = asyncio.Lock()
+        self._start_locks = {slot: asyncio.Lock() for slot in ROBOT_SLOTS}
+        self._preparing: set[str] = set()
+        self._unsubs: list[Callable[[], None]] = []
+        self._stopping = False
         self._dropped: list[dict[str, Any]] = []
 
     # lifecycle ----------------------------------------------------------------------------
     async def async_data(self) -> dict[str, Any]:
-        if self._data is None:
+        """Load exactly one shared view of the durable pending phases."""
+        async with self._load_lock:
+            if self._data is not None:
+                return self._data
             self._data = normalize_data(await self._store.async_load() or {})
             now = dt_util.utcnow()
             for robot in self._data["robots"].values():
@@ -245,7 +302,7 @@ class TwoPhaseRunner:
                     robot["pending"] = None
                     robot["cancelled"] = {"reason": "restart", "at": _iso(now)}
                     self._dropped.append(pending)
-        return self._data
+            return self._data
 
     async def async_start(self) -> None:
         await self.async_data()
@@ -254,16 +311,23 @@ class TwoPhaseRunner:
             for pending in self._dropped:
                 await self._ended(pending, "restart")
             self._dropped = []
-        if self._unsub is None:
-            self._unsub = async_track_time_interval(self.hass, self._async_on_tick, TICK)
+        self._stopping = False
+        if not self._unsubs:
+            self._unsubs = [
+                async_track_time_interval(self.hass, self._async_on_tick, TICK),
+                self.hass.bus.async_listen(EVENT_CALL_SERVICE, self._on_service),
+                self.hass.bus.async_listen(EVENT_STATE_CHANGED, self._on_state_changed),
+            ]
         await self.async_evaluate()
 
     async def async_stop(self) -> None:
-        if self._unsub is not None:
-            self._unsub()
-            self._unsub = None
-        if self._data is not None:
-            await self._store.async_save(self._data)
+        self._stopping = True
+        for unsub in self._unsubs:
+            unsub()
+        self._unsubs.clear()
+        async with self._lock:
+            if self._data is not None:
+                await self._save()
 
     async def _async_on_tick(self, now: datetime) -> None:
         await self.async_evaluate(now)
@@ -275,6 +339,17 @@ class TwoPhaseRunner:
         return data["robots"].setdefault(str(slot), {"pending": None, "cancelled": None})
 
     # API ----------------------------------------------------------------------------------
+    def start_lock(self, slot: int) -> asyncio.Lock:
+        """Serialize setting changes and dispatch from HomeBrain start requests on one robot."""
+        return self._start_locks[slot]
+
+    def recently_dispatched(self, slot: int) -> bool:
+        """A new phase-one record could be confused with the previous start in this window."""
+        if self._data is None:
+            return False
+        sent = parse_time(self._data["robots"].get(str(slot), {}).get("last_sent_at"))
+        return sent is not None and dt_util.utcnow() <= sent + START_WINDOW
+
     def pending(self, slot: int) -> dict[str, Any] | None:
         if self._data is None:
             return None
@@ -307,58 +382,110 @@ class TwoPhaseRunner:
         *,
         source: str = "manual",
         schedule: Mapping[str, Any] | None = None,
+        run_id: str | None = None,
     ) -> dict[str, Any]:
         """Phase 1 (vacuum) now; the mop phase is stored first and dropped if the start fails."""
         pending = {
             "id": uuid.uuid4().hex[:12],
             "slot": slot,
+            "vacuum": bindings[f"robot{slot}_vacuum"],
+            "map": self._selected_map(self._bindings(), slot),
             "rooms": list(rooms),
             "settings": mop_settings(settings),
             "source": source if source in SOURCES else "manual",
             "schedule_id": schedule.get("id") if schedule else None,
             "schedule_name": schedule.get("name") if schedule else None,
-            "run_id": None,
+            "run_id": run_id,
             "started_at": _iso(dt_util.utcnow()),
+            "sent_at": None,
+            "previous_record": None,
+            "active_at": None,
+            "interrupted": None,
             "phase": "vacuum",
             "ended_at": None,
             "idle_since": None,
             "rested": False,
-            "running": False,
         }
-        async with self._lock:
-            robot = self._robot(await self.async_data(), slot)
-            robot["pending"], robot["cancelled"] = pending, None
-            await self._save()
+        if pending["map"] in UNKNOWN[1:]:
+            raise PresetError("unavailable", "Current robot map is unknown")
+        if self._observe(bindings, slot)["running"] is not False:
+            raise PresetError("not_ready", "Robot is not idle")
+        sent_at: datetime | None = None
+        context = Context()
+
+        def before_start() -> None:
+            nonlocal sent_at
+            obs = self._observe(bindings, slot)
+            if (
+                self._stopping
+                or self.pending(slot) is not pending
+                or pending["interrupted"]
+                or not self._matches_robot(pending)
+                or obs["running"] is not False
+                or obs["robot_error"] is not False
+                or obs["dock_error"] is not False
+            ):
+                raise PresetError("not_ready", "Robot is not ready to vacuum")
+            record = obs["record"]
+            pending["previous_record"] = _iso(record["begin"]) if record else None
+            pending["context_id"] = context.id
+            sent_at = dt_util.utcnow()
+
+        self._preparing.add(pending["id"])
         try:
+            async with self._lock:
+                robot = self._robot(await self.async_data(), slot)
+                robot["pending"], robot["cancelled"] = pending, None
+                robot["last_sent_at"] = pending["started_at"]
+                await self._save()
             result = await async_apply_and_start(
-                self.hass, bindings, slot, vacuum_settings(settings), rooms
+                self.hass,
+                bindings,
+                slot,
+                vacuum_settings(settings),
+                rooms,
+                before_phase_start=before_start,
+                phase_context=context,
             )
+            if result.get("started") is not True or sent_at is None:
+                raise PresetError("not_ready", "Robot did not start vacuuming")
+            async with self._lock:
+                robot["last_sent_at"] = _iso(sent_at)
+                if self.pending(slot) is not pending or pending["interrupted"]:
+                    await self._save()
+                    raise PresetError("not_ready", "Vacuuming was interrupted at start")
+                pending["sent_at"] = _iso(sent_at)
+                if self._observe(bindings, slot)["running"] is True:
+                    pending["active_at"] = _iso(dt_util.utcnow())
+                await self._save()
         except BaseException:
             await self._drop(slot, pending["id"])
             raise
-        if result.get("started") is not True:
-            await self._drop(slot, pending["id"])
-            return result
+        finally:
+            self._preparing.discard(pending["id"])
         self._push(slot)
         return {**result, "two_phase": True}
 
-    async def async_link_run(self, slot: int, run_id: str) -> None:
-        """The scheduler's run log entry of this pending phase (one run for both phases)."""
-        async with self._lock:
-            if (pending := self.pending(slot)) is not None:
-                pending["run_id"] = run_id
-                await self._save()
-
     async def async_cancel(self, slot: int, reason: str) -> bool:
+        """Interrupt preparation immediately, then wait for durable cancellation."""
+        await self.async_data()
+        pending = self._interrupt(slot, reason)
+        if pending is None:
+            return False
+        await self._finish_interrupt(slot, pending)
+        return True
+
+    async def _finish_interrupt(self, slot: int, pending: dict[str, Any]) -> None:
         async with self._lock:
-            return await self._cancel(slot, reason, dt_util.utcnow())
+            if self.pending(slot) is pending:
+                await self._cancel(slot, pending["interrupted"], dt_util.utcnow())
 
     async def async_evaluate(self, now: datetime | None = None) -> None:
         async with self._lock:
             now = now or dt_util.utcnow()
             data = await self.async_data()
             for key, robot in list(data["robots"].items()):
-                if (pending := robot["pending"]) is None:
+                if (pending := robot["pending"]) is None or pending["id"] in self._preparing:
                     continue
                 slot = int(key)
                 try:
@@ -368,38 +495,146 @@ class TwoPhaseRunner:
                     await self._cancel(slot, "completion_unknown", now)
 
     # internals ----------------------------------------------------------------------------
-    def _observe(self, bindings: Mapping[str, str], slot: int, previous: bool) -> dict[str, Any]:
+    def _interrupt(self, slot: int, reason: str) -> dict[str, Any] | None:
+        pending = self.pending(slot)
+        if pending is None or pending.get("dispatched"):
+            return None
+        pending["interrupted"] = pending.get("interrupted") or reason
+        return pending
+
+    @callback
+    def _record_interruption(self, slot: int, pending: dict[str, Any], reason: str) -> None:
+        if not pending.get("interrupted") and self._interrupt(slot, reason) is not None:
+            self.hass.async_create_task(self._finish_interrupt(slot, pending))
+
+    @callback
+    def _on_service(self, event: Event) -> None:
+        if event.data["domain"] != "vacuum":
+            return
+        service, data = event.data["service"], event.data["service_data"]
+        if service in ("stop", "return_to_base", "pause"):
+            reason = "stop"
+        elif service in ("start", "clean_area", "clean_spot") or (
+            service == "send_command"
+            and data.get("command")
+            in ("app_start", "app_segment_clean", "app_zoned_clean", "app_spot")
+        ):
+            reason = "started_elsewhere"
+        else:
+            return
+        entities = data.get("entity_id")
+        if isinstance(entities, str):
+            entities = entities.split(",")
+        for slot in ROBOT_SLOTS:
+            if (
+                (pending := self.pending(slot)) is not None
+                and (not entities or pending["vacuum"] in entities or "all" in entities)
+                and event.context.id != pending.get("context_id")
+            ):
+                self._record_interruption(slot, pending, reason)
+
+    @callback
+    def _on_state_changed(self, event: Event) -> None:
+        entity = event.data["entity_id"]
+        new_state = event.data["new_state"]
+        if new_state is None:
+            return
+        value = new_state.state
+        bindings = self._bindings()
+        for slot in ROBOT_SLOTS:
+            if (pending := self.pending(slot)) is None or pending.get("dispatched"):
+                continue
+            if entity == pending["vacuum"]:
+                if value == "paused":
+                    self._record_interruption(slot, pending, "ended_early")
+                elif value == "error":
+                    self._record_interruption(slot, pending, "robot_error")
+                elif value == "cleaning" and (sent := parse_time(pending.get("sent_at"))):
+                    if pending.get("rested") or (
+                        pending.get("active_at") and pending.get("idle_since")
+                    ):
+                        self._record_interruption(slot, pending, "started_elsewhere")
+                    elif (
+                        not pending.get("active_at")
+                        and sent <= event.time_fired <= sent + START_WINDOW
+                    ):
+                        pending["active_at"] = _iso(event.time_fired)
+            elif value not in NO_ERROR and value not in UNKNOWN:
+                if entity == bindings.get(f"robot{slot}_error"):
+                    self._record_interruption(slot, pending, "robot_error")
+                elif entity == bindings.get(f"robot{slot}_dock_error"):
+                    self._record_interruption(slot, pending, "dock_error")
+
+    def _selected_map(self, bindings: Mapping[str, str], slot: int) -> str | None:
+        entity = bindings.get(f"robot{slot}_selected_map")
+        state = self.hass.states.get(entity) if entity else None
+        return state.state if state else "unknown" if entity else None
+
+    def _matches_robot(self, pending: Mapping[str, Any]) -> bool:
+        bindings, slot = self._bindings(), pending["slot"]
+        return (
+            bindings.get(f"robot{slot}_vacuum") == pending["vacuum"]
+            and self._selected_map(bindings, slot) == pending["map"]
+            and clean_then_mop_capability(self.hass, pending["vacuum"]) is False
+        )
+
+    def _observe(self, bindings: Mapping[str, str], slot: int) -> dict[str, Any]:
         vacuum = bindings.get(f"robot{slot}_vacuum")
         state = self.hass.states.get(vacuum) if vacuum else None
         roles = history_entities(self.hass, bindings, slot)
         in_cleaning = self.hass.states.get(roles["in_cleaning"]) if "in_cleaning" in roles else None
+        raw_run, raw_error, raw_dock_error, dock_type = phase_status(self.hass, vacuum)
 
-        def error(key: str) -> bool:
+        def error(key: str, raw: int | None) -> bool | None:
             entity = bindings.get(f"robot{slot}_{key}")
             value = self.hass.states.get(entity) if entity else None
-            return value is not None and value.state.strip().lower() not in NO_ERROR
+            if raw is not None and raw > 0:
+                return True
+            if raw is not None and raw < 0:
+                return None
+            if value is not None:
+                word = value.state.strip().lower()
+                return None if word in UNKNOWN else word not in NO_ERROR
+            return False if raw == 0 else None
+
+        running = None
+        if state is not None and state.state in ("cleaning", "paused", "returning"):
+            running = True
+        elif state is not None and state.state in ("idle", "docked"):
+            if raw_run in (1, 2, 3) or (in_cleaning is not None and in_cleaning.state == "on"):
+                running = True
+            elif raw_run == 0 or (
+                raw_run is None and in_cleaning is not None and in_cleaning.state == "off"
+            ):
+                running = False
+        ready = readiness(self.hass, bindings, slot)
+        level = battery_level(self.hass, bindings, slot)
+        if ready is None and (level is None or not MIN_BATTERY <= level <= 100):
+            ready = "unavailable"
 
         return {
-            "running": run_flag(
-                state.state if state else None,
-                in_cleaning.state if in_cleaning else None,
-                previous,  # returning: the run neither starts nor ends there
-            ),
-            "robot_error": (state is not None and state.state == "error") or error("error"),
-            "dock_error": error("dock_error"),
+            "running": running,
+            "paused": state is not None and state.state == "paused",
+            "robot_error": True
+            if state is not None and state.state == "error"
+            else error("error", raw_error),
+            "dock_error": False
+            if dock_type == 0 and not bindings.get(f"robot{slot}_dock_error")
+            else error("dock_error", raw_dock_error),
             "record": last_clean_record(self.hass, vacuum),
-            "ready": readiness(self.hass, bindings, slot),
+            "ready": ready,
         }
 
-    def _quiet(self, now: datetime) -> bool:
+    def _quiet(self, now: datetime) -> bool | None:
         scheduler = self.hass.data.get(DOMAIN, {}).get("robot_scheduler")
-        return bool(scheduler is not None and scheduler.quiet_now(now))
+        return scheduler.quiet_now(now) if scheduler is not None else None
 
     async def _evaluate(self, slot: int, pending: dict[str, Any], now: datetime) -> None:
         bindings = self._bindings()
         before = dict(pending)
-        obs = self._observe(bindings, slot, pending["running"])
-        action, reason = decide(pending, obs, now, self._quiet(now))
+        action, reason = (CANCEL, "completion_unknown")
+        if self._matches_robot(pending):
+            action, reason = decide(pending, self._observe(bindings, slot), now, self._quiet(now))
         if action == CANCEL:
             await self._cancel(slot, reason or "completion_unknown", now)
         elif action == START:
@@ -415,19 +650,46 @@ class TwoPhaseRunner:
         pending["phase"] = "mop_starting"
         await self._save()  # exactly once: persisted before the command
         started = False
-        try:
+        reason = None
+
+        def verify_start() -> None:
+            nonlocal reason
+            checked_at = max(now, dt_util.utcnow())
+            action, reason = (CANCEL, "completion_unknown")
+            if not self._stopping and self._matches_robot(pending):
+                action, reason = decide(
+                    pending, self._observe(bindings, slot), checked_at, self._quiet(checked_at)
+                )
+            if action != START:
+                raise PresetError("not_ready", "Robot is no longer ready to mop")
+
+        def before_start() -> None:
+            verify_start()
+            pending["dispatched"] = True
             if (history := self.hass.data.get(DOMAIN, {}).get("robot_history")) is not None:
                 history.mark(slot)
+
+        try:
+            verify_start()
             result = await async_apply_and_start(
-                self.hass, bindings, slot, pending["settings"], pending["rooms"]
+                self.hass,
+                bindings,
+                slot,
+                pending["settings"],
+                pending["rooms"],
+                before_phase_start=before_start,
             )
             started = result.get("started") is True
         except Exception as err:  # noqa: BLE001 - reported as a cancelled mop phase
             _LOGGER.warning("Roboti: mop phase of robot %s failed: %s", slot, err)
-        robot["pending"] = None
-        robot["cancelled"] = None if started else {"reason": "mop_start_failed", "at": _iso(now)}
+        if not started:
+            await self._cancel(
+                slot, pending.get("interrupted") or reason or "mop_start_failed", now
+            )
+            return
+        await self._ended(pending, None)
+        robot["pending"], robot["cancelled"] = None, None
         await self._save()
-        await self._ended(pending, None if started else "mop_start_failed")
         self._push(slot)
 
     async def _cancel(self, slot: int, reason: str, now: datetime) -> bool:

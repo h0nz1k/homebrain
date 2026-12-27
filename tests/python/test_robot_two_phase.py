@@ -4,6 +4,7 @@ Synthetic HA Roborock runtime only (fake V1 coordinator with device features, st
 newest clean record); no robot, no real entity ids.
 """
 
+import asyncio
 from datetime import timedelta
 from types import SimpleNamespace
 from typing import Any
@@ -20,6 +21,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 from custom_components.homebrain.const import DOMAIN
 from custom_components.homebrain.robots import presets as presets_mod
 from custom_components.homebrain.robots import two_phase as two_phase_mod
+from custom_components.homebrain.robots.schedules import RobotScheduler
 from custom_components.homebrain.robots.sequence import (
     NATIVE,
     SEQUENCE_COMMAND,
@@ -209,7 +211,9 @@ async def _start(hass, hass_ws_client, **payload):
 async def _phase1_done(hass, coordinator, *, minutes: int = 40):
     """Phase 1 ran and finished: complete record of this run, robot back and at rest."""
     pending = _runner(hass).pending(1)
-    begin = dt_util.parse_datetime(pending["started_at"]) + timedelta(seconds=20)
+    begin = dt_util.parse_datetime(pending.get("sent_at") or pending["started_at"]).replace(
+        microsecond=0
+    )
     _robot(hass, "cleaning", cleaning=True)
     await _runner(hass).async_evaluate()
     _record(coordinator, begin, begin + timedelta(minutes=minutes))
@@ -348,6 +352,237 @@ async def test_happy_path_vacuum_then_mop(hass: HomeAssistant, setup, hass_ws_cl
     assert _runner(hass).status(1) is None
 
 
+def _cleaning_calls(calls):
+    return [
+        call
+        for call in calls
+        if call.service == "start" or call.data.get("command") == "app_segment_clean"
+    ]
+
+
+@pytest.mark.parametrize(
+    "problem", ["old_record", "future_record", "foreign_record", "no_record_error", "replacement"]
+)
+async def test_unproven_record_never_mops(hass: HomeAssistant, setup, hass_ws_client, problem):
+    coordinator = _install(hass)
+    _states(hass)
+    calls = _mock_services(hass)
+    assert (await _start(hass, hass_ws_client))["success"]
+    runner = _runner(hass)
+    started = dt_util.parse_datetime(runner.pending(1)["started_at"])
+    _robot(hass, "cleaning", cleaning=True)
+    await runner.async_evaluate(started + timedelta(seconds=2))
+    _robot(hass, "docked")
+    if problem == "old_record":
+        _record(coordinator, started - timedelta(minutes=1), started - timedelta(seconds=1))
+    elif problem == "future_record":
+        _record(coordinator, started + timedelta(seconds=1), started + timedelta(hours=2))
+    elif problem == "foreign_record":
+        _record(coordinator, started + timedelta(minutes=5), started + timedelta(minutes=8))
+    elif problem == "replacement":
+        _record(coordinator, started + timedelta(seconds=45), started + timedelta(minutes=8))
+    else:
+        _record(
+            coordinator, started + timedelta(seconds=1), started + timedelta(minutes=8), error=None
+        )
+    calls.clear()
+    await runner.async_evaluate(started + timedelta(minutes=12))
+    assert not _cleaning_calls(calls)
+
+
+@pytest.mark.parametrize(
+    "missing",
+    [
+        "battery",
+        "nan_battery",
+        "unavailable_dock_error",
+        "run_flag",
+        "raw_active",
+        "mop_option",
+        "water_option",
+    ],
+)
+async def test_mop_requires_known_readiness_and_selected_settings(
+    hass: HomeAssistant, setup, hass_ws_client, missing
+):
+    coordinator = _install(hass)
+    _states(hass)
+    calls = _mock_services(hass)
+    assert (await _start(hass, hass_ws_client))["success"]
+    ended = await _phase1_done(hass, coordinator)
+    if missing == "battery":
+        _robot(hass, battery=None)
+    elif missing == "nan_battery":
+        _robot(hass, battery=float("nan"))
+    elif missing == "unavailable_dock_error":
+        hass.states.async_set("sensor.robot_b_dock_error", "unavailable")
+    elif missing == "run_flag":
+        hass.states.async_remove(IN_CLEANING)
+    elif missing == "raw_active":
+        hass.states.async_remove(IN_CLEANING)
+        coordinator.properties_api.status.in_cleaning = 3
+    elif missing == "mop_option":
+        hass.states.async_set("select.robot_b_mode", "vacuum", {"options": ["vacuum"]})
+    else:
+        hass.states.async_set("select.robot_b_water", "low", {"options": ["low"]})
+    calls.clear()
+    await _runner(hass).async_evaluate(ended + timedelta(minutes=1))
+    assert not _cleaning_calls(calls)
+
+
+@pytest.mark.parametrize("interruption", ["cancel", "error", "ha_stop", "quiet", "unknown_quiet"])
+async def test_mop_preparation_cannot_outlive_interruption(
+    hass: HomeAssistant, setup, hass_ws_client, interruption, monkeypatch
+):
+    coordinator = _install(hass)
+    _states(hass)
+    calls = _mock_services(hass)
+    if interruption in ("quiet", "unknown_quiet"):
+        scheduler, schedule, _notes = await _scheduled(hass)
+        assert (await scheduler.async_run_now(schedule["id"]))["started"]
+    else:
+        assert (await _start(hass, hass_ws_client))["success"]
+    ended = await _phase1_done(hass, coordinator)
+    applying, release = asyncio.Event(), asyncio.Event()
+
+    async def apply(call: ServiceCall) -> None:
+        applying.set()
+        await release.wait()
+        target = call.data["entity_id"]
+        if not isinstance(target, str):
+            target = target[0]
+        hass.states.async_set(target, call.data["option"], hass.states.get(target).attributes)
+
+    async def stop(_call: ServiceCall) -> None:
+        pass
+
+    hass.services.async_register("select", "select_option", apply)
+    hass.services.async_register("vacuum", "stop", stop)
+    calls.clear()
+    runner = _runner(hass)
+    evaluating = asyncio.create_task(runner.async_evaluate(ended + timedelta(minutes=1)))
+    await asyncio.wait_for(applying.wait(), timeout=2)
+    cancel = None
+    if interruption == "cancel":
+        cancel = asyncio.create_task(runner.async_cancel(1, "user"))
+        await asyncio.sleep(0)
+    elif interruption == "error":
+        hass.states.async_set("sensor.robot_b_error", "wheels_jammed")
+    elif interruption == "quiet":
+        monkeypatch.setattr(scheduler, "quiet_now", lambda _now: True)
+    elif interruption == "unknown_quiet":
+        monkeypatch.setitem(hass.data[DOMAIN], "robot_scheduler", None)
+    else:
+        await hass.services.async_call(
+            "vacuum", "stop", target={"entity_id": "vacuum.robot_b"}, blocking=True
+        )
+    release.set()
+    await asyncio.wait_for(evaluating, timeout=3)
+    if interruption == "unknown_quiet":
+        hass.data[DOMAIN]["robot_scheduler"] = scheduler
+    if cancel is not None:
+        await cancel
+    assert not _cleaning_calls(calls)
+
+
+async def test_two_windows_cannot_arm_a_second_phase_during_the_first_dispatch(
+    hass: HomeAssistant, setup, hass_ws_client
+):
+    _install(hass)
+    _states(hass)
+    _mock_services(hass)
+    entered, release = asyncio.Event(), asyncio.Event()
+    dispatches = []
+
+    async def dispatch(call: ServiceCall) -> None:
+        dispatches.append(call.data["params"][0]["segments"])
+        entered.set()
+        await release.wait()
+
+    hass.services.async_register("vacuum", "send_command", dispatch)
+    first = asyncio.create_task(_start(hass, hass_ws_client))
+    await asyncio.wait_for(entered.wait(), timeout=2)
+    second = asyncio.create_task(_start(hass, hass_ws_client, rooms=[2]))
+    try:
+        await asyncio.sleep(0.1)
+        assert dispatches == [[4, 2]]
+    finally:
+        release.set()
+        _first_result, second_result = await asyncio.gather(first, second)
+    assert dispatches == [[4, 2]]
+    assert not second_result["success"]
+    assert _runner(hass).pending(1) is None
+
+
+async def test_new_start_cancels_mop_before_waiting_for_rooms(
+    hass: HomeAssistant, setup, hass_ws_client
+):
+    coordinator = _install(hass)
+    _states(hass)
+    calls = _mock_services(hass)
+    assert (await _start(hass, hass_ws_client))["success"]
+    ended = await _phase1_done(hass, coordinator)
+    entered, release = asyncio.Event(), asyncio.Event()
+
+    async def known_rooms(_vacuum):
+        entered.set()
+        await release.wait()
+        return {2}
+
+    calls.clear()
+    starting = asyncio.create_task(
+        presets_mod.async_start_cleaning(
+            hass,
+            BINDINGS,
+            1,
+            presets_mod.PresetStore(hass),
+            rooms=[2],
+            settings={"mode": "vacuum"},
+            known_rooms=known_rooms,
+        )
+    )
+    await asyncio.wait_for(entered.wait(), timeout=2)
+    try:
+        await _runner(hass).async_evaluate(ended + timedelta(minutes=1))
+        assert not _cleaning_calls(calls)
+    finally:
+        release.set()
+        result = await starting
+    assert result["started"]
+
+
+async def test_selected_map_change_cancels_waiting_mop(hass: HomeAssistant, setup, hass_ws_client):
+    coordinator = _install(hass)
+    _states(hass)
+    map_entity = "select.robot_b_map"
+    runner = _runner(hass)
+    runner._bindings = lambda: {**BINDINGS, "robot1_selected_map": map_entity}
+    hass.states.async_set(map_entity, "map_a")
+    calls = _mock_services(hass)
+    assert (await _start(hass, hass_ws_client))["success"]
+    ended = await _phase1_done(hass, coordinator)
+    _robot(hass, battery=10)
+    await runner.async_evaluate(ended + timedelta(minutes=1))
+    hass.states.async_set(map_entity, "map_b")
+    _robot(hass)
+    calls.clear()
+    await runner.async_evaluate(ended + timedelta(minutes=2))
+    assert not _cleaning_calls(calls)
+
+
+def test_storage_drops_pending_without_original_cleaning_selection():
+    pending = {
+        "id": "synthetic",
+        "started_at": dt_util.utcnow().isoformat(),
+        "phase": "vacuum",
+        "source": "manual",
+        "vacuum": "vacuum.robot_b",
+        "settings": {"mode": "mop", "water": "high", "passes": 2},
+    }
+    data = two_phase_mod.normalize_data({"robots": {"1": {"pending": pending}}})
+    assert data["robots"]["1"]["pending"] is None
+
+
 async def test_status_in_history_payload_and_user_cancel(
     hass: HomeAssistant, setup, hass_ws_client
 ):
@@ -373,7 +608,9 @@ async def test_mid_run_dock_visit_does_not_mop(hass: HomeAssistant, setup, hass_
     assert (await _start(hass, hass_ws_client))["success"]
     calls.clear()
     pending = _runner(hass).pending(1)
-    begin = dt_util.parse_datetime(pending["started_at"]) + timedelta(seconds=10)
+    begin = dt_util.parse_datetime(pending.get("sent_at") or pending["started_at"]).replace(
+        microsecond=0
+    )
     _robot(hass, "cleaning", cleaning=True)
     _record(coordinator, begin, None)  # open record of this run
     now = dt_util.utcnow()
@@ -422,10 +659,14 @@ async def test_completion_unknown_does_not_mop(hass: HomeAssistant, setup, hass_
     calls = _mock_services(hass)
     assert (await _start(hass, hass_ws_client))["success"]
     pending = _runner(hass).pending(1)
-    begin = dt_util.parse_datetime(pending["started_at"])
-    _record(coordinator, begin, begin + timedelta(minutes=30), complete=None)
-    calls.clear()
+    begin = dt_util.parse_datetime(pending["sent_at"]).replace(microsecond=0)
+    _robot(hass, "cleaning", cleaning=True)
     await _runner(hass).async_evaluate()
+    ended = begin + timedelta(minutes=30)
+    _record(coordinator, begin, ended, complete=None)
+    _robot(hass, "docked")
+    calls.clear()
+    await _runner(hass).async_evaluate(ended + timedelta(seconds=1))
     assert calls == []
     status = _runner(hass).status(1)
     assert status["state"] == "cancelled"
@@ -455,10 +696,11 @@ async def test_no_record_at_all_does_not_mop(hass: HomeAssistant, setup, hass_ws
 def _pending(started, **extra) -> dict[str, Any]:
     return {
         "started_at": started.isoformat(),
+        "sent_at": started.isoformat(),
         "ended_at": None,
         "idle_since": None,
         "rested": False,
-        "running": False,
+        "active_at": started.isoformat(),
         "source": "manual",
         **extra,
     }
@@ -497,7 +739,7 @@ def _obs(**extra) -> dict[str, Any]:
         ({"ended": 10, "source": "schedule"}, {}, 30, True, ("cancel", "quiet_hours")),
         ({"ended": 10}, {"ready": "robot_error"}, 30, False, ("cancel", "robot_error")),
         ({"ended": 10}, {"ready": "battery"}, 30, False, ("wait", "battery")),
-        ({"ended": 10}, {"running": None}, 30, False, ("wait", "unavailable")),
+        ({"ended": 10}, {"running": None}, 30, False, ("cancel", "completion_unknown")),
         ({"ended": 10}, {"record": "ours"}, 30, False, ("start", None)),
     ],
 )
@@ -513,6 +755,8 @@ def test_decide(pending_extra, obs_extra, offset, quiet, expected):
         "ours": {"begin": started, "end": started + timedelta(minutes=10), "complete": True},
     }
     obs = _obs(**obs_extra)
+    if "ended_at" in extra and "record" not in obs_extra:
+        obs["record"] = records["ours"]
     if isinstance(obs["record"], str):
         obs["record"] = records[obs["record"]]
     assert decide(_pending(started, **extra), obs, started + timedelta(minutes=offset), quiet) == (
@@ -561,7 +805,10 @@ async def test_new_homebrain_start_cancels(hass: HomeAssistant, setup, hass_ws_c
     calls.clear()
     await _phase1_done_without_pending(hass, coordinator)
     assert calls == []
-    # A second two-phase start replaces the first pending phase.
+    # A new pair can start once its record cannot overlap the first start window.
+    _runner(hass)._data["robots"]["1"]["last_sent_at"] = (
+        dt_util.utcnow() - timedelta(minutes=2)
+    ).isoformat()
     assert (await _start(hass, hass_ws_client))["success"]
     assert _runner(hass).pending(1)["id"] != first
 
@@ -623,6 +870,24 @@ async def test_restart_before_phase2_resumes_under_the_rules(
     await fresh.async_evaluate(ended + timedelta(minutes=1))
     assert _trace(calls)[0] == ("mode", "mop")
     await fresh.async_stop()
+
+
+async def test_paused_robot_after_restart_cancels_pending_mop(
+    hass: HomeAssistant, setup, hass_ws_client
+):
+    _install(hass)
+    _states(hass)
+    calls = _mock_services(hass)
+    assert (await _start(hass, hass_ws_client))["success"]
+    await _runner(hass).async_stop()
+    _robot(hass, "paused", cleaning=True)
+    fresh = TwoPhaseRunner(hass, lambda: BINDINGS)
+    hass.data[DOMAIN]["robot_two_phase"] = fresh
+    await fresh.async_data()
+    calls.clear()
+    await fresh.async_evaluate()
+    assert not _cleaning_calls(calls)
+    assert fresh.status(1)["reason"] == "ended_early"
 
 
 async def test_restart_after_phase2_start_never_mops_twice(
@@ -717,6 +982,89 @@ async def test_schedule_counts_as_one_run(hass: HomeAssistant, setup):
     assert notes == []
 
 
+async def test_scheduled_mop_watch_survives_restart(hass: HomeAssistant, setup):
+    coordinator = _install(hass)
+    _states(hass)
+    calls = _mock_services(hass)
+    scheduler, schedule, _notes = await _scheduled(hass)
+    result = await scheduler.async_run_now(schedule["id"])
+    run_id = result["run"]["id"]
+    await scheduler.async_stop()
+    await _runner(hass).async_stop()
+    fresh_runner = TwoPhaseRunner(hass, lambda: BINDINGS)
+    fresh_scheduler = RobotScheduler(hass, lambda: BINDINGS, scheduler._options, scheduler._presets)
+    hass.data[DOMAIN].update(robot_scheduler=fresh_scheduler, robot_two_phase=fresh_runner)
+    await fresh_runner.async_data()
+    await fresh_scheduler.async_data()
+    ended = await _phase1_done(hass, coordinator)
+    calls.clear()
+    await fresh_runner.async_evaluate(ended + timedelta(minutes=1))
+    assert _cleaning_calls(calls)
+    assert 1 in fresh_scheduler.active_slots()
+    _robot(hass, "cleaning", cleaning=True)
+    await fresh_scheduler.async_tick(ended + timedelta(minutes=2))
+    _robot(hass, "docked", cleaning=True)
+    await fresh_scheduler.async_tick(ended + timedelta(minutes=3))
+    assert 1 in fresh_scheduler.active_slots()
+    _robot(hass, "docked")
+    await fresh_scheduler.async_tick(ended + timedelta(minutes=4))
+    run = next(run for run in (await fresh_scheduler.async_data())["runs"] if run["id"] == run_id)
+    assert run["result"] == "ok"
+
+
+async def test_restored_pending_phase_blocks_first_scheduler_tick(hass: HomeAssistant, setup):
+    _install(hass)
+    _states(hass)
+    calls = _mock_services(hass)
+    scheduler, schedule, _notes = await _scheduled(hass)
+    assert (await scheduler.async_run_now(schedule["id"]))["started"]
+    pending_id = _runner(hass).pending(1)["id"]
+    now = dt_util.now().replace(second=0, microsecond=0)
+    queued = await scheduler.async_save(
+        {
+            "name": "Další test",
+            "slot": 1,
+            "days": [now.weekday()],
+            "time": now.strftime("%H:%M"),
+            "rooms": [6],
+        }
+    )
+    data = await scheduler.async_data()
+    data["pending"].append(
+        {
+            "schedule_id": queued["id"],
+            "occurrence": now.isoformat(),
+            "next_try": now.isoformat(),
+            "attempts": 0,
+            "reason": None,
+        }
+    )
+    await scheduler._save()
+    calls.clear()
+    assert await hass.config_entries.async_reload(setup.entry_id)
+    await hass.async_block_till_done()
+    assert not _cleaning_calls(calls)
+    assert _runner(hass).pending(1)["id"] == pending_id
+
+
+async def test_schedule_never_reports_phase_one_start_if_robot_did_not_start(
+    hass: HomeAssistant, setup, monkeypatch
+):
+    _install(hass)
+    _states(hass)
+    calls = _mock_services(hass)
+    scheduler, schedule, _notes = await _scheduled(hass)
+
+    async def mismatch(*_args, **_kwargs):
+        return True
+
+    monkeypatch.setattr(presets_mod, "_settle_after_apply", mismatch)
+    result = await scheduler.async_run_now(schedule["id"])
+    assert result["started"] is False
+    assert result["run"]["result"] == "failed"
+    assert not _cleaning_calls(calls)
+
+
 async def test_scheduled_mop_never_in_quiet_hours(hass: HomeAssistant, setup):
     coordinator = _install(hass)
     _states(hass)
@@ -765,8 +1113,15 @@ def test_storage_drops_malformed_and_keeps_valid():
                         "started_at": started,
                         "phase": "vacuum",
                         "source": "manual",
-                        "rooms": [3, "x"],
-                        "settings": {"water": "high", "fan": "max"},
+                        "vacuum": "vacuum.robot_b",
+                        "rooms": [3],
+                        "settings": {
+                            "mode": "mop",
+                            "water": "high",
+                            "fan": None,
+                            "route": None,
+                            "passes": 1,
+                        },
                     },
                     "cancelled": {"reason": "nonsense", "at": started},
                 },

@@ -122,7 +122,7 @@ def last_clean_record(hass: HomeAssistant, vacuum: str | None) -> dict[str, Any]
     """``{begin, end, complete}`` of the robot's newest clean record, else ``None`` (unknown).
 
     ``end`` is ``None`` while the record is still open. ``complete`` is ``True`` only when the
-    record says so (``complete == 1``, no ``error``, finish reason absent or „finished“),
+    record says so (``complete == 1``, ``error == 0``, finish reason absent or „finished“),
     ``False`` when it reports an interrupted run and ``None`` when it does not say.
     """
     try:
@@ -136,24 +136,40 @@ def last_clean_record(hass: HomeAssistant, vacuum: str | None) -> dict[str, Any]
         begin = getattr(record, "begin_datetime", None)
         end = getattr(record, "end_datetime", None)
         flag = _raw_code(getattr(record, "complete", None))
-        error = getattr(record, "error", None)
+        error = _raw_code(getattr(record, "error", None))
         reason = getattr(record, "finish_reason", None)
+        start_type = _raw_code(getattr(record, "start_type", None))
+        clean_type = _raw_code(getattr(record, "clean_type", None))
     except Exception:  # noqa: BLE001 - see clean_then_mop_capability
         _LOGGER.debug("Roborock clean record unavailable", exc_info=True)
         return None
     if not isinstance(begin, datetime):
         return None
-    finished_reason = reason is None or str(getattr(reason, "name", "")).startswith("finished")
+    finished_reason = reason is None or _raw_code(reason) in (52, 54, 55, 56, 57)
     complete: bool | None
-    if flag is None:
+    if flag is None or (flag == 1 and error is None):
         complete = None
     else:
-        complete = flag == 1 and not error and finished_reason
+        complete = flag == 1 and error == 0 and finished_reason
     return {
         "begin": begin,
         "end": end if isinstance(end, datetime) and end > begin else None,
         "complete": complete,
+        "start_type": start_type,
+        "clean_type": clean_type,
     }
+
+
+def phase_status(hass: HomeAssistant, vacuum: str | None) -> tuple[Any, Any, Any, Any]:
+    """Raw V1 run, robot error, dock error and dock type when HA entities are absent."""
+    coordinator = _v1_coordinator(hass, vacuum)
+    status = getattr(getattr(coordinator, "properties_api", None), "status", None)
+    return (
+        _raw_code(getattr(status, "in_cleaning", None)),
+        _raw_code(getattr(status, "error_code", None)),
+        _raw_code(getattr(status, "dock_error_status", None)),
+        _raw_code(getattr(status, "dock_type", None)),
+    )
 
 
 def _raw_code(value: Any) -> int | None:

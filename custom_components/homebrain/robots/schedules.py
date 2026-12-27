@@ -58,6 +58,7 @@ from homeassistant.util import dt as dt_util
 
 from ..const import DOMAIN
 from .config import ROBOT_SLOTS, clean_text
+from .history import history_entities, run_flag
 from .presets import (
     PresetError,
     PresetStore,
@@ -498,8 +499,9 @@ class RobotScheduler:
         attempts: int,
         manual: bool = False,
     ) -> bool:
+        run_id = uuid.uuid4().hex[:12]
         try:
-            result = await async_start_cleaning(
+            await async_start_cleaning(
                 self.hass,
                 self._bindings(),
                 schedule["slot"],
@@ -510,6 +512,7 @@ class RobotScheduler:
                 known_rooms=self._known_rooms,
                 source="schedule",
                 schedule=schedule,
+                run_id=run_id,
             )
         except Exception as err:  # noqa: BLE001 - any failure is logged + notified
             code = err.code if isinstance(err, PresetError) else "failed"
@@ -520,15 +523,15 @@ class RobotScheduler:
                 f"Plán „{schedule['name']}“ se nepodařilo spustit ({code}).",
             )
             return False
-        run = self._log(data, schedule, "started", None, now, attempts=attempts, manual=manual)
+        self._log(
+            data, schedule, "started", None, now, attempts=attempts, manual=manual, run_id=run_id
+        )
         self._active[schedule["slot"]] = {
-            "run_id": run["id"],
+            "run_id": run_id,
             "schedule": dict(schedule),
             "started": now,
             "seen_cleaning": False,
         }
-        if result.get("two_phase") and (runner := self._runner()) is not None:
-            await runner.async_link_run(schedule["slot"], run["id"])
         return True
 
     async def _give_up(
@@ -565,6 +568,21 @@ class RobotScheduler:
                     f"Robot při plánu „{run['schedule']['name']}“ hlásí chybu"
                     + (f": {detail}." if detail else "."),
                 )
+            elif run.get("watching_mop"):
+                roles = history_entities(self.hass, bindings, slot)
+                sensor = (
+                    self.hass.states.get(roles["in_cleaning"]) if "in_cleaning" in roles else None
+                )
+                mop_running = run_flag(
+                    current, sensor.state if sensor else None, run["seen_cleaning"]
+                )
+                run["seen_cleaning"] |= current == "cleaning"
+                if current in READY_STATES and mop_running is False and run["seen_cleaning"]:
+                    self._update_run(data, run["run_id"], "ok", None)
+                elif now - run["started"] > RUN_WATCH_LIMIT:
+                    self._update_run(data, run["run_id"], "failed", "mop_completion_unknown")
+                else:
+                    continue
             elif current in ("cleaning", "returning"):
                 run["seen_cleaning"] = True
                 if now - run["started"] <= RUN_WATCH_LIMIT:
@@ -590,10 +608,10 @@ class RobotScheduler:
         runner = self._runner()
         return runner is not None and runner.pending(slot) is not None
 
-    def quiet_now(self, now: datetime) -> bool:
-        """Quiet hours right now (the two-phase runner never mops a scheduled run in them)."""
+    def quiet_now(self, now: datetime) -> bool | None:
+        """Whether quiet hours apply right now, or unknown until schedule storage is loaded."""
         if self._data is None:
-            return False
+            return None
         return self._quiet(self._data, dt_util.as_local(now).time())
 
     async def async_two_phase_ended(
@@ -607,14 +625,23 @@ class RobotScheduler:
         slot, run_id = pending["slot"], pending.get("run_id")
         active = self._active.get(slot)
         mine = active is not None and active["run_id"] == run_id
+        data = await self.async_data()
+        run = next((r for r in data["runs"] if run_id and r["id"] == run_id), None)
         if reason is None:
             if mine and active is not None:
-                active["started"], active["seen_cleaning"] = now, False  # watch phase 2
+                active.update(started=now, seen_cleaning=False, watching_mop=True)
+            elif active is None and run is not None and run["result"] == "started":
+                # The runner retained the plan across restart; reconstruct the phase-2 watch.
+                self._active[slot] = {
+                    "run_id": run_id,
+                    "schedule": {"id": run["schedule_id"], "name": run["name"]},
+                    "started": now,
+                    "seen_cleaning": False,
+                    "watching_mop": True,
+                }
             return
         if mine:
             del self._active[slot]
-        data = await self.async_data()
-        run = next((r for r in data["runs"] if run_id and r["id"] == run_id), None)
         if run is not None and run["result"] == "error":
             return  # the robot error was already logged and notified
         if run is not None:
@@ -640,9 +667,10 @@ class RobotScheduler:
         *,
         attempts: int = 0,
         manual: bool = False,
+        run_id: str | None = None,
     ) -> dict[str, Any]:
         run = {
-            "id": uuid.uuid4().hex[:12],
+            "id": run_id or uuid.uuid4().hex[:12],
             "schedule_id": schedule["id"],
             "name": schedule["name"],
             "slot": schedule["slot"],

@@ -339,6 +339,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         hass.data[DOMAIN]["robot_two_phase"] = two_phase
 
         async def _start(_hass: HomeAssistant) -> None:
+            await (
+                two_phase.async_data()
+            )  # restored pending phases must block the first scheduler tick
             await manager.async_start()
             await two_phase.async_start()
 
