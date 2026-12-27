@@ -377,8 +377,11 @@ function RobotPanel({
     if (!connection || cancellingMop) return;
     setCancellingMop(true);
     try {
-      await cancelTwoPhase(connection, robot.slot, 'user');
-      notify.success('Vytírání zrušeno.');
+      if (await cancelTwoPhase(connection, robot.slot, 'user')) {
+        notify.success('Vytírání zrušeno.');
+      } else {
+        notify.error('Vytírání se nepodařilo zrušit.');
+      }
     } catch {
       notify.error('Vytírání se nepodařilo zrušit.');
     } finally {
@@ -813,13 +816,13 @@ function RobotPanel({
       } else {
         const plan = confirm.plan;
         const sendPlan = async () => {
-          await runPlan(connection, plan, [robot.vacuum]);
-          if (action === 'start' || action === 'resume') void markCommand(connection, robot.slot);
-          // Back to the dock from HomeBrain = no mopping afterwards (#277).
-          if (action === 'home' && mopPending)
-            void cancelTwoPhase(connection, robot.slot, 'stop')
+          if (action === 'home' && (robot.vacThenMop === 'two_phase' || mopPending)) {
+            await cancelTwoPhase(connection, robot.slot, 'stop')
               .catch(() => undefined)
               .finally(onHistoryChanged);
+          }
+          await runPlan(connection, plan, [robot.vacuum]);
+          if (action === 'start' || action === 'resume') void markCommand(connection, robot.slot);
         };
         await sendPlan();
         notify.success('Příkaz odeslán. Čekám na skutečný stav z Home Assistantu.');
@@ -1127,7 +1130,7 @@ function RobotPanel({
                   {!readOnly && (
                     <Button
                       data-testid="robots-two-phase-cancel"
-                      disabled={!canAct || cancellingMop}
+                      disabled={!connection || cancellingMop}
                       loading={cancellingMop}
                       onClick={() => void cancelMop()}
                     >

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import {
   createEntityStore,
   type ConnectionLike,
@@ -9,7 +9,7 @@ import {
 import { createRobotsDemo, type RobotsScenario } from '../demo.js';
 import { createSchedulesDemo } from '../schedules.js';
 import { demoVectorMap } from '../map/demo.js';
-import { Toaster } from '@homebrain/ui';
+import { toast, Toaster } from '@homebrain/ui';
 import RobotsView from './RobotsView.js';
 
 afterEach(cleanup);
@@ -112,6 +112,7 @@ function setup(
   session?: HomeBrainSession,
   /** `homebrain/robots/history` answer (default: no history). */
   history: () => unknown = () => ({ robots: {} }),
+  cancel: () => boolean | Promise<boolean> = () => true,
 ) {
   const demo = createRobotsDemo(Date.now(), scenario);
   const store = createEntityStore();
@@ -157,6 +158,8 @@ function setup(
         } as T;
       }
       sent.push(message as Record<string, unknown>);
+      if (message.type === 'homebrain/robots/two_phase/cancel')
+        return { cancelled: await cancel() } as T;
       if (hold && message.type === 'call_service') await hold;
       return undefined as T;
     },
@@ -264,6 +267,66 @@ it('Vysát, potom vytřít dvěma úklidy: nápověda, „Potom vytře“, zruš
     reason: 'user',
   });
   expect(screen.queryByTestId('robots-two-phase')).toBeNull();
+});
+
+it.each(['available', 'unavailable'])(
+  'nepotvrzené zrušení vytírání nepředstírá úspěch při stavu %s',
+  async (availability) => {
+    const errorToast = vi.spyOn(toast, 'error');
+    const { sent, store, demo } = setup(
+      'off',
+      undefined,
+      'default',
+      undefined,
+      () => ({
+        robots: {
+          '3': { last_cleaned: [], runs: [], active: null, two_phase: { state: 'waiting' } },
+        },
+      }),
+      () => false,
+    );
+    fireEvent.click(await screen.findByTestId('robots-floor-3'));
+    const button = await screen.findByTestId<HTMLButtonElement>('robots-two-phase-cancel');
+    const id = demo.bindings.robot3_vacuum!;
+    if (availability === 'unavailable') {
+      act(() =>
+        store.update({ ...demo.states, [id]: { ...demo.states[id]!, state: availability } }),
+      );
+    }
+    expect(button.disabled).toBe(false);
+    await act(async () => fireEvent.click(button));
+    expect(sent.at(-1)).toMatchObject({ type: 'homebrain/robots/two_phase/cancel', slot: 3 });
+    expect(errorToast).toHaveBeenCalledWith('Vytírání se nepodařilo zrušit.');
+    errorToast.mockRestore();
+  },
+);
+
+it('návrat do doku chrání i okno bez načteného čekajícího vytírání', async () => {
+  let release: (cancelled: boolean) => void = () => {};
+  const hold = new Promise<boolean>((resolve) => (release = resolve));
+  const { sent, store, demo } = setup(
+    'off',
+    undefined,
+    'default',
+    undefined,
+    undefined,
+    () => hold,
+  );
+  fireEvent.click(await screen.findByTestId('robots-floor-3'));
+  const id = demo.bindings.robot3_vacuum!;
+  const status = demo.bindings.robot3_status!;
+  act(() =>
+    store.update({
+      ...demo.states,
+      [id]: { ...demo.states[id]!, state: 'cleaning' },
+      [status]: { ...demo.states[status]!, state: 'cleaning' },
+    }),
+  );
+  fireEvent.click(await screen.findByTestId('robots-home'));
+  await act(async () => fireEvent.click(screen.getByTestId('robots-confirm-send')));
+  expect(sent).toEqual([{ type: 'homebrain/robots/two_phase/cancel', slot: 3, reason: 'stop' }]);
+  await act(async () => release(false));
+  expect(sent.at(-1)).toMatchObject({ type: 'call_service', service: 'return_to_base' });
 });
 
 it('Vysát, potom vytřít dvěma úklidy: automatické zrušení ukáže důvod jednou větou', async () => {
