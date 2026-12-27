@@ -19,6 +19,7 @@ from .matching import LEVEL_RANK, counts_in_totals, fold
 
 OLD_PRICE_DAYS: Final = 30
 OFFER_LOOKAHEAD_DAYS: Final = 7
+OFFERS_PER_SHOP: Final = 5
 SUGGEST_MIN_TIMES: Final = 3
 SUGGEST_DUE_FACTOR: Final = 0.8
 SUGGEST_MAX_MEDIAN: Final = 60
@@ -72,13 +73,13 @@ def paid_unit_price(
     return paid if paid > 0 else None
 
 
-def purchase_days(rows: Iterable[tuple[date, float]]) -> list[date]:
+def purchase_days(rows: Iterable[tuple[Any, float]]) -> list[Any]:
     """Distinct purchase days; a return (negative qty) is subtracted from the latest purchase.
 
     Two receipts on one day are one purchase. A day whose net quantity drops to zero or below
-    is not a purchase.
+    is not a purchase. Days are anything sortable by date (``date`` or ISO ``YYYY-MM-DD``).
     """
-    per_day: dict[date, float] = {}
+    per_day: dict[Any, float] = {}
     for day, qty in rows:
         per_day[day] = per_day.get(day, 0.0) + qty
     kept: list[list[Any]] = []
@@ -135,7 +136,8 @@ def item_prices(
     """Last paid price, valid / upcoming promo offers and e-shop prices of one list item.
 
     ``matched_lines``: the last paid line per (product, shop) with its ``match`` level.
-    Only the best match level present is used, so a ``maybe`` never hides a ``sure``.
+    Only the best match level present is used, so a ``maybe`` never hides a ``sure``. Offers:
+    ``maybe`` ones only when nothing better matched, at most 5 per shop (cheapest first).
     """
     lines = list(matched_lines)
     last = None
@@ -145,16 +147,28 @@ def item_prices(
             (line for line in lines if LEVEL_RANK.get(line["match"], 0) == best),
             key=lambda line: (line["at"], line["shop"]),
         )
-    promo: list[dict[str, Any]] = []
-    eshop: list[dict[str, Any]] = []
-    for offer, level in matched_offers:
-        if (state := offer_state(offer, today)) is None:
-            continue
-        view = {**offer, "match": level, "from": state == "from"}
-        (eshop if offer["kind"] == "regular" else promo).append(view)
-    promo.sort(key=lambda o: (o["shop"], o["from"], o["price_h"]))
-    eshop.sort(key=lambda o: (o["shop"], o["price_h"]))
+    views = [
+        {**offer, "match": level, "from": state == "from"}
+        for offer, level in matched_offers
+        if (state := offer_state(offer, today)) is not None
+    ]
+    if any(counts_in_totals(v["match"]) for v in views):
+        views = [v for v in views if counts_in_totals(v["match"])]
+    views.sort(key=lambda o: (o["shop"], o["from"], o["price_h"]))
+    promo = _per_shop([v for v in views if v["kind"] != "regular"])
+    eshop = _per_shop([v for v in views if v["kind"] == "regular"])
     return {"last_paid": last, "offers": promo, "eshop": eshop}
+
+
+def _per_shop(views: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """At most ``OFFERS_PER_SHOP`` offers per shop (``views`` sorted by shop and price)."""
+    seen: dict[str, int] = {}
+    kept = []
+    for view in views:
+        if (count := seen.get(view["shop"], 0)) < OFFERS_PER_SHOP:
+            kept.append(view)
+            seen[view["shop"]] = count + 1
+    return kept
 
 
 def shop_price(

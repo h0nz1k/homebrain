@@ -222,10 +222,18 @@ def test_item_prices_valid_upcoming_eshop_and_never_expired():
     result = rules.item_prices(lines, offers, TODAY)
     assert result["last_paid"]["shop"] == "lidl"  # a newer maybe never hides a sure
     shops = [(o["shop"], o["price_h"], o["from"]) for o in result["offers"]]
-    assert shops == [("albert", 1990, False), ("albert", 2290, False), ("lidl", 2190, True)]
+    assert shops == [("albert", 1990, False), ("albert", 2290, False)]  # maybe dropped
     assert result["offers"][0]["needs_card"] and result["offers"][0]["max_qty"] == 2
-    assert result["offers"][2]["match"] == "maybe"
     assert [o["shop"] for o in result["eshop"]] == ["rohlik"]
+    # Without a better match the maybe offer is shown, labelled and marked ``from``.
+    only_maybe = rules.item_prices([], [offers[1]], TODAY)["offers"]
+    assert [(o["shop"], o["from"], o["match"]) for o in only_maybe] == [("lidl", True, "maybe")]
+
+
+def test_item_offers_capped_per_shop():
+    many = [(_offer("albert", 1000 + n, TODAY, TODAY), "sure") for n in range(8)]
+    offers = rules.item_prices([], many, TODAY)["offers"]
+    assert [o["price_h"] for o in offers] == [1000, 1001, 1002, 1003, 1004]
 
 
 def test_item_prices_without_anything():

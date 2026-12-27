@@ -55,10 +55,11 @@ def fold(text: str | None) -> str:
 class Token:
     text: str
     abbr: bool
+    stem: str
 
-    @property
-    def stem(self) -> str:
-        return _VOWEL_END.sub("", self.text) if len(self.text) >= 5 else self.text
+
+def _token(text: str, abbr: bool) -> Token:
+    return Token(text, abbr, _VOWEL_END.sub("", text) if len(text) >= 5 else text)
 
 
 @dataclass(frozen=True, slots=True)
@@ -88,18 +89,20 @@ def analyse(text: str) -> Analysed:
         after_number = False
         if len(word) < 2 or word in _STOP or unit:
             continue
-        tokens.append(Token(word, bool(dot)))
+        tokens.append(_token(word, bool(dot)))
     return Analysed(tuple(tokens), markers, frozenset(percents))
 
 
 def tokens_match(a: Token, b: Token) -> bool:
     """Equal, abbreviation prefix (``ml.`` ~ ``mleko``), truncation (≥ 4 chars) or same stem."""
-    if a.text == b.text:
+    at, bt = a.text, b.text
+    if at == bt or a.stem == b.stem:
         return True
-    short, long_ = (a, b) if len(a.text) <= len(b.text) else (b, a)
-    if long_.text.startswith(short.text) and (short.abbr or len(short.text) >= 4):
-        return True
-    return a.stem == b.stem
+    if at[:2] != bt[:2]:
+        return False
+    if len(at) <= len(bt):
+        return bt.startswith(at) and (a.abbr or len(at) >= 4)
+    return at.startswith(bt) and (b.abbr or len(bt) >= 4)
 
 
 def index_keys(analysed: Analysed) -> set[str]:
@@ -107,6 +110,7 @@ def index_keys(analysed: Analysed) -> set[str]:
     return {t.text[:2] for t in analysed.tokens}
 
 
+@lru_cache(maxsize=262144)
 def match_analysed(a: Analysed, b: Analysed) -> str | None:
     if a.markers != b.markers:
         return None
@@ -114,13 +118,18 @@ def match_analysed(a: Analysed, b: Analysed) -> str | None:
         return None
     if not a.tokens or not b.tokens:
         return None
-    hit_a = [t for t in a.tokens if any(tokens_match(t, u) for u in b.tokens)]
-    if not hit_a:
+    hit_b: set[int] = set()
+    all_a = True
+    for t in a.tokens:
+        hit = False
+        for i, u in enumerate(b.tokens):
+            if tokens_match(t, u):
+                hit = True
+                hit_b.add(i)
+        all_a = all_a and hit
+    if not hit_b:
         return None
-    hit_b = [u for u in b.tokens if any(tokens_match(t, u) for t in a.tokens)]
-    if len(hit_a) == len(a.tokens) and len(hit_b) == len(b.tokens):
-        return SURE
-    return MAYBE
+    return SURE if all_a and len(hit_b) == len(b.tokens) else MAYBE
 
 
 def match_level(a: str, b: str) -> str | None:
