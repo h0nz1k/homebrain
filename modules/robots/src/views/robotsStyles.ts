@@ -143,6 +143,7 @@ export const robotsStyles = `
 .rb-progress em { position: absolute; top: 12px; left: 0; font-style: normal; font-size: 13px; color: var(--hb-t2); }
 .rb-hero-foot { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; margin-top: 18px; }
 .rb-hero-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.rb-zone-block { flex-basis: 100%; color: var(--hb-t2); font-size: 13px; }
 
 .rb-battery { display: flex; align-items: center; gap: 10px; }
 .rb-battery svg { width: 44px; height: 22px; }
@@ -425,6 +426,61 @@ export const robotsStyles = `
 .rb-tank[data-rb-tank='dirty_water'] .rb-tank-fill { fill: #9a8f80; }
 .rb-tank[data-rb-tank='cleaning_fluid'] .rb-tank-fill { fill: #a78bfa; }
 [data-rb-ok='false'] .rb-tank-fill { fill: var(--hb-warn); }
+
+/* Zone selection sheet (portaled within the active theme). */
+.hb-sheet:has(.rb-zone) { width: min(720px, 100%); }
+.rb-zone {
+  --rb-fill: color-mix(in srgb, var(--hb-t1) 6%, var(--hb-s1));
+  display: grid; gap: 12px; min-width: 0; outline: none;
+}
+.rb-zone p { margin: 0; }
+.rb-zone-stage {
+  padding: 26px; border: 1px solid var(--hb-b1); border-radius: var(--hb-radius-lg);
+  background: var(--hb-s2);
+}
+.rb-zone-map {
+  position: relative; margin: auto;
+  width: min(100%, calc(52dvh * var(--rb-zone-ratio)), calc(470px * var(--rb-zone-ratio)));
+  aspect-ratio: var(--rb-zone-ratio);
+}
+.rb-zone-base, .rb-zone-overlay { position: absolute; inset: 0; }
+.rb-zone-map .rb-zone-base * { pointer-events: none; }
+.rb-zone-map .rv { min-width: 100%; height: 100%; }
+.rb-zone-overlay {
+  width: 100%; height: 100%; overflow: visible;
+  touch-action: none; user-select: none; cursor: crosshair;
+}
+.rb-zone-overlay[data-selected] { cursor: default; }
+.rb-zone-overlay[data-locked] { pointer-events: none; }
+.rb-zone-selection {
+  fill: color-mix(in srgb, var(--hb-ac) 30%, transparent);
+  stroke: var(--hb-ac); stroke-width: 2px; vector-effect: non-scaling-stroke;
+}
+.rb-zone-overlay[data-selected] .rb-zone-selection { cursor: move; }
+.rb-zone-knob {
+  fill: var(--hb-s1); stroke: var(--hb-ac); stroke-width: 2px;
+  vector-effect: non-scaling-stroke; pointer-events: none;
+}
+.rb-zone-handle { fill: transparent; cursor: nwse-resize; }
+.rb-zone-handle[data-diagonal='nesw'] { cursor: nesw-resize; }
+.rb-zone-overlay [data-invalid] .rb-zone-selection,
+.rb-zone-overlay [data-invalid] .rb-zone-knob { stroke: var(--hb-warn); }
+.rb-zone-map-status { padding: 24px 0; text-align: center; }
+.rb-zone-feedback:empty, .rb-zone-actions:empty { display: none; }
+.rb-zone-size { color: var(--hb-t1); font-weight: 650; font-variant-numeric: tabular-nums; }
+.rb-zone-warning { color: var(--hb-t1); }
+.rb-zone-error {
+  color: var(--hb-crit); background: color-mix(in srgb, var(--hb-crit) 9%, var(--hb-s1));
+  border-radius: var(--hb-radius-md); padding: 10px 12px;
+}
+.rb-zone-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+@media (min-width: 600px) {
+  .rb-zone-actions .hb-btn { min-height: 48px; }
+}
+@media (max-width: 480px) {
+  .rb-zone-actions .hb-btn { flex: 1 1 100%; }
+  .rb-zone-stage { padding: 28px; }
+}
 
 /* Confirm sheet + toast */
 .rb-scrim {

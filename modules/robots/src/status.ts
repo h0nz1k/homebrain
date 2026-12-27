@@ -68,6 +68,7 @@ const S: Record<string, [string, RobotTone]> = {
 const VACUUM: Record<string, string> = {
   cleaning: 'cleaning',
   docked: 'charging_complete',
+  charging: 'charging',
   returning: 'returning_home',
   paused: 'paused',
   idle: 'idle',

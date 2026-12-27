@@ -115,6 +115,7 @@ function setup(
   const store = createEntityStore();
   store.update(demo.states);
   const sent: Record<string, unknown>[] = [];
+  const mapRequests: number[] = [];
   const connection: ConnectionLike = {
     async sendMessagePromise<T>(message: { type: string }) {
       if (message.type === 'frontend/get_user_data') return { value: null } as T;
@@ -127,6 +128,7 @@ function setup(
         return createSchedulesDemo().handlers['homebrain/robots/schedules/list']() as T;
       if (message.type === 'homebrain/robots/map') {
         const slot = (message as { slot?: number }).slot ?? 0;
+        mapRequests.push(slot);
         if (vector === 'off') return { available: false, reason: 'unsupported_ha' } as T;
         const result = demoVectorMap(slot, 0);
         if (vector === 'broken' && result.available) {
@@ -156,7 +158,7 @@ function setup(
     },
   };
   const view = render(
-    <>
+    <div data-theme="dark">
       <RobotsView
         store={store}
         bindings={demo.bindings}
@@ -164,10 +166,49 @@ function setup(
         session={session}
       />
       <Toaster />
-    </>,
+    </div>,
   );
-  return { sent, store, demo, unmount: view.unmount };
+  return { sent, store, demo, mapRequests, unmount: view.unmount };
 }
+
+it.each([
+  ['cleaning', 'Robot právě uklízí.'],
+  ['returning', 'Robot se vrací do doku.'],
+  ['paused', 'Úklid je pozastavený.'],
+  ['unavailable', 'Robot je nedostupný.'],
+])('blokuje úklid zóny podle čerstvého stavu vacuum (%s)', async (state, reason) => {
+  const { sent, store, demo, mapRequests } = setup('demo', undefined, 'zoneClean');
+  await screen.findByTestId('robots-vector-map');
+  const open = screen.getByTestId('zone-clean-btn') as HTMLButtonElement;
+  expect(open.disabled).toBe(false);
+  fireEvent.click(open);
+  const svg = screen.getByTestId('zone-draw') as unknown as SVGSVGElement;
+  Object.assign(svg, {
+    setPointerCapture() {},
+    getScreenCTM: () => ({ inverse: () => ({ a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 }) }),
+  });
+  for (const [type, position] of [
+    ['pointerdown', 1000],
+    ['pointerup', 2500],
+  ] as const) {
+    const event = new MouseEvent(type, { bubbles: true, clientX: position, clientY: position });
+    Object.defineProperty(event, 'pointerId', { value: 1 });
+    fireEvent(svg, event);
+  }
+  const confirm = screen.getByTestId('zone-confirm') as HTMLButtonElement;
+  expect(confirm.disabled).toBe(false);
+  expect(mapRequests).toEqual([1]);
+
+  const id = demo.bindings.robot1_vacuum!;
+  await act(async () => {
+    store.update({ ...demo.states, [id]: { ...demo.states[id]!, state } });
+    // Click before React paints the disabled button and while the status sensor still says docked.
+    confirm.click();
+  });
+  expect(sent.filter((call) => call.type === 'call_service')).toEqual([]);
+  expect(confirm.disabled).toBe(true);
+  expect(screen.getByTestId('robots-zone-clean').textContent).toContain(reason);
+});
 
 it('switches floors and shows the Czech fix for a robot error', async () => {
   setup();
