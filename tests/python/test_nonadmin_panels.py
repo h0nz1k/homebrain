@@ -86,6 +86,17 @@ MATRIX: dict[str, tuple[dict, set[str]]] = {
     ),
     "homebrain/family/shopping/add": ({"summary": "Mléko"}, MAPPED),
     "homebrain/family/shopping/update": ({"uid": "u1", "done": True}, MAPPED),
+    # Nákupy (#288): private purchase history for owner + adult; import/delete admin-only.
+    "homebrain/shopping/overview": ({}, {"admin", "adult"}),
+    "homebrain/shopping/history": ({}, {"admin", "adult"}),
+    "homebrain/shopping/product": ({"product_id": 1}, {"admin", "adult"}),
+    "homebrain/shopping/recipe": ({"recipe_id": "0" * 32, "servings": 2}, {"admin", "adult"}),
+    "homebrain/shopping/match": (
+        {"action": "rename", "product_id": 1, "name": "Test"},
+        {"admin", "adult"},
+    ),
+    "homebrain/shopping/import": ({"receipts": []}, ADMIN),
+    "homebrain/shopping/receipt/delete": ({"receipt_id": "lidl:0"}, ADMIN),
     # Settings, bindings and role mapping stay admin-only.
     "homebrain/family/settings/get": ({}, ADMIN),
     "homebrain/family/settings/set": ({}, ADMIN),

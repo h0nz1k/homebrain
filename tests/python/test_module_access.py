@@ -199,9 +199,17 @@ COFFEE_COMMANDS = {
 }
 
 
+# Nákupy (#288): purchase history, prices and suggestions are for adults only.
+SHOPPING_ADULT_COMMANDS = {
+    f"homebrain/shopping/{command}"
+    for command in ("overview", "history", "product", "recipe", "match")
+}
+
+
 @pytest.mark.parametrize("role", ["adult", "child", "kiosk", "guest"])
 def test_role_defaults_equal_the_old_allowlist(role):
-    expected = old_role_ws_commands(role) | (COFFEE_COMMANDS if role == "adult" else set())
+    adult_only = COFFEE_COMMANDS | SHOPPING_ADULT_COMMANDS
+    expected = old_role_ws_commands(role) | (adult_only if role == "adult" else set())
     assert role_ws_commands(role) == expected
 
 

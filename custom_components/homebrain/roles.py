@@ -245,6 +245,10 @@ _TABLE: Final[dict[str, tuple[str, str, frozenset[str]]]] = {
         "swap/dismiss",
     ),
     **_rows("family", "admin", _NOBODY, "family/", "settings/get", "settings/set"),
+    # Nákupy (#288): receipts are private, owner + adult only; import and delete for HA admin.
+    **_rows("family", "read", _A, "shopping/", "overview", "history", "product", "recipe"),
+    **_rows("family", "write", _A, "shopping/", "match"),
+    **_rows("family", "admin", _NOBODY, "shopping/", "import", "receipt/delete"),
     # Recepty: read + cook; recipe edits, URL import and settings stay admin-only.
     **_rows(
         "recipes", "read", _MAPPED, "recipes/", "list", "get", "tags", "config", "timers/subscribe"
