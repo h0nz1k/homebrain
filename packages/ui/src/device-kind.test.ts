@@ -105,7 +105,8 @@ describe('applianceKind — alias table', () => {
     ['Wine Cellar', 'wine-cooler'],
     ['wine', 'wine-cooler'],
     ['wine-fridge', null],
-    ['coffee_maker', null],
+    ['coffee_maker', 'coffee-maker'],
+    ['COFFEE-MACHINE', 'coffee-maker'],
     ['dish', null],
     ['', null],
     [null, null],
@@ -126,7 +127,7 @@ describe('deviceKind — appliance role', () => {
     expect(deviceKind({ role: 'appliance', appliance: 'washer' })).toBe('washer');
   });
   it('unknown or missing appliance → generic', () => {
-    expect(deviceKind({ role: 'appliance', appliance: 'coffee_maker' })).toBe('generic');
+    expect(deviceKind({ role: 'appliance', appliance: 'coffee_maker' })).toBe('coffee-maker');
     expect(deviceKind({ role: 'appliance' })).toBe('generic');
   });
   it('appliance key is ignored for other roles', () =>

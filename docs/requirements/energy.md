@@ -87,6 +87,7 @@ Pevné volitelné sloty: `heat_pump` (tepelné čerpadlo, třífázový elektrom
 | `energy_appliance_<slot>_energy` | sensor | kWh, `total_increasing` | celkové počítadlo (statistiky recorderu) |
 | `energy_appliance_<slot>_switch` | switch | on/off | volitelné, **jen pro čtení** – HomeBrain spínače nikdy neovládá |
 
+- **Ikona kávovaru:** slot `coffee_maker` používá sdílený `DeviceIcon` druhu `coffee-maker` stejně jako stránka Káva.
 - **Bez vazby** (ani výkon, ani energie) je spotřebič v kartě skrytý – žádné nuly.
 - **Dnes kWh:** WS `recorder/statistic_during_period` s `fixed_period` od místní půlnoci do teď, `types: ['change']`. HA spojuje dlouhodobé (hodinové) a krátkodobé (5min) statistiky, takže hodnota je nejvýš ~5 min stará a přežije reset počítadla (výměna elektroměru, restart zásuvky). Rozdíl „stav teď − stav o půlnoci“ v panelu jsme odmítli: při resetu počítadla dává záporná/nesmyslná čísla a vyžaduje historii stavu. Selhání dotazu = `–`, ne 0.
 - **Podíl na spotřebě domu:** dnes kWh spotřebiče / `energy_house_energy_today` × 100 (bez vazby domu se podíl neukazuje).

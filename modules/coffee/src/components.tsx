@@ -1,6 +1,15 @@
 import { useId, useRef, useState, type FormEvent } from 'react';
 import { LabelViewer, preparePhoto } from '@homebrain/catalogue-media';
-import { EVENT_LABELS, errorText, type CoffeeEvent, type DetailData, type Write } from './api.js';
+import {
+  EmptyState,
+  Icon,
+  Rating,
+  RatingInput,
+  formatRating,
+  toast,
+  type IconName,
+} from '@homebrain/ui';
+import { EVENT_LABELS, errorText, type CoffeeEvent, type DetailData } from './api.js';
 import {
   EXPIRY,
   FORMS,
@@ -34,50 +43,6 @@ export function ExpiryTag({ status, text = EXPIRY[status] }: { status: Expiry; t
   return (
     <span className="cf-tag" data-expiry={status}>
       <span aria-hidden="true">{STATUS_ICONS[status]}</span> {text}
-    </span>
-  );
-}
-
-const STAR = 'M12 2.6l2.9 6 6.5.9-4.7 4.6 1.1 6.5-5.8-3.1-5.8 3.1 1.1-6.5-4.7-4.6 6.5-.9z';
-
-/**
- * Show the shared rating as stars and an accessible numeric value. Each star is an outline with
- * its filled share clipped by a nested viewport, so a half star is half filled at any zoom or font.
- */
-export function Rating({ value }: { value: number | null }) {
-  if (value === null) return <span className="cf-muted">Bez hodnocení</span>;
-  return (
-    <span className="cf-rating" aria-label={`Hodnocení ${number(value)} z 5`}>
-      <span className="cf-stars" aria-hidden="true">
-        {Array.from({ length: 5 }, (_, index) => {
-          const share = Math.min(1, Math.max(0, value - index));
-          return (
-            <svg key={index} className="cf-star" viewBox="0 0 24 24" data-share={share}>
-              <path d={STAR} />
-              {share > 0 && (
-                <svg width={24 * share} height="24" viewBox={`0 0 ${24 * share} 24`}>
-                  <path d={STAR} />
-                </svg>
-              )}
-            </svg>
-          );
-        })}
-      </span>
-      <span aria-hidden="true">{number(value)}</span>
-    </span>
-  );
-}
-
-/** One star with the value, for the narrow catalogue card. */
-function CardRating({ value }: { value: number }) {
-  return (
-    <span className="cf-rating" role="img" aria-label={`Hodnocení ${number(value)} z 5`}>
-      <svg className="cf-star" viewBox="0 0 24 24" aria-hidden="true">
-        <svg>
-          <path d={STAR} />
-        </svg>
-      </svg>
-      <span aria-hidden="true">{number(value)}/5</span>
     </span>
   );
 }
@@ -144,7 +109,7 @@ export function PackArt({ coffee, full = false }: { coffee: Coffee; full?: boole
   );
 }
 
-/** Identity, stock and rating, then expiry with its date and the missing-date action. Taste is in the detail. */
+/** Identity, rating and the four main taste scales, then stock and expiry with its date and the missing-date action. */
 export function CoffeeCard({
   coffee,
   today,
@@ -172,6 +137,11 @@ export function CoffeeCard({
   ].filter((text): text is string => Boolean(text));
   const canFillDate = writable && missing;
   const ratingId = useId();
+  const tasteId = useId();
+  const hasTaste = CARD_TASTES.some(([field]) => coffee[field] != null);
+  const describedBy = [coffee.rating == null ? null : ratingId, hasTaste ? tasteId : null]
+    .filter(Boolean)
+    .join(' ');
   return (
     <li className="cf-card">
       <button
@@ -179,19 +149,16 @@ export function CoffeeCard({
         type="button"
         onClick={onOpen}
         aria-label={coffee.name}
-        aria-describedby={coffee.rating == null ? undefined : ratingId}
+        aria-describedby={describedBy || undefined}
       >
         <PackArt coffee={coffee} />
         <span className="cf-card-copy">
           <strong className="cf-name">{coffee.name}</strong>
           <span className="cf-card-brand">
             <span className="cf-muted">{coffee.brand ?? UNKNOWN}</span>
-            {coffee.rating != null && (
-              <span id={ratingId}>
-                <CardRating value={coffee.rating} />
-              </span>
-            )}
           </span>
+          <Rating id={ratingId} value={coffee.rating} showValue emptyText="Bez hodnocení" />
+          {hasTaste && <TasteScale coffee={coffee} rows={CARD_TASTES} id={tasteId} />}
           {first && <span className="cf-stock">{stockLabel(coffee)}</span>}
         </span>
       </button>
@@ -394,50 +361,125 @@ function PackageRow({
   );
 }
 
-function RatingForm({ coffee, busy, save }: { coffee: Coffee; busy: boolean; save: Save }) {
+/**
+ * Household rating and note in the detail (#273). Stars save on tap like the wine detail; the
+ * note keeps its own draft and button. Each write sends only its own field, so saving stars keeps
+ * the note being typed and the stored note, and a failed save leaves the stored value on screen.
+ */
+function RatingSection({ coffee, busy, save }: { coffee: Coffee; busy: boolean; save: Save }) {
+  const [note, setNote] = useState(coffee.note ?? '');
+  function rate(next: number | null) {
+    void save(
+      { action: 'update', coffee_id: coffee.id, changes: { rating: next } },
+      next === null ? 'Hodnocení smazáno' : `Hodnocení uloženo: ${formatRating(next)} z 5`,
+    );
+  }
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const form = new FormData(e.currentTarget);
-    const value = String(form.get('rating'));
     void save(
-      {
-        action: 'update',
-        coffee_id: coffee.id,
-        changes: {
-          rating: value === '' ? null : Number(value),
-          note: String(form.get('note')).trim() || null,
-        },
-      },
-      'Hodnocení uloženo.',
+      { action: 'update', coffee_id: coffee.id, changes: { note: note.trim() || null } },
+      'Poznámka uložena',
     );
   }
   return (
-    <form className="cf-form" onSubmit={submit}>
-      <label>
-        Počet hvězd
-        <select name="rating" defaultValue={coffee.rating ?? ''} disabled={busy}>
-          <option value="">Bez hodnocení</option>
-          {Array.from({ length: 11 }, (_, i) => (
-            <option value={i / 2} key={i}>
-              {number(i / 2)} z 5
-            </option>
-          ))}
-        </select>
-      </label>
-      <label>
-        Poznámka
-        <textarea
-          name="note"
-          maxLength={4000}
-          defaultValue={coffee.note ?? ''}
-          disabled={busy}
-          rows={3}
-        />
-      </label>
-      <button type="submit" disabled={busy}>
-        Uložit hodnocení
-      </button>
-    </form>
+    <>
+      <RatingInput value={coffee.rating} busy={busy} onChange={rate} data-testid="cf-rate" />
+      <form className="cf-form" onSubmit={submit}>
+        <label>
+          Poznámka
+          <textarea
+            name="note"
+            maxLength={4000}
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            rows={3}
+          />
+        </label>
+        <button type="submit" disabled={busy}>
+          Uložit poznámku
+        </button>
+      </form>
+    </>
+  );
+}
+
+type TasteField = keyof typeof TASTE_LABELS;
+
+/** Card scales in fixed order, each with its shared icon; the detail adds body and roast after them. */
+const CARD_TASTES: readonly [TasteField, IconName][] = [
+  ['intensity', 'bean'],
+  ['bitterness', 'chocolate'],
+  ['acidity', 'citrus'],
+  ['sweetness', 'sugar'],
+];
+const DETAIL_TASTES: readonly [TasteField, IconName | null][] = [
+  ...CARD_TASTES,
+  ['body', null],
+  ['roastLevel', null],
+];
+/** „neuvedena/neuvedeno“ agrees with the word: every scale is feminine except Pražení. */
+const UNSET: Record<TasteField, string> = {
+  intensity: 'neuvedena',
+  bitterness: 'neuvedena',
+  acidity: 'neuvedena',
+  sweetness: 'neuvedena',
+  body: 'neuvedena',
+  roastLevel: 'neuvedeno',
+};
+
+/**
+ * The one taste scale for card and detail: icon, word, five dots (half points fill half a dot)
+ * and the number. A null value keeps its row with an en dash so cards line up. Screen readers get
+ * one sentence per row („Síla 4 z 5“, „Hořkost neuvedena“); dots, icons and digits are hidden.
+ * It only renders values – it does not hide rows, edit or sort; callers choose the rows.
+ */
+export function TasteScale({
+  coffee,
+  rows,
+  id,
+  size = 'card',
+}: {
+  coffee: Coffee;
+  rows: readonly (readonly [TasteField, IconName | null])[];
+  id?: string;
+  size?: 'card' | 'detail';
+}) {
+  return (
+    <span className="cf-scale" id={id} data-size={size}>
+      {rows.map(([field, icon], index) => {
+        const label = TASTE_LABELS[field];
+        const value = coffee[field];
+        return (
+          <span key={field} className="cf-scale-row" data-field={field}>
+            <span className="cf-visually-hidden">
+              {value == null
+                ? `${label} ${UNSET[field]}`
+                : `${label} ${number(value)} z ${ROAST_LEVEL_MAX}`}
+            </span>
+            {index < rows.length - 1 && <span className="cf-visually-hidden">, </span>}
+            <span className="cf-scale-icon" aria-hidden="true">
+              {icon && <Icon name={icon} size={17} />}
+            </span>
+            <span className="cf-scale-word" aria-hidden="true">
+              {label}
+            </span>
+            <span className="cf-scale-dots" aria-hidden="true">
+              {value != null &&
+                Array.from({ length: ROAST_LEVEL_MAX }, (_, step) => (
+                  <span key={step} data-fill={Math.max(0, Math.min(1, value - step))} />
+                ))}
+            </span>
+            <span
+              className="cf-scale-num"
+              aria-hidden="true"
+              data-empty={value == null || undefined}
+            >
+              {value == null ? '–' : number(value)}
+            </span>
+          </span>
+        );
+      })}
+    </span>
   );
 }
 
@@ -451,47 +493,28 @@ function TasteProfile({
   onEdit?: () => void;
   busy: boolean;
 }) {
-  const values = Object.entries(TASTE_LABELS).flatMap(([field, label]) => {
-    const value = coffee[field as keyof typeof TASTE_LABELS];
-    return value == null ? [] : [{ field, label, value }];
-  });
+  const rows = DETAIL_TASTES.filter(([field]) => coffee[field] != null);
   return (
     <section className="cf-box cf-taste" aria-label="Chuťový profil">
       <h2>Chuťový profil</h2>
-      {values.length > 0 ? (
-        <dl className="cf-taste-values">
-          {values.map(({ field, label, value }) => (
-            <div key={field}>
-              <dt>{label}</dt>
-              <dd>
-                <span className="cf-taste-scale" aria-hidden="true">
-                  {Array.from({ length: ROAST_LEVEL_MAX }, (_, step) => (
-                    <span key={step} data-fill={Math.max(0, Math.min(1, value - step))} />
-                  ))}
-                </span>
-                <span>
-                  {number(value)} z {ROAST_LEVEL_MAX}
-                </span>
-              </dd>
-            </div>
-          ))}
-        </dl>
+      {rows.length > 0 ? (
+        <TasteScale coffee={coffee} rows={rows} size="detail" />
       ) : (
-        <div className="cf-taste-empty">
-          <p className="cf-muted">Hodnoty zatím nejsou uvedené.</p>
+        <>
+          <EmptyState title="Hodnoty zatím nejsou uvedené." />
           {onEdit && (
             <button type="button" disabled={busy} onClick={onEdit}>
               Doplnit profil
             </button>
           )}
-        </div>
+        </>
       )}
       {coffee.flavourNotes && (
         <p>
           <strong>Chuťové tóny</strong> · {coffee.flavourNotes}
         </p>
       )}
-      {(coffee.tasteSource || values.length > 0) && (
+      {(coffee.tasteSource || rows.length > 0) && (
         <p className="cf-muted">
           {coffee.tasteSource ? TASTE_SOURCES[coffee.tasteSource] : 'Zdroj neuveden'}
         </p>
@@ -500,7 +523,7 @@ function TasteProfile({
   );
 }
 
-/** Display catalogue facts and package operations with separate purchase and event histories. */
+/** Display catalogue facts and package operations with separate purchase and event histories. Empty lists use `@homebrain/ui`; photo failures go to the shared toast. */
 export function CoffeeDetail({
   coffee,
   data,
@@ -525,7 +548,6 @@ export function CoffeeDetail({
   const trigger = useRef<HTMLButtonElement>(null);
   const photoLock = useRef(false);
   const [zoom, setZoom] = useState(false);
-  const [photoError, setPhotoError] = useState('');
   const [photoBusy, setPhotoBusy] = useState(false);
   const facts: [string, string | number | null][] = [
     ['Řada', coffee.line],
@@ -550,16 +572,16 @@ export function CoffeeDetail({
   ].sort((a, b) => (b.purchasedOn ?? '').localeCompare(a.purchasedOn ?? ''));
   const events = data?.events ?? [];
   const target = { coffee_id: coffee.id };
+  const ratingId = useId();
   async function changePhoto(file: File | undefined) {
     if (!file || photoLock.current) return;
     photoLock.current = true;
     setPhotoBusy(true);
-    setPhotoError('');
     try {
       const photo = await preparePhoto(file);
       await save({ ...target, action: 'set_image', photo });
     } catch (err) {
-      setPhotoError(errorText(err));
+      toast.error(errorText(err));
     } finally {
       photoLock.current = false;
       setPhotoBusy(false);
@@ -597,7 +619,7 @@ export function CoffeeDetail({
         <div className="cf-hero-copy">
           <h1>{coffee.name}</h1>
           <p className="cf-muted">{coffee.brand ?? UNKNOWN}</p>
-          <Rating value={coffee.rating} />
+          <Rating value={coffee.rating} size="detail" showValue emptyText="Bez hodnocení" />
           {coffee.archived && <p>Archivováno</p>}
           {writable && (
             <div className="cf-actions">
@@ -651,7 +673,7 @@ export function CoffeeDetail({
                   ))}
               </ul>
             ) : (
-              <p className="cf-muted">Tato káva zatím nemá žádné balení.</p>
+              <EmptyState title="Tato káva zatím nemá žádné balení." />
             )}
           </section>
           <section className="cf-box">
@@ -673,7 +695,7 @@ export function CoffeeDetail({
                 })}
               </ul>
             ) : (
-              <p className="cf-muted">Zatím bez záznamu ceny.</p>
+              <EmptyState title="Zatím bez záznamu ceny." />
             )}
           </section>
           <section className="cf-box">
@@ -694,7 +716,7 @@ export function CoffeeDetail({
                 ))}
               </ul>
             ) : (
-              <p className="cf-muted">Zatím bez zaznamenaných změn.</p>
+              <EmptyState title="Zatím bez zaznamenaných změn." />
             )}
           </section>
         </div>
@@ -738,19 +760,19 @@ export function CoffeeDetail({
                 </button>
               </div>
             )}
-            {photoError && (
-              <p role="alert" className="cf-error">
-                {photoError}
-              </p>
-            )}
           </section>
-          <section className="cf-box">
-            <h2>Hodnocení domácnosti</h2>
+          <section className="cf-box" aria-labelledby={`${ratingId}-h`}>
+            <h2 id={`${ratingId}-h`}>
+              Hodnocení{' '}
+              {coffee.rating != null && (
+                <strong className="cf-rating-v">{formatRating(coffee.rating)} z 5</strong>
+              )}
+            </h2>
             {writable ? (
-              <RatingForm coffee={coffee} busy={busy} save={save} />
+              <RatingSection coffee={coffee} busy={busy} save={save} />
             ) : (
               <>
-                <Rating value={coffee.rating} />
+                <Rating value={coffee.rating} size="detail" emptyText="Bez hodnocení" />
                 {coffee.note && <p>{coffee.note}</p>}
               </>
             )}
@@ -760,5 +782,3 @@ export function CoffeeDetail({
     </>
   );
 }
-
-export type Feedback = { text: string; error?: boolean; undo?: Write };

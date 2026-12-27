@@ -280,6 +280,20 @@ def test_taste_values(store, field):
     assert store.events(coffee["id"])[0]["before"][field] == 1.5
 
 
+def test_rating_and_note_update_independently(store):
+    """The panel saves stars and the note separately (#273): each partial update keeps the other."""
+    coffee = store.write(
+        "create", "rate-create", coffee={"name": "Vzorek", "rating": 0, "note": "Jemná"}
+    )["coffee"]
+    rated = store.write("update", "rate-stars", coffee_id=coffee["id"], changes={"rating": 3.5})
+    assert rated["coffee"]["rating"] == 3.5 and rated["coffee"]["note"] == "Jemná"
+    noted = store.write("update", "rate-note", coffee_id=coffee["id"], changes={"note": "Hořká"})
+    assert noted["coffee"]["rating"] == 3.5 and noted["coffee"]["note"] == "Hořká"
+    cleared = store.write("update", "rate-clear", coffee_id=coffee["id"], changes={"rating": None})
+    assert store.get(coffee["id"])["rating"] is None
+    assert cleared["coffee"]["note"] == "Hořká"
+
+
 @pytest.mark.parametrize("source", ["producer", "retailer", "own", None])
 def test_taste_source(source):
     assert coffee_fields({"name": "Vzorek", "tasteSource": source})["tasteSource"] == source

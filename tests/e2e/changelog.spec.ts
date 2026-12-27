@@ -17,6 +17,23 @@ async function openChangelog(page: Page, query = '') {
   await expect(page.getByRole('heading', { name: 'Co je nového', exact: true })).toBeVisible();
 }
 
+/**
+ * Open the releases folded behind "Zobrazit starší verze" when there are any. The default view
+ * shows only the newest releases, so a fixed older PR moves out of it with every new release
+ * (#271); expanding keeps the checks independent of how many releases exist.
+ */
+async function expandOlder(page: Page) {
+  await expect(page.getByRole('link', { name: /Pull request #/ }).first()).toBeVisible();
+  const older = page.getByRole('button', { name: 'Zobrazit starší verze' });
+  if (await older.isVisible()) {
+    await older.click();
+    await expect(page.getByRole('button', { name: 'Skrýt starší verze' })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
+  }
+}
+
 test('otevře historii, označí nainstalovanou verzi a skryje odznak Nové', async ({ page }) => {
   await page.goto(today);
   const navigation = changelogNav(page);
@@ -77,6 +94,7 @@ test('kombinuje typ s modulem, vrátí filtr Zpět a umí zrušit prázdný výs
   await page.getByRole('button', { name: 'Zrušit filtry' }).click();
   await expect(page.getByRole('searchbox')).toHaveValue('');
   await expect(page).toHaveURL(new RegExp(`${changelog}$`));
+  await expandOlder(page);
   await expect(page.getByRole('link', { name: /Pull request #235/ })).toBeVisible();
 });
 

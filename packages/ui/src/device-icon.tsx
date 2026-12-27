@@ -1743,6 +1743,86 @@ function Printer({ simple, active }: DeviceProps): ReactElement {
   );
 }
 
+/**
+ * Built-in coffee maker with a 595:455 front, lit display and a recessed cup tray.
+ * The stream and steam are an illustration of the generic running state.
+ */
+function CoffeeMaker({
+  simple,
+  off,
+  active,
+  gradId,
+}: {
+  simple: boolean;
+  off: boolean;
+  active: boolean;
+  gradId: string;
+}) {
+  const steel = `${gradId}-coffee-steel`;
+  return (
+    <g>
+      <defs>
+        <linearGradient id={steel} x1="0" x2="0" y1="0" y2="1">
+          <stop offset="0%" stopColor="#e2e8ed" />
+          <stop offset="38%" stopColor="#aab5bf" />
+          <stop offset="100%" stopColor="#697784" />
+        </linearGradient>
+      </defs>
+      <rect
+        x="4"
+        y="10.6"
+        width="56"
+        height="42.8"
+        rx="3"
+        fill={`url(#${steel})`}
+        stroke="#596673"
+        strokeWidth="1.25"
+      />
+      <path d="M7 11h50a2 2 0 0 1 2 2v10H5V13a2 2 0 0 1 2-2Z" fill="#19232c" />
+      <rect
+        data-coffee-display={off ? 'dark' : 'lit'}
+        x="23"
+        y="14"
+        width="16"
+        height="6.5"
+        rx="1"
+        fill={off ? '#26313b' : '#70c8d7'}
+      />
+      {!simple && !off && <path d="M25 16h6v2h-6Z M33 16h4v2h-4Z" fill="#f3d09d" />}
+      <circle cx="47" cy="17.25" r="3.5" fill="#82929e" stroke="#c6d0d6" strokeWidth=".8" />
+      <rect x="17" y="24.5" width="30" height="25" rx="2.4" fill="#26313b" stroke="#81909c" />
+      {!simple && <path d="M21 27v18m22-18v18" stroke="#46545e" strokeWidth=".75" />}
+      <path d="M29 25h6v5h-6z" fill="#6e7c86" />
+      <path d="M27 29h10v4H27z" fill="#cad3d9" />
+      <path d="M31 33h2v1.5h-2z" fill="#83919b" />
+      {active && (
+        <g>
+          <path
+            data-coffee-stream=""
+            d="M32 34.5v7"
+            stroke="#d08a50"
+            strokeWidth="1.6"
+            strokeLinecap="round"
+          />
+          <path
+            data-anim="coffee-steam"
+            className="hb-dev-coffee-steam"
+            d="M36 40q3-2 1.5-3.5t.5-3.5"
+            fill="none"
+            stroke="#edf4f6"
+            strokeWidth="1"
+            strokeLinecap="round"
+          />
+        </g>
+      )}
+      <path d="M26.5 40.5h10l-1 5a2 2 0 0 1-2 1.5h-4a2 2 0 0 1-2-1.5Z" fill="#edf2f4" />
+      {!simple && <path d="M36.5 41H38a1.8 1.8 0 0 1 0 3.6h-2" fill="none" stroke="#edf2f4" />}
+      <path d="M18 48h28v2.5H18z" fill="#b5c1ca" />
+      {!simple && <path d="M21 49h22" stroke="#53616c" strokeDasharray="2 1" />}
+    </g>
+  );
+}
+
 // ─── renderer map ────────────────────────────────────────────────────────────
 
 type KindRenderer = (props: {
@@ -1750,6 +1830,7 @@ type KindRenderer = (props: {
   simple: boolean;
   gradId: string;
   active: boolean;
+  off: boolean;
 }) => ReactElement;
 
 const RENDERERS: Record<import('./device-kind.js').DeviceKind, KindRenderer> = {
@@ -1774,11 +1855,12 @@ const RENDERERS: Record<import('./device-kind.js').DeviceKind, KindRenderer> = {
   tv: (p) => <TV {...p} />,
   dehumidifier: (p) => <Dehumidifier {...p} />,
   'wine-cooler': (p) => <WineCooler {...p} />,
+  'coffee-maker': (p) => <CoffeeMaker {...p} />,
   printer: (p) => <Printer {...p} />,
 };
 
 /** What a device is doing; drives the gentle state animation and the error badge. */
-export type DeviceIconState = 'idle' | 'running' | 'heating' | 'error';
+export type DeviceIconState = 'off' | 'idle' | 'running' | 'heating' | 'error';
 
 /** Kinds whose running/heating state is animated (CSS, off under prefers-reduced-motion). */
 const ANIMATED_KINDS: ReadonlySet<string> = new Set([
@@ -1788,6 +1870,7 @@ const ANIMATED_KINDS: ReadonlySet<string> = new Set([
   'heat-pump',
   'dehumidifier',
   'printer',
+  'coffee-maker',
 ]);
 
 // data-ports counts for switch kinds in simple variant (item 12)
@@ -1812,6 +1895,7 @@ const SWITCH_PORTS: Record<string, string> = {
  * @param bays    - NAS hot-swap bay count: 1 | 2 | 4 (default 2, ignored for non-NAS).
  * @param state   - 'running' | 'heating' animate the appliance kinds (drum, droplets, heat
  *                  waves; the TV screen and the wine cooler interior light up).
+ *                  The coffee maker darkens its display in 'off' and shows steam while active.
  *                  The printer feeds paper while running. 'error' adds a red badge
  *                  or turns the compact printer's dot red. 'idle' / omitted is static.
  *                  Network kinds ignore running/heating.
@@ -1865,7 +1949,7 @@ export function DeviceIcon({
         </linearGradient>
       </defs>
       {title && <title>{title}</title>}
-      {render({ bays, simple, gradId, active })}
+      {render({ bays, simple, gradId, active, off: state === 'off' })}
       {state === 'error' && (
         <ErrorBadge simple={simple} printerDot={kind === 'printer' && simple} />
       )}

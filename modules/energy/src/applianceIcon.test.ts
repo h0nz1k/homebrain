@@ -9,7 +9,7 @@ describe('applianceIcon', () => {
     ).toEqual({
       heat_pump: 'heat-pump',
       dishwasher: 'dishwasher',
-      coffee_maker: null,
+      coffee_maker: 'coffee-maker',
       dehumidifier: 'dehumidifier',
     });
   });
@@ -19,6 +19,14 @@ describe('applianceIcon', () => {
     expect(applianceIcon('dishwasher', 'running').state).toBe('running');
     expect(applianceIcon('dehumidifier', 'running').state).toBe('running');
     for (const state of ['standby', 'off', 'finished', 'unknown'] as ApplianceState[])
-      for (const { slot } of APPLIANCE_SLOTS) expect(applianceIcon(slot, state).state).toBe('idle');
+      for (const { slot } of APPLIANCE_SLOTS.filter(({ slot }) => slot !== 'coffee_maker'))
+        expect(applianceIcon(slot, state).state).toBe('idle');
   });
+});
+
+it('shows the coffee maker display and steam according to the measured state', () => {
+  expect(applianceIcon('coffee_maker', 'off').state).toBe('off');
+  expect(applianceIcon('coffee_maker', 'unknown').state).toBe('off');
+  expect(applianceIcon('coffee_maker', 'standby').state).toBe('idle');
+  expect(applianceIcon('coffee_maker', 'running').state).toBe('running');
 });

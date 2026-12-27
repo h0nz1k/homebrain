@@ -1,4 +1,5 @@
 import {
+  applianceKey,
   applyFlowScenario,
   createCompareDemo,
   createEnergyDemo,
@@ -20,6 +21,7 @@ import { devQuery, type DevHass, type WsHandlers } from './shared.js';
 /**
  * Energie: synthetic meters, PV forecast, invoices, offers and settings.
  * `?energy=<scenario>`, `?dishwasher=<scenario>`, `?flow=<scenario>`, `?pv=<scenario>`,
+ * `?coffeeMaker=off|idle|running|unknown|unbound`,
  * `?naklady=full|partial|history` (statistics history behind the cost card).
  */
 export function addEnergyDemo({ hass, now }: DevHass) {
@@ -40,6 +42,20 @@ export function addEnergyDemo({ hass, now }: DevHass) {
         s,
       ]),
     );
+  const coffeeState = devQuery.get('coffeeMaker');
+  const coffeePower = applianceKey('coffee_maker', 'power');
+  if (coffeeState === 'unbound') {
+    delete energyDemo.bindings[coffeePower];
+  } else {
+    const powers = { off: '0', idle: '4', running: '1330', unknown: 'unavailable' };
+    const id = energyDemo.bindings[coffeePower];
+    const sensor = id ? energyDemo.states[id] : undefined;
+    if (sensor && coffeeState && Object.hasOwn(powers, coffeeState))
+      energyDemo.states[sensor.entity_id] = {
+        ...sensor,
+        state: powers[coffeeState as keyof typeof powers],
+      };
+  }
   Object.assign(hass.states, energyDemo.states);
   const pvDemo = createPvForecastDemo(
     now.getTime(),

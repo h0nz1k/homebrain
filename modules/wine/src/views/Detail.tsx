@@ -1,6 +1,6 @@
-import { useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import { SaveState, useSaveState } from '@homebrain/ui';
+import { RatingInput, SaveState, useSaveState } from '@homebrain/ui';
 import type { InventoryEvent, PriceHistory, WineRecord } from '../domain/index.js';
 import {
   PREDICATE_CS,
@@ -15,7 +15,7 @@ import { vivinoSearchUrl } from '../lookup.js';
 import { LookupPanel } from './DetailLookup.js';
 import { WineBottle, photoUrl } from './BottleArt.js';
 import { LabelViewer } from './LabelViewer.js';
-import { Icon, RatingControl } from './parts.js';
+import { Icon } from './parts.js';
 import { PriceHistoryCard } from './PriceHistory.js';
 import type { IconName } from './parts.js';
 import {
@@ -91,7 +91,8 @@ export function Detail({
   const [reason, setReason] = useState(REASONS[0]!);
   // Parent remounts Detail (key) whenever wine id/quantity changes, resetting local state.
   const opId = useRef<string | null>(null);
-  const rateRef = useRef<HTMLDivElement>(null);
+  const rateRef = useRef<HTMLElement>(null);
+  const rateId = useId();
   const zoomTriggerRef = useRef<HTMLButtonElement>(null);
 
   async function consume(confirmed: boolean) {
@@ -317,17 +318,18 @@ export function Detail({
             {wine.description}
           </p>
         )}
-        <section className="wine-myrating" ref={rateRef} aria-label="Moje hodnocení">
-          <span className="wine-sec-title">
-            Moje hodnocení
+        <section className="wine-myrating" ref={rateRef} aria-labelledby={`${rateId}-h`}>
+          <h3 className="wine-sec-title" id={`${rateId}-h`}>
+            Hodnocení{' '}
             {wine.personalRating !== null && (
-              <strong className="wine-stars"> {num1.format(wine.personalRating)} z 5</strong>
+              <strong className="wine-myrating-v">{num1.format(wine.personalRating)} z 5</strong>
             )}
-          </span>
-          <RatingControl
+          </h3>
+          <RatingInput
             value={wine.personalRating}
-            disabled={busy}
+            busy={busy}
             onChange={(v) => void rate(v)}
+            data-testid="wine-rate"
           />
         </section>
         <PriceHistoryCard wine={wine} data={priceHistory} />

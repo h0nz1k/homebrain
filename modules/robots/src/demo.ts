@@ -272,6 +272,19 @@ export function createRobotsDemo(nowMs: number, scenario: RobotsScenario = 'defa
         options: routeOpts,
       });
     }
+    // Settings sheet (#272); robot 2 reports its volume as unavailable.
+    put(r.slot, 'volume', 'number', r.slot === 2 ? 'unavailable' : String(30 + r.slot * 10), {
+      min: 0,
+      max: 100,
+      step: 1,
+    });
+    put(r.slot, 'do_not_disturb', 'switch', r.slot === 3 ? 'off' : 'on');
+    put(r.slot, 'dnd_start', 'time', '22:00:00');
+    put(r.slot, 'dnd_end', 'time', '07:30:00');
+    put(r.slot, 'child_lock', 'switch', 'off');
+    put(r.slot, 'dust_collection', 'select', 'smart', {
+      options: ['unknown', 'smart', 'light', 'balanced', 'max'],
+    });
     put(
       r.slot,
       'selected_map',

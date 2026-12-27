@@ -19,6 +19,7 @@ import {
   type EntityStore,
   type ModuleViewProps,
 } from '@homebrain/ha-client';
+import { applianceKey } from '@homebrain/module-energy';
 import { Toaster } from '@homebrain/ui';
 import { modules } from '../modules';
 import { ChangelogLink } from '../changelog/navigation';
@@ -129,12 +130,19 @@ const ModuleContent = memo(function ModuleContent({
 }) {
   const module =
     modules.find((module) => module.id === (id === 'settings' ? 'family' : id)) ?? modules[0]!;
+  // Coffee shares the two read-only metering bindings configured in Energie.
+  const power = applianceKey('coffee_maker', 'power');
+  const energy = applianceKey('coffee_maker', 'energy');
+  const moduleBindings =
+    module.id === 'coffee'
+      ? { [power]: bindings.energy?.[power] ?? '', [energy]: bindings.energy?.[energy] ?? '' }
+      : (bindings[module.id === 'kitchen' ? 'recipes' : module.id] ?? {});
   return (
     <ViewBoundary key={module.id}>
       <Suspense fallback={<p>{t('loading')}</p>}>
         <module.View
           store={store}
-          bindings={bindings[module.id === 'kitchen' ? 'recipes' : module.id] ?? {}}
+          bindings={moduleBindings}
           connection={connection}
           fetchWithAuth={fetchWithAuth}
           route={route}

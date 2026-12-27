@@ -21,10 +21,12 @@ export interface ApplianceIcon {
 }
 
 export function applianceIcon(slot: ApplianceSlot, state: ApplianceState): ApplianceIcon {
+  const kind = applianceKind(slot);
+  // Unknown data does not represent a fault. Coffee has a dark display when power is unknown or off.
+  const restingState =
+    kind === 'coffee-maker' && (state === 'off' || state === 'unknown') ? 'off' : 'idle';
   return {
-    kind: applianceKind(slot),
-    // Only a measured run animates; standby / off / finished / unknown stay still.
-    // 'unknown' (no data) is not a device fault, so it never maps to 'error'.
-    state: state === 'running' ? (ACTIVE_STATE[slot] ?? 'running') : 'idle',
+    kind,
+    state: state === 'running' ? (ACTIVE_STATE[slot] ?? 'running') : restingState,
   };
 }

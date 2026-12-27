@@ -123,7 +123,11 @@ KEYS: Final[dict[str, KeySpec]] = {
     "extras.fish_water_target": _t("Rybárna – žádaná teplota vody"),
     "extras.fish_water_hysteresis": _n("°C", None, "Rybárna – hystereze vody"),
     "extras.fish_water_heating_on": _b(None, "Rybárna – ohřev vody zapnut"),
-    "extras.fish_water_heating_running": _b("running", "Rybárna – ohřev vody běží"),
+    # Historical key name (kept: private maps and entity unique_ids use it). The signal is the
+    # circulator "topení" that also feeds the lower air heater, not the water heating.
+    "extras.fish_water_heating_running": _b(
+        "running", "Rybárna – čerpadlo topení a dolní jednotka"
+    ),
     # PLC clock (drift hint only; no entity)
     "plc.clock_hour": KeySpec("clock", None, None, "Hodiny regulace – hodina"),
     "plc.clock_minute": KeySpec("clock", None, None, "Hodiny regulace – minuta"),

@@ -227,12 +227,9 @@ export function fishWaterRows(snap: HeatingSnapshot): InfoRow[] {
     rows.push({
       id: 'water-heating',
       label: 'Ohřev vody',
-      value:
-        f.water_heating_on && flag(f.water_heating_running)
-          ? f.water_heating_running
-            ? 'zapnutý · právě hřeje'
-            : 'zapnutý · teď nehřeje'
-          : onOff(f.water_heating_on, 'zapnutý', 'vypnutý'),
+      // `water_heating_running` is the shared heating circulator (it also runs for air heating),
+      // so it must not be shown as "water is heating now".
+      value: onOff(f.water_heating_on, 'zapnutý', 'vypnutý'),
     });
   }
   return rows;

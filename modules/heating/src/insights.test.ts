@@ -118,8 +118,18 @@ describe('pool and fish rows', () => {
     expect(fishWaterRows(snap()).map((r) => r.value)).toEqual([
       '17,6\u202f°C',
       '18,0\u202f°C ± 1,0\u202f°C',
-      'zapnutý · teď nehřeje',
+      'zapnutý',
     ]);
+  });
+  it('never reads the shared heating circulator as water heating', () => {
+    const s = snap();
+    for (const running of [true, false, null]) {
+      s.extras.fish!.water_heating_running = running;
+      expect(fishWaterRows(s).at(-1)?.value).toBe('zapnutý');
+    }
+    s.extras.fish!.water_heating_on = false;
+    s.extras.fish!.water_heating_running = true;
+    expect(fishWaterRows(s).at(-1)?.value).toBe('vypnutý');
   });
   it('older payloads (no new keys) give no rows', () => {
     const s = snap();

@@ -35,6 +35,7 @@ const ALL_KINDS: DeviceKind[] = [
   'tv',
   'dehumidifier',
   'wine-cooler',
+  'coffee-maker',
   'printer',
 ];
 const APPLIANCE_KINDS: DeviceKind[] = [
@@ -45,16 +46,18 @@ const APPLIANCE_KINDS: DeviceKind[] = [
   'tv',
   'dehumidifier',
   'wine-cooler',
+  'coffee-maker',
   'printer',
 ];
 /** Kinds with a moving part in the running/heating state (the TV only lights its screen). */
-const ANIMATED: Array<[DeviceKind, 'spin' | 'drip' | 'wave' | 'paper']> = [
+const ANIMATED: Array<[DeviceKind, 'spin' | 'drip' | 'wave' | 'paper' | 'coffee-steam']> = [
   ['washer', 'spin'],
   ['dryer', 'spin'],
   ['dishwasher', 'drip'],
   ['heat-pump', 'wave'],
   ['dehumidifier', 'drip'],
   ['printer', 'paper'],
+  ['coffee-maker', 'coffee-steam'],
 ];
 const componentsCss = readFileSync(join(import.meta.dirname, 'components.css'), 'utf8');
 const tokensCss = readFileSync(join(import.meta.dirname, 'tokens.css'), 'utf8');
@@ -526,7 +529,7 @@ describe('DeviceIcon — animation CSS respects prefers-reduced-motion', () => {
       /@media \(prefers-reduced-motion: no-preference\) \{([\s\S]*?)\n\}/,
     );
     expect(media).toBeTruthy();
-    for (const anim of ['spin', 'drip', 'wave', 'paper']) {
+    for (const anim of ['spin', 'drip', 'wave', 'paper', 'coffee-steam']) {
       expect(media![1]).toMatch(new RegExp(`\\.hb-dev-${anim} \\{\\s*animation: hb-dev-${anim} `));
       expect(section).toContain(`@keyframes hb-dev-${anim} {`);
     }
@@ -547,4 +550,16 @@ describe('DeviceIcon — animation CSS respects prefers-reduced-motion', () => {
     ])
       expect(tokensCss.split(`${token}:`).length - 1).toBe(3);
   });
+});
+
+it.each([24, 64])('draws the coffee maker display and stream at %d px', (size) => {
+  const view = render(<DeviceIcon kind="coffee-maker" size={size} state="off" />);
+  expect(view.container.querySelector('[data-coffee-display="dark"]')).toBeTruthy();
+  expect(view.container.querySelector('[data-coffee-stream]')).toBeNull();
+  view.rerender(<DeviceIcon kind="coffee-maker" size={size} state="idle" />);
+  expect(view.container.querySelector('[data-coffee-display="lit"]')).toBeTruthy();
+  expect(view.container.querySelector('[data-coffee-stream]')).toBeNull();
+  view.rerender(<DeviceIcon kind="coffee-maker" size={size} state="running" />);
+  expect(view.container.querySelector('[data-coffee-display="lit"]')).toBeTruthy();
+  expect(view.container.querySelector('[data-coffee-stream]')).toBeTruthy();
 });

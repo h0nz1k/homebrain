@@ -58,6 +58,10 @@
   --hb-severe: #fb8c3c;
   --hb-severe-s: color-mix(in srgb, var(--hb-severe) 14%, transparent);
   --hb-on-warn: #1a1300;
+  /* Hodnocení (hvězdy): ne --hb-warn – hodnocení není varování (#273). */
+  --hb-rating-fill: #f5b731;
+  --hb-rating-edge: #f5b731;
+  --hb-rating-ink: #f5b731;
   --hb-on-severe: #1f0d00;
   --hb-on-crit: #ffffff;
   --hb-on-ok: #022c1c;
@@ -128,6 +132,10 @@
   --hb-severe: #c2410c;
   --hb-severe-s: color-mix(in srgb, var(--hb-severe) 9%, transparent);
   --hb-on-warn: #ffffff;
+  /* Hodnocení (hvězdy): ne --hb-warn – hodnocení není varování (#273). */
+  --hb-rating-fill: #e9a516;
+  --hb-rating-edge: #b77400;
+  --hb-rating-ink: #a15c00;
   --hb-on-severe: #ffffff;
   --hb-on-crit: #ffffff;
   --hb-on-ok: #ffffff;
@@ -181,6 +189,10 @@
     --hb-severe: #fb8c3c;
     --hb-severe-s: color-mix(in srgb, var(--hb-severe) 14%, transparent);
     --hb-on-warn: #1a1300;
+    /* Hodnocení (hvězdy): ne --hb-warn – hodnocení není varování (#273). */
+    --hb-rating-fill: #f5b731;
+    --hb-rating-edge: #f5b731;
+    --hb-rating-ink: #f5b731;
     --hb-on-severe: #1f0d00;
     --hb-on-crit: #ffffff;
     --hb-on-ok: #022c1c;
@@ -322,6 +334,7 @@
 /* Aliases live on theme boundaries so nested themes resolve locally. */
 :root,
 [data-theme] {
+  --hb-rating-empty: var(--hb-t3);
   --hb-color-bg: var(--hb-bg);
   --hb-color-text: var(--hb-t1);
   --hb-color-accent: var(--hb-ac);

@@ -113,7 +113,7 @@ keys:
   # extras.fish_water_target: {page: 36, var: R9016}
   # extras.fish_water_hysteresis: {page: 36, var: R9017}
   # extras.fish_water_heating_on: {page: 36, var: R9018.0}
-  # extras.fish_water_heating_running: {page: 36, var: R9018.1}
+  # extras.fish_water_heating_running: {page: 36, var: R9018.1}  # heating circulator + lower air heater
   # mode.summer_limit: {page: 17, var: R9019}
   # PLC clock (hour / minute numbers on a page) – clock drift hint only, no entity
   # plc.clock_hour: {page: 26, var: S9008}

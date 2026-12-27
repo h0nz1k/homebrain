@@ -182,7 +182,13 @@
           "robot1_mop_intensity": "Mop water level select",
           "robot1_mop_mode": "Mop route select",
           "robot1_selected_map": "Selected map select",
-          "robot1_map_image": "Map image"
+          "robot1_map_image": "Map image",
+          "robot1_volume": "Robot volume (number)",
+          "robot1_do_not_disturb": "Do not disturb switch",
+          "robot1_dnd_start": "Do not disturb start (time)",
+          "robot1_dnd_end": "Do not disturb end (time)",
+          "robot1_child_lock": "Child lock (switch)",
+          "robot1_dust_collection": "Dock dust collection mode select"
         }
       },
       "robots_2": {
@@ -214,7 +220,13 @@
           "robot2_mop_intensity": "Mop water level select",
           "robot2_mop_mode": "Mop route select",
           "robot2_selected_map": "Selected map select",
-          "robot2_map_image": "Map image"
+          "robot2_map_image": "Map image",
+          "robot2_volume": "Robot volume (number)",
+          "robot2_do_not_disturb": "Do not disturb switch",
+          "robot2_dnd_start": "Do not disturb start (time)",
+          "robot2_dnd_end": "Do not disturb end (time)",
+          "robot2_child_lock": "Child lock (switch)",
+          "robot2_dust_collection": "Dock dust collection mode select"
         }
       },
       "robots_3": {
@@ -246,7 +258,13 @@
           "robot3_mop_intensity": "Mop water level select",
           "robot3_mop_mode": "Mop route select",
           "robot3_selected_map": "Selected map select",
-          "robot3_map_image": "Map image"
+          "robot3_map_image": "Map image",
+          "robot3_volume": "Robot volume (number)",
+          "robot3_do_not_disturb": "Do not disturb switch",
+          "robot3_dnd_start": "Do not disturb start (time)",
+          "robot3_dnd_end": "Do not disturb end (time)",
+          "robot3_child_lock": "Child lock (switch)",
+          "robot3_dust_collection": "Dock dust collection mode select"
         }
       },
       "recipes": {

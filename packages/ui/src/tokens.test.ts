@@ -79,3 +79,21 @@ it('keeps high-contrast primary labels at least 4.5:1 in all themes and hover st
     expect(contrast(tokens['on-ac']!, tokens['ac-solid-hover']!)).toBeGreaterThanOrEqual(4.5);
   }
 });
+it('keeps rating text at 4.5:1 and star edges at 3:1 on cards and page in every palette (#273)', () => {
+  const palettes = [...css.matchAll(/\{([^{}]*--hb-bg:[^{}]*)\}/g)];
+  expect(palettes).toHaveLength(3);
+  for (const [, block] of palettes) {
+    const tokens = Object.fromEntries(
+      [...block!.matchAll(/--hb-([\w-]+):\s*(#[\da-f]{6})/gi)].map(([, key, value]) => [
+        key,
+        value,
+      ]),
+    );
+    for (const surface of ['s1', 's2', 'bg']) {
+      expect(contrast(tokens['rating-ink']!, tokens[surface]!)).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(tokens['rating-edge']!, tokens[surface]!)).toBeGreaterThanOrEqual(3);
+      expect(contrast(tokens.t3!, tokens[surface]!)).toBeGreaterThanOrEqual(3); // empty star
+    }
+    expect(tokens['rating-fill']).not.toBe(tokens.warn);
+  }
+});

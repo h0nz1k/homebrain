@@ -196,6 +196,28 @@ const PATHS = {
       <path d="M9.5 10.5h3v3h-3z" />
     </>
   ),
+  // Taste scales (coffee): bean = strength, chocolate = bitterness, citrus = acidity, sugar = sweetness.
+  bean: (
+    <>
+      <ellipse cx="12" cy="12" rx="6.3" ry="9" transform="rotate(35 12 12)" />
+      <path d="M16.8 5.2c-1.2 4.2-8.2 7.2-9.6 13.6" />
+    </>
+  ),
+  chocolate: (
+    <g transform="rotate(18 12 12)">
+      <path d="M6.5 3h11v12.5c-1.6-.3-2.7.7-2.6 2.2-1.5-.2-2.6.8-2.5 3.3H6.5zM12 3v15.5M6.5 9h11M6.5 15h9.5" />
+    </g>
+  ),
+  citrus: (
+    <>
+      <path d="M3 7.5h18a9 9 0 0 1-18 0zM6 7.5a6 6 0 0 0 12 0M12 7.5v6M12 7.5l4.2 4.2M12 7.5l-4.2 4.2" />
+    </>
+  ),
+  sugar: (
+    <>
+      <path d="M12 3.5l7.5 4.2v8.6L12 20.5l-7.5-4.2V7.7zM4.5 7.7 12 12l7.5-4.3M12 12v8.5" />
+    </>
+  ),
 } satisfies Record<string, ReactElement>;
 
 export type IconName = keyof typeof PATHS;
