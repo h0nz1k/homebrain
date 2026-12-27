@@ -205,6 +205,103 @@ export function rotationTransform(f: Frame): string | undefined {
 }
 export const toView = (f: Frame, x: number, y: number): [number, number] =>
   rotatePoint(f, x - f.minX, f.maxY - y);
+
+/** Undo the view rotation, crop and y flip to recover millimetres on the map. */
+export function fromView(f: Frame, vx: number, vy: number): [number, number] {
+  switch (f.rot) {
+    case 90:
+      return [f.minX + vy, f.maxY - f.h0 + vx];
+    case 180:
+      return [f.minX + f.w0 - vx, f.maxY - f.h0 + vy];
+    case 270:
+      return [f.minX + f.w0 - vy, f.maxY - vx];
+    default:
+      return [f.minX + vx, f.maxY - vy];
+  }
+}
+
+/** Map-space rectangle in millimetres, ordered from minimum to maximum on each axis. */
+export type ZoneRect = [x1: number, y1: number, x2: number, y2: number];
+
+/** The smallest useful side for the interactive tool, in millimetres. */
+export const MIN_ZONE_SIDE = 500;
+
+/** Normalize the two corners regardless of drag direction. */
+export function zoneFromCorners([ax, ay]: Ring[number], [bx, by]: Ring[number]): ZoneRect {
+  return [Math.min(ax, bx), Math.min(ay, by), Math.max(ax, bx), Math.max(ay, by)];
+}
+
+/** Convert two SVG corners to an ordered rectangle in map space. */
+export function viewRectToZone(f: Frame, a: Ring[number], b: Ring[number]): ZoneRect {
+  return zoneFromCorners(fromView(f, ...a), fromView(f, ...b));
+}
+
+/** Usable part of the map: a captured pointer can travel beyond the visible floor-plan crop. */
+export function zoneDrawBounds(f: Frame, [x1, y1, x2, y2]: ZoneRect): ZoneRect {
+  const [left, bottom, right, top] = viewRectToZone(f, [0, 0], [f.width, f.height]);
+  return [Math.max(x1, left), Math.max(y1, bottom), Math.min(x2, right), Math.min(y2, top)];
+}
+
+/** Apply the inverse SVG screen matrix, including any scaling and letterbox offset. */
+export function screenToView(
+  [x, y]: Ring[number],
+  { a, b, c, d, e, f }: Pick<DOMMatrixReadOnly, 'a' | 'b' | 'c' | 'd' | 'e' | 'f'>,
+): Ring[number] {
+  return [a * x + c * y + e, b * x + d * y + f];
+}
+
+const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));
+
+/** Snap the drag to whole millimetres inside the usable map bounds. */
+export function clipZonePoint([x, y]: Ring[number], [x1, y1, x2, y2]: ZoneRect): Ring[number] {
+  return [
+    clamp(Math.round(x), Math.ceil(x1), Math.floor(x2)),
+    clamp(Math.round(y), Math.ceil(y1), Math.floor(y2)),
+  ];
+}
+
+/** Translate a zone already inside the bounds, preserving its size at the edges. */
+export function moveZone(
+  [x1, y1, x2, y2]: ZoneRect,
+  [dx, dy]: Ring[number],
+  [minX, minY, maxX, maxY]: ZoneRect,
+): ZoneRect {
+  const x = clamp(Math.round(dx), Math.ceil(minX) - x1, Math.floor(maxX) - x2);
+  const y = clamp(Math.round(dy), Math.ceil(minY) - y1, Math.floor(maxY) - y2);
+  return [x1 + x, y1 + y, x2 + x, y2 + y];
+}
+
+/** Corners in winding order, starting at the minimum of both map axes. */
+export function zoneCorners([x1, y1, x2, y2]: ZoneRect): Ring {
+  return [
+    [x1, y1],
+    [x1, y2],
+    [x2, y2],
+    [x2, y1],
+  ];
+}
+
+/** Whether a forbidden polygon intersects the selection, including containment and edge contact. */
+export function zoneIntersectsNoGo(zone: ZoneRect, noGo: number[][]): boolean {
+  const [x1, y1, x2, y2] = zone;
+  const corners = zoneCorners(zone);
+  return noGo.some((flat) => {
+    const ring = toRing(flat);
+    return (
+      ring.some(([x, y]) => x >= x1 && x <= x2 && y >= y1 && y <= y2) ||
+      corners.some(([x, y]) => pointToPolygonDist(x, y, [ring]) >= 0) ||
+      ring.some((point, i) =>
+        corners.some((corner, j) =>
+          segmentsCross(
+            [point, ring[(i + 1) % ring.length]!],
+            [corner, corners[(j + 1) % corners.length]!],
+          ),
+        ),
+      )
+    );
+  });
+}
+
 export const viewRing = (f: Frame, flat: number[]): Ring =>
   toRing(flat).map(([x, y]) => toView(f, x, y));
 

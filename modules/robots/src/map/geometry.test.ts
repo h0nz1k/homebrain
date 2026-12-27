@@ -2,13 +2,20 @@ import { describe, expect, it } from 'vitest';
 import {
   clipTrail,
   frameFor,
+  fromView,
+  clipZonePoint,
+  moveZone,
   parseVectorMap,
   pointToPolygonDist,
   polylabel,
   roundedLine,
   roundedPath,
   segmentsCross,
+  screenToView,
   toView,
+  viewRectToZone,
+  zoneDrawBounds,
+  zoneIntersectsNoGo,
   type Ring,
 } from './geometry.js';
 import { demoVectorMap } from './demo.js';
@@ -55,6 +62,63 @@ describe('frame + transform', () => {
     const [x, y] = toView(frame, frame.minX + 10, frame.maxY - 20);
     expect([x, y]).toEqual([10, 20]);
     expect(frame.width).toBeGreaterThan(frame.height);
+  });
+});
+
+describe('zone geometry', () => {
+  const origin = { minX: 24_000, maxY: 28_000, w0: 3000, h0: 5000 };
+  const cases = [
+    { rot: 0, width: 3000, height: 5000, projected: [600, 1200] },
+    { rot: 90, width: 5000, height: 3000, projected: [3800, 600] },
+    { rot: 180, width: 3000, height: 5000, projected: [2400, 3800] },
+    { rot: 270, width: 5000, height: 3000, projected: [1200, 2400] },
+  ] as const;
+
+  it.each(cases)('inverts the projection and normalizes both drag directions at $rot°', (entry) => {
+    const frame = { ...origin, ...entry };
+    const first = toView(frame, 24_600, 26_800);
+    const second = toView(frame, 26_500, 25_200);
+    expect(first).toEqual(entry.projected);
+    expect(fromView(frame, ...first)).toEqual([24_600, 26_800]);
+    expect(viewRectToZone(frame, first, second)).toEqual([24_600, 25_200, 26_500, 26_800]);
+    expect(viewRectToZone(frame, second, first)).toEqual([24_600, 25_200, 26_500, 26_800]);
+    expect(zoneDrawBounds(frame, [23_000, 24_000, 28_000, 27_000])).toEqual([
+      24_000, 24_000, 27_000, 27_000,
+    ]);
+    // At 0.1 CSS px per unit and an offset of (45, -12) from layout and letterboxing.
+    const screen: Ring[number] = [first[0] / 10 + 45, first[1] / 10 - 12];
+    expect(screenToView(screen, { a: 10, b: 0, c: 0, d: 10, e: -450, f: 120 })).toEqual(first);
+  });
+
+  it('clips drawing and moving to the map bounds, preserving a moved zone’s size', () => {
+    expect(clipZonePoint([23_000, 28_500], [24_000, 23_000, 27_000, 28_000])).toEqual([
+      24_000, 28_000,
+    ]);
+    expect(
+      moveZone([25_000, 24_000, 26_000, 25_000], [5000, -5000], [24_000, 23_000, 27_000, 28_000]),
+    ).toEqual([26_000, 23_000, 27_000, 24_000]);
+  });
+
+  it('recognizes contained and crossing forbidden zones, even if none of their vertices lie inside', () => {
+    const zone = [24_000, 24_000, 26_000, 26_000] as const;
+    expect(
+      zoneIntersectsNoGo(
+        [...zone],
+        [[24_200, 24_200, 24_800, 24_200, 24_800, 24_800, 24_200, 24_800]],
+      ),
+    ).toBe(true);
+    expect(
+      zoneIntersectsNoGo(
+        [...zone],
+        [[23_500, 24_900, 26_500, 24_900, 26_500, 25_100, 23_500, 25_100]],
+      ),
+    ).toBe(true);
+    expect(
+      zoneIntersectsNoGo(
+        [...zone],
+        [[25_900, 26_400, 26_400, 25_900, 26_500, 26_000, 26_000, 26_500]],
+      ),
+    ).toBe(false);
   });
 });
 

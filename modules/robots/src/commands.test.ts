@@ -12,6 +12,7 @@ import {
   runPlan,
   WATER_LABELS,
   waterChoices,
+  zoneCleanPlan,
 } from './commands.js';
 import { ServiceNotAllowedError, type ConnectionLike } from '@homebrain/ha-client';
 import { statusWithBattery } from './views/RobotsView.js';
@@ -25,6 +26,75 @@ const base = {
   fan: 'balanced',
   currentFan: 'balanced',
 };
+
+describe('Roborock zone cleaning', () => {
+  const plan = zoneCleanPlan(base.vacuum, [25_500.1, 26_100.4, 24_200.2, 24_000.3]);
+  const data = { x1: 24_200, y1: 24_000, x2: 25_500, y2: 26_100, repeats: 1 };
+  const recordCalls = () => {
+    const calls: unknown[] = [];
+    const connection: ConnectionLike = {
+      async sendMessagePromise<T>(message: { type: string }) {
+        calls.push(message);
+        return undefined as T;
+      },
+    };
+    return { calls, connection };
+  };
+
+  it('rounds and normalizes the zone into the five service fields', () => {
+    expect(plan).toEqual({
+      service: 'roborock.set_vacuum_zoned_cleaning',
+      entityId: base.vacuum,
+      data,
+      summary: 'Uklidit označené místo',
+    });
+  });
+
+  it.each([0, 1, 2])(
+    'sends one call with repeats %i and the bound vacuum as target',
+    async (repeats) => {
+      const { calls, connection } = recordCalls();
+      const serviceData = { ...data, repeats };
+      await runPlan(connection, [{ ...plan, data: serviceData }], [base.vacuum]);
+      expect(calls).toEqual([
+        {
+          type: 'call_service',
+          domain: 'roborock',
+          service: 'set_vacuum_zoned_cleaning',
+          service_data: serviceData,
+          target: { entity_id: base.vacuum },
+        },
+      ]);
+    },
+  );
+
+  it.each([
+    ['unbound vacuum', plan, ['vacuum.demo_robot_2']],
+    ['bound non-vacuum', { ...plan, entityId: 'sensor.demo_robot_1' }, ['sensor.demo_robot_1']],
+    ['missing fields', { ...plan, data: { x1: data.x1 } }, [base.vacuum]],
+    ['extra field', { ...plan, data: { ...data, zone: [1, 2, 3, 4] } }, [base.vacuum]],
+    [
+      'wrong key at the same field count',
+      { ...plan, data: { x1: 24_200, y1: 24_000, x2: 25_500, y2: 26_100, repeat: 1 } },
+      [base.vacuum],
+    ],
+    ['fractional coordinate', { ...plan, data: { ...data, x1: 24_200.5 } }, [base.vacuum]],
+    ['infinite coordinate', { ...plan, data: { ...data, y1: -Infinity } }, [base.vacuum]],
+    ['NaN coordinate', { ...plan, data: { ...data, x2: NaN } }, [base.vacuum]],
+    ['string coordinate', { ...plan, data: { ...data, y2: '26100' } }, [base.vacuum]],
+    ['equal x', { ...plan, data: { ...data, x1: data.x2 } }, [base.vacuum]],
+    ['inverted y', { ...plan, data: { ...data, y1: data.y2 + 1 } }, [base.vacuum]],
+    ['negative repeats', { ...plan, data: { ...data, repeats: -1 } }, [base.vacuum]],
+    ['too many repeats', { ...plan, data: { ...data, repeats: 3 } }, [base.vacuum]],
+    ['fractional repeats', { ...plan, data: { ...data, repeats: 0.5 } }, [base.vacuum]],
+  ] as const)('rejects %s before sending anything', async (_, invalid, vacuums) => {
+    const { calls, connection } = recordCalls();
+    await expect(runPlan(connection, [invalid], vacuums)).rejects.toBeInstanceOf(
+      ServiceNotAllowedError,
+    );
+    expect(calls).toEqual([]);
+  });
+});
 
 describe('clean plan: water, mop route, passes', () => {
   it('labels the combined mode with the Czech „Obojí“', () => {
