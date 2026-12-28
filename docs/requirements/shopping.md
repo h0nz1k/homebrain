@@ -1,0 +1,167 @@
+# Nákupy (historie, nabídky, návrhy) – backend
+
+Kontrakt backendu pro [#288](https://github.com/h0nz1k/homebrain/issues/288), kolo 1; UI (kolo 2) je v kartě Nákup modulu Rodina (`modules/family/src/views/ShoppingPrices.tsx`, dev mock `?nakupy=<počet účtenek>`). Prefix požadavků `SHP`. Všechna data v příkladech jsou syntetická; ID obchodů jsou názvy řetězců.
+
+## Rozsah a hranice
+
+- Jediný seznam zůstává entita `todo` modulu Rodina (`family_todo_shared`). Přidávání a odškrtávání dál jen `homebrain/family/shopping/add` / `update` (`todo.add_item` / `todo.update_item`), oprávnění beze změny.
+- Nákupy seznam jen čtou přes `todo.get_items` (stejně jako `family/get`). Chybí-li entita nebo selže, historie funguje dál a přehled hlásí `list.available: false`.
+- HomeBrain pro Nákupy **nedělá žádné odchozí požadavky**. Účtenky a nabídky přicházejí jen importem (`homebrain/shopping/import`) z vnějšího nástroje.
+- Data: SQLite `/config/homebrain/shopping.db` (verzované vratné migrace, jen executor, zámek, zavření při unloadu).
+- Logy obsahují jen počty, nikdy názvy položek, prodejny, ID účtenek ani payload.
+- Peníze se ukládají a vracejí v celých haléřích (pole s příponou `_h`). Import přijímá Kč (`35.0`).
+
+## Oprávnění
+
+Příkazy patří modulu `family`. Čtení a úpravy párování jsou vázané na roli (jako schvalování v Rodině): override modulu je může odebrat, nikdy přidat dítěti, kiosku ani roli `custom`.
+
+| Příkaz `homebrain/shopping/…` | owner (HA admin) | adult | child | kiosk | guest | custom |
+| --- | :-: | :-: | :-: | :-: | :-: | :-: |
+| `overview`, `history`, `product`, `recipe` | ✓ | ✓ | – | – | – | – |
+| `match` | ✓ | ✓ | – | – | – | – |
+| `import`, `receipt/delete` | ✓ | – | – | – | – | – |
+
+## Import (`homebrain/shopping/import`, jen HA admin)
+
+Nejvýše 200 účtenek a 2000 nabídek v jednom volání. Validace je striktní a všechno-nebo-nic: první chybné pole vrátí `invalid_format` se zprávou `Neplatné pole: receipts.1.items.0.qty` (bez hodnoty) a nic se neuloží.
+
+```json
+{
+  "receipts": [
+    {
+      "id": "lidl:123", "shop": "lidl", "store": "Testov, Dlouhá 1",
+      "at": "2026-01-02T08:00:00", "total": 35.0, "currency": "CZK", "unexplained": 0.0,
+      "items": [
+        {"name": "Rohlík test", "code": "1", "qty": 10, "unit": "ks",
+         "unit_price": 2.9, "total": 29.0, "discount": 4.0}
+      ]
+    }
+  ],
+  "offers": {
+    "source": "kupi", "fetched_at": "2026-01-02T07:00:00+01:00",
+    "items": [
+      {"shop": "albert", "name": "Máslo test", "detail": "250 g", "price": 22.9,
+       "valid_from": "2026-01-01", "valid_to": "2026-01-07", "needs_card": false,
+       "max_qty": null, "kind": "promo", "url": null}
+    ]
+  },
+  "replace_empty": false
+}
+```
+
+| Pole | Pravidlo |
+| --- | --- |
+| `id` | `[A-Za-z0-9:_.-]{1,80}`, unikátní v rámci volání |
+| `shop`, `offers.source`, nabídka `shop` | `[a-z0-9_-]{1,32}` |
+| `at` | ISO 8601; bez offsetu = Europe/Prague. Ukládá se v UTC + místní den |
+| `store`, `total`, `code`, `unit_price`, položka `total` | smí být `null` |
+| `currency` | jen `CZK` |
+| `unit` | `ks`, `kg`, `g`, `l`, `ml` nebo volný text do 12 znaků (= neznámá jednotka) |
+| `qty` | nenulové číslo; záporné `qty`/`total` = vrácené zboží |
+| `discount` | ≥ 0 (Kč za řádek) |
+| `unexplained` | součet řádků minus zaplaceno; uloží se a vrací, nikdy se nerozpočítá |
+| nabídka `kind` | `promo` (leták) nebo `regular` (cena e-shopu) |
+| nabídka `price` | > 0; `valid_to` ≥ `valid_from`; obě smí být `null` |
+| `max_qty` | celé číslo 1–999 nebo `null`; `url` jen `http(s)://` |
+
+Odpověď: `{"added", "updated", "unchanged", "offers", "offers_kept"}`.
+
+- Stejná účtenka (stejné `id` i obsah) = `unchanged`, nic se nemění. Opravená (stejné `id`, jiný obsah) = `updated`: řádky se nahradí, produkty a rozhodnutí zůstanou.
+- Nabídky se nahrazují po `source` v jedné transakci. Prázdný seznam předchozí nabídky nemaže (`offers_kept: true`), pokud není `replace_empty: true`.
+- Zaplacená cena řádku = (`total` − `discount`) / `qty`; bez `total` = `unit_price` − `discount` / `qty`. Vrácené zboží nikdy není cena.
+
+## Čtecí příkazy (owner + adult)
+
+### `overview` `{}`
+
+```json
+{
+  "list": {"available": true, "items": [
+    {"uid": "u1", "summary": "2x mléko test", "qty": 2, "subject": "mleko test",
+     "products": [{"id": 7, "name": "Mléko test 1 l", "match": "sure"}],
+     "last_paid": {"product_id": 7, "name": "Mléko test 1 l", "shop": "lidl", "day": "2026-03-02",
+                   "paid_h": 2000, "unit": "ks",
+                   "unit_price": {"value_h": 2000, "per": "l", "reason": null}, "match": "sure"},
+     "offers": [{"source": "kupi", "shop": "albert", "name": "Mléko test", "detail": "1 l",
+                 "price_h": 1590, "unit_price": {"value_h": 1590, "per": "l", "reason": null},
+                 "valid_from": "2026-03-10", "valid_to": "2026-03-13", "from": false,
+                 "needs_card": true, "max_qty": null, "match": "sure", "url": null}],
+     "eshop": []}
+  ]},
+  "suggestions": [{"product_id": 3, "name": "KUR.PRS.RIZKY", "every_days": 7, "last_days_ago": 8, "times": 4}],
+  "totals": {
+    "shops": [{"shop": "albert", "sum_h": 3180, "priced": 1, "missing": 1, "missing_items": ["u2"],
+               "old_items": [], "card_items": ["u1"]}],
+    "common": {"items": ["u1"], "sums_h": {"albert": 3180, "lidl": 4000}}
+  },
+  "counts": {"receipts": 5, "lines": 9, "products": 3, "offers": 1},
+  "imports": {"receipts": "2026-03-10T06:00:00Z",
+              "offers": {"kupi": {"fetched_at": "2026-03-10T06:00:00Z", "imported_at": "2026-03-10T06:01:00Z", "count": 1}}}
+}
+```
+
+- `list.items` jen otevřené položky. `subject` = klíč rozhodnutí (text bez množství, bez diakritiky).
+- `match`: `confirmed` (potvrdil člověk), `sure` (stejný kód v obchodě nebo všechna významná slova), `maybe` (část slov). `maybe` je vždy označené a nikdy nevstupuje do součtů.
+- `offers`: platné dnes (`from: false`) a začínající do 7 dní (`from: true`); prošlé nikdy. `eshop`: nabídky `kind: regular`.
+- `unit_price.reason: "size_unknown"`, když velikost balení není vytištěná; nehádá se.
+
+### `history` `{shop?, text?, month?: "YYYY-MM", page?: 0, page_size?: 20 (max 100)}`
+
+`{"total", "page", "page_size", "receipts": [{"id", "shop", "store", "at", "day", "total_h", "currency", "unexplained_h", "items": [{"product_id", "name", "code", "qty", "unit", "unit_price_h", "total_h", "discount_h", "paid_h", "returned"}]}]}`. Nejnovější první; `text` hledá v názvech řádků bez ohledu na diakritiku.
+
+### `product` `{product_id}`
+
+`{"id", "name", "own_name", "size_text", "names", "shops", "history": [{"receipt_id", "shop", "store", "at", "day", "name", "qty", "unit", "paid_h", "unit_price", "returned"}]}` – cenová historie produktu ve všech obchodech. Sloučený produkt vrací cílový produkt.
+
+### `recipe` `{recipe_id, servings}`
+
+`{"recipe_id", "servings", "scaled", "list_available", "lines": [{"name", "qty", "unit", "group", "text", "on_list": [{"uid", "summary", "match"}]}]}`. Množství přepočtená na `servings` (bez porcí v receptu `scaled: false`). Přidání do seznamu jde existujícím `family/shopping/add` s `text`.
+
+## Úpravy párování (`match`, owner + adult)
+
+| `action` | Pole | Účinek |
+| --- | --- | --- |
+| `confirm` / `reject` / `reset` | `text` + `product_id` nebo `offer: {shop, name}` | potvrdí, odmítne nebo smaže párování textu ze seznamu |
+| `merge` | `product_id`, `into` | sloučí produkt do jiného (řádky, klíče i rozhodnutí) |
+| `rename` | `product_id`, `name` (`null` = smazat) | vlastní název produktu |
+| `size` | `product_id`, `size` (např. `250 g`, `null` = smazat) | velikost balení; nečitelná velikost = `invalid_format` |
+
+Rozhodnutí platí od té chvíle a přežijí opakovaný i opravený import.
+
+### `receipt/delete` `{receipt_id}` (jen HA admin)
+
+`{"deleted": true}`; neznámé ID = `not_found`. Produkty a rozhodnutí zůstanou.
+
+## Pravidla
+
+| # | Pravidlo |
+| --- | --- |
+| 1 | Velikost balení z názvu + `detail` (`250 g`, `1,5 l`, `6x0,5 l`, `10 ks`, `0,7L`); cena za kg, l nebo ks. Řádky vážené v `kg`/`g`/`l`/`ml` mají velikost z množství. Jednotkové ceny se porovnávají jen ve stejném rozměru. |
+| 2 | Párování: bez velikosti písmen a diakritiky, slova podle prefixu (tečka = zkratka, jinak aspoň 4 znaky). Slova `bez laktózy`, `bezlepkový`, `nealko`, `BIO` nebo jiné procento tuku jen na jedné straně = neshoda. |
+| 3 | Produkt = stejný kód ve stejném obchodě, jinak stejný název ve stejném obchodě. Potvrzení, odmítnutí, sloučení, název a velikost přežijí import. |
+| 4 | Návrh: koupeno ≥ 3 různé dny, medián mezer ≤ 60 dní, od poslední koupě ≥ 0,8 × medián a ≤ 3 × medián, není otevřené na seznamu. Dvě účtenky v jeden den = jeden nákup; vrácené zboží se odečte od poslední koupě. |
+| 5 | Položka: poslední zaplacená cena s obchodem a dnem (nejlepší úroveň párování), platné nabídky po obchodech, začínající do 7 dní (`from`), cena e-shopu; prošlé nikdy. Nabídky `maybe` jen bez lepší shody, nejvýše 5 na obchod (nejlevnější). |
+| 6 | Součet za obchod: platná nabídka, jinak poslední cena v TOMTO obchodě (`old_items` po 30 dnech), jinak chybí. `common` porovnává jen položky oceněné ve všech porovnávaných obchodech. Množství: holé číslo nebo `x` je počet (`2x mléko`, `3 rohlíky`, `mléko 2`), stejně tak `ks` na začátku (`3 ks rohlík`). Číslo s jednotkou (`kg`/`dkg`/`g`/`l`/`cl`/`ml`, `ks` na konci) je velikost: přepočte se na balení spárovaného produktu (poslední zaplacený řádek, jinak první nabídka) a zaokrouhlí nahoru – `Vejce M 10 ks` u balení 10 ks = 1, `mléko 2 l` u balení 1 l = 2, u balení 1,5 l = 2, u balení 2 l = 1. Bez známé velikosti balení nebo v jiném rozměru = 1 balení; kusy u produktu bez velikosti jsou počet (`rohlík 3 ks` = 3). Vážené zboží (cena za kg/l) bere množství přímo (`šunka 0,5 kg` = 0,5). Jinak 1. Klíč rozhodnutí (`subject`) se tím nemění. |
+| 7 | Přehled v jednom executor jobu, indexy na řádcích a nabídkách; cíl < 200 ms pro 3000 účtenek / 40 000 řádků. |
+
+## Akceptace
+
+| ID | Požadavek | Priorita | Akceptace (test) |
+| --- | --- | --- | --- |
+| SHP-001 | Import účtenek a nabídek | MVP | Given tatáž účtenka dvakrát, Then `unchanged: 1` a beze změny; opravená = `updated`, párování zůstane (`test_shopping_store.py`). |
+| SHP-002 | Striktní validace, všechno-nebo-nic | MVP | Chybné pole → `invalid_format` s názvem pole, dosavadní data beze změny; chyba uprostřed transakce = rollback. |
+| SHP-003 | Nabídky po zdroji | MVP | Nový import zdroje nahradí jen jeho nabídky; prázdný seznam nic nesmaže bez `replace_empty`. |
+| SHP-004 | Velikost balení a jednotková cena | MVP | Pět vzorů z pravidla 1; bez velikosti `size_unknown`; kg vs. l se neporovná (`test_shopping_rules.py`). |
+| SHP-005 | Párování | MVP | `KUR.PRS.RIZKY` ~ `kuřecí prsní řízky` = `sure`; rozlišující slova = neshoda; `maybe` nevstupuje do součtů. |
+| SHP-006 | Rozhodnutí o produktech | MVP | Sloučení, odmítnutí, název a velikost platí i po opraveném importu. |
+| SHP-007 | Návrhy dochází | MVP | Týdně kupovaný produkt navržen s `every_days`/`last_days_ago`/`times`; negativní případy (2 dny, nedávno, přestali, medián > 60, na seznamu) ne. |
+| SHP-008 | Ceny položky | MVP | Platné a `from` nabídky, e-shop, příznaky karty a limitu; prošlé nikdy. |
+| SHP-009 | Součet za obchod | MVP | Nabídka > poslední cena v obchodě (`old` po 30 dnech) > chybí; `common` přes společné položky. |
+| SHP-010 | Výkon | MVP | 3000 účtenek / 40 000 řádků, přehled pod velkorysým limitem testu (cíl < 200 ms). |
+| SHP-011 | Oprávnění | MVP | Každý příkaz pro admin, adult, child, kiosk, custom, nenamapovaného (`test_shopping_ws.py`); override nikdy neotevře nákupy dítěti/kiosku/custom. |
+| SHP-012 | Seznam nedostupný | MVP | Bez entity nebo při chybě `todo.get_items`: `list.available: false`, historie a návrhy fungují. |
+| SHP-013 | Soukromí v logu | MVP | Import na úrovni DEBUG: v logu žádný název položky, prodejna, ID účtenky ani obchod. |
+| SHP-014 | Recept do seznamu | MVP | Ingredience přepočtené na porce, u každé, co už na seznamu je; přidání přes `family/shopping/add`. |
+| SHP-015 | Uvolnění DB | MVP | Unload integrace zavře `shopping.db`. |
+| SHP-016 | UI Nákupy v kartě Nákup | MVP | Owner/adult: každá otevřená položka s cenou je přesně dvouřádková (≈ 60 px i na 360 px): 1. řádek název a vpravo poslední zaplacená cena (při nejistém párování „asi …“), 2. řádek nejlepší akce – „Akce <cena> · <obchod>“ zeleně, „Od <den> <cena> · <obchod>“ jantarově, „Možná akce <cena> · <obchod>“ akcentem (nikdy zeleně), vždy s „ s kartou“, když je potřeba karta; bez akce „Ověřit cenu“ (nejistá poslední cena) nebo tlumené „Bez akce“. Elipsa jen na textu, nikdy na ceně; položka bez dat má jen název. Nad řádky „Položka a akce / Naposledy“, jen když aspoň jeden řádek má poslední cenu. Zaškrtávátko jen odškrtává; zbytek řádku je jedno tlačítko (≥ 44 px, plný aria-label s cenou, akcí, kartou a daty), které otevře sheet s názvem položky: plný blok akce (platnost, velká cena, produkt, obchod · s kartou; u nejisté akce data v řádku obchodu) a obtažený tišší blok „Naposledy <den>“ (cena, produkt, obchod, „za 1 <jednotka>“ jen z API), další akce menší pod nimi. Nejisté párování se ptá „Je to ono?“ Ne / Ano ve svém bloku (při obou nejistých každý blok zvlášť), jisté má jedno tiché „Není to ono“ (reject), potvrzené nic. Odpověď volá `match`, přehled se načte znovu, sheet zůstane otevřený s fokusem uvnitř; Zpět ho zavře. Návrhy jako 44px čipy s „+“ (frekvence v aria-label), bez položek, které už jsou na seznamu nebo mezi zobrazenými koupenými (filtr jen v UI). „Porovnání obchodů“ (rozbaluje se na místě) a „Historie nákupů“ jako dva stejné řádky s druhým řádkem „Nejlevněji <obchod> <součet>“ jen když první obchod ocení vše, jinak „<obchod> <součet> · oceněno N z M“, resp. počet účtenek. Dítě, kiosk a host `overview` vůbec nevolají a kartu vidí beze změny (`ShoppingPrices.test.tsx`). |
+| SHP-017 | Historie nákupů | MVP | Sheet „Historie nákupů“: po 20 účtenkách („Načíst další“), skupiny po dnech, filtr obchodu a textu (bez diakritiky), klepnutí ukáže řádky účtenky. |
