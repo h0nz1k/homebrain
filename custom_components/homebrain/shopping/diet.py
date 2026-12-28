@@ -89,6 +89,28 @@ def labels(imported: Iterable[str] | None, name: str | None, detail: str | None)
     return [d for d in DIETS if d in found]
 
 
+TEXT: Final = {GLUTEN_FREE: "bez lepku", LACTOSE_FREE: "bez laktózy"}
+_SUFFIX: Final = re.compile(r"\s*\((?:bez (?:lepku|laktozy))(?:, bez (?:lepku|laktozy))?\)\s*$")
+
+
+def item_text(summary: str, diet: Iterable[str]) -> str:
+    """List item text that keeps the offer's labels: „Těstoviny (bez lepku)“.
+
+    Only labels the text does not already say are appended (the label may come from the
+    detail or the import). The list then shows the symbol again from the wording.
+    """
+    wanted = [d for d in DIETS if d in set(diet)]
+    missing = [d for d in wanted if d not in from_wording(summary)]
+    if not missing or is_pet_food(summary) or is_mixed(summary):
+        return summary
+    return f"{summary} ({', '.join(TEXT[d] for d in missing)})"
+
+
+def strip_suffix(folded: str) -> str:
+    """Folded list text without the label suffix of ``item_text`` (for matching offers)."""
+    return _SUFFIX.sub("", folded)
+
+
 def encode(values: Iterable[str]) -> str:
     """Column form (``"gluten_free,lactose_free"``); empty string = not labelled."""
     return ",".join(d for d in DIETS if d in set(values))

@@ -35,6 +35,14 @@ export function fold(text: string): string {
     .trim();
 }
 
+/**
+ * Folded list text without the label suffix the backend adds on `list/add`
+ * („Těstoviny (bez lepku)“ is the offer „Těstoviny“ for „už na seznamu“).
+ */
+export function listKey(text: string): string {
+  return fold(text).replace(/\s*\(bez (?:lepku|laktozy)(?:, bez (?:lepku|laktozy))?\)$/, '');
+}
+
 /** „1 745“ with a no-break thousands space. */
 export function num(n: number): string {
   return numberFormat.format(n).replace(/\s/g, NBSP);

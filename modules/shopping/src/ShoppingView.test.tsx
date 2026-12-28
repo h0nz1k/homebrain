@@ -146,6 +146,26 @@ it('adds to the list, undoes it and marks rows already on the list', async () =>
   expect(within(row('Vejce M')).getByRole('button', { name: 'Na seznam: Vejce M' })).toBeTruthy();
 });
 
+it('keeps the label in the item text, marks the row and undoes it', async () => {
+  const api = setup();
+  await waitFor(() => expect(rows().length).toBeGreaterThan(0));
+  fireEvent.click(chip(/^Bez lepku/));
+  const name = 'Kukuřičné chlebíčky';
+  await waitFor(() => expect(row(name)).toBeTruthy());
+  fireEvent.click(within(row(name)).getByRole('button', { name: `Na seznam: ${name}` }));
+  await waitFor(() => expect(text(row(name))).toContain('už na seznamu'));
+  const panel = screen.getByTestId('sp-panel');
+  const item = within(panel).getByText('Kukuřičné chlebíčky (bez lepku)');
+  const symbols = within(item.closest('li')!).getAllByRole('img', { hidden: true });
+  expect(symbols.map((el) => el.getAttribute('aria-label'))).toEqual(['bez lepku']);
+  const toastEl = await screen.findByTestId('hb-toast');
+  expect(text(toastEl)).toContain('Přidáno na seznam: Kukuřičné chlebíčky (bez lepku)');
+  fireEvent.click(within(toastEl).getByRole('button', { name: 'Vrátit' }));
+  await waitFor(() => expect(within(panel).queryByText(/Kukuřičné chlebíčky/)).toBeNull());
+  expect(api.calls.filter((c) => c.type === 'undo')).toHaveLength(1);
+  expect(within(row(name)).getByRole('button', { name: `Na seznam: ${name}` })).toBeTruthy();
+});
+
 it('shows list diet symbols from the item text and opens the list sheet', async () => {
   setup();
   const panel = await screen.findByTestId('sp-panel');

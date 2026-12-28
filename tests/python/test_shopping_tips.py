@@ -459,6 +459,31 @@ def test_without_receipts_usual_is_empty_and_flagged(store):
     assert result["total"] == 0 and result["has_receipts"] is False
 
 
+@pytest.mark.parametrize(
+    ("summary", "labels", "expected"),
+    [
+        ("Těstoviny", [GF], "Těstoviny (bez lepku)"),
+        ("Dezert", [GF, LF], "Dezert (bez lepku, bez laktózy)"),
+        ("Mléko bez laktózy", [GF, LF], "Mléko bez laktózy (bez lepku)"),
+        ("Chléb bez lepku", [GF], "Chléb bez lepku"),  # the name says it already
+        ("Máslo", [], "Máslo"),
+    ],
+)
+def test_item_text_keeps_the_label(summary, labels, expected):
+    assert diet.item_text(summary, labels) == expected
+    assert diet.labels(None, expected, None) == sorted(
+        set(labels) | set(diet.from_wording(summary)), key=diet.DIETS.index
+    )
+
+
+def test_labelled_list_item_is_still_on_list(store):
+    _import(store, offers=_offers([_offer("Těstoviny", diet=["gluten_free"])]))
+    items = [{"uid": "u1", "summary": diet.item_text("Těstoviny", [GF])}]
+    result = store.offers(items, TODAY, view="all")
+    assert result["rows"][0]["on_list"] is True
+    assert result["list"]["items"][0]["diet"] == [GF]
+
+
 def test_on_list_and_list_diet_from_text(store):
     _import(store, offers=_offers([_offer("Máslo test"), _offer("Mléko polotučné")]))
     items = [
@@ -577,6 +602,22 @@ async def test_add_returns_uid_and_undo_removes_only_it(hass, setup, todo, hass_
     assert [i["uid"] for i in todo["items"]] == ["u1"]
     again = await _call(client, type="homebrain/shopping/list/undo", uid=uid)
     assert again["error"]["code"] == "not_found"
+
+
+async def test_add_keeps_the_label_and_undo_still_works(hass, setup, todo, hass_ws_client):
+    client = await hass_ws_client(hass)
+    added = await _call(
+        client, type="homebrain/shopping/list/add", summary="Těstoviny", diet=["gluten_free"]
+    )
+    assert added["success"], added
+    assert added["result"]["summary"] == "Těstoviny (bez lepku)"
+    assert added["result"]["diet"] == [GF]
+    assert todo["items"][-1]["summary"] == "Těstoviny (bez lepku)"
+    undone = await _call(client, type="homebrain/shopping/list/undo", uid=added["result"]["uid"])
+    assert undone["success"]
+    assert [i["summary"] for i in todo["items"]] == ["Rohlík"]
+    bad = await _call(client, type="homebrain/shopping/list/add", summary="X", diet=["vegan"])
+    assert not bad["success"]
 
 
 async def test_undo_expires_after_ten_minutes(hass, setup, todo, hass_ws_client):

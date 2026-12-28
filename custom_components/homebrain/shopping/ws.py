@@ -408,6 +408,7 @@ async def _uids(hass: HomeAssistant, connection: Any, msg: dict[str, Any], eid: 
     {
         vol.Required("type"): "homebrain/shopping/list/add",
         vol.Required("summary"): vol.All(str, vol.Strip, vol.Length(min=1, max=120)),
+        vol.Optional("diet", default=[]): vol.All([vol.In(diet.DIETS)], vol.Length(max=2)),
     }
 )
 @require_access
@@ -415,11 +416,14 @@ async def _uids(hass: HomeAssistant, connection: Any, msg: dict[str, Any], eid: 
 async def websocket_shopping_list_add(
     hass: HomeAssistant, connection: Any, msg: dict[str, Any]
 ) -> None:
-    """Add one item to the configured list; the uid is learnt by diffing ``get_items``."""
+    """Add one item to the configured list; the uid is learnt by diffing ``get_items``.
+
+    ``diet`` (the offer's labels) is kept in the text when the name does not say it.
+    """
     if (eid := _list_entity(hass)) is None:
         connection.send_error(msg["id"], "not_configured", "Nákupní seznam není nastaven")
         return
-    summary = msg["summary"]
+    summary = diet.item_text(msg["summary"], msg["diet"])
     try:
         before = await _uids(hass, connection, msg, eid)
         await _service(

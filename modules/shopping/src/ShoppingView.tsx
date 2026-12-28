@@ -26,7 +26,7 @@ import {
   LEGEND,
   VIEWS,
   fetchedLabel,
-  fold,
+  listKey,
   leafletSummary,
   moreLabel,
   num,
@@ -52,7 +52,7 @@ const SORTS: Record<Sort, string> = {
 type Status = 'loading' | 'ready' | 'error' | 'noaccess';
 
 /** Accent-insensitive key of an offer or list text (what „už na seznamu“ compares). */
-const key = (text: string) => fold(text);
+const key = listKey;
 
 function Leaflets({ page, now }: { page: OffersPage; now: Date }) {
   const stale = page.leaflets.some((l) => l.stale);
@@ -226,12 +226,12 @@ export default function ShoppingView({ connection }: ModuleViewProps) {
       if (!api) return;
       setBusy((current) => new Set(current).add(offer.id));
       try {
-        const added = await api.add(offer.name);
+        const added = await api.add(offer.name, offer.diet);
         setList((current) => ({ ...current, items: [...current.items, added] }));
         const uid = added.uid;
         if (uid) {
           toast.undo(
-            `Přidáno na seznam: ${offer.name}`,
+            `Přidáno na seznam: ${added.summary}`,
             () => {
               api
                 .undo(uid)
@@ -250,7 +250,7 @@ export default function ShoppingView({ connection }: ModuleViewProps) {
             { id: 'shopping-add' },
           );
         } else {
-          toast.success(`Přidáno na seznam: ${offer.name}`, { id: 'shopping-add' });
+          toast.success(`Přidáno na seznam: ${added.summary}`, { id: 'shopping-add' });
         }
       } catch (error) {
         const code = errorCode(error);

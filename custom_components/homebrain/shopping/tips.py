@@ -181,7 +181,8 @@ def list_texts(items: Iterable[Mapping[str, Any]]) -> list[tuple[str, Any]]:
     texts = []
     for item in items:
         rest = rules.list_quantity(item.get("summary") or "")[1]
-        texts.append((fold(rest), analyse(rest)))
+        # „Těstoviny (bez lepku)“ (``diet.item_text``) is the same text as the offer name.
+        texts.append((diet.strip_suffix(fold(rest)), analyse(rest)))
     return texts
 
 

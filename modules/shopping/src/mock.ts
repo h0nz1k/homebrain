@@ -20,7 +20,7 @@ import type {
   Usual,
   View,
 } from './api.js';
-import { fold } from './format.js';
+import { fold, listKey } from './format.js';
 
 const GF: DietValue = 'gluten_free';
 const LF: DietValue = 'lactose_free';
@@ -395,7 +395,7 @@ export function createMockShoppingApi(
       per('penny', 1, allStale),
     ];
   };
-  const onList = (row: OfferRow) => list.some((item) => fold(item.summary) === fold(row.name));
+  const onList = (row: OfferRow) => list.some((item) => listKey(item.summary) === fold(row.name));
 
   return {
     calls,
@@ -463,10 +463,20 @@ export function createMockShoppingApi(
         list: { available: listAvailable, items: listAvailable ? [...list] : [] },
       };
     },
-    async add(summary: string) {
-      calls.push({ type: 'add', payload: summary });
+    async add(name: string, labels: DietValue[] = []) {
+      calls.push({ type: 'add', payload: name });
       if (!listAvailable) throw { code: 'not_configured', message: 'Nákupní seznam není nastaven' };
       if (kind === 'listfail') throw { code: 'service_failed', message: 'Nedostupný' };
+      // Same as the backend `diet.item_text`: labels the name does not say go in brackets.
+      const said = fold(name);
+      const missing = labels.filter((d) =>
+        d === GF
+          ? !/bez lepku|bezlepkov|gluten free/.test(said)
+          : !/bez laktozy|bezlaktozov|lactose free/.test(said),
+      );
+      const summary = missing.length
+        ? `${name} (${missing.map((d) => (d === GF ? 'bez lepku' : 'bez laktózy')).join(', ')})`
+        : name;
       const lower = fold(summary);
       const diet: DietValue[] = [
         ...(/bez lepku|bezlepkov|gluten free/.test(lower) ? [GF] : []),

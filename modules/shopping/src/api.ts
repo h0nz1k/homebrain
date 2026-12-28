@@ -83,7 +83,8 @@ export interface Added {
 }
 export interface ShoppingApi {
   offers(query: OffersQuery): Promise<OffersPage>;
-  add(summary: string): Promise<Added>;
+  /** `diet` = the offer's labels; the backend keeps them in the text („Těstoviny (bez lepku)“). */
+  add(summary: string, diet: DietValue[]): Promise<Added>;
   undo(uid: string): Promise<{ ok: true }>;
 }
 
@@ -101,7 +102,7 @@ export function getShoppingApi(connection?: ConnectionLike): ShoppingApi | null 
     connection.sendMessagePromise<T>({ type: `homebrain/shopping/${action}`, ...fields });
   return {
     offers: (query) => call('offers', query),
-    add: (summary) => call('list/add', { summary }),
+    add: (summary, diet) => call('list/add', { summary, diet }),
     undo: (uid) => call('list/undo', { uid }),
   };
 }
