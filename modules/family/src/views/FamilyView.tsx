@@ -24,7 +24,8 @@ import {
   useToast,
 } from '@homebrain/ui';
 import { nameGenitive } from '../czech.js';
-import { getFamilyApi } from '../api.js';
+import { getFamilyApi, type FamilyApi } from '../api.js';
+import { canSeeShopping, type ShoppingMatchInput } from '../shopping.js';
 import { choreManagementError } from '../errors.js';
 import { newRequestId } from '../uid.js';
 import {
@@ -59,6 +60,17 @@ import type {
   SwapIssue,
 } from '../types.js';
 import { familyStyles } from './familyStyles.js';
+import {
+  PricedRow,
+  ShoppingHistorySheet,
+  ShoppingItemSheet,
+  ShoppingLinks,
+  ShoppingSuggestions,
+  hasPriceData,
+  shoppingStyles,
+  useShoppingOverview,
+  visibleSuggestions,
+} from './ShoppingPrices.js';
 import { FreeTasks, PersonsRow, PersonView, personColor } from './PersonView.js';
 import { PersonsSettings } from './PersonsSettings.js';
 import {
@@ -1213,17 +1225,44 @@ function ChoresCard({
 
 function ShoppingCard({
   snap,
+  api,
+  prices,
   onAdd,
   onToggle,
   busy,
 }: {
   snap: FamilySnapshot;
+  api: FamilyApi;
+  /** Nákupy (#288): prices, match feedback, suggestions and history for parents only. */
+  prices: boolean;
   onAdd(s: string): Promise<void>;
   onToggle(uid: string, done: boolean): void;
   busy: string | null;
 }) {
   const [text, setText] = useState('');
   const [expanded, setExpanded] = useState(false);
+  const [history, setHistory] = useState(false);
+  const [detail, setDetail] = useState<string | null>(null);
+  const [matching, setMatching] = useState<string | null>(null);
+  const notify = useToast();
+  const openKey = (snap.shopping?.items ?? [])
+    .filter((i) => !i.done)
+    .map((i) => `${i.uid}:${i.summary}`)
+    .join('|');
+  const { overview, reload } = useShoppingOverview(api, prices && !!snap.shopping, openKey);
+  const priced = new Map(overview?.list.items.map((item) => [item.uid, item]));
+  const match = (uid: string, input: ShoppingMatchInput) => {
+    if (!api.shoppingMatch) return;
+    setMatching(uid);
+    void api
+      .shoppingMatch(input)
+      .then(() => {
+        notify.success(input.action === 'confirm' ? 'Párování potvrzeno.' : 'Párování odmítnuto.');
+        return reload();
+      })
+      .catch(() => notify.error('Párování se nepodařilo uložit.'))
+      .finally(() => setMatching(null));
+  };
   const moreId = useId();
   const moreItems = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -1242,28 +1281,43 @@ function ShoppingCard({
     await onAdd(value);
     setText('');
   };
-  const row = (i: (typeof open)[number]) => (
-    <li
-      key={i.uid}
-      className="fam-item"
-      data-done={i.done || undefined}
-      data-testid="family-shop-item"
-    >
-      <button
-        type="button"
-        className="fam-box"
-        data-testid="family-shop-toggle"
-        disabled={busy === i.uid}
-        aria-label={i.done ? `Vrátit: ${i.summary}` : `Koupeno: ${i.summary}`}
-        onClick={() => onToggle(i.uid, !i.done)}
+  const row = (i: (typeof open)[number]) => {
+    const info = i.done ? undefined : priced.get(i.uid);
+    const withPrice = hasPriceData(info);
+    return (
+      <li
+        key={i.uid}
+        className="fam-item"
+        data-done={i.done || undefined}
+        data-priced={withPrice || undefined}
+        data-testid="family-shop-item"
       >
-        <Check />
-      </button>
-      <span>{i.summary}</span>
-    </li>
-  );
+        <button
+          type="button"
+          className="fam-box"
+          data-testid="family-shop-toggle"
+          disabled={busy === i.uid}
+          aria-label={i.done ? `Vrátit: ${i.summary}` : `Koupeno: ${i.summary}`}
+          onClick={() => onToggle(i.uid, !i.done)}
+        >
+          <Check />
+        </button>
+        {withPrice ? (
+          <PricedRow item={info} onOpen={() => setDetail(i.uid)} />
+        ) : (
+          <span className="fam-shop-name">{i.summary}</span>
+        )}
+      </li>
+    );
+  };
+  const shownDone = kiosk ? [] : done.slice(0, 6);
+  const detailItem = detail ? priced.get(detail) : undefined;
   return (
-    <Card className="fam-card" data-testid="family-shopping">
+    <Card
+      className="fam-card"
+      data-prices={overview ? '' : undefined}
+      data-testid="family-shopping"
+    >
       <div className="fam-card-h">
         <h2>Nákup</h2>
         <span className="fam-meta">
@@ -1286,12 +1340,33 @@ function ShoppingCard({
       {open.length === 0 ? (
         <p className="fam-empty">Nic k nákupu</p>
       ) : (
-        <ul className="fam-items">{visibleOpen.map(row)}</ul>
+        <>
+          {visibleOpen.some((i) => priced.get(i.uid)?.last_paid) && (
+            <div className="fam-sp-colh" aria-hidden="true" data-testid="family-shop-colh">
+              <span>Položka a akce</span>
+              <span>Naposledy</span>
+            </div>
+          )}
+          <ul className="fam-items">{visibleOpen.map(row)}</ul>
+        </>
       )}
-      {!kiosk && done.length > 0 && (
+      {overview && (
+        <ShoppingSuggestions
+          suggestions={visibleSuggestions(
+            overview.suggestions,
+            [...open, ...shownDone].map((i) => i.summary),
+          )}
+          busy={busy === 'add'}
+          onAdd={(name) => void onAdd(name)}
+        />
+      )}
+      {overview && (
+        <ShoppingLinks overview={overview} count={open.length} onHistory={() => setHistory(true)} />
+      )}
+      {shownDone.length > 0 && (
         <>
           <p className="fam-done-h">Koupeno · {done.length}</p>
-          <ul className="fam-items">{done.slice(0, 6).map(row)}</ul>
+          <ul className="fam-items">{shownDone.map(row)}</ul>
         </>
       )}
       {hiddenCount > 0 && (
@@ -1311,6 +1386,21 @@ function ShoppingCard({
             {expanded && <ul className="fam-items">{open.slice(visibleOpen.length).map(row)}</ul>}
           </div>
         </>
+      )}
+      {history && (
+        <ShoppingHistorySheet
+          api={api}
+          shops={overview?.totals.shops.map((t) => t.shop) ?? []}
+          onClose={() => setHistory(false)}
+        />
+      )}
+      {detailItem && (
+        <ShoppingItemSheet
+          item={detailItem}
+          busy={matching === detailItem.uid}
+          onMatch={(input) => match(detailItem.uid, input)}
+          onClose={() => setDetail(null)}
+        />
       )}
     </Card>
   );
@@ -1621,6 +1711,8 @@ export default function FamilyView({ connection, kiosk }: ModuleViewProps) {
     'shop',
     <ShoppingCard
       snap={activeSnapshot}
+      api={api}
+      prices={canSeeShopping(snap.role, !!kiosk)}
       busy={busy}
       onAdd={(s) => run('add', () => api.addItem(s))}
       onToggle={(uid, done) => void run(uid, () => api.setItemDone(uid, done))}
@@ -1910,7 +2002,7 @@ export default function FamilyView({ connection, kiosk }: ModuleViewProps) {
         data-testid="family"
         data-role={snap.role}
       >
-        <style>{familyStyles}</style>
+        <style>{familyStyles + shoppingStyles}</style>
         {swapIssues}
         {error && (
           <p className="fam-err" role="alert">
@@ -1956,7 +2048,7 @@ export default function FamilyView({ connection, kiosk }: ModuleViewProps) {
   }
   return (
     <div className="fam" data-kiosk={kiosk || undefined} data-testid="family" data-role={snap.role}>
-      <style>{familyStyles}</style>
+      <style>{familyStyles + shoppingStyles}</style>
       <header className="fam-head">
         <h1 className="hb-sr-only">Rodina</h1>
         {kiosk && (

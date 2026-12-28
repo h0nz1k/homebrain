@@ -244,6 +244,13 @@ PAYLOADS: dict[str, dict] = {
     "homebrain/family/shopping/update": {"uid": "u1", "done": True},
     "homebrain/family/settings/get": {},
     "homebrain/family/settings/set": {},
+    "homebrain/shopping/import": {"receipts": []},
+    "homebrain/shopping/overview": {},
+    "homebrain/shopping/history": {},
+    "homebrain/shopping/product": {"product_id": 1},
+    "homebrain/shopping/match": {"action": "rename", "product_id": 1, "name": "Test"},
+    "homebrain/shopping/receipt/delete": {"receipt_id": "lidl:0"},
+    "homebrain/shopping/recipe": {"recipe_id": "0" * 32, "servings": 2},
     "homebrain/family/swap/options": {"direction": "give"},
     "homebrain/family/swap/request": {
         "client_request_id": "testswap01",

@@ -100,7 +100,8 @@ test('Řádky se vejdou a mají 44px cíle', async ({ page }) => {
       overflow: root.scrollWidth > root.clientWidth + 1,
       small: targets
         .map((el) => el.getBoundingClientRect())
-        .filter((box) => box.height < 44)
+        // 44 px intent; up to 0.5 px below is sub-pixel layout rounding (43.99999 on S21).
+        .filter((box) => box.height < 44 - 0.5)
         .map((box) => box.height),
     };
   });

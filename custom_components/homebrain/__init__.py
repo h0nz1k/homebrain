@@ -77,6 +77,7 @@ from .robots.ws import (
 )
 from .roles import access_gated
 from .server import ws as server_ws
+from .shopping import ws as shopping_ws
 from .today import coffee
 from .waste.history import WasteHistoryManager
 from .waste.ws import websocket_waste_history
@@ -184,7 +185,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
             "network": _commands(*network_ws.COMMANDS)(hass),
             "server": _commands(*server_ws.COMMANDS)(hass),
             "agents": _commands(*agents_ws.COMMANDS)(hass),
-            "family": _commands(*family_ws.COMMANDS)(hass),
+            "family": _commands(*family_ws.COMMANDS, *shopping_ws.COMMANDS)(hass),
             "kitchen": _commands(*kitchen_ws.COMMANDS)(hass),
             "heating": _commands(*heating_ws.COMMANDS)(hass),
             "communication": _commands(communication.websocket_recent)(hass),
@@ -451,6 +452,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             ("wine", _unload_wine),
             ("coffee", coffee_ws.async_close_store),
             ("recipes", recipes_ws.async_close_store),
+            ("shopping", shopping_ws.async_close_store),
             ("access", access_ws.async_stop),
             ("weather", _unload_weather),
             ("energy", _unload_energy),

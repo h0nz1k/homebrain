@@ -1,0 +1,87 @@
+"""Package size and unit price from a product name (rule 1).
+
+Why: a price per package says little when packages differ; a price per kg, l or piece does.
+Where it ends: the size is read only from what is printed (name + detail) or set by a person.
+Nothing is guessed: no printed size means no unit price (``size_unknown``). Unit prices are
+only comparable within one dimension (``kg`` / ``l`` / ``ks``).
+"""
+
+from __future__ import annotations
+
+import re
+import unicodedata
+from typing import Any, Final
+
+# unit -> (dimension, factor to the base unit of that dimension)
+UNITS: Final = {
+    "kg": ("kg", 1.0),
+    "dkg": ("kg", 0.01),
+    "g": ("kg", 0.001),
+    "l": ("l", 1.0),
+    "cl": ("l", 0.01),
+    "ml": ("l", 0.001),
+    "ks": ("ks", 1.0),
+}
+DIMENSIONS: Final = ("kg", "l", "ks")
+SIZE_UNKNOWN: Final = "size_unknown"
+DIMENSION_MISMATCH: Final = "dimension_mismatch"
+
+_NUM = r"\d+(?:[.,]\d+)?"
+_MULTI = re.compile(rf"(?<![\d.,])(\d+)\s*[x×]\s*({_NUM})\s*(kg|dkg|g|ml|cl|l)(?![a-z])")
+_SINGLE = re.compile(rf"(?<![\d.,])({_NUM})\s*(kg|dkg|g|ml|cl|l|ks)(?![a-z])")
+
+
+def _fold(text: str | None) -> str:
+    norm = unicodedata.normalize("NFD", (text or "").casefold())
+    return "".join(ch for ch in norm if unicodedata.category(ch) != "Mn")
+
+
+def _number(text: str) -> float:
+    return float(text.replace(",", "."))
+
+
+def parse_size(*texts: str | None) -> dict[str, Any] | None:
+    """``{"dim", "amount"}`` in base units (kg, l, ks) from the first text that prints one.
+
+    ``"6x0,5 l"`` -> ``{"dim": "l", "amount": 3.0}``; ``"Rohlík"`` -> ``None``.
+    Later texts win (``detail`` is more specific than the name), so pass ``name, detail``.
+    """
+    for text in reversed(texts):
+        folded = _fold(text)
+        if not folded:
+            continue
+        if found := _MULTI.search(folded):
+            count, amount, unit = found.groups()
+            dim, factor = UNITS[unit]
+            total = int(count) * _number(amount) * factor
+        elif found := _SINGLE.search(folded):
+            amount, unit = found.groups()
+            dim, factor = UNITS[unit]
+            total = _number(amount) * factor
+        else:
+            continue
+        if total > 0:
+            return {"dim": dim, "amount": round(total, 6)}
+    return None
+
+
+def unit_size(unit: str | None, qty: float) -> dict[str, Any] | None:
+    """Size implied by a receipt line sold by weight or volume (``0,532 kg``)."""
+    if unit in UNITS and UNITS[unit][0] != "ks" and qty > 0:
+        dim, factor = UNITS[unit]
+        return {"dim": dim, "amount": round(qty * factor, 6)}
+    return None
+
+
+def unit_price(price_h: float | None, size: dict[str, Any] | None) -> dict[str, Any]:
+    """Price per base unit in haléře, or ``None`` with the reason ``size_unknown``."""
+    if price_h is None or size is None or not size.get("amount"):
+        return {"value_h": None, "per": None, "reason": SIZE_UNKNOWN}
+    return {"value_h": round(price_h / size["amount"]), "per": size["dim"], "reason": None}
+
+
+def compare_unit_prices(a: dict[str, Any], b: dict[str, Any]) -> int | None:
+    """``-1`` / ``0`` / ``1`` when ``a`` is cheaper / equal / dearer; ``None`` if not comparable."""
+    if a.get("value_h") is None or b.get("value_h") is None or a.get("per") != b.get("per"):
+        return None
+    return (a["value_h"] > b["value_h"]) - (a["value_h"] < b["value_h"])
