@@ -22,17 +22,15 @@ function ListBody({ items, available }: { items: ListItem[]; available: boolean 
   if (!items.length) {
     return <p className="sp-list-note">Seznam je prázdný. Přidej něco z akcí.</p>;
   }
-  const anyDiet = items.some((item) => item.diet.length > 0);
   return (
     <ul className="sp-list-items">
       {items.map((item, index) => (
         <li key={item.uid ?? `${item.summary}-${index}`}>
-          {anyDiet ? (
-            <DietSymbols diet={item.diet} reserve />
-          ) : (
-            <span className="sp-list-dot" aria-hidden="true" />
-          )}
-          <span>{item.summary}</span>
+          <span className="sp-list-dot" aria-hidden="true" />
+          <span className="sp-list-text">
+            <span>{item.summary}</span>
+            <DietSymbols diet={item.diet} look="pills" />
+          </span>
         </li>
       ))}
     </ul>

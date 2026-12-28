@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Chip, DIET_LABELS, DIET_TEXT, DietIcon, DietSymbols, SearchField } from '@homebrain/ui';
 import type { Spec } from '../types';
 
-/** Rows of a list: symbols in fixed slots before the name, narrow (symbols) and wide (+ text). */
+/** Rows of a list: fixed slots before the name (narrow / wide) and pills after it (Nákupy). */
 function DietDemo() {
   const rows: Array<[string, string[]]> = [
     ['Těstoviny penne bez lepku', ['gluten_free']],
@@ -24,6 +24,14 @@ function DietDemo() {
     <div className="cat-col" data-testid="cat-diet">
       {list('never', 300)}
       <div className="cat-diet-host">{list('wide', 560)}</div>
+      <ul className="cat-diet-list" style={{ width: 320 }}>
+        {rows.map(([name, diet]) => (
+          <li key={name}>
+            <span>{name}</span>
+            <DietSymbols diet={diet} look="pills" />
+          </li>
+        ))}
+      </ul>
       <div className="cat-row">
         {DIET_LABELS.map((label) => (
           <Chip key={label} pressed={label === 'gluten_free'} look="soft" onPress={() => undefined}>
@@ -70,6 +78,7 @@ export const dietSpecs: Spec[] = [
       'stack (sloty pod sebou před víceřádkovým názvem)',
       'text = never | wide (≥ 520 px kontejneru hb-diet-host)',
       'DietIcon v chipu filtru (vždy s textem)',
+      'look = pills (symbol 20 px + text, bez slotů, štítky pod informacemi o výrobku: Nákupy)',
     ],
     doText:
       'Pevné sloty před názvem (lepek vždy první), ať symboly při projíždění seznamu lícují. Na stránce krátká legenda „Symbol znamená, že to píše leták nebo název výrobku. Bez symbolu nevíme. Rozhoduje obal.“',

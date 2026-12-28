@@ -49,6 +49,21 @@ it('draws two different decorative icons with the shared texts', () => {
   expect(dietLabels(['x', 'lactose_free', 'gluten_free'])).toEqual(['gluten_free', 'lactose_free']);
 });
 
+it('pills show each present label with its text and keep no empty slot', () => {
+  const { container, rerender } = render(
+    <DietSymbols diet={['lactose_free', 'gluten_free']} look="pills" reserve />,
+  );
+  const pills = screen.getAllByRole('img');
+  expect(pills.map((el) => el.getAttribute('aria-label'))).toEqual(['bez lepku', 'bez laktózy']);
+  expect(pills.map((el) => el.textContent)).toEqual(['bez lepku', 'bez laktózy']);
+  expect(container.querySelectorAll('[data-empty]')).toHaveLength(0);
+  expect(container.querySelector('svg')?.getAttribute('width')).toBe('20');
+  rerender(<DietSymbols diet={['lactose_free']} look="pills" reserve />);
+  expect(container.querySelectorAll('.hb-diet-pill')).toHaveLength(1);
+  rerender(<DietSymbols diet={[]} look="pills" reserve />);
+  expect(container.innerHTML).toBe('');
+});
+
 it('search field is named, controlled and clears back to focus', () => {
   function Demo() {
     const [value, setValue] = useState('');

@@ -3399,6 +3399,30 @@ button.hb-cell-main:focus-visible {
     display: none;
   }
 }
+/* look="pills": symbol + text as pills in a tag line, no slots (Nákupy rows and list). */
+.hb-diet-pills {
+  display: contents;
+}
+.hb-diet-pill {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+  padding: 2px 10px 2px 4px;
+  border-radius: var(--hb-radius-pill);
+  background: var(--hb-ok-s);
+  font-size: var(--hb-type-caption);
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  color: color-mix(in oklch, var(--hb-ok) 70%, var(--hb-t1));
+}
+.hb-diet-pill .hb-diet-icon {
+  width: 22px;
+  height: 22px;
+  background: none;
+}
 /* Search field (search-field.tsx, #291). */
 .hb-search {
   position: relative;

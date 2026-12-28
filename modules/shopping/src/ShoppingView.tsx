@@ -277,7 +277,6 @@ export default function ShoppingView({ connection }: ModuleViewProps) {
       current.includes(shop) ? current.filter((s) => s !== shop) : [...current, shop],
     );
 
-  const anyDiet = rows.some((row) => row.diet.length > 0);
   const viewLabel = VIEWS.find((v) => v.id === view)!.label;
   const shown = rows.map((row) => ({ ...row, on_list: row.on_list || onList.has(key(row.name)) }));
 
@@ -390,7 +389,6 @@ export default function ShoppingView({ connection }: ModuleViewProps) {
                                 now={now}
                                 busy={busy.has(row.id)}
                                 listAvailable={list.available}
-                                reserve={anyDiet}
                                 onAdd={add}
                               />
                             ))}

@@ -48,11 +48,10 @@ export const shoppingStyles = `
 .sp-group+.sp-group{border-top:1px solid var(--sp-hair);margin-top:4px}
 .sp-group-title{padding:14px 0 2px;font-size:13px;font-weight:650;color:var(--hb-t2)}
 .sp-rows{margin:0;padding:0;list-style:none}
-.sp-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px 12px;padding:14px 0;align-items:start}
-.sp-row-diet{grid-row:1/span 2}
-.sp-row-main{grid-column:2;grid-row:1/span 2}
-.sp-row-price{grid-column:3;grid-row:1}
-.sp-row-action{grid-column:3;grid-row:2;justify-self:end;align-self:start}
+.sp-row{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto 1fr;gap:8px 12px;padding:14px 0;align-items:start}
+.sp-row-main{grid-column:1;grid-row:1/span 2}
+.sp-row-price{grid-column:2;grid-row:1}
+.sp-row-action{grid-column:2;grid-row:2;justify-self:end;align-self:center}
 .sp-row+.sp-row{border-top:1px solid var(--sp-hair)}
 .sp-row-main{display:grid;gap:3px;min-width:0}
 .sp-row-name{font-size:15px;font-weight:650;line-height:1.3;overflow-wrap:anywhere}
@@ -63,7 +62,7 @@ export const shoppingStyles = `
 .sp-row-later .hb-svg-icon,.sp-row-usual .hb-svg-icon,.sp-row-onlist .hb-svg-icon{display:inline-block;flex:none}
 .sp-row-usual{display:flex;align-items:flex-start;gap:6px;font-size:13px;font-weight:600;line-height:1.35;color:color-mix(in oklch,var(--hb-ok) 70%,var(--hb-t1))}
 .sp-row-usual .hb-svg-icon{margin-top:1px}
-.sp-row-tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:3px}
+.sp-row-tags{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:4px}
 .sp-tag{font-size:13px}
 .sp-row-price{display:grid;justify-items:end;gap:2px;text-align:right}
 .sp-row-price strong{font-size:17px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -71,10 +70,9 @@ export const shoppingStyles = `
 .sp-add.hb-btn{color:var(--hb-sel-ink);background:var(--hb-sel)}
 .sp-row-onlist{display:inline-flex;align-items:center;gap:6px;min-height:44px;font-size:13px;font-weight:600;white-space:nowrap;color:color-mix(in oklch,var(--hb-ok) 70%,var(--hb-t1))}
 
-/* Narrow rows (phones): the button gets its own line under the price, the name keeps width. */
+/* Narrow rows (phones): same two columns, the button stays under the price on the right. */
 @container hb-diet-host (max-width:519px){
- .sp-row-main{grid-row:1}
- .sp-row-action{grid-column:2/-1;grid-row:2}
+ .sp-row{gap:6px 10px}
  .sp-row-card{max-width:8.5em}
 }
 .sp-empty{display:grid;justify-items:center;gap:8px;padding:32px 16px;text-align:center;color:var(--hb-t2)}
@@ -86,6 +84,7 @@ export const shoppingStyles = `
 .sp-panel-count{font-size:13px;font-weight:500;color:var(--hb-t2)}
 .sp-list-items{display:grid;margin:0;padding:0;list-style:none}
 .sp-list-items li{display:flex;align-items:center;gap:10px;min-height:40px;padding:6px 0;overflow-wrap:anywhere}
+.sp-list-text{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;min-width:0}
 .sp-list-items li+li{border-top:1px solid var(--sp-hair)}
 .sp-list-dot{width:6px;height:6px;margin-inline:9px;border-radius:50%;background:var(--hb-t3);flex:none}
 .sp-list-note{font-size:13px;line-height:1.5;color:var(--hb-t2)}

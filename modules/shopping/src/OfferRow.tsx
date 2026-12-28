@@ -4,9 +4,10 @@ import type { OfferRow as Offer } from './api.js';
 import { startsOn, validUntil } from './format.js';
 
 /**
- * One offer of the Nákupy page (#291): diet symbols in a fixed column before the name, the
- * price with „s kartou“ right at it, shop and validity, „Co kupujete“ facts and the add
- * button – or „už na seznamu“ when an open list item already names it.
+ * One offer of the Nákupy page (#291), layout of mockup B: product info on the left with the
+ * diet symbols as pills („bez lepku“ / „bez laktózy“) in the tag line under it, the price with
+ * „s kartou“ top right and the add button – or „už na seznamu“ – right under the price, on the
+ * phone too. No reserved symbol column.
  *
  * Where it ends: shows what the backend returned; no discount is computed (there is no
  * regular price), a missing symbol means only „not labelled“.
@@ -16,22 +17,18 @@ export function OfferRow({
   now,
   busy,
   listAvailable,
-  reserve,
   onAdd,
 }: {
   offer: Offer;
   now: Date;
   busy: boolean;
   listAvailable: boolean;
-  /** Keep the symbol column when another row of the list has a label (names line up). */
-  reserve: boolean;
   onAdd: (offer: Offer) => void;
 }) {
   const unit = unitPriceLabel(offer.unit_price);
   const when = offer.starts_later && offer.valid_from ? null : validUntil(offer.valid_to, now);
   return (
     <li className="sp-row" data-testid="sp-row">
-      <DietSymbols diet={offer.diet} text="wide" stack reserve={reserve} className="sp-row-diet" />
       <div className="sp-row-main">
         <p className="sp-row-name">{offer.name}</p>
         {offer.detail && <p className="sp-row-detail">{offer.detail}</p>}
@@ -54,8 +51,9 @@ export function OfferRow({
             </span>
           </p>
         )}
-        {(offer.diet_note || offer.max_qty) && (
+        {(offer.diet.length > 0 || offer.diet_note || offer.max_qty) && (
           <p className="sp-row-tags">
+            <DietSymbols diet={offer.diet} look="pills" />
             {offer.diet_note === 'k_free' && (
               <span className="hb-pill sp-tag">řada K-Free, ověř na obalu</span>
             )}

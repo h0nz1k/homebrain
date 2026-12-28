@@ -48,6 +48,10 @@ export function DietIcon({ diet, size = 20 }: { diet: DietLabel; size?: number }
  * - `text`: `never` = symbols only; `wide` = the short text next to each symbol where the
  *   nearest `hb-diet-host` container is at least 520 px wide (rows on tablet / desktop).
  *
+ * - `look="pills"`: each present label as a pill with its symbol (20 px) and text, always
+ *   (also on the phone), no slots and no reserved column – for tag lines under the product
+ *   info (Nákupy rows, Nákupní seznam). `text`, `reserve` and `stack` do not apply.
+ *
  * Each present symbol has `role="img"` with the name „bez lepku“ / „bez laktózy“.
  */
 export function DietSymbols({
@@ -55,15 +59,36 @@ export function DietSymbols({
   text = 'never',
   reserve = false,
   stack = false,
+  look = 'slots',
   className = '',
 }: {
   diet: readonly string[] | null | undefined;
   text?: 'never' | 'wide';
   reserve?: boolean;
   stack?: boolean;
+  look?: 'slots' | 'pills';
   className?: string;
 }) {
   const present = dietLabels(diet);
+  if (look === 'pills') {
+    if (!present.length) return null;
+    return (
+      <span className={`hb-diet-pills ${className}`}>
+        {present.map((label) => (
+          <span
+            key={label}
+            className="hb-diet-pill"
+            data-diet={label}
+            role="img"
+            aria-label={DIET_TEXT[label]}
+          >
+            <DietIcon diet={label} size={20} />
+            <span aria-hidden="true">{DIET_TEXT[label]}</span>
+          </span>
+        ))}
+      </span>
+    );
+  }
   if (!present.length && !reserve) return null;
   return (
     <span className={`hb-diet ${className}`} data-text={text} data-stack={stack ? '' : undefined}>
