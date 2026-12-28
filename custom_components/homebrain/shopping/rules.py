@@ -12,10 +12,12 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable, Mapping
 from datetime import date, timedelta
+from math import ceil
 from statistics import median
 from typing import Any, Final
 
 from .matching import LEVEL_RANK, counts_in_totals, fold
+from .sizes import UNITS
 
 OLD_PRICE_DAYS: Final = 30
 OFFER_LOOKAHEAD_DAYS: Final = 7
@@ -25,20 +27,27 @@ SUGGEST_DUE_FACTOR: Final = 0.8
 SUGGEST_MAX_MEDIAN: Final = 60
 SUGGEST_STOPPED_FACTOR: Final = 3
 
-_QTY = r"(\d+(?:[.,]\d+)?)\s*(x|×|ks|kg|dkg|g|l|ml)?"
+_QTY = r"(\d+(?:[.,]\d+)?)\s*(x|×|ks|kg|dkg|g|l|cl|ml)?"
 _LEADING: Final = re.compile(rf"^\s*{_QTY}\s+(\S.*)$", re.IGNORECASE)
 _LEADING_X: Final = re.compile(r"^\s*(\d+(?:[.,]\d+)?)\s*([x×])(\S.*)$", re.IGNORECASE)
 _TRAILING: Final = re.compile(rf"^(.*\S)\s+{_QTY}\s*$", re.IGNORECASE)
-# ``200 g mouka`` is a weight, not 200 packages.
-_WEIGHT_UNITS: Final = frozenset({"g", "dkg", "ml"})
+_PACKAGE_EPS: Final = 1e-6
 
 
-def list_quantity(text: str) -> tuple[float, str]:
-    """Quantity from a leading or trailing number (``2x mléko``, ``mléko 2 l``), else 1.
+def list_quantity(text: str, package: Mapping[str, Any] | None = None) -> tuple[float, str]:
+    """Quantity of one list text in packages of the matched product, plus the text without it.
 
-    A number with ``g`` / ``dkg`` / ``ml`` is a weight or volume: quantity 1.
+    A bare number or ``x`` is a count (``2x mléko``, ``3 rohlíky``), and so is ``ks`` at the
+    start (``3 ks rohlík``). A number with a unit is a size (``mléko 2 l``, ``Vejce 10 ks``):
+    it is turned into packages of ``package`` (``{"dim", "amount", "weighed"?}``, the matched
+    product's package), rounded up; one package without a comparable package size. A weighed
+    product (paid per kg / l) takes the amount itself. Pieces of a product without a printed
+    size are a count (``rohlík 3 ks``).
+    Where it ends: only the start or end of the text is read; ``rest`` (and so the decision
+    key) is the same whatever ``package`` is.
     """
     found = _LEADING_X.match(text) or _LEADING.match(text)
+    leading = found is not None
     if found:
         number, unit, rest = found.groups()
     elif found := _TRAILING.match(text):
@@ -46,11 +55,23 @@ def list_quantity(text: str) -> tuple[float, str]:
     else:
         return 1.0, text.strip()
     qty = float(number.replace(",", "."))
+    unit = (unit or "").lower()
     if qty <= 0:
         return 1.0, text.strip()
-    if (unit or "").lower() in _WEIGHT_UNITS:
-        qty = 1.0
-    return qty, rest.strip()
+    if unit in ("", "x", "×") or (unit == "ks" and leading):
+        return qty, rest.strip()
+    return _packages(qty, unit, package), rest.strip()
+
+
+def _packages(amount: float, unit: str, package: Mapping[str, Any] | None) -> float:
+    """Packages of ``package`` needed for ``amount`` of ``unit`` (rule 6)."""
+    dim, factor = UNITS[unit]
+    if package is None or package.get("dim") != dim or not package.get("amount"):
+        return amount if dim == "ks" and package is None else 1.0
+    ratio = amount * factor / package["amount"]
+    if package.get("weighed"):
+        return round(ratio, 6)
+    return float(max(1, ceil(ratio - _PACKAGE_EPS)))
 
 
 def subject_key(text: str) -> str:

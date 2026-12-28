@@ -656,7 +656,23 @@ def _line_unit_price(line: Any, size_override: dict[str, Any] | None) -> dict[st
     return sizes.unit_price(line["paid_h"], size)
 
 
+def _line_package(line: Any, size_override: dict[str, Any] | None) -> dict[str, Any] | None:
+    """Package a list quantity is counted in: 1 kg / l of a weighed line, else the size."""
+    if weighed := sizes.unit_size(line["unit"], 1.0):
+        return {**weighed, "weighed": True}
+    return size_override or sizes.parse_size(line["name"])
+
+
+def _item_package(prices: dict[str, Any]) -> dict[str, Any] | None:
+    """Package of the product shown for a list item: the last paid line, else the first offer."""
+    if prices["last_paid"] is not None:
+        return prices["last_paid"]["package"]
+    offers = prices["offers"] or prices["eshop"]
+    return offers[0]["package"] if offers else None
+
+
 def _offer_view(row: Any) -> dict[str, Any]:
+    package = sizes.parse_size(row["name"], row["detail"])
     return {
         "source": row["source"],
         "shop": row["shop"],
@@ -669,9 +685,8 @@ def _offer_view(row: Any) -> dict[str, Any]:
         "max_qty": row["max_qty"],
         "kind": row["kind"],
         "url": row["url"],
-        "unit_price": sizes.unit_price(
-            row["price_h"], sizes.parse_size(row["name"], row["detail"])
-        ),
+        "unit_price": sizes.unit_price(row["price_h"], package),
+        "package": package,
         "target": _offer_target(row["shop"], row["name_fold"]),
     }
 
@@ -749,6 +764,7 @@ def _compute_overview(
                 "unit": ln["unit"],
                 "paid_h": ln["paid_h"],
                 "unit_price": _line_unit_price(ln, size_overrides.get(ln["product_id"])),
+                "package": _line_package(ln, size_overrides.get(ln["product_id"])),
             }
         )
     offers = [_offer_view(row) for row in data["offers"]]
@@ -764,7 +780,7 @@ def _compute_overview(
     on_list: set[int] = set()
     for item in items or []:
         summary = item.get("summary") or ""
-        qty, rest = rules.list_quantity(summary)
+        rest = rules.list_quantity(summary)[1]
         subject = rules.subject_key(summary)
         decisions = data["decisions"].get(subject, {})
         product_levels = product_index.matches(rest, decisions)
@@ -778,6 +794,7 @@ def _compute_overview(
         matched_offers = [(offers[i], level) for i, level in offer_levels.items()]
         prices = rules.item_prices(matched_lines, matched_offers, today)
         last = prices["last_paid"]
+        qty = rules.list_quantity(summary, _item_package(prices))[0]
         view_items.append(
             {
                 "uid": item.get("uid"),

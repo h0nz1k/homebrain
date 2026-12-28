@@ -120,17 +120,65 @@ def test_person_decision_overrides_auto_level():
     [
         ("2x mléko", 2.0, "mléko"),
         ("2 x mléko", 2.0, "mléko"),
-        ("mléko 2 l", 2.0, "mléko"),
+        ("3 ks rohlík", 3.0, "rohlík"),
+        ("rohlík 3 ks", 3.0, "rohlík"),
         ("3 rohlíky", 3.0, "rohlíky"),
         ("mléko", 1.0, "mléko"),
         ("0 rohlíků", 1.0, "0 rohlíků"),
         ("200 g mouka", 1.0, "mouka"),
         ("mouka 500 g", 1.0, "mouka"),
+        # A size without a known package is one package, never a count.
+        ("mléko 2 l", 1.0, "mléko"),
+        ("Voda test 1,5 l", 1.0, "Voda test"),
     ],
 )
 def test_list_quantity(text, qty, rest):
     assert rules.list_quantity(text) == (qty, rest)
     assert rules.subject_key(text) == matching.fold(rest)
+
+
+EGGS = {"dim": "ks", "amount": 10.0}
+MILK_1L = {"dim": "l", "amount": 1.0}
+KG_WEIGHED = {"dim": "kg", "amount": 1.0, "weighed": True}
+
+
+@pytest.mark.parametrize(
+    ("text", "package", "qty"),
+    [
+        # The size printed in the product name is that product's package: one package.
+        ("Vejce test M 10 ks", EGGS, 1.0),
+        ("Vejce test M 20 ks", EGGS, 2.0),
+        ("2x Vejce test M 10 ks", EGGS, 2.0),
+        ("3 ks vejce", EGGS, 3.0),
+        # ``mléko 2 l``: packages needed for 2 l, rounded up.
+        ("mléko 2 l", MILK_1L, 2.0),
+        ("mléko 2 l", {"dim": "l", "amount": 1.5}, 2.0),
+        ("mléko 2 l", {"dim": "l", "amount": 2.0}, 1.0),
+        ("mléko 0,5 l", MILK_1L, 1.0),
+        ("mléko 2 l", EGGS, 1.0),  # other dimension: not comparable
+        # Weighed goods are paid per kg, so the amount is the quantity.
+        ("řízky 0,5 kg", KG_WEIGHED, 0.5),
+        ("200 g sýr", KG_WEIGHED, 0.2),
+        ("2x řízky", KG_WEIGHED, 2.0),
+    ],
+)
+def test_list_quantity_with_package(text, package, qty):
+    assert rules.list_quantity(text, package)[0] == qty
+
+
+@pytest.mark.parametrize(
+    ("text", "key"),
+    [
+        ("Vejce test M 10 ks", "vejce test m"),
+        ("2x Vejce test M 10 ks", "vejce test m 10 ks"),
+        ("mléko 2 l", "mleko"),
+        ("200 g mouka", "mouka"),
+        ("3 rohlíky", "rohliky"),
+    ],
+)
+def test_subject_key_is_unchanged(text, key):
+    """Decisions stored before the package rule are still found under the same key."""
+    assert rules.subject_key(text) == key
 
 
 # --- paid price -----------------------------------------------------------------------------

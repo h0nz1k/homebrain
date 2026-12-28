@@ -339,6 +339,32 @@ def test_overview_prices_suggestions_and_totals(store):
     assert view["counts"]["receipts"] == 5
 
 
+def test_overview_counts_a_package_size_as_one_package(store):
+    """A suggestion added with "+" carries the receipt name including ``10 ks``."""
+    eggs = {"name": "Vejce test M 10 ks", "code": "21", "qty": 1, "unit": "ks", "total": 59.9}
+    kg = {"name": "Šunka test", "code": "22", "qty": 0.25, "unit": "kg", "total": 50.0}
+    _import(store, receipts=[_receipt(items=[eggs, kg]), *_milk_receipts()])
+    items = [
+        {"uid": "e1", "summary": "Vejce test M 10 ks"},
+        {"uid": "e2", "summary": "2x Vejce test M 10 ks"},
+        {"uid": "m1", "summary": "mléko test 2 l"},
+        {"uid": "s1", "summary": "šunka test 0,5 kg"},
+    ]
+    view = store.overview(items, TODAY)
+    assert [i["qty"] for i in view["list"]["items"]] == [1, 2, 2, 0.5]
+    assert [i["subject"] for i in view["list"]["items"]][:2] == [
+        "vejce test m",
+        "vejce test m 10 ks",
+    ]
+    # 5990 + 2 * 5990 + 2 * 2000 + 0.5 * 20000
+    assert view["totals"]["shops"][0]["sum_h"] == 5990 * 3 + 4000 + 10000
+
+
+def _milk_receipts():
+    item = {"name": "Mléko test 1 l", "code": "12", "qty": 2, "unit": "ks", "total": 40.0}
+    return [_receipt("lidl:m", day=TODAY - timedelta(days=1), items=[item])]
+
+
 def test_overview_without_list(store):
     _history(store)
     view = store.overview(None, TODAY)
