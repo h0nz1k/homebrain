@@ -165,3 +165,70 @@ Rozhodnutí platí od té chvíle a přežijí opakovaný i opravený import.
 | SHP-015 | Uvolnění DB | MVP | Unload integrace zavře `shopping.db`. |
 | SHP-016 | UI Nákupy v kartě Nákup | MVP | Owner/adult: každá otevřená položka s cenou je přesně dvouřádková (≈ 60 px i na 360 px): 1. řádek název a vpravo poslední zaplacená cena (při nejistém párování „asi …“), 2. řádek nejlepší akce – „Akce <cena> · <obchod>“ zeleně, „Od <den> <cena> · <obchod>“ jantarově, „Možná akce <cena> · <obchod>“ akcentem (nikdy zeleně), vždy s „ s kartou“, když je potřeba karta; bez akce „Ověřit cenu“ (nejistá poslední cena) nebo tlumené „Bez akce“. Elipsa jen na textu, nikdy na ceně; položka bez dat má jen název. Nad řádky „Položka a akce / Naposledy“, jen když aspoň jeden řádek má poslední cenu. Zaškrtávátko jen odškrtává; zbytek řádku je jedno tlačítko (≥ 44 px, plný aria-label s cenou, akcí, kartou a daty), které otevře sheet s názvem položky: plný blok akce (platnost, velká cena, produkt, obchod · s kartou; u nejisté akce data v řádku obchodu) a obtažený tišší blok „Naposledy <den>“ (cena, produkt, obchod, „za 1 <jednotka>“ jen z API), další akce menší pod nimi. Nejisté párování se ptá „Je to ono?“ Ne / Ano ve svém bloku (při obou nejistých každý blok zvlášť), jisté má jedno tiché „Není to ono“ (reject), potvrzené nic. Odpověď volá `match`, přehled se načte znovu, sheet zůstane otevřený s fokusem uvnitř; Zpět ho zavře. Návrhy jako 44px čipy s „+“ (frekvence v aria-label), bez položek, které už jsou na seznamu nebo mezi zobrazenými koupenými (filtr jen v UI). „Porovnání obchodů“ (rozbaluje se na místě) a „Historie nákupů“ jako dva stejné řádky s druhým řádkem „Nejlevněji <obchod> <součet>“ jen když první obchod ocení vše, jinak „<obchod> <součet> · oceněno N z M“, resp. počet účtenek. Dítě, kiosk a host `overview` vůbec nevolají a kartu vidí beze změny (`ShoppingPrices.test.tsx`). |
 | SHP-017 | Historie nákupů | MVP | Sheet „Historie nákupů“: po 20 účtenkách („Načíst další“), skupiny po dnech, filtr obchodu a textu (bez diakritiky), klepnutí ukáže řádky účtenky. |
+
+## Stránka Nákupy (#291)
+
+Vlastní panel `homebrain-nakupy` (modul `shopping`, ikona `mdi:basket-outline`, `require_admin: false`), varianta B návrhu: hledání, pohledy s počty, obchody, jeden seznam výsledků s „Načíst další“ a „Nákupní seznam“ (na telefonu a tabletu spodní lišta + sheet, od 900 px šířky panelu lepivý panel vpravo). UI `modules/shopping`, dev mock `?shopping=full|start|nolist|listfail|error|loading|stale|noaccess`.
+
+### Oprávnění
+
+Viditelnost modulu je stejná jako u Rodiny (owner, adult, child, kiosk). `offers` je vázané na roli jako ostatní čtení nákupů (owner + adult, override ho dítěti, kiosku ani `custom` nepřidá); `list/add` a `list/undo` mají stejné role jako `family/shopping/add` (owner + každá namapovaná role). Dítě a kiosk proto stránku vidí, ale místo akcí dostanou „Akce z letáků vidí jen dospělí“.
+
+| Příkaz `homebrain/shopping/…` | owner | adult | child | kiosk | guest | custom |
+| --- | :-: | :-: | :-: | :-: | :-: | :-: |
+| `offers` | ✓ | ✓ | – | – | – | – |
+| `list/add`, `list/undo` | ✓ | ✓ | ✓ | ✓ | – | s přepsáním |
+
+### Import: dietní štítky a cena bez karty
+
+Nabídka smí nést `diet` (seznam z `gluten_free`, `lactose_free`) a `price_without_card` (Kč, > 0). Obě pole jsou volitelná, staré payloady zůstávají platné. Schéma DB v2 přidává `offers.diet` a `offers.price_without_card_h`; migrace štítky stávajících nabídek doplní ze znění, downgrade sloupce odebere.
+
+Štítek = sjednocení importovaného `diet` a výslovného znění v názvu + `detail`: „bez lepku“, „bezlepkový“, „gluten free“, „bez laktózy“, „bezlaktózový“, „lactose free“ a spojení („bez lepku a laktózy“, „bez laktózy a lepku“). Nikdy: „se sníženým obsahem laktózy“, „bez cukru“, krmivo pro zvířata (ani s importovaným štítkem). Složení se nikdy neodvozuje. Řada „K-Free“ bez výslovného znění dostane jen textový štítek „řada K-Free, ověř na obalu“ (`diet_note: "k_free"`), žádný symbol. Chybějící symbol znamená jen „neoznačeno“.
+
+### `offers` `{text?, shops?: [..], view?: "for_you", sort?: "ending", page?: 0, page_size?: 20 (max 100)}`
+
+`view`: `all`, `gluten_free`, `lactose_free`, `usual` („Co kupujete“), `for_you` (= `usual` ∪ obě dietní skupiny, bez duplicit, `usual` první). `sort`: `ending` (končí nejdřív), `price`, `name`. `text` hledá bez ohledu na velikost písmen a diakritiku v názvu + `detail`.
+
+```json
+{
+  "rows": [{"id": 12, "source": "kupi", "shop": "albert", "name": "Polotučné mléko", "detail": "1 l",
+            "price_h": 1790, "price_without_card_h": null, "needs_card": false, "max_qty": null,
+            "kind": "promo", "url": null, "valid_from": "2026-03-10", "valid_to": "2026-03-16",
+            "starts_later": false, "unit_price": {"value_h": 1790, "per": "l", "reason": null},
+            "diet": [], "diet_note": null,
+            "usual": {"product_id": 7, "price_h": 2490, "saving_h": 700, "days": 3,
+                      "unit_price": {"value_h": 2490, "per": "l", "reason": null}},
+            "on_list": false, "group": "usual"}],
+  "total": 16, "page": 0, "page_size": 20, "offers_total": 1745,
+  "counts": {"views": {"for_you": 16, "usual": 6, "gluten_free": 6, "lactose_free": 5, "all": 1745},
+             "shops": {"albert": 571, "kaufland": 812, "penny": 362}},
+  "leaflets": [{"source": "lidl", "fetched_at": "2026-03-01T06:00:00Z", "valid_to": "2026-03-08",
+                "valid": 0, "upcoming": 0, "shops": ["lidl"], "stale": true}],
+  "has_receipts": true,
+  "list": {"available": true, "items": [{"uid": "u1", "summary": "Chléb bez lepku", "diet": ["gluten_free"]}]}
+}
+```
+
+- Prošlé nabídky se nevrací nikdy; ty, které ještě nezačaly, mají `starts_later: true`.
+- Počty pohledů respektují text a obchody, počty obchodů text a pohled.
+- Žádná sleva se nevymýšlí: data nemají běžnou cenu. „Co kupujete“ porovnává s mediánem zaplacené jednotkové ceny.
+- `leaflets`: po zdroji kdy se načetl, poslední platnost, počet platných a budoucích nabídek, `stale` = žádná platná nabídka. Důvod chybějícího letáku HomeBrain nezná a neuvádí.
+- `on_list`: otevřená položka seznamu nese stejný text nebo jistou shodu (`maybe` ne). `list.items[].diet` je ze znění textu položky.
+
+**„Co kupujete“ (`usual`)**: produkt koupený aspoň 3 různé dny za posledních 180 dní, nabídka s JISTOU shodou (automatické `sure` nebo potvrzené rozhodnutí; nikdy `maybe`, nikdy odmítnutá) a jednotková cena nabídky nižší než medián zaplacené jednotkové ceny. Neznámá nebo nesrovnatelná velikost (kg × ks) = nezobrazí se. `usual.price_h` = medián × balení nabídky, `saving_h` = rozdíl.
+
+### `list/add` `{summary}` a `list/undo` `{uid}`
+
+`list/add` přidá jednu položku do NASTAVENÉHO seznamu (`todo.add_item`) a uid zjistí rozdílem `todo.get_items` před a po: `{"uid", "summary", "diet"}` (`uid: null`, když ho nejde určit – pak bez „Vrátit“). `list/undo` odebere (`todo.remove_item`) jen uid, které TENTÝŽ uživatel přidal přes `list/add` v posledních 10 minutách; cizí, prošlé nebo neznámé uid = `not_found`. Jiné služby ani entity se nevolají. Chybějící seznam = `not_configured`, selhání služby = `service_failed`; akce fungují dál a UI hlásí nedostupný seznam.
+
+### Akceptace
+
+| ID | Požadavek | Akceptace (test) |
+| --- | --- | --- |
+| SHP-020 | Dietní štítky jen ze znění a importu | Všechna znění výše včetně negativních (`test_shopping_tips.py`). |
+| SHP-021 | Schéma v2 | Migrace s backfillem, downgrade, chyba backfillu = rollback kroku. |
+| SHP-022 | Výpis akcí | Stránkování, text bez diakritiky, obchody, pohledy, řazení, počty, žádné prošlé, `starts_later`. |
+| SHP-023 | Co kupujete | Nejistá shoda, neznámá velikost, < 3 dny a dražší nabídka vyloučené; potvrzení zahrne, odmítnutí vyloučí. |
+| SHP-024 | Přidání a vrácení | uid vrácené, vrácení jen vlastní položky do 10 minut, selhání služby, chybějící seznam. |
+| SHP-025 | UI stránky | Pohledy, hledání, přidání/vrácení, „už na seznamu“, symboly s názvy, stavy načítání / chyby / bez výsledku / bez seznamu / bez účtenek / starý leták (`ShoppingView.test.tsx`, `shopping.spec.ts`). |
+| SHP-026 | Symboly v kartě Nákup | Akce v Rodině mají stejné symboly a jejich text v aria-label řádku (`ShoppingPrices.test.tsx`). |

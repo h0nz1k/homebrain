@@ -26,7 +26,7 @@ Efektivní přístup = výchozí matice role, přepsaná pro daného uživatele 
 - Role `Vlastní` nemá ve výchozím stavu nic. Přístup se skládá jen z přepsání.
 - Žádná role nedává `full`. Správce HA má `full` všude a přepsání na něj nepůsobí.
 - Přepsat jde moduly s panelem pro ne-adminy: Dnes, Počasí, Energie, Topení, Odpady, Roboti,
-  Rodina, Recepty, Síť, Kuchyň, Hlídání domu.
+  Rodina, Nákupy, Recepty, Síť, Kuchyň, Hlídání domu.
 - Uloženo v options: `module_access: {user_id: {modul: úroveň}}`, `robot_slots: {user_id: [1]}`,
   `sidebar_lock: {user_id: true}`. Neznámý modul, úroveň nebo slot se ignoruje. Uživatel bez
   role zůstává hostem, jeho přepsání se nepoužijí.
@@ -41,7 +41,7 @@ Efektivní přístup = výchozí matice role, přepsaná pro daného uživatele 
 | Odpady | historie svozů | totéž | datový horizont kalendáře („Co s tím“) |
 | Počasí | vše | totéž | nic navíc |
 
-U ostatních modulů (Dnes, Rodina, Recepty, Síť, Kuchyň, Hlídání domu) se `full` chová jako
+U ostatních modulů (Dnes, Rodina, Nákupy, Recepty, Síť, Kuchyň, Hlídání domu) se `full` chová jako
 `write`. Jejich správa (úpravy receptů, seznam zařízení v síti, nastavení Rodiny, …) zůstává
 jen správci HA. Schvalování povinností a výměny v Rodině se dál řídí rolí: přepsání je umí
 odebrat, ne přidat jiné roli.
@@ -86,6 +86,7 @@ a WS příkazy vrací `unauthorized`.
 | Počasí | R | R | R | R | – |
 | Odpady | R + datový horizont | R (bez horizontu) | R | R | – |
 | Rodina | R/W + nastavení | R/W (schvalování, nákup) | R, vlastní povinnosti, nákup | R, nákup | – |
+| Nákupy | R/W | akce z letáků + přidání na seznam | jen přidání na seznam (akce ne) | jen přidání na seznam (akce ne) | – |
 | Energie | R/W (faktury: nahrání, úprava, mazání) | R (vč. srovnání a faktur ke čtení) | – | R (souhrn) | – |
 | Recepty | R/W | R + vaření | R + vaření (bez fritézy) | R + vaření | – |
 | Síť | R/W | souhrn + QR hostů | QR hostů | souhrn + QR hostů | – |
@@ -94,8 +95,8 @@ a WS příkazy vrací `unauthorized`.
 
 Role `Vlastní` má ve všech řádcích `–`, dokud jí správce panely nepovolí.
 
-Panely Dnes, Počasí, Odpady, Rodina, Energie, Topení, Roboti, Recepty, Síť, Kuchyň a Hlídání
-domu mají v `panels.json` `require_admin: false`; ostatní zůstávají `require_admin: true`.
+Panely Dnes, Počasí, Odpady, Rodina, Nákupy, Energie, Topení, Roboti, Recepty, Síť, Kuchyň a
+Hlídání domu mají v `panels.json` `require_admin: false`; ostatní zůstávají `require_admin: true`.
 Skrytí panelu je jen UX — autorizaci dělá server u každého WS příkazu i HTTP pohledu podle
 efektivního přístupu (`roles.user_access`, allowlist; registrace přes `roles.access_gated`).
 
