@@ -1296,7 +1296,7 @@ function ShoppingCard({
       </button>
       {priced.get(i.uid) && !i.done ? (
         <div className="fam-shop-body">
-          <span>{i.summary}</span>
+          <span className="fam-shop-name">{i.summary}</span>
           <ItemPrice
             item={priced.get(i.uid)!}
             busy={matching === i.uid}
@@ -1304,7 +1304,7 @@ function ShoppingCard({
           />
         </div>
       ) : (
-        <span>{i.summary}</span>
+        <span className="fam-shop-name">{i.summary}</span>
       )}
     </li>
   );
