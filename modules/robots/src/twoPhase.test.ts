@@ -41,12 +41,18 @@ describe('two-phase „Vysát, potom vytřít“ (#277)', () => {
       'quiet_hours',
       'restart',
       'mop_start_failed',
+      'stopped_elsewhere',
+      'paused',
       'something_new',
     ]) {
       const text = twoPhaseCancelText(reason);
       expect(text).toMatch(/^Vytírání .+\.$/);
       expect(text.split('. ').length).toBe(1);
     }
+    expect(twoPhaseCancelText('stopped_elsewhere')).toBe(
+      'Vytírání zrušeno – úklid zastavil někdo mimo HomeBrain.',
+    );
+    expect(twoPhaseCancelText('paused')).toBe('Vytírání zrušeno – úklid byl pozastaven.');
     expect(twoPhaseCancelText('quiet_hours')).toBe(
       'Vytírání zrušeno – spadlo by do nočního klidu.',
     );

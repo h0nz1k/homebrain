@@ -86,6 +86,8 @@ REASONS: Final = (
     "quiet_hours",
     "restart",
     "mop_start_failed",
+    "stopped_elsewhere",
+    "paused",
 )
 # Cancelled by the user's own action: no notification, no note in the panel.
 USER_REASONS: Final = frozenset({"user", "stop", "new_start"})
@@ -209,7 +211,7 @@ def decide(
     if obs.get("dock_error"):
         return CANCEL, "dock_error"
     if obs.get("paused"):
-        return CANCEL, "ended_early"
+        return CANCEL, "paused"
     if sent is None:
         return CANCEL, "completion_unknown"
     if active is not None and pending.get("idle_since") and running:
@@ -537,8 +539,12 @@ class TwoPhaseRunner:
         if event.data["domain"] != "vacuum":
             return
         service, data = event.data["service"], event.data["service_data"]
-        if service in ("stop", "return_to_base", "pause"):
-            reason = "stop"
+        # „Do doku“ from HomeBrain cancels first (reason ``stop``), so this one finds the mop
+        # phase already interrupted and stays silent; any other stop or dock is reported.
+        if service in ("stop", "return_to_base"):
+            reason = "stopped_elsewhere"
+        elif service == "pause":
+            reason = "paused"  # after „Pokračovat“ nothing mops any more: say so
         elif service in ("start", "clean_area", "clean_spot") or (
             service == "send_command"
             and data.get("command")
@@ -571,7 +577,7 @@ class TwoPhaseRunner:
                 continue
             if entity == pending["vacuum"]:
                 if value == "paused":
-                    self._record_interruption(slot, pending, "ended_early")
+                    self._record_interruption(slot, pending, "paused")
                 elif value == "error":
                     self._record_interruption(slot, pending, "robot_error")
                 elif value == "cleaning" and (sent := parse_time(pending.get("sent_at"))):

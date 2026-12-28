@@ -894,7 +894,7 @@ async def test_paused_robot_after_restart_cancels_pending_mop(
     calls.clear()
     await fresh.async_evaluate()
     assert not _cleaning_calls(calls)
-    assert fresh.status(1)["reason"] == "ended_early"
+    assert fresh.status(1)["reason"] == "paused"
 
 
 async def test_restart_after_phase2_start_never_mops_twice(
@@ -1525,3 +1525,137 @@ async def test_two_concurrent_new_starts_release_their_holds(
         await second
     await runner.async_evaluate(ended + timedelta(minutes=3))
     assert _trace(calls)[0] == ("mode", "mop")
+
+
+# --- who stopped it: silent own action vs. visible cancel (r6) ---------------------------
+
+
+def _robot_services(hass: HomeAssistant) -> list[ServiceCall]:
+    calls: list[ServiceCall] = []
+
+    async def handler(call: ServiceCall) -> None:
+        calls.append(call)
+
+    for service in ("stop", "return_to_base", "pause"):
+        hass.services.async_register("vacuum", service, handler)
+    return calls
+
+
+def _count_cancels(runner: TwoPhaseRunner, monkeypatch) -> list[str]:
+    reasons: list[str] = []
+    original = runner._cancel
+
+    async def counting(slot, reason, now):
+        done = await original(slot, reason, now)
+        if done:
+            reasons.append(reason)
+        return done
+
+    monkeypatch.setattr(runner, "_cancel", counting)
+    return reasons
+
+
+async def test_homebrain_cancel_then_dock_stays_silent(
+    hass: HomeAssistant, setup, hass_ws_client, monkeypatch
+):
+    _install(hass)
+    _states(hass)
+    _mock_services(hass)
+    _robot_services(hass)
+    assert (await _start(hass, hass_ws_client))["success"]
+    runner = _runner(hass)
+    reasons = _count_cancels(runner, monkeypatch)
+    client = await hass_ws_client(hass)
+    # The panel sends the cancel first and the dock command right after, without waiting.
+    await client.send_json_auto_id(
+        {"type": "homebrain/robots/two_phase/cancel", "slot": 1, "reason": "stop"}
+    )
+    await client.send_json_auto_id(
+        {
+            "type": "call_service",
+            "domain": "vacuum",
+            "service": "return_to_base",
+            "target": {"entity_id": "vacuum.robot_b"},
+        }
+    )
+    for _ in range(2):
+        assert (await client.receive_json())["success"]
+    await hass.async_block_till_done()
+    assert reasons == ["stop"]
+    assert runner.status(1) is None
+
+
+@pytest.mark.parametrize("service", ["stop", "return_to_base"])
+async def test_stop_elsewhere_is_reported(
+    hass: HomeAssistant, setup, hass_ws_client, service, monkeypatch
+):
+    _install(hass)
+    _states(hass)
+    _mock_services(hass)
+    _robot_services(hass)
+    assert (await _start(hass, hass_ws_client))["success"]
+    runner = _runner(hass)
+    reasons = _count_cancels(runner, monkeypatch)
+    await hass.services.async_call(
+        "vacuum", service, target={"entity_id": "vacuum.robot_b"}, blocking=True
+    )
+    await hass.async_block_till_done()
+    assert reasons == ["stopped_elsewhere"]
+    assert runner.status(1)["reason"] == "stopped_elsewhere"
+
+
+@pytest.mark.parametrize("via", ["service_then_state", "state_only", "homebrain_service"])
+async def test_pause_cancels_once_with_paused(
+    hass: HomeAssistant, setup, hass_ws_client, via, monkeypatch
+):
+    _install(hass)
+    _states(hass)
+    _mock_services(hass)
+    _robot_services(hass)
+    assert (await _start(hass, hass_ws_client))["success"]
+    runner = _runner(hass)
+    reasons = _count_cancels(runner, monkeypatch)
+    if via == "homebrain_service":
+        client = await hass_ws_client(hass)
+        res = await _ws(
+            client,
+            {
+                "type": "call_service",
+                "domain": "vacuum",
+                "service": "pause",
+                "target": {"entity_id": "vacuum.robot_b"},
+            },
+        )
+        assert res["success"]
+    elif via == "service_then_state":
+        await hass.services.async_call(
+            "vacuum", "pause", target={"entity_id": "vacuum.robot_b"}, blocking=True
+        )
+    _robot(hass, "paused", cleaning=True)
+    await hass.async_block_till_done()
+    await runner.async_evaluate()
+    assert reasons == ["paused"]
+    assert runner.status(1)["reason"] == "paused"
+
+
+async def test_scheduled_mop_cancelled_by_pause_is_notified(hass: HomeAssistant, setup):
+    _install(hass)
+    _states(hass)
+    _mock_services(hass)
+    _robot_services(hass)
+    scheduler, schedule, notes = await _scheduled(hass)
+    assert (await scheduler.async_run_now(schedule["id"]))["started"]
+    await hass.services.async_call(
+        "vacuum", "pause", target={"entity_id": "vacuum.robot_b"}, blocking=True
+    )
+    await hass.async_block_till_done()
+    assert len(notes) == 1
+    assert "pozastaven" in notes[0]
+
+
+def test_every_reason_is_silent_or_worded():
+    from custom_components.homebrain.robots import schedules  # noqa: PLC0415
+
+    assert two_phase_mod.USER_REASONS == schedules.USER_CANCEL_REASONS
+    for reason in two_phase_mod.REASONS:
+        assert reason in two_phase_mod.USER_REASONS or reason in schedules.MOP_CANCEL_TEXT

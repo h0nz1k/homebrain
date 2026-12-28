@@ -90,7 +90,8 @@ NOTIFY_EXCLUDED: Final = ("send_message", "persistent_notification")
 _TIME_RE: Final = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 _ID_RE: Final = re.compile(r"^[a-f0-9]{8,32}$")
 RESULTS: Final = ("started", "ok", "failed", "error", "gave_up", "skipped")
-# Mop phase cancelled by the user (stop, cancel, new start): logged, never notified.
+# Mop phase cancelled by the user in HomeBrain (dock, cancel, new start): logged, never
+# notified. A stop elsewhere (``stopped_elsewhere``) and any pause (``paused``) are notified.
 USER_CANCEL_REASONS: Final = frozenset({"user", "stop", "new_start"})
 MOP_CANCEL_TEXT: Final = {
     "ended_early": "vysávání skončilo předčasně",
@@ -103,6 +104,8 @@ MOP_CANCEL_TEXT: Final = {
     "quiet_hours": "vytírání by spadlo do nočního klidu",
     "restart": "Home Assistant se restartoval při spouštění vytírání",
     "mop_start_failed": "vytírání se nepodařilo spustit",
+    "stopped_elsewhere": "úklid zastavil někdo mimo HomeBrain",
+    "paused": "úklid byl pozastaven",
 }
 
 
