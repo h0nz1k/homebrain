@@ -1,0 +1,625 @@
+"""Nákupy page (#291): diet labels, schema v2, offer listing, „Co kupujete“, list add / undo.
+
+Synthetic data only (invented products, brands and towns; chain ids as shops). The todo list
+is a local mock, no network and no real Home Assistant.
+"""
+
+import sqlite3
+import zlib
+from datetime import date, timedelta
+from unittest.mock import patch
+
+import pytest
+from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.setup import async_setup_component
+from homeassistant.util import dt as dt_util
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+import custom_components.homebrain.recipes.websocket as rws
+import custom_components.homebrain.shopping.ws as sws
+from custom_components.homebrain.const import DOMAIN
+from custom_components.homebrain.roles import role_ws_commands
+from custom_components.homebrain.shopping import diet, validate
+from custom_components.homebrain.shopping import store as store_mod
+from custom_components.homebrain.shopping.store import ShoppingStore
+from custom_components.homebrain.shopping.validate import ShoppingError
+
+TODAY = date(2026, 3, 10)
+TODO = "todo.test_list"
+
+
+# --- diet labels ----------------------------------------------------------------------------
+
+GF, LF = diet.GLUTEN_FREE, diet.LACTOSE_FREE
+
+
+@pytest.mark.parametrize(
+    ("name", "detail", "expected"),
+    [
+        ("Těstoviny penne bez lepku", None, [GF]),
+        ("Bezlepkový chléb", None, [GF]),
+        ("Mouka", "bezlepková · 1 kg", [GF]),
+        ("Ovesné vločky Gluten free", None, [GF]),
+        ("Mléko bez laktózy 1,5 %", None, [LF]),
+        ("Bezlaktózový jogurt", None, [LF]),
+        ("Eidam plátky", "lactose free · 100 g", [LF]),
+        ("Dezert bez lepku a laktózy", None, [GF, LF]),
+        ("Dezert bez laktózy a lepku", None, [GF, LF]),
+        ("Sušenky BEZ LEPKU", "bez laktózy", [GF, LF]),
+        # Never a label: reduced lactose, sugar-free, pet food, a brand line, plain products.
+        ("Mléko se sníženým obsahem laktózy", None, []),
+        ("Sušenky bez cukru", None, []),
+        ("Granule pro psy bez lepku", None, []),
+        ("Kapsička pro kočky bez laktózy", None, []),
+        ("K-Free mléko 1,5 %", None, []),
+        ("Rýžové chlebíčky", None, []),
+        ("Máslo", "250 g", []),
+    ],
+)
+def test_diet_labels_only_from_explicit_wording(name, detail, expected):
+    assert diet.labels(None, name, detail) == expected
+
+
+def test_imported_diet_is_united_with_the_wording():
+    assert diet.labels([LF], "Těstoviny bez lepku", None) == [GF, LF]
+    assert diet.labels([GF], "Rýžové chlebíčky", None) == [GF]
+    assert diet.labels([GF, LF], "Krmivo pro psy", None) == []  # never on pet food
+
+
+def test_k_free_gets_a_note_and_no_symbol():
+    assert diet.labels(None, "K-Free mléko", None) == []
+    assert diet.note([], "K-Free mléko", None) == diet.K_FREE
+    assert diet.note([LF], "K-Free mléko bez laktózy", None) is None
+    assert diet.note([], "Mléko", None) is None
+
+
+def _offer(name="Máslo test", shop="albert", price=22.9, start=TODAY, end=None, **extra):
+    return {
+        "shop": shop,
+        "name": name,
+        "detail": "250 g",
+        "price": price,
+        "valid_from": start.isoformat() if start else None,
+        "valid_to": (end or TODAY + timedelta(days=6)).isoformat(),
+        **extra,
+    }
+
+
+def _offers(items, source="kupi", fetched="2026-03-10T07:00:00+01:00"):
+    return {"source": source, "fetched_at": fetched, "items": items}
+
+
+def test_import_accepts_diet_and_price_without_card_and_old_payloads():
+    data = validate.import_payload(
+        {
+            "offers": _offers(
+                [
+                    _offer(),  # old payload: no diet, no price without card
+                    _offer("Chléb", diet=["gluten_free"], price_without_card=29.9),
+                ]
+            )
+        }
+    )
+    old, new = data["offers"]["items"]
+    assert old["diet"] == [] and old["price_without_card_h"] is None
+    assert new["diet"] == [GF] and new["price_without_card_h"] == 2990
+
+
+@pytest.mark.parametrize(
+    ("extra", "field"),
+    [
+        ({"diet": ["vegan"]}, "offers.items.0.diet"),
+        ({"diet": "gluten_free"}, "offers.items.0.diet"),
+        ({"price_without_card": 0}, "offers.items.0.price_without_card"),
+        ({"price_without_card": "x"}, "offers.items.0.price_without_card"),
+    ],
+)
+def test_import_rejects_bad_diet_fields(extra, field):
+    with pytest.raises(ShoppingError) as err:
+        validate.import_payload({"offers": _offers([_offer(**extra)])})
+    assert err.value.field == field
+
+
+# --- schema v2 ------------------------------------------------------------------------------
+
+
+def _columns(conn):
+    return {r[1] for r in conn.execute("PRAGMA table_info(offers)")}
+
+
+def test_migration_v2_backfills_and_downgrades(tmp_path):
+    conn = sqlite3.connect(tmp_path / "m.db", isolation_level=None)
+    assert store_mod.migrate(conn, 1) == 1
+    insert = (
+        "INSERT INTO offers(source, shop, name, name_fold, detail, price_h, kind)"
+        " VALUES ('kupi', 'albert', ?, ?, ?, 1990, 'promo')"
+    )
+    conn.execute(insert, ("Chléb bez lepku", "chleb bez lepku", None))
+    conn.execute(insert, ("Jogurt", "jogurt", "bez laktózy"))
+    conn.execute(insert, ("Mléko se sníženým obsahem laktózy", "mleko", None))
+    assert "diet" not in _columns(conn)
+
+    assert store_mod.migrate(conn) == 2
+    assert {"diet", "price_without_card_h"} <= _columns(conn)
+    rows = conn.execute("SELECT name, diet, price_without_card_h FROM offers ORDER BY id")
+    assert list(rows) == [
+        ("Chléb bez lepku", "gluten_free", None),
+        ("Jogurt", "lactose_free", None),
+        ("Mléko se sníženým obsahem laktózy", "", None),
+    ]
+
+    assert store_mod.downgrade(conn, 1) == 1
+    assert "diet" not in _columns(conn) and "price_without_card_h" not in _columns(conn)
+    assert conn.execute("SELECT COUNT(*) FROM offers").fetchone()[0] == 3  # rows survive
+    assert store_mod.schema_version(conn) == 1
+    assert store_mod.migrate(conn) == 2  # and up again, backfilled again
+    assert conn.execute("SELECT diet FROM offers WHERE id = 1").fetchone()[0] == "gluten_free"
+    conn.close()
+
+
+def test_failed_backfill_rolls_the_step_back(tmp_path):
+    conn = sqlite3.connect(tmp_path / "m.db", isolation_level=None)
+    store_mod.migrate(conn, 1)
+
+    def broken(_conn):
+        raise sqlite3.OperationalError("boom")
+
+    with patch.dict(store_mod.BACKFILLS, {2: broken}), pytest.raises(sqlite3.OperationalError):
+        store_mod.migrate(conn)
+    assert store_mod.schema_version(conn) == 1
+    assert "diet" not in _columns(conn)
+    conn.close()
+
+
+# --- listing --------------------------------------------------------------------------------
+
+
+@pytest.fixture
+def store(tmp_path):
+    db = ShoppingStore(tmp_path / "homebrain" / "shopping.db").open()
+    yield db
+    db.close()
+
+
+def _import(store, **payload):
+    return store.import_data(validate.import_payload(payload))
+
+
+def _receipt(rid, day, name, total, shop="albert", unit="ks", qty=1):
+    return {
+        "id": rid,
+        "shop": shop,
+        "store": "Testov, Dlouhá 1",
+        "at": f"{day.isoformat()}T08:00:00",
+        "total": total,
+        "items": [{"name": name, "qty": qty, "unit": unit, "total": total}],
+    }
+
+
+def _bought(store, name, totals, start=1):
+    """One receipt per day (``start``, ``start + 7`` … days ago) with ``name`` at ``totals``."""
+    _import(
+        store,
+        receipts=[
+            _receipt(
+                f"t:{zlib.crc32(name.encode())}:{n}",
+                TODAY - timedelta(days=start + 7 * n),
+                name,
+                total,
+            )
+            for n, total in enumerate(totals)
+        ],
+    )
+
+
+def test_paging_counts_and_no_expired(store):
+    items = [_offer(f"Zboží {n:02d}", price=10 + n) for n in range(25)]
+    items.append(_offer("Staré zboží", end=TODAY - timedelta(days=1), start=None))
+    _import(store, offers=_offers(items))
+    first = store.offers(None, TODAY, view="all", sort="name")
+    assert first["total"] == 25 and first["offers_total"] == 25
+    assert len(first["rows"]) == 20
+    second = store.offers(None, TODAY, view="all", sort="name", page=1)
+    assert [r["name"] for r in second["rows"]] == [f"Zboží {n}" for n in range(20, 25)]
+    assert all("Staré" not in r["name"] for r in first["rows"] + second["rows"])
+    big = store.offers(None, TODAY, view="all", page_size=100)
+    assert len(big["rows"]) == 25
+    # No discount is ever invented: the data has no regular price.
+    assert not {"discount", "regular_price_h", "percent"} & set(first["rows"][0])
+
+
+def test_text_is_accent_insensitive_and_shops_filter(store):
+    _import(
+        store,
+        offers=_offers(
+            [
+                _offer("Máslo test", shop="albert"),
+                _offer("Máslo test", shop="penny", price=24.9),
+                _offer("Žervé", shop="albert"),
+            ]
+        ),
+    )
+    found = store.offers(None, TODAY, view="all", text="MASLO")
+    assert [r["shop"] for r in found["rows"]] == ["albert", "penny"]
+    assert found["counts"]["shops"] == {"albert": 1, "penny": 1}
+    assert store.offers(None, TODAY, view="all", text="zerve")["total"] == 1
+    penny = store.offers(None, TODAY, view="all", text="máslo", shops=["penny"])
+    assert [r["price_h"] for r in penny["rows"]] == [2490]
+    assert penny["counts"]["views"]["all"] == 1
+    assert penny["counts"]["shops"] == {"albert": 1, "penny": 1}  # shop counts ignore shops
+
+
+def test_views_sorting_and_flags(store):
+    later = TODAY + timedelta(days=2)
+    _import(
+        store,
+        offers=_offers(
+            [
+                _offer("Chléb bez lepku", price=49.9, end=TODAY + timedelta(days=1)),
+                _offer(
+                    "Mléko",
+                    diet=["lactose_free"],
+                    price=19.9,
+                    needs_card=True,
+                    price_without_card=25.9,
+                ),
+                _offer("Dezert bez lepku a laktózy", price=29.9, start=later),
+                _offer("Rohlík", price=2.9),
+            ]
+        ),
+    )
+    result = store.offers(None, TODAY, view="all", sort="ending")
+    assert result["rows"][0]["name"] == "Chléb bez lepku"
+    assert result["counts"]["views"] == {
+        "for_you": 3,
+        "usual": 0,
+        "gluten_free": 2,
+        "lactose_free": 2,
+        "all": 4,
+    }
+    by_price = store.offers(None, TODAY, view="all", sort="price")
+    assert [r["name"] for r in by_price["rows"]] == [
+        "Rohlík",
+        "Mléko",
+        "Dezert bez lepku a laktózy",
+        "Chléb bez lepku",
+    ]
+    milk = by_price["rows"][1]
+    assert milk["needs_card"] and milk["price_without_card_h"] == 2590 and milk["diet"] == [LF]
+    dessert = by_price["rows"][2]
+    assert dessert["starts_later"] and dessert["diet"] == [GF, LF]
+    gluten = store.offers(None, TODAY, view="gluten_free", sort="name")
+    assert [r["name"] for r in gluten["rows"]] == ["Chléb bez lepku", "Dezert bez lepku a laktózy"]
+    assert gluten["counts"]["shops"] == {"albert": 2}
+
+
+def test_leaflet_status_reports_facts_only(store):
+    _import(store, offers=_offers([_offer("A"), _offer("B", start=TODAY + timedelta(days=3))]))
+    _import(
+        store,
+        offers=_offers(
+            [_offer("C", shop="lidl", start=None, end=TODAY - timedelta(days=2))],
+            source="lidl",
+            fetched="2026-03-01T07:00:00+01:00",
+        ),
+    )
+    leaflets = {s["source"]: s for s in store.offers(None, TODAY)["leaflets"]}
+    assert leaflets["kupi"] == {
+        "source": "kupi",
+        "fetched_at": "2026-03-10T06:00:00Z",
+        "valid_to": (TODAY + timedelta(days=6)).isoformat(),
+        "valid": 1,
+        "upcoming": 1,
+        "shops": ["albert"],
+        "stale": False,
+    }
+    assert leaflets["lidl"]["valid"] == 0 and leaflets["lidl"]["stale"] is True
+    assert "reason" not in leaflets["lidl"]
+
+
+# --- „Co kupujete“ ----------------------------------------------------------------------------
+
+
+def test_usual_needs_three_days_a_sure_match_and_a_lower_unit_price(store):
+    _bought(store, "Polotučné mléko 1 l", (24.9, 22.9, 26.9))  # median 24,90 Kč / l
+    _import(
+        store,
+        offers=_offers(
+            [
+                _offer("Polotučné mléko", detail="1 l", price=17.9),
+                _offer("Polotučné mléko", detail="1 l", shop="penny", price=27.9),  # dearer
+            ]
+        ),
+    )
+    result = store.offers(None, TODAY, view="usual")
+    assert [r["shop"] for r in result["rows"]] == ["albert"]
+    usual = result["rows"][0]["usual"]
+    assert usual["price_h"] == 2490 and usual["saving_h"] == 700 and usual["days"] == 3
+    assert usual["unit_price"] == {"value_h": 2490, "per": "l", "reason": None}
+    assert result["has_receipts"] is True
+
+
+def test_usual_compares_per_unit_across_package_sizes(store):
+    _bought(store, "Jogurt bílý 150 g", (12.0, 12.0, 12.0))  # 80 Kč / kg
+    _import(store, offers=_offers([_offer("Jogurt bílý", detail="500 g", price=35.0)]))
+    usual = store.offers(None, TODAY, view="usual")["rows"][0]["usual"]
+    assert usual["price_h"] == 4000 and usual["saving_h"] == 500
+
+
+def test_usual_excludes_fewer_than_three_days(store):
+    _bought(store, "Polotučné mléko 1 l", (24.9, 24.9))
+    _import(store, offers=_offers([_offer("Polotučné mléko", detail="1 l", price=17.9)]))
+    assert store.offers(None, TODAY, view="usual")["total"] == 0
+
+
+def test_usual_excludes_old_purchases(store):
+    _bought(store, "Polotučné mléko 1 l", (24.9, 24.9, 24.9), start=170)  # two out of window
+    _import(store, offers=_offers([_offer("Polotučné mléko", detail="1 l", price=17.9)]))
+    assert store.offers(None, TODAY, view="usual")["total"] == 0
+
+
+def test_usual_excludes_unknown_or_other_sizes(store):
+    _bought(store, "Rohlík tukový", (3.9, 3.9, 3.9))  # no printed size
+    _bought(store, "Čaj zelený 20 ks", (40.0, 40.0, 40.0))
+    _import(
+        store,
+        offers=_offers(
+            [
+                _offer("Rohlík tukový", detail=None, price=1.9),
+                _offer("Čaj zelený", detail="30 g", price=20.0),  # g vs ks: not comparable
+            ]
+        ),
+    )
+    assert store.offers(None, TODAY, view="usual")["total"] == 0
+
+
+def test_usual_excludes_maybe_and_rejected_and_takes_confirmed(store):
+    _bought(store, "Polotučné mléko 1 l", (24.9, 24.9, 24.9))
+    _import(
+        store,
+        offers=_offers(
+            [
+                _offer("Polotučné mléko Modrý vrch", detail="1 l", price=17.9),  # maybe only
+                _offer("Polotučné mléko", detail="1 l", shop="penny", price=18.9),  # sure
+            ]
+        ),
+    )
+    assert [r["shop"] for r in store.offers(None, TODAY, view="usual")["rows"]] == ["penny"]
+    subject = "polotucne mleko"
+    store.decide(subject, "o:albert:polotucne mleko modry vrch", "confirmed")
+    store.decide(subject, "o:penny:polotucne mleko", "rejected")
+    assert [r["shop"] for r in store.offers(None, TODAY, view="usual")["rows"]] == ["albert"]
+
+
+def test_for_you_merges_groups_without_duplicates(store):
+    _bought(store, "Mléko bez laktózy 1 l", (29.9, 29.9, 29.9))
+    _import(
+        store,
+        offers=_offers(
+            [
+                _offer("Mléko bez laktózy", detail="1 l", price=21.9),  # usual + diet
+                _offer("Těstoviny bez lepku", price=44.9),  # diet
+                _offer("Rohlík", price=2.9),  # neither
+            ]
+        ),
+    )
+    result = store.offers(None, TODAY, view="for_you")
+    assert [(r["name"], r["group"]) for r in result["rows"]] == [
+        ("Mléko bez laktózy", "usual"),
+        ("Těstoviny bez lepku", "diet"),
+    ]
+    assert result["counts"]["views"]["for_you"] == 2
+    assert result["counts"]["views"]["usual"] == 1
+
+
+def test_without_receipts_usual_is_empty_and_flagged(store):
+    _import(store, offers=_offers([_offer("Mléko", price=19.9)]))
+    result = store.offers(None, TODAY, view="usual")
+    assert result["total"] == 0 and result["has_receipts"] is False
+
+
+def test_on_list_and_list_diet_from_text(store):
+    _import(store, offers=_offers([_offer("Máslo test"), _offer("Mléko polotučné")]))
+    items = [
+        {"uid": "u1", "summary": "2x máslo test"},
+        {"uid": "u2", "summary": "Chléb bez lepku"},
+        {"uid": "u3", "summary": "Mléko"},
+    ]
+    result = store.offers(items, TODAY, view="all", sort="name")
+    assert {r["name"]: r["on_list"] for r in result["rows"]} == {
+        "Máslo test": True,
+        "Mléko polotučné": False,  # a maybe match is not „already on the list“
+    }
+    assert result["list"]["available"] is True
+    assert [i["diet"] for i in result["list"]["items"]] == [[], [GF], []]
+    assert store.offers(None, TODAY)["list"] == {"available": False, "items": []}
+
+
+# --- WS: offers, list add / undo, roles ----------------------------------------------------
+
+
+@pytest.fixture
+def todo(hass: HomeAssistant):
+    """A synthetic todo list with add / remove; ``state["fail"]`` makes every call fail."""
+    state = {"fail": False, "items": [{"uid": "u1", "summary": "Rohlík"}], "next": 10}
+
+    def _check():
+        if state["fail"]:
+            raise HomeAssistantError("todo unavailable")
+
+    async def get_items(call: ServiceCall):
+        _check()
+        items = [{**i, "status": "needs_action"} for i in state["items"]]
+        return {TODO: {"items": items}}
+
+    async def add_item(call: ServiceCall):
+        _check()
+        state["next"] += 1
+        state["items"].append({"uid": f"u{state['next']}", "summary": call.data["item"]})
+
+    async def remove_item(call: ServiceCall):
+        _check()
+        gone = set(call.data["item"])
+        state["items"] = [i for i in state["items"] if i["uid"] not in gone]
+
+    hass.services.async_register(
+        "todo", "get_items", get_items, supports_response=SupportsResponse.ONLY
+    )
+    hass.services.async_register("todo", "add_item", add_item)
+    hass.services.async_register("todo", "remove_item", remove_item)
+    hass.states.async_set(TODO, "1", {"friendly_name": "Seznam test"})
+    return state
+
+
+@pytest.fixture
+async def setup(hass: HomeAssistant, tmp_path):
+    entry = MockConfigEntry(
+        domain=DOMAIN, data={}, options={"bindings": {"family": {"family_todo_shared": TODO}}}
+    )
+    entry.add_to_hass(hass)
+    with (
+        patch.object(sws, "shopping_db_path", return_value=tmp_path / "hb" / "shopping.db"),
+        patch.object(rws, "recipes_db_path", return_value=tmp_path / "hb" / "recipes.db"),
+    ):
+        assert await async_setup_component(hass, DOMAIN, {})
+        await hass.async_block_till_done()
+        yield entry
+        await sws.async_close_store(hass)
+        await rws.async_close_store(hass)
+
+
+async def _call(client, **msg):
+    await client.send_json_auto_id(msg)
+    reply = await client.receive_json()
+    while reply["type"] == "event":
+        reply = await client.receive_json()
+    return reply
+
+
+async def test_offers_ws_with_and_without_the_list(hass, setup, todo, hass_ws_client):
+    client = await hass_ws_client(hass)
+    day = dt_util.now().date()
+    offer = {**_offer("Rohlík", start=day, end=day + timedelta(days=3)), "detail": None}
+    assert (await _call(client, type="homebrain/shopping/import", offers=_offers([offer])))[
+        "success"
+    ]
+    reply = await _call(client, type="homebrain/shopping/offers", view="all")
+    assert reply["success"], reply
+    assert reply["result"]["rows"][0]["on_list"] is True
+    assert reply["result"]["list"]["available"] is True
+
+    todo["fail"] = True
+    reply = await _call(client, type="homebrain/shopping/offers", view="all")
+    assert reply["success"] and reply["result"]["total"] == 1
+    assert reply["result"]["list"] == {"available": False, "items": []}
+
+    too_big = await _call(client, type="homebrain/shopping/offers", page_size=101)
+    assert not too_big["success"]
+    bad_view = await _call(client, type="homebrain/shopping/offers", view="cheap")
+    assert not bad_view["success"]
+
+
+async def test_add_returns_uid_and_undo_removes_only_it(hass, setup, todo, hass_ws_client):
+    client = await hass_ws_client(hass)
+    added = await _call(client, type="homebrain/shopping/list/add", summary="Máslo bez laktózy")
+    assert added["success"], added
+    uid = added["result"]["uid"]
+    assert added["result"] == {"uid": "u11", "summary": "Máslo bez laktózy", "diet": [LF]}
+    assert [i["summary"] for i in todo["items"]] == ["Rohlík", "Máslo bez laktózy"]
+
+    foreign = await _call(client, type="homebrain/shopping/list/undo", uid="u1")
+    assert foreign["error"]["code"] == "not_found"
+    assert len(todo["items"]) == 2
+
+    undone = await _call(client, type="homebrain/shopping/list/undo", uid=uid)
+    assert undone["success"]
+    assert [i["uid"] for i in todo["items"]] == ["u1"]
+    again = await _call(client, type="homebrain/shopping/list/undo", uid=uid)
+    assert again["error"]["code"] == "not_found"
+
+
+async def test_undo_expires_after_ten_minutes(hass, setup, todo, hass_ws_client):
+    client = await hass_ws_client(hass)
+    with patch.object(sws.time, "monotonic", return_value=1000.0):
+        uid = (await _call(client, type="homebrain/shopping/list/add", summary="Máslo"))["result"][
+            "uid"
+        ]
+    with patch.object(sws.time, "monotonic", return_value=1000.0 + 601):
+        late = await _call(client, type="homebrain/shopping/list/undo", uid=uid)
+    assert late["error"]["code"] == "not_found"
+    assert any(i["uid"] == uid for i in todo["items"])
+
+
+async def test_undo_by_another_user_is_rejected(
+    hass, setup, todo, hass_ws_client, hass_read_only_user, hass_read_only_access_token
+):
+    options = {**setup.options, "roles": {hass_read_only_user.id: "adult"}}
+    hass.config_entries.async_update_entry(setup, options=options)
+    owner = await hass_ws_client(hass)
+    uid = (await _call(owner, type="homebrain/shopping/list/add", summary="Máslo"))["result"]["uid"]
+    other = await hass_ws_client(hass, hass_read_only_access_token)
+    reply = await _call(other, type="homebrain/shopping/list/undo", uid=uid)
+    assert reply["error"]["code"] == "not_found"
+    assert any(i["uid"] == uid for i in todo["items"])
+
+
+async def test_failing_or_missing_list(hass, setup, todo, hass_ws_client):
+    client = await hass_ws_client(hass)
+    todo["fail"] = True
+    reply = await _call(client, type="homebrain/shopping/list/add", summary="Máslo")
+    assert reply["error"]["code"] == "service_failed"
+    todo["fail"] = False
+    hass.states.async_remove(TODO)
+    reply = await _call(client, type="homebrain/shopping/list/add", summary="Máslo")
+    assert reply["error"]["code"] == "not_configured"
+    reply = await _call(client, type="homebrain/shopping/offers")
+    assert reply["success"] and reply["result"]["list"]["available"] is False
+
+
+async def test_failing_undo_keeps_the_record(hass, setup, todo, hass_ws_client):
+    client = await hass_ws_client(hass)
+    uid = (await _call(client, type="homebrain/shopping/list/add", summary="Máslo"))["result"][
+        "uid"
+    ]
+    todo["fail"] = True
+    reply = await _call(client, type="homebrain/shopping/list/undo", uid=uid)
+    assert reply["error"]["code"] == "service_failed"
+    todo["fail"] = False
+    assert (await _call(client, type="homebrain/shopping/list/undo", uid=uid))["success"]
+
+
+TIPS = {
+    "homebrain/shopping/offers",
+    "homebrain/shopping/list/add",
+    "homebrain/shopping/list/undo",
+}
+
+
+@pytest.mark.parametrize(
+    ("role", "overrides", "expected"),
+    [
+        ("adult", None, TIPS),
+        ("child", None, TIPS - {"homebrain/shopping/offers"}),
+        ("kiosk", None, TIPS - {"homebrain/shopping/offers"}),
+        ("custom", None, set()),
+        ("guest", None, set()),
+        # Offers are adult-only like the purchase reads: an override never opens them.
+        ("child", {"shopping": "full"}, TIPS - {"homebrain/shopping/offers"}),
+        ("custom", {"shopping": "full"}, TIPS - {"homebrain/shopping/offers"}),
+        ("adult", {"shopping": "read"}, {"homebrain/shopping/offers"}),
+        ("adult", {"shopping": "none"}, set()),
+    ],
+)
+def test_roles(role, overrides, expected):
+    assert {c for c in role_ws_commands(role, overrides) if c in TIPS} == expected
+
+
+async def test_child_is_refused_offers_over_ws(hass, setup, todo, hass_ws_client, hass_admin_user):
+    hass_admin_user.groups = []
+    options = {**setup.options, "roles": {hass_admin_user.id: "child"}}
+    hass.config_entries.async_update_entry(setup, options=options)
+    client = await hass_ws_client(hass)
+    reply = await _call(client, type="homebrain/shopping/offers")
+    assert reply["error"]["code"] == "unauthorized"
+    assert (await _call(client, type="homebrain/shopping/list/add", summary="Máslo"))["success"]

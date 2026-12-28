@@ -15,6 +15,8 @@ from datetime import UTC, date, datetime
 from typing import Any, Final
 from zoneinfo import ZoneInfo
 
+from .diet import DIETS
+from .diet import labels as diet_labels
 from .matching import fold
 
 MAX_RECEIPTS: Final = 200
@@ -195,12 +197,28 @@ def offer(raw: Any, field: str) -> dict[str, Any]:
     url = _text(raw.get("url"), f"{field}.url", 500, required=False)
     if url is not None and not _URL.match(url):
         raise _fail(f"{field}.url")
+    # #291: optional; old payloads without them stay valid.
+    imported_diet = raw.get("diet")
+    if imported_diet is not None and (
+        not isinstance(imported_diet, list)
+        or len(imported_diet) > len(DIETS)
+        or any(d not in DIETS for d in imported_diet)
+    ):
+        raise _fail(f"{field}.diet")
+    without_card = _money(
+        raw.get("price_without_card"), f"{field}.price_without_card", nullable=True
+    )
+    if without_card is not None and without_card <= 0:
+        raise _fail(f"{field}.price_without_card")
+    detail = _text(raw.get("detail"), f"{field}.detail", 80, required=False)
     return {
         "shop": shop,
         "name": name,
         "name_fold": fold(name),
-        "detail": _text(raw.get("detail"), f"{field}.detail", 80, required=False),
+        "detail": detail,
         "price_h": price,
+        "price_without_card_h": without_card,
+        "diet": diet_labels(imported_diet, name, detail),
         "valid_from": start.isoformat() if start else None,
         "valid_to": end.isoformat() if end else None,
         "needs_card": _bool(raw.get("needs_card"), f"{field}.needs_card"),

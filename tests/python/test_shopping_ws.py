@@ -32,6 +32,7 @@ PAYLOADS = {
     "homebrain/shopping/receipt/delete": {"receipt_id": "lidl:0"},
 }
 ADULT = {f"homebrain/shopping/{c}" for c in (*READ, "match")}
+LIST_COMMANDS = {"homebrain/shopping/list/add", "homebrain/shopping/list/undo"}
 EXPECTED = {
     "admin": set(PAYLOADS),
     "adult": ADULT,
@@ -136,14 +137,16 @@ async def test_every_command_for_every_role(
     [("child", {"family": "full"}), ("kiosk", {"family": "full"}), ("custom", {"family": "full"})],
 )
 def test_overrides_never_open_purchases_to_other_roles(role, overrides):
-    allowed = role_ws_commands(role, overrides)
-    assert not {c for c in allowed if c.startswith("homebrain/shopping/")}
+    # The Nákupy page adds to the list like family/shopping/add; nothing private opens.
+    allowed = role_ws_commands(role, {**overrides, "shopping": "full"})
+    assert {c for c in allowed if c.startswith("homebrain/shopping/")} <= LIST_COMMANDS
     # The plain list stays exactly as before.
     assert "homebrain/family/shopping/add" in allowed
 
 
 def test_adult_override_can_take_purchases_away():
-    assert not {c for c in role_ws_commands("adult", {"family": "none"}) if "/shopping/" in c}
+    without = role_ws_commands("adult", {"family": "none", "shopping": "none"})
+    assert not {c for c in without if "/shopping/" in c}
     assert "homebrain/shopping/match" not in role_ws_commands("adult", {"family": "read"})
 
 

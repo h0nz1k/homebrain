@@ -208,8 +208,10 @@ SHOPPING_ADULT_COMMANDS = {
 
 @pytest.mark.parametrize("role", ["adult", "child", "kiosk", "guest"])
 def test_role_defaults_equal_the_old_allowlist(role):
-    adult_only = COFFEE_COMMANDS | SHOPPING_ADULT_COMMANDS
+    adult_only = COFFEE_COMMANDS | SHOPPING_ADULT_COMMANDS | {"homebrain/shopping/offers"}
     expected = old_role_ws_commands(role) | (adult_only if role == "adult" else set())
+    if role in {"adult", "child", "kiosk"}:  # Nákupy page (#291): like family/shopping/add
+        expected |= {"homebrain/shopping/list/add", "homebrain/shopping/list/undo"}
     assert role_ws_commands(role) == expected
 
 

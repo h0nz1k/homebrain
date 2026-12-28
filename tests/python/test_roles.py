@@ -49,6 +49,7 @@ def test_kiosk_never_sees_private_modules():
         "family",
         "kitchen",
         "recipes",
+        "shopping",
         "today",
         "waste",
         "weather",
@@ -80,12 +81,22 @@ async def test_session_get_kiosk_user(hass: HomeAssistant, hass_ws_client, hass_
     assert msg["success"]
     assert msg["result"] == {
         "role": "kiosk",
-        "visible_modules": ["energy", "family", "kitchen", "recipes", "today", "waste", "weather"],
+        "visible_modules": [
+            "energy",
+            "family",
+            "kitchen",
+            "recipes",
+            "shopping",
+            "today",
+            "waste",
+            "weather",
+        ],
         "modules": {
             "energy": "read",
             "family": "write",
             "kitchen": "write",
             "recipes": "write",
+            "shopping": "write",
             "today": "write",
             "waste": "read",
             "weather": "read",

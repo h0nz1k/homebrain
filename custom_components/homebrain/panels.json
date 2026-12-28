@@ -83,6 +83,13 @@
       "require_admin": false
     },
     {
+      "url_path": "homebrain-nakupy",
+      "title": "Nákupy",
+      "icon": "mdi:basket-outline",
+      "module": "shopping",
+      "require_admin": false
+    },
+    {
       "url_path": "homebrain-pristup",
       "title": "Přístup",
       "icon": "mdi:fingerprint",

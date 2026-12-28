@@ -58,6 +58,7 @@ MODULE_VISIBILITY: Final[dict[str, frozenset[str]]] = {
             "wine",
             "coffee",
             "family",
+            "shopping",
             "kitchen",
             "robots",
             "recipes",
@@ -82,6 +83,7 @@ MODULE_VISIBILITY: Final[dict[str, frozenset[str]]] = {
             "wine",
             "coffee",
             "family",
+            "shopping",
             "kitchen",
             "recipes",
             "network",
@@ -90,9 +92,11 @@ MODULE_VISIBILITY: Final[dict[str, frozenset[str]]] = {
             "about",
         }
     ),
-    "child": frozenset({"today", "weather", "waste", "family", "recipes"}),
+    "child": frozenset({"today", "weather", "waste", "family", "shopping", "recipes"}),
     # Kiosk: energy as a summary only, family without details, never health/wine/settings.
-    "kiosk": frozenset({"today", "weather", "energy", "waste", "family", "recipes", "kitchen"}),
+    "kiosk": frozenset(
+        {"today", "weather", "energy", "waste", "family", "shopping", "recipes", "kitchen"}
+    ),
     "guest": frozenset({"about"}),
     "custom": frozenset(),
 }
@@ -249,6 +253,10 @@ _TABLE: Final[dict[str, tuple[str, str, frozenset[str]]]] = {
     **_rows("family", "read", _A, "shopping/", "overview", "history", "product", "recipe"),
     **_rows("family", "write", _A, "shopping/", "match"),
     **_rows("family", "admin", _NOBODY, "shopping/", "import", "receipt/delete"),
+    # Nákupy page (#291): visible like Rodina; offers like the purchase reads (adults), adding
+    # to the list like ``family/shopping/add`` (every mapped role).
+    **_rows("shopping", "read", _A, "shopping/", "offers"),
+    **_rows("shopping", "write", _MAPPED, "shopping/", "list/add", "list/undo"),
     # Recepty: read + cook; recipe edits, URL import and settings stay admin-only.
     **_rows(
         "recipes", "read", _MAPPED, "recipes/", "list", "get", "tags", "config", "timers/subscribe"
@@ -395,7 +403,7 @@ SIGNED_IN_WS_COMMANDS: Final = frozenset(
 ROLE_BOUND_COMMANDS: Final = frozenset(
     command
     for command, (module, _level, roles) in _TABLE.items()
-    if module == "coffee" or (module == "family" and roles not in (_MAPPED, _NOBODY))
+    if module == "coffee" or (module in ("family", "shopping") and roles not in (_MAPPED, _NOBODY))
 )
 
 
