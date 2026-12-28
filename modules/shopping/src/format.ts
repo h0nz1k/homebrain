@@ -57,11 +57,21 @@ export const items = (n: number) => count(n, 'položka', 'položky', 'položek')
 export const products = (n: number) => count(n, 'výrobek', 'výrobky', 'výrobků');
 export const offers = (n: number) => count(n, 'akce', 'akce', 'akcí');
 
-/** Placeholder of the search field: „Hledat v 1 745 akcích“ (locative). */
+/** Placeholder of the search field: „Prohledat 1 akci / 3 akce / 1 745 akcí“ (no „v + číslo“). */
 export function searchPlaceholder(total: number): string {
   return total > 0
-    ? `Hledat v${NBSP}${num(total)}${NBSP}${czPlural(total, 'akci', 'akcích', 'akcích')}`
-    : 'Hledat v akcích';
+    ? `Prohledat ${num(total)}${NBSP}${czPlural(total, 'akci', 'akce', 'akcí')}`
+    : 'Prohledat akce';
+}
+
+/**
+ * Keeps a number with its unit on one line: „1,5 %“, „120 g“, „4 × 100 g“ (no-break spaces).
+ * Only the space between a digit and a unit, „×“ or „%“ changes; the rest wraps normally.
+ */
+export function keepUnits(text: string): string {
+  return text
+    .replace(/(\d) (?=(?:%|×|x|ks|kg|g|mg|ml|l|cl|dl|m|cm|mm|Kč)(?![\p{L}\d]))/gu, `$1${NBSP}`)
+    .replace(/(×) (?=\d)/g, `$1${NBSP}`);
 }
 
 /** „Načíst dalších 20“ / „Načíst další 3“ / „Načíst další 1“. */
@@ -82,7 +92,7 @@ function daysBetween(now: Date, day: string): number {
   return Math.round((parseDay(day).getTime() - today.getTime()) / 86_400_000);
 }
 
-/** Validity of a running offer: „do 3. 1.“, „jen dnes“, „do zítřka“; nothing when open-ended. */
+/** Validity of a running offer: „do 3. 1.“, „jen dnes“, „do zítřka“; null without an end. */
 export function validUntil(validTo: string | null, now: Date = new Date()): string | null {
   if (!validTo) return null;
   const left = daysBetween(now, validTo);
@@ -99,6 +109,27 @@ export function startsOn(validFrom: string, now: Date = new Date()): string {
   return ahead > 1 && ahead < 7
     ? `od ${weekday} ${dayLabel(validFrom, now)}`
     : `od ${dayLabel(validFrom, now)}`;
+}
+
+/**
+ * Validity line of an offer: the end of a running one („do 3. 1.“), the start of a later one
+ * („od čtvrtka 31. 12.“). Without `valid_to`: „platnost neuvedena“, or with a start date
+ * „od …, konec neuveden“ – a missing end is never shown as „no limit“.
+ */
+export function validity(
+  validFrom: string | null,
+  validTo: string | null,
+  now: Date = new Date(),
+): { text: string; later: boolean } {
+  const later = validFrom !== null && daysBetween(now, validFrom) > 0;
+  if (!validTo) {
+    return validFrom
+      ? { text: `${startsOn(validFrom, now)}, konec neuveden`, later }
+      : { text: 'platnost neuvedena', later: false };
+  }
+  return later
+    ? { text: startsOn(validFrom!, now), later }
+    : { text: validUntil(validTo, now)!, later };
 }
 
 /** Name of a leaflet source: its shop(s) („Lidl“, „Albert a Penny“), else the source id. */

@@ -66,14 +66,14 @@ export const shoppingStyles = `
 .sp-tag{font-size:13px}
 .sp-row-price{display:grid;justify-items:end;gap:2px;text-align:right}
 .sp-row-price strong{font-size:17px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
-.sp-row-card{font-size:13px;font-weight:600;color:var(--hb-t2);max-width:13em;line-height:1.3}
+.sp-row-card{font-size:13px;font-weight:600;color:var(--hb-t2);line-height:1.3;white-space:nowrap}
+.sp-row-nocard{font-size:13px;color:var(--hb-t2);line-height:1.3;white-space:nowrap;font-variant-numeric:tabular-nums}
 .sp-add.hb-btn{color:var(--hb-sel-ink);background:var(--hb-sel)}
 .sp-row-onlist{display:inline-flex;align-items:center;gap:6px;min-height:44px;font-size:13px;font-weight:600;white-space:nowrap;color:color-mix(in oklch,var(--hb-ok) 70%,var(--hb-t1))}
 
 /* Narrow rows (phones): same two columns, the button stays under the price on the right. */
 @container hb-diet-host (max-width:519px){
  .sp-row{gap:6px 10px}
- .sp-row-card{max-width:8.5em}
 }
 .sp-empty{display:grid;justify-items:center;gap:8px;padding:32px 16px;text-align:center;color:var(--hb-t2)}
 .sp-empty h2,.sp-empty h3{font-size:17px;color:var(--hb-t1)}

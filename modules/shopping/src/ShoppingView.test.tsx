@@ -22,7 +22,8 @@ function setup(scenario?: string) {
 const text = (el: Element | null) => (el?.textContent ?? '').replace(/\s+/g, ' ');
 const label = (el: Element) => (el.getAttribute('aria-label') ?? '').replace(/\s+/g, ' ');
 const rows = () => screen.queryAllByTestId('sp-row');
-const row = (name: string) => rows().find((r) => r.textContent?.includes(name))!;
+const row = (name: string) =>
+  rows().find((r) => r.textContent?.replace(/\u00a0/g, ' ').includes(name))!;
 const chip = (name: RegExp) =>
   within(screen.getByRole('group', { name: 'Výběr' })).getByRole('button', { name });
 
@@ -44,7 +45,12 @@ it('opens on „Pro vás“ with both groups, counts and the legend', async () =
   // The usual row: saving, and „s kartou“ with the price without the card at the price.
   const bread = row('Toustový chléb celozrnný');
   expect(text(bread)).toMatch(/obvykle 39,90 Kč · ušetříš 10 Kč/);
-  expect(text(bread)).toMatch(/29,90 Kčs kartou · bez ní 34,90 Kč/);
+  expect(text(row('Mletá káva'))).toMatch(/od \d+\. \d+\.( \d{4})?, konec neuveden/);
+  const price = bread.querySelector('.sp-row-price')!;
+  expect(price.querySelector('.sp-row-card')?.textContent).toBe('s kartou');
+  expect(price.querySelector('.sp-row-nocard')?.textContent?.replace(/\u00a0/g, ' ')).toBe(
+    'bez karty 34,90 Kč',
+  );
   // One place for a missing leaflet, without a reason.
   expect(screen.getAllByText(/Lidl: žádné platné akce/)).toHaveLength(1);
   expect(screen.queryByText(/nenačetl|nenačten/)).toBeNull();

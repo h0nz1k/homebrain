@@ -52,13 +52,13 @@ function SearchDemo() {
         value={value}
         onChange={setValue}
         label="Hledat v akcích"
-        placeholder="Hledat v 1 745 akcích"
+        placeholder="Prohledat 1 745 akcí"
       />
       <SearchField
         value=""
         onChange={() => undefined}
         label="Hledat (prázdné)"
-        placeholder="Hledat v akcích"
+        placeholder="Prohledat akce"
       />
     </div>
   );
@@ -94,7 +94,8 @@ export const dietSpecs: Spec[] = [
     summary: 'Hledací pole s lupou a tlačítkem Vymazat hledání (44 px).',
     importName: 'SearchField',
     states: ['prázdné s placeholderem', 'vyplněné s křížkem'],
-    doText: 'Placeholder s počtem („Hledat v 1 745 akcích“), label pro čtečky vždy.',
+    doText:
+      'Placeholder s počtem („Prohledat 1 745 akcí“, bez „v + číslo“), label pro čtečky vždy.',
     dontText: 'Placeholder místo názvu pole, vlastní kopie v modulu.',
     notes: 'type="search", písmo 16 px (iOS nezoomuje), okraj 3:1 vůči povrchu.',
     render: () => <SearchDemo />,

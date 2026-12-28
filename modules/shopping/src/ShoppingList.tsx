@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { DietSymbols, Icon, Sheet } from '@homebrain/ui';
 import type { ListItem } from './api.js';
-import { items as itemsLabel } from './format.js';
+import { items as itemsLabel, keepUnits } from './format.js';
 
 /**
  * „Nákupní seznam“ of the Nákupy page (#291): a sticky panel on wide screens, a fixed bottom
@@ -28,7 +28,7 @@ function ListBody({ items, available }: { items: ListItem[]; available: boolean 
         <li key={item.uid ?? `${item.summary}-${index}`}>
           <span className="sp-list-dot" aria-hidden="true" />
           <span className="sp-list-text">
-            <span>{item.summary}</span>
+            <span>{keepUnits(item.summary)}</span>
             <DietSymbols diet={item.diet} look="pills" />
           </span>
         </li>

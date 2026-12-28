@@ -1,13 +1,14 @@
 import { Button, DietSymbols, Icon, NBSP } from '@homebrain/ui';
 import { czk, shopName, unitPriceLabel } from '@homebrain/module-family';
 import type { OfferRow as Offer } from './api.js';
-import { startsOn, validUntil } from './format.js';
+import { keepUnits, validity } from './format.js';
 
 /**
  * One offer of the Nákupy page (#291), layout of mockup B: product info on the left with the
  * diet symbols as pills („bez lepku“ / „bez laktózy“) in the tag line under it, the price with
- * „s kartou“ top right and the add button – or „už na seznamu“ – right under the price, on the
- * phone too. No reserved symbol column.
+ * „s kartou“ (and „bez karty …“ on its own line) top right and the add button – or „už na
+ * seznamu“ – right under the price, on the phone too. No reserved symbol column. Numbers keep
+ * their units on one line.
  *
  * Where it ends: shows what the backend returned; no discount is computed (there is no
  * regular price), a missing symbol means only „not labelled“.
@@ -26,20 +27,21 @@ export function OfferRow({
   onAdd: (offer: Offer) => void;
 }) {
   const unit = unitPriceLabel(offer.unit_price);
-  const when = offer.starts_later && offer.valid_from ? null : validUntil(offer.valid_to, now);
+  const when = validity(offer.valid_from, offer.valid_to, now);
   return (
     <li className="sp-row" data-testid="sp-row">
       <div className="sp-row-main">
-        <p className="sp-row-name">{offer.name}</p>
-        {offer.detail && <p className="sp-row-detail">{offer.detail}</p>}
+        <p className="sp-row-name">{keepUnits(offer.name)}</p>
+        {offer.detail && <p className="sp-row-detail">{keepUnits(offer.detail)}</p>}
         <p className="sp-row-meta">
           <strong>{shopName(offer.shop)}</strong>
-          {when && <span>{when}</span>}
-          {offer.starts_later && offer.valid_from && (
+          {when.later ? (
             <span className="sp-row-later">
               <Icon name="clock" size={16} />
-              {startsOn(offer.valid_from, now)}
+              {when.text}
             </span>
+          ) : (
+            <span>{when.text}</span>
           )}
           {unit && <span>{unit}</span>}
         </p>
@@ -72,16 +74,9 @@ export function OfferRow({
       </div>
       <p className="sp-row-price">
         <strong>{czk(offer.price_h)}</strong>
-        {offer.needs_card && (
-          <span className="sp-row-card">
-            s kartou
-            {offer.price_without_card_h !== null && (
-              <>
-                {' · bez ní '}
-                {czk(offer.price_without_card_h)}
-              </>
-            )}
-          </span>
+        {offer.needs_card && <span className="sp-row-card">s kartou</span>}
+        {offer.needs_card && offer.price_without_card_h !== null && (
+          <span className="sp-row-nocard">bez karty {czk(offer.price_without_card_h)}</span>
         )}
       </p>
       <div className="sp-row-action">
