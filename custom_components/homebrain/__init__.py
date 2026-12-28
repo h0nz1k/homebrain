@@ -452,7 +452,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             ("wine", _unload_wine),
             ("coffee", coffee_ws.async_close_store),
             ("recipes", recipes_ws.async_close_store),
-            ("family", shopping_ws.async_close_store),
+            ("shopping", shopping_ws.async_close_store),
             ("access", access_ws.async_stop),
             ("weather", _unload_weather),
             ("energy", _unload_energy),
