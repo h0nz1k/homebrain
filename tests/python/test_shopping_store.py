@@ -99,6 +99,28 @@ def test_schema_too_new_is_refused(tmp_path):
     conn.close()
 
 
+def test_open_closes_the_connection_when_migrate_fails(tmp_path):
+    opened = []
+
+    def broken(conn):
+        opened.append(conn)
+        conn.execute("BEGIN")
+        conn.execute("CREATE TABLE half_done(x)")
+        raise sqlite3.OperationalError("boom")
+
+    db = ShoppingStore(tmp_path / "homebrain" / "shopping.db")
+    with patch.object(store_mod, "migrate", broken), pytest.raises(sqlite3.OperationalError):
+        db.open()
+    assert not db.is_open
+    with pytest.raises(sqlite3.ProgrammingError):
+        opened[0].execute("SELECT 1")
+    # The half-applied transaction was rolled back; a normal open works.
+    fresh = ShoppingStore(tmp_path / "homebrain" / "shopping.db").open()
+    tables = {r[0] for r in fresh.conn.execute("SELECT name FROM sqlite_master")}
+    assert "half_done" not in tables
+    fresh.close()
+
+
 # --- import contract ------------------------------------------------------------------------
 
 
@@ -435,3 +457,21 @@ def test_overview_is_fast_on_a_big_history(store):
     assert len(view["list"]["items"]) == 30
     print(f"overview: {took * 1000:.0f} ms")
     assert took < 3.0, took
+
+
+def test_decide_and_merge_resolve_products_under_the_lock(store):
+    a = _receipt("lidl:1", items=[{"name": "Máslo test", "code": "1", "qty": 1, "unit": "ks"}])
+    b = _receipt("lidl:2", items=[{"name": "Sýr test", "code": "2", "qty": 1, "unit": "ks"}])
+    _import(store, receipts=[a, b])
+    ids = sorted(r["items"][0]["product_id"] for r in store.history(page_size=10)["receipts"])
+    original = ShoppingStore._product_row
+    held = []
+
+    def watched(self, product_id):
+        held.append(self._lock._is_owned())
+        return original(self, product_id)
+
+    with patch.object(ShoppingStore, "_product_row", watched):
+        store.decide("mléko", f"p:{ids[0]}", "confirmed")
+        store.merge(ids[0], ids[1])
+    assert held and all(held)

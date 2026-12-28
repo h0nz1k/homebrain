@@ -15,6 +15,7 @@ Logs carry counts only, never item names, stores, receipt ids or payloads.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from pathlib import Path
 from typing import Any, Final
@@ -40,6 +41,7 @@ from .validate import INVALID_FIELD, ShoppingError, import_payload
 
 _LOGGER = logging.getLogger(__name__)
 _STORE_KEY: Final = "shopping_store"
+_STORE_LOCK_KEY: Final = "shopping_store_lock"
 _SHOP = vol.All(str, vol.Match(r"^[a-z0-9_-]{1,32}$"))
 _TEXT = vol.All(str, vol.Strip, vol.Length(min=1, max=160))
 
@@ -50,10 +52,19 @@ def shopping_db_path(hass: HomeAssistant) -> Path:
 
 
 async def async_get_store(hass: HomeAssistant) -> ShoppingStore:
+    """Open the DB lazily, once: concurrent first commands wait for the same store.
+
+    Without the lock two commands on an empty DB would both migrate it (``schema_migrations
+    already exists`` / ``database is locked``) and on an existing DB the second store leaks.
+    """
     data = hass.data.setdefault(DOMAIN, {})
-    if (store := data.get(_STORE_KEY)) is None:
-        store = await hass.async_add_executor_job(ShoppingStore(shopping_db_path(hass)).open)
-        data[_STORE_KEY] = store
+    if (store := data.get(_STORE_KEY)) is not None:
+        return store
+    lock = data.setdefault(_STORE_LOCK_KEY, asyncio.Lock())
+    async with lock:
+        if (store := data.get(_STORE_KEY)) is None:
+            store = await hass.async_add_executor_job(ShoppingStore(shopping_db_path(hass)).open)
+            data[_STORE_KEY] = store
     return store
 
 
