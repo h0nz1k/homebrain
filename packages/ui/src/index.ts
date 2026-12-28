@@ -23,3 +23,5 @@ export * from './device-kind.js';
 export * from './device-icon.js';
 export * from './rating.js';
 export * from './disclosure-strip.js';
+export * from './diet.js';
+export * from './search-field.js';

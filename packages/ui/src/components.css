@@ -3342,3 +3342,118 @@ button.hb-cell-main:focus-visible {
   outline: 2px solid var(--hb-ac);
   outline-offset: 2px;
 }
+/* Diet symbols (diet.tsx, #291): fixed slots next to a product name, one look everywhere.
+   Shapes differ (grain ear vs bottle), so colour is never the only cue. */
+.hb-diet {
+  display: inline-grid;
+  grid-template-columns: repeat(2, 24px);
+  gap: 4px;
+  flex: none;
+  align-items: center;
+  vertical-align: middle;
+}
+.hb-diet[data-stack] {
+  grid-template-columns: 24px;
+}
+.hb-diet-slot {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 24px;
+  min-height: 24px;
+}
+.hb-diet-slot[data-empty] {
+  visibility: hidden;
+}
+.hb-diet-icon {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--hb-radius-xs, 6px);
+  background: var(--hb-ok-s);
+  color: color-mix(in oklch, var(--hb-ok) 70%, var(--hb-t1));
+}
+.hb-diet-icon .hb-svg-icon {
+  display: block;
+}
+.hb-diet-text {
+  display: none;
+  font-size: var(--hb-type-caption);
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  color: color-mix(in oklch, var(--hb-ok) 70%, var(--hb-t1));
+}
+@container hb-diet-host (min-width: 520px) {
+  /* Wide rows: symbol + text, stacked in the same fixed slots (gluten free first). */
+  .hb-diet[data-text='wide'] {
+    grid-template-columns: 7.6em;
+    row-gap: 4px;
+  }
+  .hb-diet[data-text='wide'] .hb-diet-text {
+    display: inline;
+  }
+  .hb-diet[data-text='wide'] .hb-diet-slot[data-empty] {
+    display: none;
+  }
+}
+/* Search field (search-field.tsx, #291). */
+.hb-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.hb-search-icon {
+  position: absolute;
+  left: 14px;
+  display: inline-flex;
+  color: var(--hb-t2);
+  pointer-events: none;
+}
+.hb-search-input {
+  width: 100%;
+  min-width: 0;
+  min-height: 48px;
+  padding: 0 48px 0 44px;
+  /* 3:1 against the surface (WCAG 1.4.11), same edge as the coffee fields. */
+  border: 1px solid color-mix(in srgb, var(--hb-t3) 80%, var(--hb-s1));
+  border-radius: var(--hb-radius-pill);
+  background: var(--hb-s1);
+  color: var(--hb-t1);
+  font: inherit;
+  font-size: 16px;
+  appearance: none;
+}
+.hb-search-input::placeholder {
+  color: var(--hb-t3);
+}
+.hb-search-input::-webkit-search-cancel-button {
+  display: none;
+}
+.hb-search-input:focus-visible {
+  outline: 2px solid var(--hb-ac);
+  outline-offset: 1px;
+}
+.hb-search-clear {
+  position: absolute;
+  right: 2px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--hb-t2);
+  cursor: pointer;
+}
+.hb-search-clear:hover {
+  color: var(--hb-t1);
+}
+.hb-search-clear:focus-visible {
+  outline: 2px solid var(--hb-ac);
+  outline-offset: -2px;
+}

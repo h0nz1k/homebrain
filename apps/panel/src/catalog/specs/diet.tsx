@@ -1,0 +1,93 @@
+import { useState } from 'react';
+import { Chip, DIET_LABELS, DIET_TEXT, DietIcon, DietSymbols, SearchField } from '@homebrain/ui';
+import type { Spec } from '../types';
+
+/** Rows of a list: symbols in fixed slots before the name, narrow (symbols) and wide (+ text). */
+function DietDemo() {
+  const rows: Array<[string, string[]]> = [
+    ['Těstoviny penne bez lepku', ['gluten_free']],
+    ['Mléko bez laktózy 1,5 %', ['lactose_free']],
+    ['Dezert bez lepku a laktózy', ['gluten_free', 'lactose_free']],
+    ['Rohlík', []],
+  ];
+  const list = (text: 'never' | 'wide', width: number) => (
+    <ul className="cat-diet-list" style={{ width, containerType: 'inline-size' }}>
+      {rows.map(([name, diet]) => (
+        <li key={name}>
+          <DietSymbols diet={diet} text={text} reserve stack={text === 'wide'} />
+          <span>{name}</span>
+        </li>
+      ))}
+    </ul>
+  );
+  return (
+    <div className="cat-col" data-testid="cat-diet">
+      {list('never', 300)}
+      <div className="cat-diet-host">{list('wide', 560)}</div>
+      <div className="cat-row">
+        {DIET_LABELS.map((label) => (
+          <Chip key={label} pressed={label === 'gluten_free'} look="soft" onPress={() => undefined}>
+            <DietIcon diet={label} />
+            {DIET_TEXT[label]}
+          </Chip>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function SearchDemo() {
+  const [value, setValue] = useState('máslo');
+  return (
+    <div className="cat-col" style={{ maxWidth: 420 }}>
+      <SearchField
+        value={value}
+        onChange={setValue}
+        label="Hledat v akcích"
+        placeholder="Hledat v 1 745 akcích"
+      />
+      <SearchField
+        value=""
+        onChange={() => undefined}
+        label="Hledat (prázdné)"
+        placeholder="Hledat v akcích"
+      />
+    </div>
+  );
+}
+
+/** Nákupy (#291): dietní symboly a vyhledávací pole. */
+export const dietSpecs: Spec[] = [
+  {
+    id: 'diet-symbols',
+    name: 'DietSymbols',
+    summary:
+      'Symboly „bez lepku“ a „bez laktózy“ u názvu výrobku: řádky akcí, Nákupní seznam, karta Nákup v Rodině.',
+    importName: 'DietSymbols, DietIcon, DIET_TEXT',
+    states: [
+      'bez lepku · bez laktózy · obojí · nic',
+      'reserve (prázdný sloupec drží zarovnání)',
+      'stack (sloty pod sebou před víceřádkovým názvem)',
+      'text = never | wide (≥ 520 px kontejneru hb-diet-host)',
+      'DietIcon v chipu filtru (vždy s textem)',
+    ],
+    doText:
+      'Pevné sloty před názvem (lepek vždy první), ať symboly při projíždění seznamu lícují. Na stránce krátká legenda „Symbol znamená, že to píše leták nebo název výrobku. Bez symbolu nevíme. Rozhoduje obal.“',
+    dontText:
+      'Symbol „nevhodné“, odvozování ze složení, barva jako jediné rozlišení, kopie certifikační značky přeškrtnutého klasu.',
+    notes:
+      'Každý symbol má role="img" a název „bez lepku“ / „bez laktózy“; prázdný slot je aria-hidden. Vlastní kresby 24 px mřížky (klas, láhev) se stejnou šikmou čarou, min. 20 px.',
+    render: () => <DietDemo />,
+  },
+  {
+    id: 'search-field',
+    name: 'SearchField',
+    summary: 'Hledací pole s lupou a tlačítkem Vymazat hledání (44 px).',
+    importName: 'SearchField',
+    states: ['prázdné s placeholderem', 'vyplněné s křížkem'],
+    doText: 'Placeholder s počtem („Hledat v 1 745 akcích“), label pro čtečky vždy.',
+    dontText: 'Placeholder místo názvu pole, vlastní kopie v modulu.',
+    notes: 'type="search", písmo 16 px (iOS nezoomuje), okraj 3:1 vůči povrchu.',
+    render: () => <SearchDemo />,
+  },
+];
