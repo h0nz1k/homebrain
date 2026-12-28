@@ -37,7 +37,10 @@ describe('Nákupy in the Family shopping card', () => {
     expect(within(card).getAllByTestId('family-shop-last')[0]!.textContent).toMatch(
       /^Naposledy\s.+Kč · \S+ · \d+\.\s\d+\.$/,
     );
-    expect(within(card).getAllByTestId('family-shop-offer').length).toBeGreaterThan(0);
+    const offers = within(card).getAllByTestId('family-shop-offer');
+    expect(offers.length).toBeGreaterThan(0);
+    for (const o of offers)
+      expect(o.dataset.tone).toBe(/^Akce\s+brzy/.test(o.textContent!) ? 'upcoming' : 'offer');
     expect(within(card).getByTestId('family-shop-history-open')).toBeTruthy();
   });
 

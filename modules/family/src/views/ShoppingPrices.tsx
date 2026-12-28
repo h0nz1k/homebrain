@@ -94,7 +94,11 @@ export function ItemPrice({
           </span>
         )}
         {offer && (
-          <span className="fam-price-line" data-tone="offer" data-testid="family-shop-offer">
+          <span
+            className="fam-price-line"
+            data-tone={offer.from ? 'upcoming' : 'offer'}
+            data-testid="family-shop-offer"
+          >
             {chunks(
               `${offer.from ? 'Akce brzy' : 'Akce'}: ${shopName(offer.shop)} ${czk(offer.price_h)}`,
               validity,
@@ -253,6 +257,7 @@ function ReceiptRow({ receipt }: { receipt: Receipt }) {
         <span className="fam-receipt-sum">
           {receipt.total_h == null ? '—' : czk(receipt.total_h)}
         </span>
+        <Icon name="chevron" size={16} className="fam-receipt-chev" />
       </button>
       <div id={id} hidden={!open}>
         {open && (
@@ -414,6 +419,8 @@ export const shoppingStyles = `
 .fam-item .fam-price-line, .fam-item .fam-totals-best { flex: none; color: var(--hb-t2); font-size: var(--hb-type-caption); line-height: 1.35; text-decoration: none; }
 .fam-item .fam-price-line[data-tone='offer'] { color: var(--hb-ok, var(--hb-t1)); font-weight: 600; }
 .fam-item .fam-price-line[data-tone='maybe'] { color: var(--hb-warn); }
+/* An offer that has not started yet must not read as a live (green) deal. */
+.fam-item .fam-price-line[data-tone='upcoming'] { color: var(--hb-warn); font-weight: 600; }
 .fam-price-act { flex: none; display: flex; gap: 2px; }
 .fam-match { width: 36px; height: 40px; display: grid; place-items: center; border: 0; border-radius: 10px; background: none; color: var(--hb-t2); cursor: pointer; padding: 0; }
 .fam-match:hover { background: color-mix(in srgb, var(--hb-ac) 10%, transparent); color: var(--hb-t1); }
@@ -437,6 +444,7 @@ export const shoppingStyles = `
 .fam-totals-shop { font-weight: 600; }
 .fam-totals-sum { font-variant-numeric: tabular-nums; font-weight: 650; text-align: right; }
 .fam-totals-note { grid-column: 1 / -1; color: var(--hb-t2); font-size: var(--hb-type-caption); }
+.fam-totals + .fam-done-h { margin-top: 16px; padding-top: 4px; border-top: 0; }
 .fam-shist { display: flex; flex-direction: column; gap: 10px; }
 .fam-shist-filter { display: flex; flex-wrap: wrap; gap: 8px; }
 .fam-shist-filter input, .fam-shist-filter select { flex: 1 1 160px; min-width: 0; height: 44px; border-radius: 12px; border: 1px solid var(--hb-edge); padding: 0 12px; font: inherit; color: var(--hb-t1); background: var(--hb-surface-2, transparent); }
@@ -444,10 +452,13 @@ export const shoppingStyles = `
 .fam-shist-day ul, .fam-receipt-lines { list-style: none; margin: 0; padding: 0; }
 .fam-receipt { border-top: 1px solid var(--hb-edge); }
 .fam-receipt:first-child { border-top: 0; }
-.fam-receipt-h { display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 8px; width: 100%; min-height: 52px; padding: 6px 4px; border: 0; background: none; color: var(--hb-t1); font: inherit; text-align: left; cursor: pointer; border-radius: 10px; }
+.fam-receipt-h { display: grid; grid-template-columns: 1fr auto auto; align-items: center; column-gap: 8px; width: 100%; min-height: 52px; padding: 6px 4px; border: 0; background: none; color: var(--hb-t1); font: inherit; text-align: left; cursor: pointer; border-radius: 10px; }
 .fam-receipt-shop { font-weight: 600; }
 .fam-receipt-meta { grid-row: 2; color: var(--hb-t2); font-size: var(--hb-type-caption); }
 .fam-receipt-h .fam-receipt-sum { grid-row: 1 / 3; grid-column: 2; }
+.fam-receipt-chev { grid-row: 1 / 3; grid-column: 3; color: var(--hb-t2); transition: transform .2s; }
+.fam-receipt-h[aria-expanded=true] .fam-receipt-chev { transform: rotate(90deg); }
+@media (prefers-reduced-motion: reduce) { .fam-receipt-chev { transition: none; } }
 .fam-receipt-sum { font-variant-numeric: tabular-nums; font-weight: 600; text-align: right; white-space: nowrap; }
 .fam-receipt-lines { padding: 0 4px 10px 12px; }
 .fam-receipt-lines li { display: grid; grid-template-columns: 1fr auto auto; gap: 8px; padding: 4px 0; font-size: var(--hb-type-caption); }
