@@ -1371,3 +1371,157 @@ async def test_cancel_only_stores_known_reasons(hass: HomeAssistant, setup, hass
     async with runner._lock:
         await runner._cancel(1, "battery", dt_util.utcnow())
     assert runner._data["robots"]["1"]["cancelled"]["reason"] in two_phase_mod.REASONS
+
+
+# --- a rejected new start keeps the waiting mop phase (r6) -------------------------------
+
+
+def _new_start(hass, **kwargs):
+    kwargs.setdefault("rooms", [2])
+    kwargs.setdefault("settings", {"mode": "vacuum"})
+    return presets_mod.async_start_cleaning(
+        hass, BINDINGS, 1, presets_mod.PresetStore(hass), **kwargs
+    )
+
+
+async def _known_rooms(_vacuum):
+    return {2, 4}
+
+
+@pytest.mark.parametrize("problem", ["preset", "room", "mode", "rooms_raise"])
+async def test_rejected_new_start_keeps_waiting_mop(
+    hass: HomeAssistant, setup, hass_ws_client, problem
+):
+    coordinator = _install(hass)
+    _states(hass)
+    calls = _mock_services(hass)
+    assert (await _start(hass, hass_ws_client))["success"]
+    ended = await _phase1_done(hass, coordinator)
+    _robot(hass, battery=10)
+    runner = _runner(hass)
+    await runner.async_evaluate(ended + timedelta(minutes=1))
+    _robot(hass)
+    calls.clear()
+
+    async def raising_rooms(_vacuum):
+        raise HomeAssistantError("map not loaded")
+
+    kwargs: dict[str, Any] = {"known_rooms": _known_rooms}
+    if problem == "preset":
+        kwargs["preset_id"] = "0123456789ab"
+    elif problem == "room":
+        kwargs["rooms"] = [99]
+    elif problem == "mode":
+        kwargs["settings"] = {"mode": "vac_then_mop"}
+        hass.states.async_set("select.robot_b_mode", "vacuum", {"options": ["vacuum", "mop"]})
+        coordinator.properties_api.device_features.is_clean_then_mop_mode_supported = None
+    else:
+        kwargs["known_rooms"] = raising_rooms
+    with pytest.raises((presets_mod.PresetError, HomeAssistantError)):
+        await _new_start(hass, **kwargs)
+    assert not _cleaning_calls(calls)
+    assert runner.status(1) == {"state": "waiting"}
+    hass.states.async_set("select.robot_b_mode", "vacuum", {"options": MODES})
+    coordinator.properties_api.device_features.is_clean_then_mop_mode_supported = False
+    await runner.async_evaluate(ended + timedelta(minutes=2))  # hold released
+    assert _trace(calls)[0] == ("mode", "mop")
+
+
+async def test_recently_dispatched_rejection_still_cancels(
+    hass: HomeAssistant, setup, hass_ws_client
+):
+    _install(hass)
+    _states(hass)
+    _mock_services(hass)
+    assert (await _start(hass, hass_ws_client))["success"]
+    with pytest.raises(presets_mod.PresetError):
+        await _new_start(hass, settings={"mode": "vac_then_mop"}, known_rooms=_known_rooms)
+    assert _runner(hass).pending(1) is None
+    assert _runner(hass)._data["robots"]["1"]["cancelled"]["reason"] == "new_start"
+
+
+async def test_hold_blocks_mop_already_in_preparation(hass: HomeAssistant, setup, hass_ws_client):
+    """A new start arrives while _start_mop applies settings: no START; rejected → mop later."""
+    coordinator = _install(hass)
+    _states(hass)
+    calls = _mock_services(hass)
+    assert (await _start(hass, hass_ws_client))["success"]
+    ended = await _phase1_done(hass, coordinator)
+    applying, release = asyncio.Event(), asyncio.Event()
+    rooms_entered, rooms_release = asyncio.Event(), asyncio.Event()
+
+    async def apply(call: ServiceCall) -> None:
+        calls.append(call)
+        applying.set()
+        await release.wait()
+        target = call.data["entity_id"]
+        target = target if isinstance(target, str) else target[0]
+        hass.states.async_set(target, call.data["option"], hass.states.get(target).attributes)
+
+    async def slow_rooms(_vacuum):
+        rooms_entered.set()
+        await rooms_release.wait()
+        return {2}
+
+    hass.services.async_register("select", "select_option", apply)
+    calls.clear()
+    runner = _runner(hass)
+    evaluating = asyncio.create_task(runner.async_evaluate(ended + timedelta(minutes=1)))
+    await asyncio.wait_for(applying.wait(), timeout=2)
+    starting = asyncio.create_task(_new_start(hass, rooms=[99], known_rooms=slow_rooms))
+    try:
+        await asyncio.wait_for(rooms_entered.wait(), timeout=2)
+        release.set()
+        await asyncio.wait_for(evaluating, timeout=3)
+        assert not _cleaning_calls(calls)
+        assert runner.status(1) == {"state": "waiting"}
+    finally:
+        release.set()
+        rooms_release.set()
+        await asyncio.wait({evaluating, starting}, timeout=3)
+    with pytest.raises(presets_mod.PresetError):
+        await starting
+    calls.clear()
+    await runner.async_evaluate(ended + timedelta(minutes=2))
+    assert len(_cleaning_calls(calls)) == 1
+
+
+async def test_two_concurrent_new_starts_release_their_holds(
+    hass: HomeAssistant, setup, hass_ws_client
+):
+    coordinator = _install(hass)
+    _states(hass)
+    calls = _mock_services(hass)
+    assert (await _start(hass, hass_ws_client))["success"]
+    ended = await _phase1_done(hass, coordinator)
+    _robot(hass, battery=10)
+    runner = _runner(hass)
+    await runner.async_evaluate(ended + timedelta(minutes=1))
+    _robot(hass)
+    calls.clear()
+    gates = [asyncio.Event(), asyncio.Event()]
+    entered = [asyncio.Event(), asyncio.Event()]
+
+    def rooms(i):
+        async def known(_vacuum):
+            entered[i].set()
+            await gates[i].wait()
+            if i == 1:
+                raise HomeAssistantError("map not loaded")
+            return {2}
+
+        return known
+
+    first = asyncio.create_task(_new_start(hass, rooms=[99], known_rooms=rooms(0)))
+    second = asyncio.create_task(_new_start(hass, rooms=[2], known_rooms=rooms(1)))
+    await asyncio.wait_for(asyncio.gather(entered[0].wait(), entered[1].wait()), timeout=2)
+    gates[0].set()
+    with pytest.raises(presets_mod.PresetError):
+        await first
+    await runner.async_evaluate(ended + timedelta(minutes=2))
+    assert not _cleaning_calls(calls)  # the second request still holds it
+    gates[1].set()
+    with pytest.raises(HomeAssistantError):
+        await second
+    await runner.async_evaluate(ended + timedelta(minutes=3))
+    assert _trace(calls)[0] == ("mode", "mop")

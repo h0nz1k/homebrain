@@ -38,7 +38,8 @@ from __future__ import annotations
 import asyncio
 import logging
 import uuid
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping
+from contextlib import contextmanager
 from datetime import datetime, timedelta
 from typing import Any, Final
 
@@ -291,6 +292,7 @@ class TwoPhaseRunner:
         self._load_lock = asyncio.Lock()
         self._start_locks = {slot: asyncio.Lock() for slot in ROBOT_SLOTS}
         self._preparing: set[str] = set()
+        self._held: dict[int, int] = {}
         self._unsubs: list[Callable[[], None]] = []
         self._stopping = False
         self._dropped: list[dict[str, Any]] = []
@@ -350,6 +352,21 @@ class TwoPhaseRunner:
     def start_lock(self, slot: int) -> asyncio.Lock:
         """Serialize setting changes and dispatch from HomeBrain start requests on one robot."""
         return self._start_locks[slot]
+
+    @contextmanager
+    def hold(self, slot: int) -> Iterator[None]:
+        """Delay the waiting mop phase while a new HomeBrain start is being validated.
+
+        Only blocks a START (also one already preparing in :meth:`_start_mop`); every cancel
+        still works. Counted, so concurrent requests each release only their own hold.
+        """
+        self._held[slot] = self._held.get(slot, 0) + 1
+        try:
+            yield
+        finally:
+            self._held[slot] -= 1
+            if not self._held[slot]:
+                del self._held[slot]
 
     def recently_dispatched(self, slot: int) -> bool:
         """A new phase-one record could be confused with the previous start in this window."""
@@ -660,6 +677,8 @@ class TwoPhaseRunner:
         action, reason = decide(pending, self._observe(bindings, slot), now, self._quiet(now))
         if match is None and action == START:
             return WAIT, "unknown"
+        if action == START and self._held.get(slot):
+            return WAIT, "held"
         return action, reason
 
     async def _evaluate(self, slot: int, pending: dict[str, Any], now: datetime) -> None:

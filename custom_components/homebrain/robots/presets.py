@@ -845,34 +845,43 @@ async def async_start_cleaning(
     if not vacuum:
         raise PresetError("not_found", "Robot is not configured")
     runner = hass.data.get(DOMAIN, {}).get("robot_two_phase")
-    if runner is not None:
-        await runner.async_cancel(slot, "new_start")  # room discovery may wait for the robot
-    preset = None
-    if preset_id:
-        if (preset := await store.async_get_preset(slot, preset_id)) is None:
-            raise PresetError("not_found", "Preset not found")
-    effective = effective_settings(await store.async_get_defaults(slot), preset, settings)
-    room_ids = clean_rooms(rooms if preset is None else preset["rooms"])
-    if room_ids and known_rooms is not None:
-        known = await known_rooms(vacuum)
-        if known and not set(room_ids) <= known:
-            raise PresetError("unknown_room", "Room is not on the robot's map")
-    async with runner.start_lock(slot) if runner is not None else nullcontext():
-        two_phase = effective["mode"] == VAC_THEN_MOP and _two_phase(hass, bindings, slot)
-        if runner is not None:
-            await runner.async_cancel(slot, "new_start")
-            if two_phase and runner.recently_dispatched(slot):
-                raise PresetError("not_ready", "The previous vacuum start is still too recent")
-        if two_phase and runner is None:
-            raise PresetError("vac_then_mop_unsupported", "Robot cannot vacuum, then mop")
-        if (history := hass.data.get(DOMAIN, {}).get("robot_history")) is not None:
-            history.mark(slot)  # a run starting in the next minutes is HomeBrain's (source)
-        if two_phase:
-            result = await runner.async_start_run(
-                bindings, slot, effective, room_ids, source=source, schedule=schedule, run_id=run_id
-            )
-        else:
-            result = await async_apply_and_start(hass, bindings, slot, effective, room_ids)
+    # A waiting mop phase only pauses while this request is validated (room discovery may
+    # wait for the robot); it is cancelled once the request is known to be valid.
+    with runner.hold(slot) if runner is not None else nullcontext():
+        preset = None
+        if preset_id:
+            if (preset := await store.async_get_preset(slot, preset_id)) is None:
+                raise PresetError("not_found", "Preset not found")
+        effective = effective_settings(await store.async_get_defaults(slot), preset, settings)
+        room_ids = clean_rooms(rooms if preset is None else preset["rooms"])
+        if room_ids and known_rooms is not None:
+            known = await known_rooms(vacuum)
+            if known and not set(room_ids) <= known:
+                raise PresetError("unknown_room", "Room is not on the robot's map")
+        async with runner.start_lock(slot) if runner is not None else nullcontext():
+            two_phase = effective["mode"] == VAC_THEN_MOP and _two_phase(hass, bindings, slot)
+            if effective["mode"] == VAC_THEN_MOP and (
+                runner is None if two_phase else not vac_then_mop_supported(hass, vacuum)
+            ):
+                raise PresetError("vac_then_mop_unsupported", "Robot cannot vacuum, then mop")
+            if runner is not None:
+                await runner.async_cancel(slot, "new_start")
+                if two_phase and runner.recently_dispatched(slot):
+                    raise PresetError("not_ready", "The previous vacuum start is still too recent")
+            if (history := hass.data.get(DOMAIN, {}).get("robot_history")) is not None:
+                history.mark(slot)  # a run starting in the next minutes is HomeBrain's (source)
+            if two_phase:
+                result = await runner.async_start_run(
+                    bindings,
+                    slot,
+                    effective,
+                    room_ids,
+                    source=source,
+                    schedule=schedule,
+                    run_id=run_id,
+                )
+            else:
+                result = await async_apply_and_start(hass, bindings, slot, effective, room_ids)
     return {**result, "settings": effective, "rooms": room_ids}
 
 
