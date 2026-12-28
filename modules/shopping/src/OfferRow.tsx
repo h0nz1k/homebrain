@@ -54,10 +54,13 @@ export function OfferRow({
             </span>
           </p>
         )}
-        {(offer.diet_note === 'k_free' || offer.max_qty) && (
+        {(offer.diet_note || offer.max_qty) && (
           <p className="sp-row-tags">
             {offer.diet_note === 'k_free' && (
               <span className="hb-pill sp-tag">řada K-Free, ověř na obalu</span>
+            )}
+            {offer.diet_note === 'mixed' && (
+              <span className="hb-pill sp-tag">jen některé druhy, ověř na obalu</span>
             )}
             {offer.max_qty && (
               <span className="hb-pill sp-tag">

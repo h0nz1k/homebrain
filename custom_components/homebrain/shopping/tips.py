@@ -42,7 +42,8 @@ def _offer(row: Mapping[str, Any], today: date) -> dict[str, Any] | None:
         return None
     start = date.fromisoformat(row["valid_from"]) if row["valid_from"] else None
     package = sizes.parse_size(row["name"], row["detail"])
-    labels = diet.decode(row["diet"])
+    # Rows stored before the mixed rule may still carry a label; the wording wins.
+    labels = [] if diet.is_mixed(row["name"], row["detail"]) else diet.decode(row["diet"])
     return {
         "id": row["id"],
         "source": row["source"],

@@ -37,7 +37,8 @@ export interface OfferRow {
   starts_later: boolean;
   unit_price: UnitPrice | null;
   diet: DietValue[];
-  diet_note: 'k_free' | null;
+  /** Text tag without a symbol: the K-Free line, or only some variants are free. */
+  diet_note: 'k_free' | 'mixed' | null;
   usual: Usual | null;
   on_list: boolean;
   group: 'usual' | 'diet' | null;

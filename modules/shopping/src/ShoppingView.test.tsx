@@ -68,6 +68,13 @@ it('names diet symbols and never shows one for unlabelled products', async () =>
   const kfree = row('K-Free mléčný nápoj');
   expect(within(kfree).queryAllByRole('img')).toHaveLength(0);
   expect(text(kfree)).toContain('řada K-Free, ověř na obalu');
+  fireEvent.change(screen.getByRole('searchbox', { name: 'Hledat v akcích' }), {
+    target: { value: 'fusilli' },
+  });
+  await waitFor(() => expect(row('Těstoviny fusilli')).toBeTruthy());
+  const mixed = row('Těstoviny fusilli');
+  expect(within(mixed).queryAllByRole('img')).toHaveLength(0);
+  expect(text(mixed)).toContain('jen některé druhy, ověř na obalu');
 });
 
 it('filters by view, shop and accent-insensitive search, and loads more', async () => {

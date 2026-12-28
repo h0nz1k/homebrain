@@ -47,6 +47,8 @@ GF, LF = diet.GLUTEN_FREE, diet.LACTOSE_FREE
         ("Dezert bez lepku a laktózy", None, [GF, LF]),
         ("Dezert bez laktózy a lepku", None, [GF, LF]),
         ("Sušenky BEZ LEPKU", "bez laktózy", [GF, LF]),
+        ("Dezert bez lepku i laktózy", None, [GF, LF]),
+        ("Dezert bez lepku i bez laktózy", None, [GF, LF]),
         # Never a label: reduced lactose, sugar-free, pet food, a brand line, plain products.
         ("Mléko se sníženým obsahem laktózy", None, []),
         ("Sušenky bez cukru", None, []),
@@ -65,6 +67,44 @@ def test_imported_diet_is_united_with_the_wording():
     assert diet.labels([LF], "Těstoviny bez lepku", None) == [GF, LF]
     assert diet.labels([GF], "Rýžové chlebíčky", None) == [GF]
     assert diet.labels([GF, LF], "Krmivo pro psy", None) == []  # never on pet food
+
+
+MIXED_WORDING = [
+    ("Těstoviny", "klasické i bezlepkové · 500 g"),
+    ("Chléb běžný nebo bezlepkový", None),
+    ("Jogurt bílý", "i bez laktózy"),
+    ("Mléko", "s laktózou i bez laktózy · 1 l"),
+    ("Sušenky", "v nabídce také bez lepku"),
+]
+
+
+@pytest.mark.parametrize(("name", "detail"), MIXED_WORDING)
+def test_mixed_offer_gets_no_symbol_only_a_note(name, detail):
+    assert diet.labels(None, name, detail) == []
+    assert diet.labels([GF, LF], name, detail) == []  # also when the import sends diet
+    assert diet.note([], name, detail) == diet.MIXED
+
+
+@pytest.mark.parametrize("name", ["Dezert bez lepku a laktózy", "Dezert bez lepku i laktózy"])
+def test_both_free_is_not_mixed(name):
+    assert not diet.is_mixed(name, None)
+    assert diet.note(diet.labels(None, name, None), name, None) is None
+
+
+def test_imported_mixed_offer_is_not_in_the_diet_views(store):
+    _import(
+        store,
+        offers=_offers(
+            [
+                _offer("Těstoviny", detail="klasické i bezlepkové", diet=["gluten_free"]),
+                _offer("Chléb bez lepku", price=49.9),
+            ]
+        ),
+    )
+    result = store.offers(None, TODAY, view="all", sort="name")
+    pasta = next(r for r in result["rows"] if r["name"] == "Těstoviny")
+    assert pasta["diet"] == [] and pasta["diet_note"] == diet.MIXED
+    assert result["counts"]["views"]["gluten_free"] == 1
 
 
 def test_k_free_gets_a_note_and_no_symbol():

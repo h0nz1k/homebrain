@@ -38,13 +38,13 @@ type Seed = {
   ends?: number | null;
   starts?: number;
   diet?: DietValue[];
-  note?: 'k_free';
+  note?: 'k_free' | 'mixed';
   card?: number | true;
   unit?: [number, string];
   usual?: [number, number, number];
 };
 
-/** Curated rows: „Co kupujete“, both diet groups, card prices, upcoming and K-Free. */
+/** Curated rows: „Co kupujete“, both diet groups, card prices, upcoming, K-Free and a mixed offer. */
 const SEEDS: Seed[] = [
   {
     name: 'Polotučné mléko 1,5 %',
@@ -202,6 +202,15 @@ const SEEDS: Seed[] = [
     ends: 2,
     note: 'k_free',
     unit: [24.9, 'l'],
+  },
+  {
+    name: 'Těstoviny fusilli',
+    detail: 'klasické i bezlepkové · 500 g',
+    shop: 'albert',
+    price: 34.9,
+    ends: 3,
+    note: 'mixed',
+    unit: [69.8, 'kg'],
   },
   {
     name: 'Mléko se sníženým obsahem laktózy',
