@@ -86,7 +86,7 @@ a WS příkazy vrací `unauthorized`.
 | Počasí | R | R | R | R | – |
 | Odpady | R + datový horizont | R (bez horizontu) | R | R | – |
 | Rodina | R/W + nastavení | R/W (schvalování, nákup) | R, vlastní povinnosti, nákup | R, nákup | – |
-| Nákupy | R/W | akce z letáků + přidání na seznam | jen přidání na seznam (akce ne) | jen přidání na seznam (akce ne) | – |
+| Nákupy | R/W | akce z letáků + přidání na seznam | – | – | – |
 | Energie | R/W (faktury: nahrání, úprava, mazání) | R (vč. srovnání a faktur ke čtení) | – | R (souhrn) | – |
 | Recepty | R/W | R + vaření | R + vaření (bez fritézy) | R + vaření | – |
 | Síť | R/W | souhrn + QR hostů | QR hostů | souhrn + QR hostů | – |

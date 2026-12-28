@@ -92,11 +92,10 @@ MODULE_VISIBILITY: Final[dict[str, frozenset[str]]] = {
             "about",
         }
     ),
-    "child": frozenset({"today", "weather", "waste", "family", "shopping", "recipes"}),
+    # Nákupy (#291) is adults only: child, kiosk and guest see no change.
+    "child": frozenset({"today", "weather", "waste", "family", "recipes"}),
     # Kiosk: energy as a summary only, family without details, never health/wine/settings.
-    "kiosk": frozenset(
-        {"today", "weather", "energy", "waste", "family", "shopping", "recipes", "kitchen"}
-    ),
+    "kiosk": frozenset({"today", "weather", "energy", "waste", "family", "recipes", "kitchen"}),
     "guest": frozenset({"about"}),
     "custom": frozenset(),
 }
@@ -253,10 +252,10 @@ _TABLE: Final[dict[str, tuple[str, str, frozenset[str]]]] = {
     **_rows("family", "read", _A, "shopping/", "overview", "history", "product", "recipe"),
     **_rows("family", "write", _A, "shopping/", "match"),
     **_rows("family", "admin", _NOBODY, "shopping/", "import", "receipt/delete"),
-    # Nákupy page (#291): visible like Rodina; offers like the purchase reads (adults), adding
-    # to the list like ``family/shopping/add`` (every mapped role).
+    # Nákupy page (#291): adults only, like the purchase reads. Child and kiosk keep only
+    # ``family/shopping/add`` in Rodina; overrides cannot open these to them (role-bound).
     **_rows("shopping", "read", _A, "shopping/", "offers"),
-    **_rows("shopping", "write", _MAPPED, "shopping/", "list/add", "list/undo"),
+    **_rows("shopping", "write", _A, "shopping/", "list/add", "list/undo"),
     # Recepty: read + cook; recipe edits, URL import and settings stay admin-only.
     **_rows(
         "recipes", "read", _MAPPED, "recipes/", "list", "get", "tags", "config", "timers/subscribe"

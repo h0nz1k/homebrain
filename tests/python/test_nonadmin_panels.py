@@ -98,10 +98,10 @@ MATRIX: dict[str, tuple[dict, set[str]]] = {
     ),
     "homebrain/shopping/import": ({"receipts": []}, ADMIN),
     "homebrain/shopping/receipt/delete": ({"receipt_id": "lidl:0"}, ADMIN),
-    # Nákupy page (#291): offers like the purchase reads, the list like family/shopping/add.
+    # Nákupy page (#291): adults only; child and kiosk keep family/shopping/add in Rodina.
     "homebrain/shopping/offers": ({}, {"admin", "adult"}),
-    "homebrain/shopping/list/add": ({"summary": "Mléko"}, MAPPED),
-    "homebrain/shopping/list/undo": ({"uid": "u1"}, MAPPED),
+    "homebrain/shopping/list/add": ({"summary": "Mléko"}, {"admin", "adult"}),
+    "homebrain/shopping/list/undo": ({"uid": "u1"}, {"admin", "adult"}),
     # Settings, bindings and role mapping stay admin-only.
     "homebrain/family/settings/get": ({}, ADMIN),
     "homebrain/family/settings/set": ({}, ADMIN),

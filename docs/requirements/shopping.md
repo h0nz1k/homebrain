@@ -172,12 +172,12 @@ Vlastní panel `homebrain-nakupy` (modul `shopping`, ikona `mdi:basket-outline`,
 
 ### Oprávnění
 
-Viditelnost modulu je stejná jako u Rodiny (owner, adult, child, kiosk). `offers` je vázané na roli jako ostatní čtení nákupů (owner + adult, override ho dítěti, kiosku ani `custom` nepřidá); `list/add` a `list/undo` mají stejné role jako `family/shopping/add` (owner + každá namapovaná role). Dítě a kiosk proto stránku vidí, ale místo akcí dostanou „Akce z letáků vidí jen dospělí“.
+Stránka je jen pro dospělé (owner, adult). Dítě, kiosk a host nevidí žádnou změnu: žádnou položku „Nákupy“ v menu ani postranním panelu a žádný příkaz této stránky; všechny tři příkazy jsou vázané na roli, override je dítěti, kiosku ani `custom` nepřidá. `family/shopping/add` v Rodině zůstává beze změny (owner + každá namapovaná role).
 
 | Příkaz `homebrain/shopping/…` | owner | adult | child | kiosk | guest | custom |
 | --- | :-: | :-: | :-: | :-: | :-: | :-: |
 | `offers` | ✓ | ✓ | – | – | – | – |
-| `list/add`, `list/undo` | ✓ | ✓ | ✓ | ✓ | – | s přepsáním |
+| `list/add`, `list/undo` | ✓ | ✓ | – | – | – | – |
 
 ### Import: dietní štítky a cena bez karty
 

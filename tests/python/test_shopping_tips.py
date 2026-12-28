@@ -19,7 +19,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 import custom_components.homebrain.recipes.websocket as rws
 import custom_components.homebrain.shopping.ws as sws
 from custom_components.homebrain.const import DOMAIN
-from custom_components.homebrain.roles import role_ws_commands
+from custom_components.homebrain.roles import role_ws_commands, visible_modules
 from custom_components.homebrain.shopping import diet, validate
 from custom_components.homebrain.shopping import store as store_mod
 from custom_components.homebrain.shopping.store import ShoppingStore
@@ -681,13 +681,15 @@ TIPS = {
     ("role", "overrides", "expected"),
     [
         ("adult", None, TIPS),
-        ("child", None, TIPS - {"homebrain/shopping/offers"}),
-        ("kiosk", None, TIPS - {"homebrain/shopping/offers"}),
+        # Child, kiosk and guest see no change (#291): no command of this page, ever.
+        ("child", None, set()),
+        ("kiosk", None, set()),
         ("custom", None, set()),
         ("guest", None, set()),
-        # Offers are adult-only like the purchase reads: an override never opens them.
-        ("child", {"shopping": "full"}, TIPS - {"homebrain/shopping/offers"}),
-        ("custom", {"shopping": "full"}, TIPS - {"homebrain/shopping/offers"}),
+        ("child", {"shopping": "full"}, set()),
+        ("kiosk", {"shopping": "full", "family": "full"}, set()),
+        ("guest", {"shopping": "full"}, set()),
+        ("custom", {"shopping": "full"}, set()),
         ("adult", {"shopping": "read"}, {"homebrain/shopping/offers"}),
         ("adult", {"shopping": "none"}, set()),
     ],
@@ -696,11 +698,20 @@ def test_roles(role, overrides, expected):
     assert {c for c in role_ws_commands(role, overrides) if c in TIPS} == expected
 
 
-async def test_child_is_refused_offers_over_ws(hass, setup, todo, hass_ws_client, hass_admin_user):
+@pytest.mark.parametrize("role", ["child", "kiosk", "guest"])
+def test_menu_entry_only_for_adults(role):
+    assert "shopping" not in visible_modules(role)
+    assert "shopping" in visible_modules("adult")
+
+
+async def test_child_gets_no_page_over_ws(hass, setup, todo, hass_ws_client, hass_admin_user):
     hass_admin_user.groups = []
     options = {**setup.options, "roles": {hass_admin_user.id: "child"}}
     hass.config_entries.async_update_entry(setup, options=options)
     client = await hass_ws_client(hass)
     reply = await _call(client, type="homebrain/shopping/offers")
     assert reply["error"]["code"] == "unauthorized"
-    assert (await _call(client, type="homebrain/shopping/list/add", summary="Máslo"))["success"]
+    add = await _call(client, type="homebrain/shopping/list/add", summary="Máslo")
+    assert add["error"]["code"] == "unauthorized"
+    # Rodina's list stays as it was.
+    assert "homebrain/family/shopping/add" in role_ws_commands("child")

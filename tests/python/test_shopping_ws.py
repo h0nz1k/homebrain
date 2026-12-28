@@ -32,7 +32,6 @@ PAYLOADS = {
     "homebrain/shopping/receipt/delete": {"receipt_id": "lidl:0"},
 }
 ADULT = {f"homebrain/shopping/{c}" for c in (*READ, "match")}
-LIST_COMMANDS = {"homebrain/shopping/list/add", "homebrain/shopping/list/undo"}
 EXPECTED = {
     "admin": set(PAYLOADS),
     "adult": ADULT,
@@ -137,9 +136,9 @@ async def test_every_command_for_every_role(
     [("child", {"family": "full"}), ("kiosk", {"family": "full"}), ("custom", {"family": "full"})],
 )
 def test_overrides_never_open_purchases_to_other_roles(role, overrides):
-    # The Nákupy page adds to the list like family/shopping/add; nothing private opens.
+    # Not even a „full“ override of the Nákupy page opens a command to them (#291).
     allowed = role_ws_commands(role, {**overrides, "shopping": "full"})
-    assert {c for c in allowed if c.startswith("homebrain/shopping/")} <= LIST_COMMANDS
+    assert not {c for c in allowed if c.startswith("homebrain/shopping/")}
     # The plain list stays exactly as before.
     assert "homebrain/family/shopping/add" in allowed
 
