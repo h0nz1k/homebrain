@@ -1304,3 +1304,70 @@ async def test_unknown_map_blocks_mop_start_at_the_last_check(
     hass.services.async_register("select", "select_option", apply)
     await runner.async_evaluate(ended + timedelta(minutes=2))
     assert not _cleaning_calls(calls)
+
+
+# --- wait right before the mop start (r6) ------------------------------------------------
+
+
+@pytest.mark.parametrize("what", ["battery", "busy", "map"])
+async def test_wait_at_the_last_check_returns_to_waiting(
+    hass: HomeAssistant, setup, hass_ws_client, hass_storage, what
+):
+    coordinator, calls, ended = await _waiting_with_map(hass, hass_ws_client)
+    runner = _runner(hass)
+
+    async def apply(call: ServiceCall) -> None:
+        calls.append(call)
+        target = call.data["entity_id"]
+        target = target if isinstance(target, str) else target[0]
+        hass.states.async_set(target, call.data["option"], hass.states.get(target).attributes)
+        if what == "battery":
+            _robot(hass, battery=10)
+        elif what == "busy":
+            runner.pending(1)["rested"] = False  # still the end of phase 1
+            _robot(hass, "cleaning", cleaning=True)
+        else:
+            hass.states.async_set(MAP_ENTITY, "unavailable")
+
+    hass.services.async_register("select", "select_option", apply)
+    await runner.async_evaluate(ended + timedelta(minutes=2))
+    assert not _cleaning_calls(calls)
+    pending = runner.pending(1)
+    assert pending is not None and pending["phase"] == "vacuum"
+    assert runner.status(1) == {"state": "waiting"}
+    stored = hass_storage["homebrain.robot_two_phase"]["data"]["robots"]["1"]
+    assert stored["pending"]["phase"] == "vacuum"
+    assert stored["cancelled"] is None
+    # Next tick: all known and ready, the mop phase starts once.
+    calls = _mock_services(hass)
+    _states(hass)
+    hass.states.async_set(MAP_ENTITY, "map_a")
+    await runner.async_evaluate(ended + timedelta(minutes=3))
+    assert len(_cleaning_calls(calls)) == 1
+    assert runner.pending(1) is None
+
+
+async def test_failed_dispatch_never_returns_to_waiting(hass: HomeAssistant, setup, hass_ws_client):
+    coordinator, calls, ended = await _waiting_with_map(hass, hass_ws_client)
+    runner = _runner(hass)
+
+    async def dispatch(call: ServiceCall) -> None:
+        calls.append(call)
+        _robot(hass, battery=10)
+        raise HomeAssistantError("robot offline")
+
+    hass.services.async_register("vacuum", "send_command", dispatch)
+    await runner.async_evaluate(ended + timedelta(minutes=2))
+    assert runner.pending(1) is None
+    assert runner.status(1)["reason"] == "mop_start_failed"
+
+
+async def test_cancel_only_stores_known_reasons(hass: HomeAssistant, setup, hass_ws_client):
+    _install(hass)
+    _states(hass)
+    _mock_services(hass)
+    assert (await _start(hass, hass_ws_client))["success"]
+    runner = _runner(hass)
+    async with runner._lock:
+        await runner._cancel(1, "battery", dt_util.utcnow())
+    assert runner._data["robots"]["1"]["cancelled"]["reason"] in two_phase_mod.REASONS

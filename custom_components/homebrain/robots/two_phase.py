@@ -681,10 +681,10 @@ class TwoPhaseRunner:
         pending["phase"] = "mop_starting"
         await self._save()  # exactly once: persisted before the command
         started = False
-        reason = None
+        action, reason = CANCEL, None
 
         def verify_start() -> None:
-            nonlocal reason
+            nonlocal action, reason
             checked_at = max(now, dt_util.utcnow())
             action, reason = (CANCEL, "completion_unknown")
             if not self._stopping:
@@ -712,9 +712,17 @@ class TwoPhaseRunner:
         except Exception as err:  # noqa: BLE001 - reported as a cancelled mop phase
             _LOGGER.warning("Roboti: mop phase of robot %s failed: %s", slot, err)
         if not started:
-            await self._cancel(
-                slot, pending.get("interrupted") or reason or "mop_start_failed", now
-            )
+            if action == WAIT and not pending.get("dispatched") and not pending.get("interrupted"):
+                # Nothing was sent: back to waiting, the next tick checks again.
+                pending["phase"] = "vacuum"
+                await self._save()
+                self._push(slot)
+                return
+            if pending.get("interrupted"):
+                reason = pending["interrupted"]
+            elif action != CANCEL or pending.get("dispatched"):
+                reason = "mop_start_failed"
+            await self._cancel(slot, reason or "mop_start_failed", now)
             return
         await self._ended(pending, None)
         robot["pending"], robot["cancelled"] = None, None
@@ -722,6 +730,9 @@ class TwoPhaseRunner:
         self._push(slot)
 
     async def _cancel(self, slot: int, reason: str, now: datetime) -> bool:
+        if reason not in REASONS:
+            _LOGGER.error("Roboti: unknown mop cancel reason %r", reason)
+            reason = "completion_unknown"
         robot = self._robot(await self.async_data(), slot)
         if (pending := robot["pending"]) is None:
             return False
