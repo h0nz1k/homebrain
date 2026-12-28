@@ -23,7 +23,7 @@ import type { DevHass, WsHandlers } from './shared.js';
  * `?historie=demo|prazdna` (cleaning history; default = demo), `?stari=1` (robot 1 state and
  * map image older than the data-age thresholds, docked robot 3 map image 30 h old),
  * `?mapa3d=prehled|pohyb|dok|bez-webgl` (3D demo scenarios),
- * `?dvefaze=vysava|ceka|zruseno` (robot 3 two-phase „Vysát, potom vytřít“ state, #277).
+ * `?dvefaze=vysava|ceka|zruseno|pozastaveno` (robot 3 two-phase „Vysát, potom vytřít“ state, #277).
  */
 export function addRobotsDemo({ hass, now, refresh }: DevHass) {
   const pageLoadedAt = Date.now();
@@ -80,6 +80,8 @@ export function addRobotsDemo({ hass, now, refresh }: DevHass) {
   if (twoPhaseSeed === 'ceka') twoPhase['3'] = { state: 'waiting' };
   if (twoPhaseSeed === 'zruseno')
     twoPhase['3'] = { state: 'cancelled', reason: 'ended_early', at: now.toISOString() };
+  if (twoPhaseSeed === 'pozastaveno')
+    twoPhase['3'] = { state: 'cancelled', reason: 'paused', at: now.toISOString() };
   const historyAnswer = () => {
     const robots: Record<string, unknown> = { ...history };
     for (const [slot, state] of Object.entries(twoPhase))
