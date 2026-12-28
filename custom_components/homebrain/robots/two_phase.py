@@ -393,6 +393,10 @@ class TwoPhaseRunner:
         sent = parse_time(self._data["robots"].get(str(slot), {}).get("last_sent_at"))
         return sent is not None and dt_util.utcnow() <= sent + START_WINDOW
 
+    def idle(self, bindings: Mapping[str, str], slot: int) -> bool:
+        """Robot provably at rest (the phase 1 precondition); busy or unknown is ``False``."""
+        return self._observe(bindings, slot)["running"] is False
+
     def pending(self, slot: int) -> dict[str, Any] | None:
         if self._data is None:
             return None

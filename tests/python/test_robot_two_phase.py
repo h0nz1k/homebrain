@@ -1727,3 +1727,54 @@ async def test_device_or_area_target_cancels_only_that_robot(
     else:
         assert runner.pending(1) is not None
         assert runner.status(1) == {"state": "vacuum"}
+
+
+# --- a start refused because the robot is busy keeps the mop phase (r7) ------------------
+
+
+def _after_dispatch_window(runner: TwoPhaseRunner) -> None:
+    robot = runner._data["robots"]["1"]
+    robot["last_sent_at"] = (dt_util.utcnow() - timedelta(minutes=2)).isoformat()
+
+
+@pytest.mark.parametrize("robot_state", ["cleaning", "unknown_run"])
+async def test_busy_robot_refuses_new_two_phase_start_and_keeps_mop(
+    hass: HomeAssistant, setup, hass_ws_client, robot_state
+):
+    _install(hass)
+    _states(hass)
+    calls = _mock_services(hass)
+    assert (await _start(hass, hass_ws_client))["success"]
+    runner = _runner(hass)
+    if robot_state == "cleaning":
+        _robot(hass, "cleaning", cleaning=True)
+    else:
+        _robot(hass)
+        hass.states.async_set(IN_CLEANING, "unavailable")  # run flag unknown: never a start
+    await runner.async_evaluate()
+    _after_dispatch_window(runner)
+    calls.clear()
+    with pytest.raises(presets_mod.PresetError) as err:
+        await _new_start(hass, settings={"mode": "vac_then_mop"}, known_rooms=_known_rooms)
+    assert err.value.code == "not_ready"
+    assert not _cleaning_calls(calls)
+    assert runner.pending(1) is not None
+    assert runner.status(1) == {"state": "vacuum"}
+
+
+async def test_idle_robot_new_two_phase_start_still_replaces_mop(
+    hass: HomeAssistant, setup, hass_ws_client
+):
+    coordinator = _install(hass)
+    _states(hass)
+    calls = _mock_services(hass)
+    assert (await _start(hass, hass_ws_client))["success"]
+    await _phase1_done(hass, coordinator)
+    runner = _runner(hass)
+    first = runner.pending(1)["id"]
+    _after_dispatch_window(runner)
+    calls.clear()
+    result = await _new_start(hass, settings={"mode": "vac_then_mop"}, known_rooms=_known_rooms)
+    assert result["two_phase"] is True
+    assert runner.pending(1)["id"] != first
+    assert len(_cleaning_calls(calls)) == 1

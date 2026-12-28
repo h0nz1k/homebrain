@@ -841,7 +841,8 @@ async def async_start_cleaning(
     ``vac_then_mop`` on a two-phase robot starts phase 1 and leaves the mop phase pending
     (result ``two_phase: True``); ``source`` / ``schedule`` are kept with it. A waiting mop
     phase of this robot is held during validation and cancelled only when the start is valid
-    (or refused as too soon after the previous phase-1 start).
+    (or refused as too soon after the previous phase-1 start). A two-phase start refused because
+    the robot is busy (or its run state unknown) keeps the waiting mop phase.
     """
     vacuum = bindings.get(f"robot{slot}_vacuum")
     if not vacuum:
@@ -866,6 +867,13 @@ async def async_start_cleaning(
                 runner is None if two_phase else not vac_then_mop_supported(hass, vacuum)
             ):
                 raise PresetError("vac_then_mop_unsupported", "Robot cannot vacuum, then mop")
+            if (
+                two_phase
+                and not runner.recently_dispatched(slot)
+                and not runner.idle(bindings, slot)
+            ):
+                # Phase 1 could not start anyway: refuse before cancelling the waiting mop phase.
+                raise PresetError("not_ready", "Robot is not idle")
             if runner is not None:
                 await runner.async_cancel(slot, "new_start")
                 if two_phase and runner.recently_dispatched(slot):
