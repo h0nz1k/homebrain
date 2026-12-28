@@ -1,11 +1,18 @@
 /**
- * Plans and validates the robot panel’s direct Home Assistant service calls. Cleaning starts
- * (incl. the clean-sequence command of `vac_then_mop`) go through the backend `robots/start`;
- * the plans here only describe them for the confirmation sheet.
+ * Plans and validates the robot panel’s direct Home Assistant service calls. Room starts
+ * (incl. `vac_then_mop`) go through the backend `robots/start`. A drawn zone uses Roborock's
+ * own zone service directly, with the robot's current cleaning settings.
  */
 import type { ConnectionLike } from '@homebrain/ha-client';
 import { ServiceNotAllowedError } from '@homebrain/ha-client';
 import { RESOLVABLE_DOCK_ERROR_CODES } from './errors.js';
+import { zoneFromCorners, type ZoneRect } from './map/geometry.js';
+
+/** Home Assistant service for a single Roborock rectangle. */
+export const ZONE_CLEAN_SERVICE = 'roborock.set_vacuum_zoned_cleaning';
+// HA describes 0 as one pass. V1 forwards repeats unchanged and Q10 sends repeats + 1.
+// Confirm this default on real hardware.
+const ZONE_CLEAN_REPEATS = 1;
 
 /** Every HA service the Roboti panel may call (AGENTS.md rule 4, label writes-to-ha). */
 export const ROBOT_SERVICE_ALLOWLIST = [
@@ -23,6 +30,7 @@ export const ROBOT_SERVICE_ALLOWLIST = [
   'number.set_value',
   'time.set_value',
   'vacuum.locate',
+  ZONE_CLEAN_SERVICE,
 ] as const;
 export type RobotService = (typeof ROBOT_SERVICE_ALLOWLIST)[number];
 /** Vendor „vacuum, then mop“ switch – sent only by the backend start (needs wire codes). */
@@ -472,6 +480,34 @@ export function planLocate(vacuum: string): ServiceCallPlan {
   return { service: 'vacuum.locate', entityId: vacuum, summary: 'Lokalizovat robota' };
 }
 
+/** Plan a single rectangle; runPlan checks the target binding and the rounded payload. */
+export function zoneCleanPlan(vacuum: string, [ax, ay, bx, by]: ZoneRect): ServiceCallPlan {
+  const [x1, y1, x2, y2] = zoneFromCorners(
+    [Math.round(ax), Math.round(ay)],
+    [Math.round(bx), Math.round(by)],
+  );
+  return {
+    service: ZONE_CLEAN_SERVICE,
+    entityId: vacuum,
+    data: { x1, y1, x2, y2, repeats: ZONE_CLEAN_REPEATS },
+    summary: 'Uklidit označené místo',
+  };
+}
+
+/** Reject unbound/non-vacuum targets and payloads outside the zone service schema. */
+function zoneViolation(step: ServiceCallPlan, vacuums: readonly string[]): boolean {
+  if (!/^vacuum\.[a-z0-9_]+$/.test(step.entityId) || !vacuums.includes(step.entityId)) return true;
+  const data = step.data ?? {};
+  const fields = ['x1', 'y1', 'x2', 'y2', 'repeats'] as const;
+  if (
+    Object.keys(data).length !== fields.length ||
+    !fields.every((field) => Object.hasOwn(data, field) && Number.isInteger(data[field]))
+  )
+    return true;
+  const { x1, y1, x2, y2, repeats } = data as Record<(typeof fields)[number], number>;
+  return x1 >= x2 || y1 >= y2 || repeats < 0 || repeats > 2;
+}
+
 /** True when a settings-type step targets another device or carries an invalid value. */
 function settingsViolation(
   step: ServiceCallPlan,
@@ -514,6 +550,7 @@ function settingsViolation(
  * Switch calls require the current robot’s discovery bindings (or its Nerušit / Dětský zámek
  * binding) and carry no service data. Settings writes (`number`/`time`/`vacuum.locate`, the
  * dust select) need `settings` of the same robot and a value from the allowed range.
+ * A Roborock zone requires a bound vacuum and five whole-number fields.
  */
 export async function runPlan(
   connection: ConnectionLike,
@@ -525,6 +562,8 @@ export async function runPlan(
   const allowed = new Set<string>(ROBOT_SERVICE_ALLOWLIST);
   for (const step of plan) {
     if (!allowed.has(step.service)) throw new ServiceNotAllowedError(step.service);
+    if (step.service === ZONE_CLEAN_SERVICE && zoneViolation(step, vacuums))
+      throw new ServiceNotAllowedError(`${step.service} ${step.entityId}`);
     if (
       step.service === 'button.press' &&
       !vacuums.some((vacuum) => isRobotResetButton(step.entityId, vacuum))

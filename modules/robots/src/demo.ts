@@ -9,6 +9,7 @@ export type RobotsScenario =
   | 'calm'
   | 'error'
   | 'docked'
+  | 'zoneClean'
   | 'water'
   | 'emptying'
   | 'washing'
@@ -112,7 +113,9 @@ export function createRobotsDemo(nowMs: number, scenario: RobotsScenario = 'defa
   const waterKraken = ['off', 'slight', 'low', 'medium', 'moderate', 'high', 'extreme'];
   const mopKraken = ['standard', 'deep', 'deep_plus', 'fast', 'smart_mode', 'custom'];
   const modeKraken = ['vacuum', 'vac_and_mop', 'mop'];
-  const atDock = ['docked', 'emptying', 'washing', 'drying', 'dock-error'].includes(scenario);
+  const atDock = ['docked', 'zoneClean', 'emptying', 'washing', 'drying', 'dock-error'].includes(
+    scenario,
+  );
   const cleanWaterEmpty = scenario === 'water' || scenario === 'dock-error';
   const dockStatus =
     scenario === 'emptying'

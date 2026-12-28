@@ -8,6 +8,7 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
+import { createPortal } from 'react-dom';
 import { canManage, canWrite, type ModuleViewProps } from '@homebrain/ha-client';
 import {
   Button,
@@ -50,6 +51,7 @@ import {
   planResumeAfterFix,
   planSimple,
   runPlan,
+  ZONE_CLEAN_SERVICE,
   type CleanMode,
   type DockAction,
   type ServiceCallPlan,
@@ -59,6 +61,8 @@ import { RobotArt } from './RobotArt.js';
 import { GuideSheet, useGuides } from './GuideSheet.js';
 import { PresetSheet, type PresetEditorTarget } from './PresetSheet.js';
 import { SettingsSheet } from './SettingsSheet.js';
+import { ZoneCleanSheet } from './ZoneCleanSheet.js';
+import { describeStatus } from '../status.js';
 import { SchedulesCard } from './SchedulesCard.js';
 import { HistoryCard } from './HistoryCard.js';
 import { useCleanHistory } from './useCleanHistory.js';
@@ -132,6 +136,7 @@ import type { SlotUiMemory } from '../uiMemory.js';
 import {
   CheckIcon,
   DockActionIcon,
+  DrawAreaIcon,
   EditIcon,
   GearIcon,
   HomeIcon,
@@ -313,6 +318,13 @@ export default function RobotsView({ store, bindings, connection, session }: Mod
         onPresetsChanged={loadPresets}
         history={history?.[String(active.slot)] ?? null}
         canSettings={!readOnly && canManage(session, 'robots')}
+        canZone={!readOnly && canManage(session, 'robots')}
+        readZoneState={() => {
+          const vacuum = store.getSnapshot(active.vacuum)?.state;
+          const statusId = bindings[`robot${active.slot}_status`];
+          const status = statusId ? store.getSnapshot(statusId)?.state : undefined;
+          return { vacuum, tone: describeStatus(status, vacuum).tone };
+        }}
       />
       {connection && (
         <SchedulesCard
@@ -344,6 +356,8 @@ function RobotPanel({
   onPresetsChanged,
   history,
   canSettings,
+  canZone,
+  readZoneState,
 }: {
   robot: RobotModel;
   readOnly: boolean;
@@ -355,6 +369,8 @@ function RobotPanel({
   history: RobotHistory | null;
   /** Owner may change the robot's own settings (settings sheet, #272). */
   canSettings: boolean;
+  canZone: boolean;
+  readZoneState: () => { vacuum?: string; tone: RobotModel['status']['tone'] };
 }) {
   const [order, setOrder] = useState<number[]>([]);
   // Inline controls start from the robot's remembered default setup (else its current
@@ -473,6 +489,7 @@ function RobotPanel({
   const notify = useToast();
   const [guidePart, setGuidePart] = useState<GuidePart | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [zonePortal, setZonePortal] = useState<Element | null>(null);
   const photoDir = photoBase(robot);
   const guides = useGuides(photoDir);
   const maintItems = maintenanceItems(robot, guides);
@@ -514,6 +531,26 @@ function RobotPanel({
   }));
   const dockReasons = [...new Set(dockControls.flatMap(({ reason }) => (reason ? [reason] : [])))];
   const vmap = vector?.available ? vector.map : null;
+  const zoneReasonId = useId();
+  const getZoneReason = () => {
+    if (readOnly || !canZone) return READ_ONLY_REASON;
+    if (!connection) return 'Chybí spojení s Home Assistantem.';
+    const { vacuum, tone: liveTone } = readZoneState();
+    if (!vacuum || vacuum === 'unavailable' || vacuum === 'unknown' || liveTone === 'offline')
+      return 'Robot je nedostupný.';
+    if (vacuum === 'cleaning' || liveTone === 'cleaning') return 'Robot právě uklízí.';
+    if (vacuum === 'returning' || liveTone === 'returning') return 'Robot se vrací do doku.';
+    if (vacuum === 'paused' || liveTone === 'paused') return 'Úklid je pozastavený.';
+    if (
+      !['docked', 'charging', 'idle'].includes(vacuum) ||
+      !['docked', 'charging', 'idle'].includes(liveTone)
+    )
+      return 'Robot teď nemůže zahájit úklid zóny.';
+    if (sending || pending) return 'Čeká se na předchozí příkaz.';
+    if (!vmap) return vector === null ? 'Načítám mapu…' : 'Vektorová mapa není dostupná.';
+    return null;
+  };
+  const zoneReason = canZone || zonePortal ? getZoneReason() : null;
   const rooms = useMemo(() => {
     if (!vmap) return robot.rooms;
     const names = new Map(robot.rooms.map((room) => [room.id, room.name]));
@@ -848,6 +885,14 @@ function RobotPanel({
     if (!connection || !canAct) throw new Error('ovládání není dostupné');
     await runPlan(connection, [plan], [robot.vacuum], robot.dockSwitches, robot.settings ?? {});
   };
+  const callZone = async (plan: ServiceCallPlan) => {
+    const reason = getZoneReason();
+    if (reason) throw new Error(reason);
+    if (!connection || sendingConfirm.current || plan.service !== ZONE_CLEAN_SERVICE)
+      throw new Error('Úklid zóny teď není dostupný.');
+    await runPlan(connection, [plan], [robot.vacuum]);
+    notify.success('Příkaz k úklidu zóny byl odeslán.');
+  };
   const care = (
     <Card
       as="article"
@@ -1155,6 +1200,25 @@ function RobotPanel({
                       <GearIcon />
                       Nastavení
                     </Button>
+                  )}
+                  {canZone && (
+                    <Button
+                      data-testid="zone-clean-btn"
+                      disabled={!!zoneReason}
+                      aria-describedby={zoneReason ? zoneReasonId : undefined}
+                      icon={<DrawAreaIcon />}
+                      onClick={(event) => {
+                        if (!getZoneReason())
+                          setZonePortal(event.currentTarget.closest('[data-theme]'));
+                      }}
+                    >
+                      Uklídit zónu
+                    </Button>
+                  )}
+                  {canZone && zoneReason && (
+                    <p className="rb-zone-block" id={zoneReasonId}>
+                      {zoneReason}
+                    </p>
                   )}
                 </div>
               </div>
@@ -1669,6 +1733,21 @@ function RobotPanel({
       </div>
       {/* Sheets live outside .rb-grid: its entry animation leaves a transform that would
           make the fixed scrim relative to the grid. */}
+      {zonePortal &&
+        createPortal(
+          <ZoneCleanSheet
+            key={JSON.stringify([robot.vacuum, robot.mapName, vmap?.digest, robot.rotation])}
+            robot={robot}
+            map={vmap}
+            rooms={rooms}
+            resolveBase={resolveBase}
+            loading={vector === null}
+            blockReason={zoneReason}
+            onClose={() => setZonePortal(null)}
+            onCall={callZone}
+          />,
+          zonePortal,
+        )}
       {settingsOpen && (
         <SettingsSheet
           robot={robot}

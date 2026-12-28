@@ -135,6 +135,22 @@ export function GearIcon() {
   );
 }
 
+/** „Uklídit zónu“: a selection outline with an outward drag arrow. */
+export function DrawAreaIcon() {
+  return (
+    <svg viewBox={VB} className="rb-ico" aria-hidden="true">
+      <path
+        d="M11 5H5v14h14v-6m-6-2 7-7m-5 0h5v5"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={SW}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
 /** „Pípnout“ – the robot announces where it is (`vacuum.locate`). */
 export function SpeakerIcon() {
   return (

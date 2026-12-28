@@ -14,13 +14,15 @@ test('vektorová mapa: místnosti, popisky, výběr klepnutím synchronní s či
   await expect(map).toBeVisible();
   await expect(page.locator('.rb-map')).toHaveAttribute('data-map-kind', 'vector');
   await expect(map.locator('.rv-room')).toHaveCount(8);
-  await expect(map.locator('[data-rv-label="1"]')).toHaveText('Obývací pokoj');
+  const livingRoomLabel = map.locator('[data-rv-label="1"]');
+  await expect(livingRoomLabel).toHaveText('Obývací pokoj');
   await expect(page.getByTestId('robots-map-dock')).toBeVisible();
   await expect(map.locator('.rv-nogo')).toHaveCount(1);
 
   // Label sits inside its (L-shaped) room.
-  const inside = await page.evaluate(() => {
-    const label = document.querySelector('[data-rv-label="1"]')!.getBoundingClientRect();
+  await livingRoomLabel.scrollIntoViewIfNeeded();
+  const inside = await livingRoomLabel.evaluate((element) => {
+    const label = element.getBoundingClientRect();
     const hit = document
       .elementsFromPoint(label.x + label.width / 2, label.y + label.height / 2)
       .find((el) => el.classList.contains('rv-room'));

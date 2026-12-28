@@ -18,6 +18,7 @@ import type { DevHass, WsHandlers } from './shared.js';
 /**
  * Roboti: synthetic vacuums, vector maps, presets and schedules. `?robots=<scenario>`,
  * `?robots=docked|emptying|washing|drying|dock-error` exercises the dock controls.
+ * `?robots=zoneClean` parks the robot for drawing a zone; `?zona=chyba` rejects the zone write.
  * `?presets=demo`, `?schedules=demo`, `?photos=a,b,c`, `?otoceni=90|180|270`, `?drahaod=<0–1>`,
  * `?scena=kuchyne|chodba|dok`, `?mistnost=uzka`, `?vektor=chyba`, `?mapapoll=<ms>`,
  * `?historie=demo|prazdna` (cleaning history; default = demo), `?stari=1` (robot 1 state and
@@ -30,7 +31,12 @@ export function addRobotsDemo({ hass, now, refresh }: DevHass) {
   const map3d = params.get('mapa3d');
   const routeStartRaw = params.get('drahaod') ?? (map3d === 'pohyb' ? '0.2' : null);
   const mapScene =
-    params.get('scena') ?? (map3d === 'dok' ? 'dok' : map3d === 'prehled' ? 'kuchyne' : null);
+    params.get('scena') ??
+    (map3d === 'dok' || params.get('robots') === 'zoneClean'
+      ? 'dok'
+      : map3d === 'prehled'
+        ? 'kuchyne'
+        : null);
   if (map3d === 'bez-webgl') {
     const getContext = HTMLCanvasElement.prototype.getContext;
     Object.defineProperty(HTMLCanvasElement.prototype, 'getContext', {
@@ -281,6 +287,12 @@ export function addRobotsDemo({ hass, now, refresh }: DevHass) {
         service_data?: { value?: number; command?: string; params?: { error_code?: number } };
         target?: { entity_id?: string };
       };
+      if (
+        call.domain === 'roborock' &&
+        call.service === 'set_vacuum_zoned_cleaning' &&
+        params.get('zona') === 'chyba'
+      )
+        throw new Error('Robot neodpovídá.');
       if (
         call.domain === 'vacuum' &&
         call.service === 'send_command' &&
