@@ -50,7 +50,7 @@ test('hledá, filtruje, přidá na seznam a vrátí', async ({ page }) => {
   await expect(page.getByTestId('sp-row')).toHaveCount(20);
   // The shell scrolls an inner container: scroll every scrollable box to its end.
   await page.evaluate(() => {
-    for (const el of [document.scrollingElement, ...document.querySelectorAll('*')]) {
+    for (const el of [document.scrollingElement, ...Array.from(document.querySelectorAll('*'))]) {
       if (el && el.scrollHeight > el.clientHeight + 1) el.scrollTop = el.scrollHeight;
     }
   });
