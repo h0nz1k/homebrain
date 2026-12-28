@@ -739,7 +739,14 @@ def _obs(**extra) -> dict[str, Any]:
         ({"ended": 10, "source": "schedule"}, {}, 30, True, ("cancel", "quiet_hours")),
         ({"ended": 10}, {"ready": "robot_error"}, 30, False, ("cancel", "robot_error")),
         ({"ended": 10}, {"ready": "battery"}, 30, False, ("wait", "battery")),
-        ({"ended": 10}, {"running": None}, 30, False, ("cancel", "completion_unknown")),
+        ({"ended": 10}, {"running": None}, 30, False, ("wait", "unknown")),
+        ({"ended": 10}, {"robot_error": None}, 30, False, ("wait", "unknown")),
+        ({"ended": 10}, {"dock_error": None}, 30, False, ("wait", "unknown")),
+        ({"ended": 10}, {"ready": "unavailable"}, 30, False, ("wait", "unknown")),
+        ({"ended": 10, "source": "schedule"}, {}, 30, None, ("wait", "unknown")),
+        ({"ended": 10}, {"record": None}, 30, False, ("wait", "unknown")),
+        ({"ended": 10}, {"running": None}, 4 * 60 + 11, False, ("cancel", "expired")),
+        ({"ended": 10}, {"ready": "not_docked"}, 30, False, ("cancel", "completion_unknown")),
         ({"ended": 10}, {"record": "ours"}, 30, False, ("start", None)),
     ],
 )
@@ -1135,3 +1142,165 @@ def test_storage_drops_malformed_and_keeps_valid():
     assert data["robots"]["1"]["cancelled"] is None
     assert data["robots"]["2"]["pending"] is None
     assert "9" not in data["robots"]
+
+
+# --- unknown means wait (r6) -------------------------------------------------------------
+
+MAP_ENTITY = "select.robot_b_map"
+
+
+async def _waiting_with_map(hass, hass_ws_client, *, scheduled: bool = False):
+    """Phase 1 done, the mop phase waits for the battery; the robot has a selected-map binding."""
+    coordinator = _install(hass)
+    _states(hass)
+    runner = _runner(hass)
+    runner._bindings = lambda: {**BINDINGS, "robot1_selected_map": MAP_ENTITY}
+    hass.states.async_set(MAP_ENTITY, "map_a")
+    calls = _mock_services(hass)
+    if scheduled:
+        scheduler, schedule, _notes = await _scheduled(hass)
+        assert (await scheduler.async_run_now(schedule["id"]))["started"]
+    else:
+        assert (await _start(hass, hass_ws_client))["success"]
+    ended = await _phase1_done(hass, coordinator)
+    _robot(hass, battery=10)
+    await runner.async_evaluate(ended + timedelta(minutes=1))
+    assert runner.status(1) == {"state": "waiting"}
+    _robot(hass)
+    calls.clear()
+    return coordinator, calls, ended
+
+
+def _make_unknown(hass, coordinator, what: str, monkeypatch) -> None:
+    if what in ("map_unknown", "map_unavailable"):
+        hass.states.async_set(MAP_ENTITY, what.removeprefix("map_"))
+    elif what == "capability":
+        features = coordinator.properties_api.device_features
+        features.is_clean_then_mop_mode_supported = None
+    elif what == "vacuum_unavailable":
+        hass.states.async_set("vacuum.robot_b", "unavailable")
+    elif what == "run_flag":
+        hass.states.async_set(IN_CLEANING, "unavailable")
+    elif what == "robot_error":
+        hass.states.async_set("sensor.robot_b_error", "unavailable")
+    elif what == "dock_error":
+        hass.states.async_set("sensor.robot_b_dock_error", "unknown")
+    elif what == "battery":
+        _robot(hass, battery=None)
+    elif what == "quiet":
+        monkeypatch.setattr(_runner(hass), "_quiet", lambda _now: None)
+    elif what == "record":
+        coordinator.properties_api.clean_summary.last_clean_record = None
+
+
+UNKNOWNS = [
+    "map_unknown",
+    "map_unavailable",
+    "capability",
+    "vacuum_unavailable",
+    "run_flag",
+    "robot_error",
+    "dock_error",
+    "battery",
+    "quiet",
+    "record",
+]
+
+
+@pytest.mark.parametrize("what", UNKNOWNS)
+async def test_short_unknown_waits_then_mops(
+    hass: HomeAssistant, setup, hass_ws_client, what, monkeypatch
+):
+    scheduled = what == "quiet"
+    coordinator, calls, ended = await _waiting_with_map(hass, hass_ws_client, scheduled=scheduled)
+    record = coordinator.properties_api.clean_summary.last_clean_record
+    _make_unknown(hass, coordinator, what, monkeypatch)
+    runner = _runner(hass)
+    await runner.async_evaluate(ended + timedelta(minutes=2))
+    await runner.async_evaluate(ended + timedelta(minutes=30))
+    assert not _cleaning_calls(calls)
+    assert runner.status(1) == {"state": "waiting"}
+    # Known again: everything is in place, the mop phase starts.
+    _states(hass)
+    hass.states.async_set(MAP_ENTITY, "map_a")
+    coordinator.properties_api.device_features.is_clean_then_mop_mode_supported = False
+    coordinator.properties_api.clean_summary.last_clean_record = record
+    monkeypatch.undo()
+    await runner.async_evaluate(ended + timedelta(minutes=31))
+    assert _trace(calls)[0] == ("mode", "mop")
+    assert runner.pending(1) is None
+
+
+@pytest.mark.parametrize("what", ["map_unknown", "capability", "vacuum_unavailable", "record"])
+async def test_lasting_unknown_still_expires(
+    hass: HomeAssistant, setup, hass_ws_client, what, monkeypatch
+):
+    coordinator, calls, ended = await _waiting_with_map(hass, hass_ws_client)
+    _make_unknown(hass, coordinator, what, monkeypatch)
+    runner = _runner(hass)
+    await runner.async_evaluate(ended + timedelta(hours=3))
+    assert runner.status(1) == {"state": "waiting"}
+    await runner.async_evaluate(ended + timedelta(hours=4, minutes=1))
+    assert not _cleaning_calls(calls)
+    assert runner.status(1)["reason"] == "expired"
+
+
+async def test_unknown_map_during_phase1_still_times_out(
+    hass: HomeAssistant, setup, hass_ws_client
+):
+    _install(hass)
+    _states(hass)
+    runner = _runner(hass)
+    runner._bindings = lambda: {**BINDINGS, "robot1_selected_map": MAP_ENTITY}
+    hass.states.async_set(MAP_ENTITY, "map_a")
+    calls = _mock_services(hass)
+    assert (await _start(hass, hass_ws_client))["success"]
+    started = dt_util.parse_datetime(runner.pending(1)["started_at"])
+    calls.clear()
+    _robot(hass, "cleaning", cleaning=True)
+    hass.states.async_set(MAP_ENTITY, "unavailable")
+    await runner.async_evaluate(started + timedelta(hours=1))
+    assert runner.status(1) == {"state": "vacuum"}
+    await runner.async_evaluate(started + timedelta(hours=12, minutes=1))
+    assert not _cleaning_calls(calls)
+    assert runner.status(1)["reason"] == "timeout"
+
+
+@pytest.mark.parametrize("what", ["map", "capability", "vacuum"])
+async def test_proven_other_robot_map_or_capability_cancels(
+    hass: HomeAssistant, setup, hass_ws_client, what
+):
+    coordinator, calls, ended = await _waiting_with_map(hass, hass_ws_client)
+    runner = _runner(hass)
+    if what == "map":
+        hass.states.async_set(MAP_ENTITY, "map_b")
+    elif what == "capability":
+        coordinator.properties_api.device_features.is_clean_then_mop_mode_supported = True
+    else:
+        runner._bindings = lambda: {
+            **BINDINGS,
+            "robot1_vacuum": "vacuum.robot_other",
+            "robot1_selected_map": MAP_ENTITY,
+        }
+    await runner.async_evaluate(ended + timedelta(minutes=2))
+    assert not _cleaning_calls(calls)
+    assert runner.pending(1) is None
+    assert runner.status(1)["reason"] == "completion_unknown"
+
+
+async def test_unknown_map_blocks_mop_start_at_the_last_check(
+    hass: HomeAssistant, setup, hass_ws_client
+):
+    coordinator, calls, ended = await _waiting_with_map(hass, hass_ws_client)
+    runner = _runner(hass)
+
+    async def apply(call: ServiceCall) -> None:
+        calls.append(call)
+        target = call.data["entity_id"]
+        target = target if isinstance(target, str) else target[0]
+        hass.states.async_set(target, call.data["option"], hass.states.get(target).attributes)
+        hass.states.async_set(MAP_ENTITY, "unavailable")  # reload right before the start
+
+    hass.services.async_register("select", "select_option", apply)
+    await runner.async_evaluate(ended + timedelta(minutes=2))
+    assert not _cleaning_calls(calls)

@@ -192,7 +192,9 @@ def decide(
 
     ``obs``: ``running`` (bool | None), ``robot_error``, ``dock_error`` (bool | None), ``record``
     (:func:`.sequence.last_clean_record`) and ``ready`` (:func:`.schedules.readiness`). Updates
-    the completion and idle bookkeeping fields of ``pending``.
+    the completion and idle bookkeeping fields of ``pending``. After phase 1 ended, an unknown
+    value (``None``, ``ready`` ``unavailable``, unknown quiet hours, record missing for now) is
+    ``(wait, "unknown")``, never a start and never a cancel; the time limits still apply.
     """
     started = parse_time(pending["started_at"]) or now
     sent = parse_time(pending.get("sent_at"))
@@ -254,20 +256,26 @@ def decide(
         return (CANCEL, "started_elsewhere") if pending.get("rested") else (WAIT, "busy")
     if running is False:
         pending["rested"] = True
-    if pending["source"] == "schedule" and quiet is not False:
-        return CANCEL, "quiet_hours" if quiet else "completion_unknown"
+    scheduled = pending["source"] == "schedule"
+    if scheduled and quiet:
+        return CANCEL, "quiet_hours"
     ready = obs.get("ready")
     if ready == "robot_error":
         return CANCEL, "robot_error"
+    if ready == "battery":
+        return WAIT, "battery"
     if (
         not matching
         or running is None
         or obs.get("robot_error") is None
         or obs.get("dock_error") is None
+        or ready == "unavailable"
+        or (scheduled and quiet is None)
     ):
-        return CANCEL, "completion_unknown"
+        # Unknown for now (HA restart, integration reload): wait; MOP_WINDOW bounds the wait.
+        return WAIT, "unknown"
     if ready:
-        return (WAIT, "battery") if ready == "battery" else (CANCEL, "completion_unknown")
+        return CANCEL, "completion_unknown"
     return START, None
 
 
@@ -420,7 +428,7 @@ class TwoPhaseRunner:
                 self._stopping
                 or self.pending(slot) is not pending
                 or pending["interrupted"]
-                or not self._matches_robot(pending)
+                or self._matches_robot(pending) is not True
                 or obs["running"] is not False
                 or obs["robot_error"] is not False
                 or obs["dock_error"] is not False
@@ -570,13 +578,25 @@ class TwoPhaseRunner:
         state = self.hass.states.get(entity) if entity else None
         return state.state if state else "unknown" if entity else None
 
-    def _matches_robot(self, pending: Mapping[str, Any]) -> bool:
+    def _matches_robot(self, pending: Mapping[str, Any]) -> bool | None:
+        """Same robot, map and capability: ``True``, provably not: ``False``, unknown: ``None``.
+
+        Unknown (unbound vacuum, map ``unknown``/``unavailable``, capability ``None``) is normal
+        for a while after an HA restart or integration reload. Only ``True`` may start anything.
+        """
         bindings, slot = self._bindings(), pending["slot"]
-        return (
-            bindings.get(f"robot{slot}_vacuum") == pending["vacuum"]
-            and self._selected_map(bindings, slot) == pending["map"]
-            and clean_then_mop_capability(self.hass, pending["vacuum"]) is False
-        )
+        vacuum = bindings.get(f"robot{slot}_vacuum")
+        selected = self._selected_map(bindings, slot)
+        capability = clean_then_mop_capability(self.hass, pending["vacuum"])
+        if (
+            (vacuum is not None and vacuum != pending["vacuum"])
+            or (selected not in UNKNOWN[1:] and selected != pending["map"])
+            or capability is True
+        ):
+            return False
+        if vacuum is None or selected in UNKNOWN[1:] or capability is None:
+            return None
+        return True
 
     def _observe(self, bindings: Mapping[str, str], slot: int) -> dict[str, Any]:
         vacuum = bindings.get(f"robot{slot}_vacuum")
@@ -629,12 +649,23 @@ class TwoPhaseRunner:
         scheduler = self.hass.data.get(DOMAIN, {}).get("robot_scheduler")
         return scheduler.quiet_now(now) if scheduler is not None else None
 
+    def _decide(
+        self, bindings: Mapping[str, str], slot: int, pending: dict[str, Any], now: datetime
+    ) -> tuple[str, str | None]:
+        """:func:`decide` for the current robot: a provably different robot, map or capability
+        cancels; an unknown one keeps the limits of :func:`decide` but never starts."""
+        match = self._matches_robot(pending)
+        if match is False:
+            return CANCEL, "completion_unknown"
+        action, reason = decide(pending, self._observe(bindings, slot), now, self._quiet(now))
+        if match is None and action == START:
+            return WAIT, "unknown"
+        return action, reason
+
     async def _evaluate(self, slot: int, pending: dict[str, Any], now: datetime) -> None:
         bindings = self._bindings()
         before = dict(pending)
-        action, reason = (CANCEL, "completion_unknown")
-        if self._matches_robot(pending):
-            action, reason = decide(pending, self._observe(bindings, slot), now, self._quiet(now))
+        action, reason = self._decide(bindings, slot, pending, now)
         if action == CANCEL:
             await self._cancel(slot, reason or "completion_unknown", now)
         elif action == START:
@@ -656,10 +687,8 @@ class TwoPhaseRunner:
             nonlocal reason
             checked_at = max(now, dt_util.utcnow())
             action, reason = (CANCEL, "completion_unknown")
-            if not self._stopping and self._matches_robot(pending):
-                action, reason = decide(
-                    pending, self._observe(bindings, slot), checked_at, self._quiet(checked_at)
-                )
+            if not self._stopping:
+                action, reason = self._decide(bindings, slot, pending, checked_at)
             if action != START:
                 raise PresetError("not_ready", "Robot is no longer ready to mop")
 
