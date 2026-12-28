@@ -1,6 +1,6 @@
 # Nákupy (historie, nabídky, návrhy) – backend
 
-Kontrakt backendu pro [#288](https://github.com/h0nz1k/homebrain/issues/288), kolo 1 (bez UI). Prefix požadavků `SHP`. Všechna data v příkladech jsou syntetická; ID obchodů jsou názvy řetězců.
+Kontrakt backendu pro [#288](https://github.com/h0nz1k/homebrain/issues/288), kolo 1; UI (kolo 2) je v kartě Nákup modulu Rodina (`modules/family/src/views/ShoppingPrices.tsx`, dev mock `?nakupy=<počet účtenek>`). Prefix požadavků `SHP`. Všechna data v příkladech jsou syntetická; ID obchodů jsou názvy řetězců.
 
 ## Rozsah a hranice
 
@@ -163,4 +163,5 @@ Rozhodnutí platí od té chvíle a přežijí opakovaný i opravený import.
 | SHP-013 | Soukromí v logu | MVP | Import na úrovni DEBUG: v logu žádný název položky, prodejna, ID účtenky ani obchod. |
 | SHP-014 | Recept do seznamu | MVP | Ingredience přepočtené na porce, u každé, co už na seznamu je; přidání přes `family/shopping/add`. |
 | SHP-015 | Uvolnění DB | MVP | Unload integrace zavře `shopping.db`. |
-| SHP-016 | UI Nákupy | later | Kolo 2. |
+| SHP-016 | UI Nákupy v kartě Nákup | MVP | Owner/adult: pod otevřenou položkou poslední cena (obchod, den) a nejlevnější platná akce, `maybe` označené; ✓/✗ jedním klepnutím volá `match` a přehled se načte znovu; návrhy jako čárkované řádky s „+“; rozbalovací „Porovnání obchodů“. Dítě, kiosk a host `overview` vůbec nevolají (`ShoppingPrices.test.tsx`). |
+| SHP-017 | Historie nákupů | MVP | Sheet „Historie nákupů“: po 20 účtenkách („Načíst další“), skupiny po dnech, filtr obchodu a textu (bez diakritiky), klepnutí ukáže řádky účtenky. |
