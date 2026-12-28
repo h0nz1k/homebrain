@@ -48,16 +48,43 @@ export function useShoppingOverview(api: FamilyApi, enabled: boolean, listKey: s
   return { overview: enabled ? overview : null, reload };
 }
 
-/** What the feedback buttons decide about: the paid product, else the shown offer. */
-export function matchTarget(item: OverviewItem): Omit<ShoppingMatchInput, 'action'> | null {
-  if (item.last_paid) {
-    return item.last_paid.match === 'confirmed'
-      ? null
-      : { text: item.summary, product_id: item.last_paid.product_id };
-  }
+/** What the ✓ / ✗ buttons decide about and the name they name. */
+export interface MatchSubject {
+  kind: 'product' | 'offer';
+  name: string;
+  maybe: boolean;
+  input: Omit<ShoppingMatchInput, 'action'>;
+}
+
+/**
+ * The one match the feedback buttons decide: an uncertain one first (the paid product before
+ * the offer, so with both uncertain the product goes first and the offer next time), else the
+ * paid product, else the shown offer. Confirmed matches are never asked again.
+ */
+export function matchSubject(item: OverviewItem): MatchSubject | null {
+  const last = item.last_paid;
   const offer = bestOffer(item.offers);
-  if (!offer || offer.match === 'confirmed') return null;
-  return { text: item.summary, offer: { shop: offer.shop, name: offer.name } };
+  const product = (): MatchSubject | null =>
+    last && last.match !== 'confirmed'
+      ? {
+          kind: 'product',
+          name: last.name,
+          maybe: last.match === 'maybe',
+          input: { text: item.summary, product_id: last.product_id },
+        }
+      : null;
+  const shown = (): MatchSubject | null =>
+    offer && offer.match !== 'confirmed'
+      ? {
+          kind: 'offer',
+          name: offer.name,
+          maybe: offer.match === 'maybe',
+          input: { text: item.summary, offer: { shop: offer.shop, name: offer.name } },
+        }
+      : null;
+  if (last?.match === 'maybe') return product();
+  if (offer?.match === 'maybe') return shown();
+  return last ? product() : shown();
 }
 
 /** Caption parts joined by „ · “; a line may break only between parts, never inside one. */
@@ -81,10 +108,13 @@ export function ItemPrice({
   const last = item.last_paid;
   const offer = bestOffer(item.offers);
   if (!last && !offer) return null;
-  const target = matchTarget(item);
-  const maybe = last ? last.match === 'maybe' : offer?.match === 'maybe';
-  const label = last?.name ?? offer?.name ?? '';
+  const subject = matchSubject(item);
   const validity = offer && offerValidity(offer);
+  const maybeLine = subject?.maybe && (
+    <span className="fam-price-line" data-tone="maybe" data-testid="family-shop-maybe">
+      Možná: {subject.name}
+    </span>
+  );
   return (
     <div className="fam-price" data-testid="family-shop-price">
       <p className="fam-price-lines">
@@ -93,6 +123,7 @@ export function ItemPrice({
             {chunks(`Naposledy ${czk(last.paid_h)}`, shopName(last.shop), dayLabel(last.day))}
           </span>
         )}
+        {subject?.kind === 'product' && maybeLine}
         {offer && (
           <span
             className="fam-price-line"
@@ -104,24 +135,21 @@ export function ItemPrice({
               validity,
               offer.needs_card && 's kartou',
               item.offers.length > 1 && `+${item.offers.length - 1}`,
+              offer.match === 'maybe' && subject?.kind !== 'offer' && 'nejisté',
             )}
           </span>
         )}
-        {maybe && (
-          <span className="fam-price-line" data-tone="maybe" data-testid="family-shop-maybe">
-            Možná: {label}
-          </span>
-        )}
+        {subject?.kind === 'offer' && maybeLine}
       </p>
-      {target && (
+      {subject && (
         <span className="fam-price-act">
           <button
             type="button"
             className="fam-match"
             data-testid="family-shop-confirm"
             disabled={busy}
-            aria-label={`Potvrdit, že „${item.summary}“ je ${label}`}
-            onClick={() => onMatch({ action: 'confirm', ...target })}
+            aria-label={`Potvrdit, že „${item.summary}“ je ${subject.name}`}
+            onClick={() => onMatch({ action: 'confirm', ...subject.input })}
           >
             <Icon name="check" size={18} />
           </button>
@@ -130,8 +158,8 @@ export function ItemPrice({
             className="fam-match"
             data-testid="family-shop-reject"
             disabled={busy}
-            aria-label={`Není to ono: „${item.summary}“ není ${label}`}
-            onClick={() => onMatch({ action: 'reject', ...target })}
+            aria-label={`Není to ono: „${item.summary}“ není ${subject.name}`}
+            onClick={() => onMatch({ action: 'reject', ...subject.input })}
           >
             <Icon name="close" size={18} />
           </button>

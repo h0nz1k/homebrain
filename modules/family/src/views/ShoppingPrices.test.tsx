@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { toastStore } from '@homebrain/ui';
 import { setFamilyApiFactory } from '../api.js';
 import { createMockFamilyApi } from '../mock.js';
+import type { MatchLevel, OverviewItem, ShoppingOffer } from '../shopping.js';
 import type { FamilyRole } from '../types.js';
 import FamilyView from './FamilyView.js';
+import { ItemPrice } from './ShoppingPrices.js';
 
 const store = { subscribe: () => () => {}, getSnapshot: () => undefined } as never;
 
@@ -120,5 +122,99 @@ describe('Nákupy in the Family shopping card', () => {
     );
     expect(total).toBeGreaterThan(0);
     expect(total).toBeLessThan(40);
+  });
+});
+
+function priced(lastMatch: MatchLevel, offerMatch: MatchLevel): OverviewItem {
+  const offer: ShoppingOffer = {
+    source: 'demo',
+    shop: 'kaufland',
+    name: 'Jablka test',
+    detail: '1 kg',
+    price_h: 2490,
+    unit_price: null,
+    valid_from: null,
+    valid_to: null,
+    from: false,
+    needs_card: false,
+    max_qty: null,
+    match: offerMatch,
+    url: null,
+  };
+  return {
+    uid: 'u1',
+    summary: 'Jablka červená',
+    qty: 1,
+    subject: 'jablka cervena',
+    products: [{ id: 3, name: 'Jablka červená test', match: lastMatch }],
+    last_paid: {
+      product_id: 3,
+      name: 'Jablka červená test',
+      shop: 'lidl',
+      day: '2026-03-08',
+      paid_h: 3490,
+      unit: 'kg',
+      unit_price: null,
+      match: lastMatch,
+    },
+    offers: [offer],
+    eshop: [],
+  };
+}
+
+describe('ItemPrice: which match the ✓ / ✗ buttons decide', () => {
+  function lines() {
+    return [...screen.getByTestId('family-shop-price').querySelectorAll('.fam-price-line')].map(
+      (el) => (el as HTMLElement).dataset.testid,
+    );
+  }
+
+  it('an uncertain offer next to a sure last price is marked and is the target', () => {
+    const onMatch = vi.fn();
+    render(<ItemPrice item={priced('sure', 'maybe')} busy={false} onMatch={onMatch} />);
+    expect(screen.getByTestId('family-shop-maybe').textContent).toBe('Možná: Jablka test');
+    expect(lines()).toEqual(['family-shop-last', 'family-shop-offer', 'family-shop-maybe']);
+    const confirm = screen.getByTestId('family-shop-confirm');
+    expect(confirm.getAttribute('aria-label')).toContain('Jablka test');
+    fireEvent.click(confirm);
+    expect(onMatch).toHaveBeenCalledWith({
+      action: 'confirm',
+      text: 'Jablka červená',
+      offer: { shop: 'kaufland', name: 'Jablka test' },
+    });
+  });
+
+  it('a confirmed product still leaves an uncertain offer to decide', () => {
+    const onMatch = vi.fn();
+    render(<ItemPrice item={priced('confirmed', 'maybe')} busy={false} onMatch={onMatch} />);
+    fireEvent.click(screen.getByTestId('family-shop-reject'));
+    expect(onMatch).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: 'reject',
+        offer: { shop: 'kaufland', name: 'Jablka test' },
+      }),
+    );
+  });
+
+  it('both uncertain: the buttons decide the product, the offer is flagged as not decided', () => {
+    const onMatch = vi.fn();
+    render(<ItemPrice item={priced('maybe', 'maybe')} busy={false} onMatch={onMatch} />);
+    expect(screen.getByTestId('family-shop-maybe').textContent).toBe('Možná: Jablka červená test');
+    expect(lines()).toEqual(['family-shop-last', 'family-shop-maybe', 'family-shop-offer']);
+    expect(screen.getByTestId('family-shop-offer').textContent).toMatch(/ · nejisté$/);
+    fireEvent.click(screen.getByTestId('family-shop-confirm'));
+    expect(onMatch).toHaveBeenCalledWith({
+      action: 'confirm',
+      text: 'Jablka červená',
+      product_id: 3,
+    });
+  });
+
+  it('sure product and sure offer: the buttons decide the product, nothing says Možná', () => {
+    const onMatch = vi.fn();
+    render(<ItemPrice item={priced('sure', 'sure')} busy={false} onMatch={onMatch} />);
+    expect(screen.queryByTestId('family-shop-maybe')).toBeNull();
+    fireEvent.click(screen.getByTestId('family-shop-confirm'));
+    expect(onMatch).toHaveBeenCalledWith(expect.objectContaining({ product_id: 3 }));
   });
 });
