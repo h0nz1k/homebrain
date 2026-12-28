@@ -23,7 +23,9 @@ import type { DevHass, WsHandlers } from './shared.js';
  * `?historie=demo|prazdna` (cleaning history; default = demo), `?stari=1` (robot 1 state and
  * map image older than the data-age thresholds, docked robot 3 map image 30 h old),
  * `?mapa3d=prehled|pohyb|dok|bez-webgl` (3D demo scenarios),
- * `?dvefaze=vysava|ceka|zruseno|pozastaveno` (robot 3 two-phase „Vysát, potom vytřít“ state, #277).
+ * `?dvefaze=vysava|ceka|zruseno|pozastaveno` (robot 3 two-phase „Vysát, potom vytřít“ state, #277),
+ * `?nevytreno=<two-phase reason>` (with `?schedules=demo`: the daily plan's last run lost its mop
+ * phase, logged as `mop_<reason>`).
  */
 export function addRobotsDemo({ hass, now, refresh }: DevHass) {
   const pageLoadedAt = Date.now();
@@ -207,6 +209,18 @@ export function addRobotsDemo({ hass, now, refresh }: DevHass) {
       attempts: 3,
       manual: false,
     });
+    const mopReason = new URLSearchParams(location.search).get('nevytreno');
+    if (mopReason)
+      schedulesDemo.addRun({
+        schedule_id: daily.id,
+        name: daily.name,
+        slot: 1,
+        at: new Date(Date.now() - 3_600_000).toISOString(),
+        result: 'failed',
+        reason: `mop_${mopReason}`,
+        attempts: 1,
+        manual: false,
+      });
   }
   function robotsGet(): { robots: (typeof robotsDemo.ws.robots)[number][] } {
     const rooms = (globalThis as { __HB_ROBOT_ROOMS__?: { id: number; name: string }[] })
