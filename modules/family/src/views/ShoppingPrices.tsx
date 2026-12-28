@@ -58,14 +58,26 @@ export function hasPriceData(item: OverviewItem | undefined): item is OverviewIt
   return !!item && (!!item.last_paid || !!bestOffer(item.offers));
 }
 
-/** „od 29. 12. do 5. 1.“ / „do 31. 12.“ – both ends the backend gives, never guessed. */
-function offerDates(offer: ShoppingOffer): string {
+/**
+ * „od 29. 12. do 5. 1.“ / „do 31. 12.“ – both ends the backend gives, never guessed.
+ * `withStart: false` when the lead already says the start (an uncertain future offer).
+ */
+function offerDates(offer: ShoppingOffer, withStart = true): string {
   return [
-    offer.from && offer.valid_from && `od ${dayLabel(offer.valid_from)}`,
+    withStart && offer.from && offer.valid_from && `od ${dayLabel(offer.valid_from)}`,
     offer.valid_to && `do ${dayLabel(offer.valid_to)}`,
   ]
     .filter(Boolean)
     .join(' ');
+}
+
+/**
+ * Lead of an uncertain offer: one that has not started yet says so („Možná od 29. 12.“),
+ * so it never reads as valid today. Shared by line 2 and the row's aria-label.
+ */
+function maybeLead(offer: ShoppingOffer): string {
+  if (!offer.from) return 'Možná akce';
+  return offer.valid_from ? `Možná od ${dayLabel(offer.valid_from)}` : 'Možná brzy akce';
 }
 
 function offerNote(
@@ -78,7 +90,7 @@ function offerNote(
       : { tone: 'none', lead: 'Bez akce' };
   const maybe = offer.match === 'maybe';
   const lead = maybe
-    ? 'Možná akce'
+    ? maybeLead(offer)
     : offer.from
       ? offer.valid_from
         ? `Od ${dayLabel(offer.valid_from)}`
@@ -103,10 +115,10 @@ function rowLabel(item: OverviewItem, offer: ShoppingOffer | null): string {
   if (offer)
     parts.push(
       [
-        `${offer.match === 'maybe' ? 'Možná akce' : 'Akce'} ${czk(offer.price_h)}`,
+        `${offer.match === 'maybe' ? maybeLead(offer) : 'Akce'} ${czk(offer.price_h)}`,
         shopName(offer.shop),
         offer.needs_card && 's kartou',
-        offerDates(offer),
+        offerDates(offer, offer.match !== 'maybe'),
       ]
         .filter(Boolean)
         .join(', '),

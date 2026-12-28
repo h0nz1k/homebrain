@@ -3,6 +3,7 @@
 Synthetic data only; the todo list and the recipe store are local mocks, no network.
 """
 
+import asyncio
 import logging
 from datetime import timedelta
 from unittest.mock import patch
@@ -302,3 +303,10 @@ async def test_unload_closes_the_database(hass, setup, hass_ws_client):
     assert await hass.config_entries.async_unload(setup.entry_id)
     assert not store.is_open
     assert "shopping_store" not in hass.data[DOMAIN]
+
+
+async def test_concurrent_first_commands_share_one_store(hass, setup):
+    """Two commands racing on an empty DB open (and migrate) it only once."""
+    first, second = await asyncio.gather(sws.async_get_store(hass), sws.async_get_store(hass))
+    assert first is second
+    assert hass.data[DOMAIN]["shopping_store"] is first

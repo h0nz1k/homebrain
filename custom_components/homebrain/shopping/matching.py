@@ -40,7 +40,8 @@ _STOP: Final = frozenset(
 )
 # Units are noise after a number (``250 g``); ``ml.`` without one abbreviates ``mléko``.
 _UNIT_WORDS: Final = frozenset({"kg", "dkg", "g", "l", "ml", "cl", "ks"})
-_TOKEN: Final = re.compile(r"([a-z]+|\d+(?:[.,]\d+)?)(\.?)(%?)")
+# ``1,5%`` and ``1,5 %`` are the same percentage (whitespace before ``%`` is optional).
+_TOKEN: Final = re.compile(r"([a-z]+|\d+(?:[.,]\d+)?)(\.?)(\s*%)?")
 _VOWEL_END: Final = re.compile(r"[aeiouy]+$")
 
 

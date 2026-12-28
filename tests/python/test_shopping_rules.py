@@ -90,6 +90,9 @@ def test_match_levels(a, b, level):
         ("pivo test", "Pivo test nealko"),
         ("jogurt test", "BIO jogurt test"),
         ("mléko test 1,5%", "Mléko test 3,5%"),
+        ("mléko test 1,5 %", "Mléko test 3,5 %"),
+        ("mléko test 1,5 %", "Mléko test 3,5%"),
+        ("mléko test 1,5%", "Mléko test 3,5 %"),
     ],
 )
 def test_distinguishing_words_prevent_a_match(a, b):
@@ -331,3 +334,9 @@ def test_shop_totals_compare_over_common_items():
 
 def test_shop_totals_empty_list():
     assert rules.shop_totals([], ["lidl"]) == {"shops": [], "common": {"items": [], "sums_h": {}}}
+
+
+@pytest.mark.parametrize("text", ["Mléko test 1,5%", "Mléko test 1,5 %", "Mléko test 1.5  %"])
+def test_percentage_with_or_without_space(text):
+    assert matching.analyse(text).percents == frozenset({"1.5"})
+    assert matching.match_level("mléko test 1,5 %", text) == "sure"

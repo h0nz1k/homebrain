@@ -247,6 +247,26 @@ describe('PricedRow: two lines for every case', () => {
     expect(r.last).toBe('34,90 Kč');
   });
 
+  it('uncertain offer not started yet: „Možná od 29. 12. …“, never as if valid today', () => {
+    const item = priced('sure', 'maybe');
+    Object.assign(item.offers[0]!, {
+      from: true,
+      valid_from: '2026-12-29',
+      valid_to: '2027-01-04',
+    });
+    const r = line2(item);
+    expect(r).toMatchObject({ line2: 'Možná od 29. 12. 24,90 Kč · Kaufland', tone: 'maybe' });
+    expect(r.label).toBe(
+      'Jablka červená. Naposledy 34,90 Kč, Lidl, 8. 3.. Možná od 29. 12. 24,90 Kč, Kaufland, do 4. 1. 2027. Podrobnosti',
+    );
+    // Without a known start it still never reads as running today.
+    item.offers[0]!.valid_from = null;
+    expect(line2(item)).toMatchObject({
+      line2: 'Možná brzy akce 24,90 Kč · Kaufland',
+      tone: 'maybe',
+    });
+  });
+
   it('uncertain last price: „Ověřit cenu“ without an offer, „asi“ before the price', () => {
     const item = priced('maybe', 'sure');
     item.offers = [];

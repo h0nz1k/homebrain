@@ -205,7 +205,14 @@ class ShoppingStore:
         conn.row_factory = sqlite3.Row
         conn.execute("PRAGMA foreign_keys = ON")
         conn.execute("PRAGMA journal_mode = WAL")
-        migrate(conn)
+        try:
+            migrate(conn)
+        except BaseException:
+            # A half-applied migration must not hold the write lock or leak the connection.
+            if conn.in_transaction:
+                conn.execute("ROLLBACK")
+            conn.close()
+            raise
         self._conn = conn
         return self
 
@@ -410,9 +417,9 @@ class ShoppingStore:
 
     def decide(self, subject: str, target: str, decision: str | None) -> None:
         """Store (or clear with ``None``) a person's confirm / reject for one pair."""
-        if target.startswith("p:"):
-            target = f"p:{self._product_row(int(target[2:]))['id']}"
-        with self._lock:
+        with self._lock:  # RLock: _product_row reads the shared connection too
+            if target.startswith("p:"):
+                target = f"p:{self._product_row(int(target[2:]))['id']}"
             if decision is None:
                 self.conn.execute(
                     "DELETE FROM decisions WHERE subject = ? AND target = ?", (subject, target)
