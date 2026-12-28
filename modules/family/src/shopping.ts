@@ -197,9 +197,12 @@ export function groupByDay(receipts: Receipt[]): Array<{ day: string; receipts: 
   return groups;
 }
 
-/** „každých 7 dní“ / „každé 3 dny“ / „každý den“ · „naposledy před 8 dny“ for a suggestion chip. */
+/**
+ * „každých 7 dní“ / „každé 3 dny“ / „každý den“ · „naposledy před 8 dny“ for a suggestion chip.
+ * `every_days` is a median and may be fractional (6.5): shown rounded to whole days.
+ */
 export function suggestionHint(s: ShoppingSuggestion): string {
-  const n = s.every_days;
+  const n = Math.max(1, Math.round(s.every_days));
   const every =
     n === 1 ? 'každý den' : n >= 2 && n <= 4 ? `každé ${n}${NBSP}dny` : `každých ${n}${NBSP}dní`;
   const ago = s.last_days_ago === 1 ? 'včera' : `před ${s.last_days_ago}${NBSP}dny`;
