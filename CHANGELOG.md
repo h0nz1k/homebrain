@@ -4,6 +4,14 @@
 
 ## Nevydáno
 
+## 2026.12.0-rc.14 · 2026-12-28
+
+Nákupní seznam v kartě Nákup umí ukázat poslední zaplacenou cenu, akce v obchodech, porovnání obchodů a historii účtenek. Ceny se objeví až po importu dat. Vydání obsahuje jen tuto změnu, ostatní novinky pro roboty, kávu, víno a topení počkají na další verzi.
+
+### Nové
+
+- Rodina: Nákupní seznam ukazuje poslední zaplacenou cenu, akce v obchodech, porovnání obchodů a historii účtenek. ([#289](https://github.com/h0nz1k/homebrain/pull/289), [#288](https://github.com/h0nz1k/homebrain/issues/288))
+
 ## 2026.12.0-rc.13 · 2026-12-26
 
 Robot v doku má nové Nastavení (hlasitost, Nerušit, dětský zámek, režim vyprazdňování, pípnutí) a stránka Káva má sjednocený vzhled s ostatními moduly. Režim „Vysát, potom vytřít“ v této verzi ještě není.

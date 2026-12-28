@@ -2364,6 +2364,22 @@
           "issues": [272]
         }
       ]
+    },
+    {
+      "version": "2026.12.0-rc.14",
+      "tag": "v2026.12.0-rc.14",
+      "date": "2026-12-28",
+      "prerelease": true,
+      "summary": "Nákupní seznam v kartě Nákup umí ukázat poslední zaplacenou cenu, akce v obchodech, porovnání obchodů a historii účtenek. Ceny se objeví až po importu dat. Vydání obsahuje jen tuto změnu, ostatní novinky pro roboty, kávu, víno a topení počkají na další verzi.",
+      "entries": [
+        {
+          "type": "new",
+          "module": "family",
+          "text": "Nákupní seznam ukazuje poslední zaplacenou cenu, akce v obchodech, porovnání obchodů a historii účtenek.",
+          "pr": 289,
+          "issues": [288]
+        }
+      ]
     }
   ],
   "unreleased": { "entries": [] }
