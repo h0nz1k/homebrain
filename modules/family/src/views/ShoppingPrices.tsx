@@ -1,7 +1,7 @@
 /**
- * Nákupy (#288) inside the Family shopping card: last paid price and offers under each open
- * item, one-tap confirm / reject of the automatic match, repeat-purchase suggestions, shop
- * totals and the paged receipt history sheet. Shown only when `canSeeShopping` allows it; the
+ * Nákupy (#288) inside the Family shopping card: a two-line row per priced open item (last
+ * price, best offer) that opens a detail sheet where the automatic match is confirmed or
+ * rejected, repeat-purchase chips, shop totals and the paged receipt history sheet. Shown only when `canSeeShopping` allows it; the
  * card works unchanged without it. It never edits receipts – import and delete stay admin WS.
  */
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
@@ -14,13 +14,14 @@ import {
   dayHeading,
   dayLabel,
   groupByDay,
-  offerValidity,
   shopName,
   suggestionHint,
+  type MatchLevel,
   type OverviewItem,
   type Receipt,
   type ShoppingHistory,
   type ShoppingMatchInput,
+  type ShoppingOffer,
   type ShoppingOverview,
   type ShoppingSuggestion,
 } from '../shopping.js';
@@ -48,255 +49,368 @@ export function useShoppingOverview(api: FamilyApi, enabled: boolean, listKey: s
   return { overview: enabled ? overview : null, reload };
 }
 
-/** One match a „Je to ono?“ question decides: the paid product or the shown offer. */
-export interface MatchSubject {
-  kind: 'product' | 'offer';
+/** Line 2 of a priced row: the best offer, else whether the last price needs a check. */
+type NoteTone = 'offer' | 'upcoming' | 'maybe' | 'verify' | 'none';
+
+/** True when the item has anything to show beyond its name (a last price or an offer). */
+export function hasPriceData(item: OverviewItem | undefined): item is OverviewItem {
+  return !!item && (!!item.last_paid || !!bestOffer(item.offers));
+}
+
+/** „od 29. 12. do 5. 1.“ / „do 31. 12.“ – both ends the backend gives, never guessed. */
+function offerDates(offer: ShoppingOffer): string {
+  return [
+    offer.from && offer.valid_from && `od ${dayLabel(offer.valid_from)}`,
+    offer.valid_to && `do ${dayLabel(offer.valid_to)}`,
+  ]
+    .filter(Boolean)
+    .join(' ');
+}
+
+function offerNote(
+  item: OverviewItem,
+  offer: ShoppingOffer | null,
+): { tone: NoteTone; lead: string; price?: string; tail?: string } {
+  if (!offer)
+    return item.last_paid?.match === 'maybe'
+      ? { tone: 'verify', lead: 'Ověřit cenu' }
+      : { tone: 'none', lead: 'Bez akce' };
+  const maybe = offer.match === 'maybe';
+  const lead = maybe
+    ? 'Možná akce'
+    : offer.from
+      ? offer.valid_from
+        ? `Od ${dayLabel(offer.valid_from)}`
+        : 'Brzy akce'
+      : 'Akce';
+  return {
+    tone: maybe ? 'maybe' : offer.from ? 'upcoming' : 'offer',
+    lead,
+    price: czk(offer.price_h),
+    tail: `${shopName(offer.shop)}${offer.needs_card ? ' s kartou' : ''}`,
+  };
+}
+
+/** Everything the two lines say, plus the dates and the card condition, for screen readers. */
+function rowLabel(item: OverviewItem, offer: ShoppingOffer | null): string {
+  const last = item.last_paid;
+  const parts = [item.summary];
+  if (last)
+    parts.push(
+      `Naposledy ${last.match === 'maybe' ? 'asi ' : ''}${czk(last.paid_h)}, ${shopName(last.shop)}, ${dayLabel(last.day)}`,
+    );
+  if (offer)
+    parts.push(
+      [
+        `${offer.match === 'maybe' ? 'Možná akce' : 'Akce'} ${czk(offer.price_h)}`,
+        shopName(offer.shop),
+        offer.needs_card && 's kartou',
+        offerDates(offer),
+      ]
+        .filter(Boolean)
+        .join(', '),
+    );
+  else parts.push(last?.match === 'maybe' ? 'Ověřit cenu' : 'Bez akce');
+  if (item.offers.length > 1) parts.push(`Další akce: ${item.offers.length - 1}`);
+  return `${parts.join('. ')}. Podrobnosti`;
+}
+
+/**
+ * The tappable part of a priced list row (SHP-016): always two lines – name with the last
+ * price, then the offer – and opens the detail sheet. The checkbox stays outside, in the card;
+ * this row never asks or answers anything itself.
+ */
+export function PricedRow({ item, onOpen }: { item: OverviewItem; onOpen(): void }) {
+  const last = item.last_paid;
+  const offer = bestOffer(item.offers);
+  const note = offerNote(item, offer);
+  return (
+    <button
+      type="button"
+      className="fam-sp-row"
+      aria-label={rowLabel(item, offer)}
+      aria-haspopup="dialog"
+      data-testid="family-shop-price"
+      onClick={onOpen}
+    >
+      <span className="fam-sp-l1">
+        <span className="fam-sp-name">{item.summary}</span>
+        {last && (
+          <span className="fam-sp-last" data-testid="family-shop-last">
+            {last.match === 'maybe' && `asi${NBSP}`}
+            {czk(last.paid_h)}
+          </span>
+        )}
+      </span>
+      <Icon name="chevron" size={16} className="fam-sp-chev" />
+      <span className="fam-sp-l2" data-tone={note.tone} data-testid="family-shop-offer">
+        <span className="fam-sp-lead">
+          {note.lead}
+          {note.price && (
+            <>
+              {' '}
+              <b>{note.price}</b>
+            </>
+          )}
+        </span>
+        {note.tail && <span className="fam-sp-tail">{` · ${note.tail}`}</span>}
+      </span>
+    </button>
+  );
+}
+
+/** One match a sheet block decides about: the paid product or one offer. */
+interface MatchSubject {
   name: string;
+  level: MatchLevel;
   input: Omit<ShoppingMatchInput, 'action'>;
 }
 
 /**
- * Splits the item's matches: `uncertain` ones get their own block that asks right away (the
- * product first – with both uncertain the offer is asked next time), `correctable` sure ones
- * are asked only after a tap on the caption. Confirmed matches are in neither list.
+ * The answer inside a block: „Je to ono?“ Ne / Ano for an uncertain match, one quiet
+ * „Není to ono“ for a sure one, nothing for a confirmed one. Payloads are the `match` command's.
  */
-export function matchSubjects(item: OverviewItem): {
-  uncertain: MatchSubject[];
-  correctable: MatchSubject[];
-} {
-  const last = item.last_paid;
-  const offer = bestOffer(item.offers);
-  const all: Array<[MatchSubject, string]> = [];
-  if (last)
-    all.push([
-      {
-        kind: 'product',
-        name: last.name,
-        input: { text: item.summary, product_id: last.product_id },
-      },
-      last.match,
-    ]);
-  if (offer)
-    all.push([
-      {
-        kind: 'offer',
-        name: offer.name,
-        input: { text: item.summary, offer: { shop: offer.shop, name: offer.name } },
-      },
-      offer.match,
-    ]);
-  return {
-    uncertain: all.filter(([, m]) => m === 'maybe').map(([s]) => s),
-    correctable: all.filter(([, m]) => m === 'sure').map(([s]) => s),
-  };
-}
-
-/**
- * One caption line of „ · “-joined parts. A part never breaks inside; the separator belongs to
- * the part after it and is clipped at a line start, so no line starts or ends with a lone „·“.
- */
-function PriceLine({
-  parts,
-  tone,
-  testId,
-  trail,
-}: {
-  parts: Array<string | null | false | undefined>;
-  tone?: string;
-  testId?: string;
-  trail?: ReactNode;
-}) {
-  const shown = parts.filter((p): p is string => !!p);
-  return (
-    <span className="fam-price-line" data-tone={tone} data-testid={testId}>
-      <span className="fam-chunks">
-        {shown.map((part, i) => (
-          <span key={i} className="fam-chunk">
-            {i > 0 && <span className="fam-sep"> · </span>}
-            {part.replace(/ /g, NBSP)}
-            {i === shown.length - 1 && trail}
-          </span>
-        ))}
-      </span>
-    </span>
-  );
-}
-
-/** „Je to ono?“ with text Ano / Ne right under the caption it decides about. */
-function MatchAsk({
-  question,
+function MatchAction({
   subject,
   summary,
   busy,
   onMatch,
 }: {
-  question: string;
   subject: MatchSubject;
   summary: string;
   busy: boolean;
   onMatch(input: ShoppingMatchInput): void;
 }) {
-  return (
-    <p className="fam-ask" data-testid="family-shop-ask">
-      <span className="fam-ask-q">{question}</span>
+  if (subject.level === 'confirmed') return null;
+  const reject = () => onMatch({ action: 'reject', ...subject.input });
+  const rejectLabel = `Není to ono: „${summary}“ není ${subject.name}`;
+  if (subject.level === 'sure')
+    return (
       <button
         type="button"
-        className="fam-ask-btn"
-        data-testid="family-shop-confirm"
+        className="fam-sd-wrong"
+        disabled={busy}
+        aria-label={rejectLabel}
+        data-testid="family-shop-reject"
+        onClick={reject}
+      >
+        Není to ono
+      </button>
+    );
+  return (
+    <div className="fam-sd-ask" data-testid="family-shop-ask">
+      <span className="fam-sd-ask-q">Je to ono?</span>
+      <Button
+        variant="secondary"
+        disabled={busy}
+        aria-label={rejectLabel}
+        data-testid="family-shop-reject"
+        onClick={reject}
+      >
+        Ne
+      </Button>
+      <Button
+        variant="primary"
+        contrast="high"
         disabled={busy}
         aria-label={`Potvrdit, že „${summary}“ je ${subject.name}`}
+        data-testid="family-shop-confirm"
         onClick={() => onMatch({ action: 'confirm', ...subject.input })}
       >
         Ano
-      </button>
-      <button
-        type="button"
-        className="fam-ask-btn"
-        data-testid="family-shop-reject"
-        disabled={busy}
-        aria-label={`Není to ono: „${summary}“ není ${subject.name}`}
-        onClick={() => onMatch({ action: 'reject', ...subject.input })}
-      >
-        Ne
-      </button>
-    </p>
-  );
-}
-
-/**
- * Captions under one list item. Sure prices are a quiet block that opens a correction question
- * on tap (SHP-016); each uncertain match is its own neutral block that starts with „Možná“ and
- * asks „Je to ono?“ below. It only reports the answer – saving and reloading is the caller's.
- */
-export function ItemPrice({
-  item,
-  busy,
-  onMatch,
-}: {
-  item: OverviewItem;
-  busy: boolean;
-  onMatch(input: ShoppingMatchInput): void;
-}) {
-  const [open, setOpen] = useState(false);
-  const toggle = useRef<HTMLButtonElement>(null);
-  const id = useId();
-  const last = item.last_paid;
-  const offer = bestOffer(item.offers);
-  if (!last && !offer) return null;
-  const { uncertain, correctable } = matchSubjects(item);
-  const lastSure = last && last.match !== 'maybe';
-  const offerSure = offer && offer.match !== 'maybe';
-  const lastParts = last && [
-    `Naposledy ${czk(last.paid_h)}`,
-    shopName(last.shop),
-    dayLabel(last.day),
-  ];
-  const offerParts = (prefix: string) =>
-    offer && [
-      `${prefix}${shopName(offer.shop)} ${czk(offer.price_h)}`,
-      offerValidity(offer),
-      offer.needs_card && 's kartou',
-      item.offers.length > 1 && `+${item.offers.length - 1}`,
-    ];
-  const surePrefix = offer?.from ? 'Akce brzy: ' : 'Akce: ';
-  const sureLabel = [lastSure && lastParts, offerSure && offerParts(surePrefix)]
-    .map((parts) => (parts || []).filter(Boolean).join(', '))
-    .filter(Boolean)
-    .join('. ');
-  const sureLines = (chevron: boolean) => (
-    <>
-      {lastSure && (
-        <PriceLine parts={lastParts!} testId="family-shop-last" trail={chevron && <Chevron />} />
-      )}
-      {offerSure && (
-        <PriceLine
-          parts={offerParts(surePrefix)!}
-          tone={offer.from ? 'upcoming' : 'offer'}
-          testId="family-shop-offer"
-          trail={chevron && !lastSure && <Chevron />}
-        />
-      )}
-    </>
-  );
-  const answer = (input: ShoppingMatchInput) => {
-    setOpen(false);
-    toggle.current?.focus();
-    onMatch(input);
-  };
-  return (
-    <div className="fam-price" data-testid="family-shop-price">
-      {(lastSure || offerSure) &&
-        (correctable.length ? (
-          <button
-            ref={toggle}
-            type="button"
-            className="fam-price-lines fam-price-toggle"
-            aria-expanded={open}
-            aria-controls={id}
-            aria-label={`${sureLabel}. Zkontrolovat párování`}
-            data-testid="family-shop-correct"
-            onClick={() => setOpen((v) => !v)}
-          >
-            {sureLines(true)}
-          </button>
-        ) : (
-          <p className="fam-price-lines">{sureLines(false)}</p>
-        ))}
-      {correctable.length > 0 && (
-        <div id={id} className="fam-asks" hidden={!open}>
-          {open &&
-            correctable.map((subject) => (
-              <MatchAsk
-                key={subject.kind}
-                question={
-                  correctable.length > 1
-                    ? `${subject.kind === 'product' ? 'Cena' : 'Akce'}: je to „${subject.name}“?`
-                    : `Je to „${subject.name}“?`
-                }
-                subject={subject}
-                summary={item.summary}
-                busy={busy}
-                onMatch={answer}
-              />
-            ))}
-        </div>
-      )}
-      {uncertain.map((subject, i) => (
-        <div
-          key={subject.kind}
-          className="fam-price-lines fam-maybe"
-          data-testid="family-shop-maybe"
-        >
-          <span className="fam-price-line">
-            {subject.kind === 'product' ? 'Možná: ' : 'Možná akce: '}
-            {subject.name}
-          </span>
-          {subject.kind === 'product' ? (
-            <PriceLine parts={lastParts!} tone="maybe" testId="family-shop-last" />
-          ) : (
-            <PriceLine parts={offerParts('')!} tone="maybe" testId="family-shop-offer" />
-          )}
-          {i === 0 && (
-            <MatchAsk
-              question="Je to ono?"
-              subject={subject}
-              summary={item.summary}
-              busy={busy}
-              onMatch={onMatch}
-            />
-          )}
-        </div>
-      ))}
+      </Button>
     </div>
   );
 }
 
-/** Small muted chevron after the first sure caption line: marks the block as tappable. */
-function Chevron() {
-  return <Icon name="chevron" size={12} className="fam-price-chev" />;
+/** One price block of the sheet: label with the price on one line, product, shop line. */
+function PriceBlock({
+  kind,
+  small,
+  label,
+  tone,
+  price,
+  product,
+  meta,
+  testId,
+  children,
+}: {
+  kind: 'offer' | 'last';
+  small?: boolean;
+  label: string;
+  tone?: string;
+  price: string;
+  product: string;
+  meta: string;
+  testId: string;
+  children?: ReactNode;
+}) {
+  return (
+    <section
+      className="fam-sd-blk"
+      data-kind={kind}
+      data-size={small ? 'sm' : undefined}
+      data-testid={testId}
+    >
+      <p className="fam-sd-head">
+        <span className="fam-sd-label" data-tone={tone}>
+          {label}
+        </span>
+        <span className="fam-sd-price" data-tone={tone}>
+          {price}
+        </span>
+      </p>
+      <p className="fam-sd-product">{product}</p>
+      {meta && <p className="fam-sd-meta">{meta}</p>}
+      {children}
+    </section>
+  );
 }
 
-/** Repeat purchases that are probably due under one „Návrhy“ heading; „+“ adds the name. */
+function offerBlock(offer: ShoppingOffer) {
+  const maybe = offer.match === 'maybe';
+  // An uncertain label stays short; its dates go to the meta line so label and price never touch.
+  const label = maybe
+    ? 'Možná akce'
+    : offer.from && offer.valid_from
+      ? `Akce od ${dayLabel(offer.valid_from)}`
+      : offer.valid_to
+        ? `Akce do ${dayLabel(offer.valid_to)}`
+        : 'Akce';
+  const metaDates = maybe
+    ? offerDates(offer)
+    : offer.from && offer.valid_to
+      ? `do ${dayLabel(offer.valid_to)}`
+      : '';
+  return {
+    kind: 'offer' as const,
+    label,
+    tone: maybe ? 'maybe' : offer.from ? 'upcoming' : 'offer',
+    price: czk(offer.price_h),
+    product: [offer.name, offer.detail].filter(Boolean).join(' '),
+    meta: [shopName(offer.shop), offer.needs_card && 's kartou', metaDates]
+      .filter(Boolean)
+      .join(' · '),
+  };
+}
+
+/**
+ * Detail of one list item: the best offer (filled), the last purchase (outlined, quieter),
+ * the other offers smaller below. Each uncertain block asks on its own; after an answer the
+ * sheet stays open on the reloaded `item` with focus kept inside. Saving is the caller's.
+ */
+export function ShoppingItemSheet({
+  item,
+  busy,
+  onMatch,
+  onClose,
+}: {
+  item: OverviewItem;
+  busy: boolean;
+  onMatch(input: ShoppingMatchInput): void;
+  onClose(): void;
+}) {
+  useBackClosable(onClose);
+  const body = useRef<HTMLDivElement>(null);
+  const last = item.last_paid;
+  const offer = bestOffer(item.offers);
+  const others = item.offers.filter((o) => o !== offer);
+  const answer = (input: ShoppingMatchInput) => {
+    // The answered buttons disappear with the reload: park focus on the sheet body first.
+    body.current?.focus();
+    onMatch(input);
+  };
+  return (
+    <Sheet
+      title={item.summary}
+      onClose={onClose}
+      appearance="raised"
+      closeLabel="Zavřít podrobnosti"
+      data-testid="family-shop-detail"
+    >
+      <div ref={body} className="fam-sd" tabIndex={-1} data-autofocus="">
+        {offer && (
+          <PriceBlock {...offerBlock(offer)} testId="family-shop-detail-offer">
+            <MatchAction
+              subject={{
+                name: offer.name,
+                level: offer.match,
+                input: { text: item.summary, offer: { shop: offer.shop, name: offer.name } },
+              }}
+              summary={item.summary}
+              busy={busy}
+              onMatch={answer}
+            />
+          </PriceBlock>
+        )}
+        {last && (
+          <PriceBlock
+            kind="last"
+            label={`Naposledy ${dayLabel(last.day)}`}
+            tone={last.match === 'maybe' ? 'maybe' : undefined}
+            price={czk(last.paid_h)}
+            product={last.name}
+            meta={[shopName(last.shop), last.unit && `za 1 ${last.unit}`]
+              .filter(Boolean)
+              .join(' · ')}
+            testId="family-shop-detail-last"
+          >
+            <MatchAction
+              subject={{
+                name: last.name,
+                level: last.match,
+                input: { text: item.summary, product_id: last.product_id },
+              }}
+              summary={item.summary}
+              busy={busy}
+              onMatch={answer}
+            />
+          </PriceBlock>
+        )}
+        {!offer && !last && <p className="fam-empty">Žádná cena ani akce</p>}
+        {others.length > 0 && (
+          <>
+            <h3 className="fam-sd-more-h">Další akce</h3>
+            <ul className="fam-sd-more">
+              {others.map((o) => (
+                <li key={`${o.shop}:${o.name}`}>
+                  <PriceBlock {...offerBlock(o)} small testId="family-shop-detail-other" />
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </div>
+    </Sheet>
+  );
+}
+
+const fold = (text: string) => text.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+const words = (text: string) =>
+  fold(text)
+    .split(/[^a-z]+/)
+    .filter((w) => w.length >= 3);
+const stem = (w: string) => w.slice(0, Math.max(3, w.length - 2));
+
+/**
+ * Hides suggestions already on the card (open or among the shown bought items): a list text
+ * covers a product when each of its words starts a word of the product name („Máslo“ →
+ * „Máslo test 250 g“). A UI-only filter; the backend's suggestion rules stay as they are.
+ */
+export function visibleSuggestions(
+  suggestions: ShoppingSuggestion[],
+  texts: string[],
+): ShoppingSuggestion[] {
+  const lists = texts.map(words).filter((w) => w.length);
+  return suggestions.filter((s) => {
+    const have = words(s.name);
+    return !lists.some((want) =>
+      want.every((w) => have.some((h) => h.startsWith(stem(w)) || w.startsWith(stem(h)))),
+    );
+  });
+}
+
+/** Repeat purchases that are probably due: wrapping 44 px chips with „+“ under „Návrhy“. */
 export function ShoppingSuggestions({
   suggestions,
   busy,
@@ -313,32 +427,19 @@ export function ShoppingSuggestions({
       <h3 id={heading} className="fam-suggest-h">
         Návrhy
       </h3>
-      <ul
-        className="fam-items fam-suggest"
-        aria-labelledby={heading}
-        data-testid="family-shop-suggestions"
-      >
+      <ul className="fam-sp-chips" aria-labelledby={heading} data-testid="family-shop-suggestions">
         {suggestions.map((s) => (
-          <li
-            key={s.product_id}
-            className="fam-item fam-suggest-item"
-            data-testid="family-shop-suggestion"
-          >
+          <li key={s.product_id} data-testid="family-shop-suggestion">
             <button
               type="button"
-              className="fam-box fam-suggest-add"
+              className="fam-sp-chip"
               disabled={busy}
-              aria-label={`Přidat na seznam: ${s.name}`}
+              aria-label={`Přidat na seznam: ${s.name}, ${suggestionHint(s)}`}
               onClick={() => onAdd(s.name)}
             >
               <Icon name="plus" size={14} />
+              <span className="fam-sp-chip-t">{s.name}</span>
             </button>
-            <div className="fam-shop-body">
-              <span>{s.name}</span>
-              <p className="fam-price-lines">
-                <PriceLine parts={suggestionHint(s).split(' · ')} />
-              </p>
-            </div>
           </li>
         ))}
       </ul>
@@ -347,9 +448,9 @@ export function ShoppingSuggestions({
 }
 
 /**
- * Expandable per-shop sums of the open list (offers first, else the last price there). The
- * header says „Nejlevněji“ only when the first shop prices every item; otherwise it names the
- * coverage, because a lower sum with missing items is not the cheapest.
+ * Per-shop sums of the open list (offers first, else the last price there), expanding inline.
+ * The second line says „Nejlevněji“ only when the first shop prices every item; otherwise it
+ * names the coverage, because a lower sum with missing items is not the cheapest.
  */
 export function ShopTotals({ overview, count }: { overview: ShoppingOverview; count: number }) {
   const [open, setOpen] = useState(false);
@@ -361,19 +462,19 @@ export function ShopTotals({ overview, count }: { overview: ShoppingOverview; co
     <div className="fam-totals" data-testid="family-shop-totals">
       <button
         type="button"
-        className="fam-totals-h"
+        className="fam-sp-nav-row"
         aria-expanded={open}
         aria-controls={id}
         onClick={() => setOpen((v) => !v)}
         data-testid="family-shop-totals-toggle"
       >
-        <span className="fam-totals-title">Porovnání obchodů</span>
-        <span className="fam-totals-best" data-testid="family-shop-totals-best">
+        <span className="fam-sp-nav-t">Porovnání obchodů</span>
+        <span className="fam-sp-nav-sub" data-testid="family-shop-totals-best">
           {best.missing
-            ? `${shopName(best.shop)} ${czk(best.sum_h)} · ${best.priced} z ${count} ${count === 1 ? 'položky' : 'položek'}`
+            ? `${shopName(best.shop)} ${czk(best.sum_h)} · oceněno ${best.priced} z ${count}`
             : `Nejlevněji ${shopName(best.shop)} ${czk(best.sum_h)}`}
         </span>
-        <Icon name="chevron" size={16} className="fam-totals-chev" />
+        <Icon name="chevron" size={16} className="fam-sp-nav-chev" />
       </button>
       <div id={id} hidden={!open}>
         {open && (
@@ -392,6 +493,41 @@ export function ShopTotals({ overview, count }: { overview: ShoppingOverview; co
           </ul>
         )}
       </div>
+    </div>
+  );
+}
+
+/** „Porovnání obchodů“ and „Historie nákupů“ as two equal rows; nothing when both are empty. */
+export function ShoppingLinks({
+  overview,
+  count,
+  onHistory,
+}: {
+  overview: ShoppingOverview;
+  count: number;
+  onHistory(): void;
+}) {
+  const totals = count > 0 && overview.totals.shops.length > 0;
+  const receipts = overview.counts.receipts;
+  if (!totals && !receipts) return null;
+  return (
+    <div className="fam-sp-nav">
+      {totals && <ShopTotals overview={overview} count={count} />}
+      {receipts > 0 && (
+        <button
+          type="button"
+          className="fam-sp-nav-row"
+          aria-haspopup="dialog"
+          onClick={onHistory}
+          data-testid="family-shop-history-open"
+        >
+          <span className="fam-sp-nav-t">Historie nákupů</span>
+          <span className="fam-sp-nav-sub">
+            {czCount(receipts, 'účtenka', 'účtenky', 'účtenek')}
+          </span>
+          <Icon name="chevron" size={16} className="fam-sp-nav-chev" />
+        </button>
+      )}
     </div>
   );
 }
@@ -569,66 +705,85 @@ export function ShoppingHistorySheet({
   );
 }
 
-/** Prices, match questions and history styles (44 px targets, readable at 360 px). */
+/** Priced rows, detail sheet, chips, shop rows and history styles (44 px targets, 360 px). */
 export const shoppingStyles = `
-.fam-shop-body { flex: 1; min-width: 0; display: flex; flex-direction: column; padding: 6px 0 0; }
-.fam-shop-body:not(:has(.fam-price-lines)) { padding-bottom: 6px; }
 .fam:not([data-kiosk]) .fam-item:not([data-done]) .fam-shop-name { font-weight: 600; }
-.fam-price { display: flex; flex-direction: column; }
-/* Every caption block keeps the same 2 px under the name, with or without a toggle. */
-.fam-item .fam-price-lines { flex: none; min-width: 0; display: flex; flex-direction: column; gap: 1px; margin: 0; padding: 2px 0 6px; }
-.fam-item .fam-price-line, .fam-item .fam-totals-best { flex: none; color: var(--hb-t2); font-size: var(--hb-type-caption); line-height: 1.35; text-decoration: none; }
-.fam-item .fam-price-line { display: block; overflow: hidden; }
-/* Separators sit in a 0.9em slot before their part and are clipped off at a line start. */
-.fam-item .fam-chunks { flex: none; display: flex; flex-wrap: wrap; margin-left: -.9em; }
-.fam-item .fam-chunk { flex: none; max-width: 100%; overflow-wrap: anywhere; }
-.fam-item .fam-chunk:first-child { padding-left: .9em; }
-.fam-item .fam-chunk:has(.fam-price-chev) { white-space: nowrap; }
-.fam-item .fam-sep { flex: none; display: inline-block; width: .9em; text-align: center; }
-.fam-item .fam-price-line[data-tone='offer'] { color: var(--hb-ok, var(--hb-t1)); font-weight: 500; }
-/* An offer that has not started yet must not read as a live (green) deal. */
-.fam-item .fam-price-line[data-tone='upcoming'] { color: var(--hb-warn); font-weight: 500; }
-/* The sure caption is a quiet button; its hit area reaches up under the name to 44 px. */
-.fam-item .fam-price-toggle { position: relative; width: 100%; min-height: 44px; margin-top: -14px; padding-top: 16px; border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
-.fam-price-toggle:focus-visible { outline: none; }
-.fam-price-toggle:focus-visible::after { content: ''; position: absolute; inset: 13px -4px 3px; border-radius: 6px; outline: 2px solid var(--hb-ac); pointer-events: none; }
-.fam-item .fam-price-chev { display: inline-block; margin-left: 4px; vertical-align: -1px; opacity: .55; transform: rotate(90deg); transition: transform .2s; }
-.fam-price-toggle[aria-expanded=true] .fam-price-chev { transform: rotate(-90deg); }
-@media (hover: hover) { .fam-price-toggle:hover .fam-price-chev { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .fam-price-chev { transition: none; } }
-.fam-item .fam-asks { flex: none; display: flex; flex-direction: column; padding-bottom: 6px; }
-.fam-ask { display: flex; flex-wrap: wrap; align-items: center; column-gap: 2px; margin: 0; color: var(--hb-t2); font-size: var(--hb-type-caption); line-height: 1.35; }
-.fam-item .fam-ask-q { flex: 0 1 auto; margin-right: 6px; }
-/* Text answers: 44 × 44 hit area, a quieter 32 px pill inside. */
-.fam-ask-btn { position: relative; isolation: isolate; min-width: 44px; height: 44px; margin-block: -6px; padding: 0 12px; border: 0; background: none; color: var(--hb-t1); font: inherit; font-weight: 600; cursor: pointer; -webkit-tap-highlight-color: transparent; }
-.fam-ask-btn::before { content: ''; position: absolute; inset: 6px 0; z-index: -1; border-radius: 8px; background: color-mix(in srgb, var(--hb-t1) 7%, transparent); }
-.fam-ask-btn:hover::before { background: color-mix(in srgb, var(--hb-t1) 12%, transparent); }
-.fam-ask-btn:focus-visible { outline: none; }
-.fam-ask-btn:focus-visible::before { outline: 2px solid var(--hb-ac); }
-.fam-ask-btn:disabled { opacity: .4; cursor: default; }
-/* An uncertain match: its own neutral block, separated from the sure captions. */
-.fam-item .fam-maybe .fam-price-line { color: var(--hb-t2); font-weight: 400; }
-.fam-item .fam-maybe .fam-ask { margin-top: 2px; }
-.fam-totals-h:focus-visible, .fam-receipt-h:focus-visible { outline: 2px solid var(--hb-ac); outline-offset: -2px; }
-.fam-suggest-h { margin: 18px 0 2px; color: var(--hb-t2); font-size: var(--hb-type-caption); font-weight: 600; }
-.fam-suggest .fam-suggest-item:first-child { border-top: 0; }
-.fam-suggest-item { border-top-style: dashed; }
-.fam-suggest-add { border-style: dashed; color: var(--hb-t2); }
-.fam-suggest-add svg { opacity: 1; }
-.fam-shop-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
-.fam-totals { margin-top: 10px; border-radius: 12px; background: color-mix(in srgb, var(--hb-t1) 5%, transparent); }
-.fam-totals-h { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 8px; width: 100%; min-height: 44px; padding: 7px 12px; border: 0; background: none; color: var(--hb-t1); font: inherit; font-size: var(--hb-type-body); font-weight: 600; cursor: pointer; border-radius: 12px; text-align: left; }
-.fam-totals-title { grid-row: 1; grid-column: 1; }
-/* The best shop goes under the title, so „Nejlevněji …“ or the coverage fits at 360 px. */
-.fam-totals-best { grid-row: 2; grid-column: 1; color: var(--hb-t2); font-weight: 500; font-size: var(--hb-type-caption); }
-.fam-totals-chev { grid-row: 1 / 3; grid-column: 2; color: var(--hb-t2); transform: rotate(90deg); transition: transform .2s; }
-.fam-totals-h[aria-expanded=true] .fam-totals-chev { transform: rotate(-90deg); }
-.fam-totals .fam-totals-list { list-style: none; margin: 0; padding: 0 12px 10px; display: flex; flex-direction: column; }
+/* Column heads above the priced rows; right edge = the price column (chevron 16 + gap 6). */
+.fam-sp-colh { display: flex; justify-content: space-between; gap: 8px; padding: 2px 22px 2px 36px; color: var(--hb-t2); font-size: var(--hb-type-caption); line-height: 18px; }
+/* Priced row (SHP-016): exactly two lines, 60 px; checkbox, name, price and chevron on line 1. */
+.fam-item[data-priced] { align-items: flex-start; }
+.fam-item[data-priced] > .fam-box { margin-top: 8px; }
+.fam-sp-row { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) 16px; grid-template-rows: 22px 20px; column-gap: 6px; align-items: center; min-height: 60px; margin: 0; padding: 9px 0; border: 0; border-radius: 10px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.fam-sp-row:focus-visible { outline: 2px solid var(--hb-ac); outline-offset: 2px; }
+.fam-item .fam-sp-l1, .fam-item .fam-sp-l2 { grid-column: 1; flex: none; display: flex; align-items: baseline; min-width: 0; overflow-wrap: normal; }
+.fam-item .fam-sp-l1 { grid-row: 1; gap: 8px; line-height: 22px; }
+.fam-item .fam-sp-l2 { grid-row: 2; line-height: 20px; color: var(--hb-t2); font-size: var(--hb-font-body); }
+/* Ellipsis only on text (name, shop); prices and the offer lead never shrink. */
+.fam-item .fam-sp-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.fam-item .fam-sp-last { flex: none; white-space: nowrap; color: var(--hb-t2); font-weight: 400; font-variant-numeric: tabular-nums; }
+.fam-item .fam-sp-lead { flex: none; white-space: nowrap; }
+.fam-item .fam-sp-lead b { font-size: var(--hb-type-body); font-weight: 700; font-variant-numeric: tabular-nums; }
+.fam-item .fam-sp-tail { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: pre; }
+.fam-sp-chev { grid-column: 2; grid-row: 1; color: var(--hb-t2); opacity: .7; }
+.fam-sp-l2[data-tone='offer'] { color: var(--hb-ok); }
+/* Not started yet: amber, never the green of a live deal. Uncertain: accent, never green. */
+.fam-sp-l2[data-tone='upcoming'] { color: var(--hb-warn); }
+.fam-sp-l2[data-tone='maybe'], .fam-sp-l2[data-tone='verify'] { color: var(--hb-ac); }
+@media (hover: hover) { .fam-sp-row:hover .fam-sp-chev { opacity: 1; } }
+/* Bought items stay readable in dark theme (box fill ≥ 3:1 against the card). */
+.fam-card[data-prices] .fam-item[data-done] .fam-box { background: color-mix(in srgb, var(--hb-t2) 45%, transparent); }
+/* Detail sheet: filled offer block, outlined quieter last-purchase block. */
+.fam-sd { display: flex; flex-direction: column; gap: 10px; color: var(--hb-t1); line-height: 1.35; outline: none; }
+.fam-sd p { margin: 0; }
+.fam-sd-blk { padding: 14px; border-radius: var(--hb-radius-md); background: var(--hb-fill-strong); }
+/* The 1 px border is taken from the padding, so text edges line up with the filled block. */
+.fam-sd-blk[data-kind='last'] { padding: 13px; background: none; border: 1px solid var(--hb-edge-strong); }
+.fam-sd-blk[data-size='sm'] { padding: 10px 14px; }
+.fam-sd-head { display: flex; align-items: baseline; gap: 12px; }
+.fam-sd-label { flex: 1; min-width: 0; color: var(--hb-t2); font-size: var(--hb-type-caption); font-weight: 600; }
+.fam-sd-price { flex: none; white-space: nowrap; color: var(--hb-t1); font-size: var(--hb-type-title); font-weight: 700; font-variant-numeric: tabular-nums; }
+.fam-sd-blk[data-kind='last'] .fam-sd-price, .fam-sd-blk[data-size='sm'] .fam-sd-price { font-size: var(--hb-font-md); font-weight: 600; }
+.fam-sd-blk[data-kind='last'] .fam-sd-price { color: var(--hb-t2); }
+.fam-sd-label[data-tone='offer'], .fam-sd-price[data-tone='offer'] { color: var(--hb-ok); }
+.fam-sd-label[data-tone='upcoming'], .fam-sd-price[data-tone='upcoming'] { color: var(--hb-warn); }
+.fam-sd-label[data-tone='maybe'] { color: var(--hb-ac); }
+.fam-sd-product { margin-top: 2px; font-weight: 600; overflow-wrap: anywhere; }
+.fam-sd-meta { color: var(--hb-t2); font-size: var(--hb-type-caption); overflow-wrap: anywhere; }
+.fam-sd-ask { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
+.fam-sd-ask-q { margin-right: auto; font-weight: 600; }
+.fam-sd-ask .hb-btn { min-width: 64px; }
+.fam-sd-wrong { display: inline-flex; align-items: center; min-height: 44px; margin: 2px 0 -10px; padding: 0; border: 0; background: none; color: var(--hb-t2); font: inherit; font-size: var(--hb-type-caption); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.fam-sd-wrong:hover:not(:disabled) { color: var(--hb-t1); }
+.fam-sd-wrong:focus-visible { outline: 2px solid var(--hb-ac); outline-offset: 2px; border-radius: 4px; }
+.fam-sd-wrong:disabled { opacity: .5; cursor: default; }
+.fam-sd-more-h { margin: 6px 0 0; color: var(--hb-t2); font-size: var(--hb-type-caption); font-weight: 600; }
+.fam-sd-more { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+/* Návrhy: wrapping 44 px chips. */
+.fam-suggest-h { margin: 18px 0 8px; color: var(--hb-t2); font-size: var(--hb-type-caption); font-weight: 600; }
+.fam-sp-chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.fam-sp-chips li { max-width: 100%; }
+.fam-sp-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-height: 44px; padding: 0 14px; border: 0; border-radius: var(--hb-radius-pill); background: color-mix(in srgb, var(--hb-t1) 6%, transparent); color: var(--hb-t1); font: inherit; font-size: var(--hb-font-body); font-weight: 500; cursor: pointer; }
+.fam-sp-chip .hb-svg-icon { flex: none; color: var(--hb-ac); }
+.fam-sp-chip-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fam-sp-chip:hover:not(:disabled) { background: color-mix(in srgb, var(--hb-t1) 11%, transparent); }
+.fam-sp-chip:focus-visible { outline: 2px solid var(--hb-ac); outline-offset: 2px; }
+.fam-sp-chip:disabled { opacity: .5; cursor: default; }
+/* Porovnání obchodů / Historie nákupů: two equal rows with a hairline between. */
+.fam-sp-nav { margin-top: 20px; border-top: 1px solid var(--hb-edge); }
+.fam-sp-nav > * + * { border-top: 1px solid var(--hb-edge); }
+.fam-sp-nav-row { display: grid; grid-template-columns: minmax(0, 1fr) 16px; column-gap: 8px; row-gap: 1px; align-items: center; width: 100%; min-height: 56px; padding: 8px 0; border: 0; border-radius: 8px; background: none; color: var(--hb-t1); font: inherit; text-align: left; cursor: pointer; }
+.fam-sp-nav-row:focus-visible { outline: 2px solid var(--hb-ac); outline-offset: 2px; }
+.fam-sp-nav-t { grid-column: 1; font-size: var(--hb-type-body); font-weight: 600; }
+.fam-sp-nav-sub { grid-column: 1; grid-row: 2; color: var(--hb-t2); font-size: var(--hb-type-caption); }
+.fam-sp-nav-chev { grid-column: 2; grid-row: 1 / 3; color: var(--hb-t2); opacity: .7; transition: transform .2s; }
+.fam-sp-nav-row[aria-expanded=true] .fam-sp-nav-chev { transform: rotate(90deg); }
+@media (prefers-reduced-motion: reduce) { .fam-sp-nav-chev { transition: none; } }
+.fam-totals .fam-totals-list { list-style: none; margin: 0; padding: 0 0 10px; display: flex; flex-direction: column; }
 .fam-totals-list li { display: grid; grid-template-columns: 1fr auto; column-gap: 8px; padding: 8px 0; border-top: 1px solid var(--hb-edge); }
 .fam-totals-shop { font-weight: 600; }
 .fam-totals-sum { font-variant-numeric: tabular-nums; font-weight: 650; text-align: right; }
 .fam-totals-note { grid-column: 1 / -1; color: var(--hb-t2); font-size: var(--hb-type-caption); }
-.fam-totals + .fam-done-h { margin-top: 16px; padding-top: 4px; border-top: 0; }
+.fam-receipt-h:focus-visible { outline: 2px solid var(--hb-ac); outline-offset: -2px; }
 .fam-shist { display: flex; flex-direction: column; gap: 10px; }
 .fam-shist-filter { display: flex; flex-wrap: wrap; gap: 8px; }
 .fam-shist-filter input, .fam-shist-filter select { flex: 1 1 160px; min-width: 0; height: 44px; border-radius: 12px; border: 1px solid var(--hb-edge); padding: 0 12px; font: inherit; color: var(--hb-t1); background: var(--hb-surface-2, transparent); }

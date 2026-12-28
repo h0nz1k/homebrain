@@ -179,13 +179,6 @@ export function bestOffer(offers: ShoppingOffer[]): ShoppingOffer | null {
   );
 }
 
-/** „do 13. 3.“ for a running offer, „od 10. 3.“ for one starting within a week. */
-export function offerValidity(offer: ShoppingOffer, now: Date = new Date()): string | null {
-  if (offer.from && offer.valid_from) return `od ${dayLabel(offer.valid_from, now)}`;
-  if (offer.valid_to) return `do ${dayLabel(offer.valid_to, now)}`;
-  return null;
-}
-
 /** Receipts grouped by their local day, newest day first (the backend already sorts). */
 export function groupByDay(receipts: Receipt[]): Array<{ day: string; receipts: Receipt[] }> {
   const groups: Array<{ day: string; receipts: Receipt[] }> = [];

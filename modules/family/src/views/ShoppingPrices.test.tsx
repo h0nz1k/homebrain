@@ -1,13 +1,19 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { toastStore } from '@homebrain/ui';
 import { setFamilyApiFactory } from '../api.js';
 import { createMockFamilyApi } from '../mock.js';
 import type { MatchLevel, OverviewItem, ShoppingOffer, ShoppingOverview } from '../shopping.js';
 import type { FamilyRole } from '../types.js';
 import FamilyView from './FamilyView.js';
-import { ItemPrice, ShopTotals, ShoppingSuggestions } from './ShoppingPrices.js';
+import {
+  PricedRow,
+  ShopTotals,
+  ShoppingItemSheet,
+  ShoppingSuggestions,
+  visibleSuggestions,
+} from './ShoppingPrices.js';
 
 const store = { subscribe: () => () => {}, getSnapshot: () => undefined } as never;
 
@@ -31,19 +37,61 @@ afterEach(() => {
 });
 
 describe('Nákupy in the Family shopping card', () => {
-  it('owner sees last paid price and offers under the open items', async () => {
+  it('owner sees two-line priced rows under a „Položka a akce / Naposledy“ head', async () => {
     await mount('owner');
-    const prices = await screen.findAllByTestId('family-shop-price');
-    expect(prices.length).toBeGreaterThan(0);
+    const rows = await screen.findAllByTestId('family-shop-price');
+    expect(rows.length).toBeGreaterThan(0);
     const card = screen.getByTestId('family-shopping');
-    expect(within(card).getAllByTestId('family-shop-last')[0]!.textContent).toMatch(
-      /^Naposledy\s.+Kč · \S+ · \d+\.\s\d+\.$/,
+    expect(within(card).getByTestId('family-shop-colh').textContent).toBe(
+      'Položka a akceNaposledy',
     );
-    const offers = within(card).getAllByTestId('family-shop-offer');
-    expect(offers.length).toBeGreaterThan(0);
-    for (const o of offers)
-      expect(o.dataset.tone).toBe(/^Akce\s+brzy/.test(o.textContent!) ? 'upcoming' : 'offer');
-    expect(within(card).getByTestId('family-shop-history-open')).toBeTruthy();
+    for (const row of rows) {
+      expect(row.children).toHaveLength(3); // line 1, chevron, line 2 – nothing else
+      expect(row.getAttribute('aria-label')).toMatch(/\. Podrobnosti$/);
+    }
+    const tones = within(card)
+      .getAllByTestId('family-shop-offer')
+      .map((o) => o.dataset.tone);
+    expect(tones).toContain('offer');
+    expect(tones).toContain('upcoming');
+    expect(within(card).queryByTestId('family-shop-confirm')).toBeNull();
+    expect(within(card).getByTestId('family-shop-history-open').textContent).toMatch(
+      /^Historie nákupů40 účtenek$/,
+    );
+  });
+
+  it('the row opens the detail sheet, the checkbox only ticks the item', async () => {
+    const { api } = await mount('owner');
+    const [first] = await screen.findAllByTestId('family-shop-price');
+    const item = first!.closest('li')!;
+    await act(async () =>
+      fireEvent.click(within(item as HTMLElement).getByTestId('family-shop-toggle')),
+    );
+    expect(screen.queryByTestId('family-shop-detail')).toBeNull();
+    expect(api.log.some((e) => (e as { kind: string }).kind === 'shopping-match')).toBe(false);
+
+    const [row] = await screen.findAllByTestId('family-shop-price');
+    const name = row!.querySelector('.fam-sp-name')!.textContent;
+    fireEvent.click(row!);
+    const sheet = await screen.findByTestId('family-shop-detail');
+    expect(within(sheet).getByRole('heading', { level: 2 }).textContent).toBe(name);
+  });
+
+  it('an answer in the sheet saves, reloads and keeps the sheet open with focus inside', async () => {
+    const { api, calls } = await mount('adult');
+    const row = (await screen.findAllByTestId('family-shop-price')).find((r) =>
+      /Mléko/.test(r.textContent!),
+    )!;
+    fireEvent.click(row);
+    const sheet = await screen.findByTestId('family-shop-detail');
+    const before = calls.length;
+    const [wrong] = within(sheet).getAllByTestId('family-shop-reject');
+    expect(wrong!.textContent).toBe('Není to ono');
+    await act(async () => fireEvent.click(wrong!));
+    expect(api.log).toContainEqual({ kind: 'shopping-match', action: 'reject' });
+    expect(calls.length).toBe(before + 1);
+    expect(screen.getByTestId('family-shop-detail')).toBeTruthy();
+    expect(sheet.contains(document.activeElement)).toBe(true);
   });
 
   it.each([
@@ -56,29 +104,6 @@ describe('Nákupy in the Family shopping card', () => {
     expect(screen.queryByTestId('family-shop-price')).toBeNull();
     expect(screen.queryByTestId('family-shop-history-open')).toBeNull();
     expect(screen.queryByTestId('family-shop-totals')).toBeNull();
-  });
-
-  it('sure rows ask nothing; opening the caption confirms the match and reloads', async () => {
-    const { api, calls } = await mount('adult');
-    await screen.findAllByTestId('family-shop-price');
-    expect(screen.queryByTestId('family-shop-confirm')).toBeNull();
-    fireEvent.click(screen.getAllByTestId('family-shop-correct')[0]!);
-    const [confirm] = screen.getAllByTestId('family-shop-confirm');
-    const before = calls.length;
-    await act(async () => fireEvent.click(confirm!));
-    expect(api.log).toContainEqual({ kind: 'shopping-match', action: 'confirm' });
-    expect(calls.length).toBe(before + 1);
-  });
-
-  it('reject hides the rejected product price', async () => {
-    const { api } = await mount('owner');
-    const before = (await screen.findAllByTestId('family-shop-last')).length;
-    fireEvent.click(screen.getAllByTestId('family-shop-correct')[0]!);
-    const [reject] = screen.getAllByTestId('family-shop-reject');
-    await act(async () => fireEvent.click(reject!));
-    expect(api.log).toContainEqual({ kind: 'shopping-match', action: 'reject' });
-    // The mock then falls back to the next matching product or none – never the rejected one.
-    expect(screen.getAllByTestId('family-shop-price').length).toBeLessThanOrEqual(before + 1);
   });
 
   it('shop totals expand per shop', async () => {
@@ -166,140 +191,189 @@ function priced(lastMatch: MatchLevel, offerMatch: MatchLevel): OverviewItem {
   };
 }
 
-function blocks() {
-  return [...screen.getByTestId('family-shop-price').children]
-    .map((el) => (el as HTMLElement).textContent!.replace(/\u00a0/g, ' '))
-    .filter(Boolean);
+function line2(item: OverviewItem) {
+  cleanup();
+  render(<PricedRow item={item} onOpen={vi.fn()} />);
+  const row = screen.getByTestId('family-shop-price');
+  const [l1, , l2] = [...row.children] as HTMLElement[];
+  const text = (el: Element | null | undefined) => el?.textContent!.replace(/\u00a0/g, ' ') ?? '';
+  return {
+    name: text(l1!.querySelector('.fam-sp-name')),
+    last: text(l1!.querySelector('.fam-sp-last')),
+    line2: text(l2),
+    bold: text(l2!.querySelector('b')),
+    tone: l2!.dataset.tone,
+    label: row.getAttribute('aria-label')!.replace(/\u00a0/g, ' '),
+  };
 }
 
-describe('ItemPrice: uncertain matches ask, sure ones open on tap', () => {
-  it('sure product and sure offer: no ✓ / ✗ until the caption is opened', () => {
-    const onMatch = vi.fn();
-    render(<ItemPrice item={priced('sure', 'sure')} busy={false} onMatch={onMatch} />);
-    expect(screen.queryByTestId('family-shop-maybe')).toBeNull();
-    expect(screen.queryByTestId('family-shop-confirm')).toBeNull();
-    expect(screen.queryByTestId('family-shop-reject')).toBeNull();
-    expect(screen.queryByText(/Ano|Ne|Možná/)).toBeNull();
-    const toggle = screen.getByTestId('family-shop-correct');
-    expect(toggle.tagName).toBe('BUTTON');
-    expect(toggle.getAttribute('aria-expanded')).toBe('false');
-    expect(within(toggle).getByTestId('family-shop-offer').dataset.tone).toBe('offer');
+describe('PricedRow: two lines for every case', () => {
+  // Day labels drop the year only inside the current one: pin the clock to 28. 12. 2026.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 11, 28, 12));
+  });
+  afterEach(() => vi.useRealTimers());
 
-    fireEvent.click(toggle);
-    expect(toggle.getAttribute('aria-expanded')).toBe('true');
-    const asks = screen.getAllByTestId('family-shop-ask');
-    expect(asks.map((a) => a.textContent)).toEqual([
-      'Cena: je to „Jablka červená test“?AnoNe',
-      'Akce: je to „Jablka test“?AnoNe',
-    ]);
-    expect(within(asks[0]!).getByRole('button', { name: /Potvrdit/ }).textContent).toBe('Ano');
-    fireEvent.click(within(asks[0]!).getByTestId('family-shop-reject'));
-    expect(onMatch).toHaveBeenCalledWith({
+  it('running offer with a card: green „Akce … · Albert s kartou“', () => {
+    const item = priced('sure', 'sure');
+    Object.assign(item.offers[0]!, { shop: 'albert', price_h: 1590, needs_card: true });
+    item.offers[0]!.valid_to = '2026-12-31';
+    const r = line2(item);
+    expect(r).toMatchObject({
+      name: 'Jablka červená',
+      last: '34,90 Kč',
+      line2: 'Akce 15,90 Kč · Albert s kartou',
+      bold: '15,90 Kč',
+      tone: 'offer',
+    });
+    expect(r.label).toBe(
+      'Jablka červená. Naposledy 34,90 Kč, Lidl, 8. 3.. Akce 15,90 Kč, Albert, s kartou, do 31. 12.. Podrobnosti',
+    );
+  });
+
+  it('offer not started yet: amber „Od 29. 12. …“', () => {
+    const item = priced('sure', 'sure');
+    Object.assign(item.offers[0]!, { from: true, valid_from: '2026-12-29' });
+    expect(line2(item)).toMatchObject({
+      line2: 'Od 29. 12. 24,90 Kč · Kaufland',
+      tone: 'upcoming',
+    });
+  });
+
+  it('uncertain offer: „Možná akce …“ in accent, never green', () => {
+    const r = line2(priced('sure', 'maybe'));
+    expect(r).toMatchObject({ line2: 'Možná akce 24,90 Kč · Kaufland', tone: 'maybe' });
+    expect(r.last).toBe('34,90 Kč');
+  });
+
+  it('uncertain last price: „Ověřit cenu“ without an offer, „asi“ before the price', () => {
+    const item = priced('maybe', 'sure');
+    item.offers = [];
+    expect(line2(item)).toMatchObject({
+      last: 'asi 34,90 Kč',
+      line2: 'Ověřit cenu',
+      tone: 'verify',
+    });
+    // With an offer line the offer wins; the doubt stays on the price.
+    expect(line2(priced('maybe', 'sure'))).toMatchObject({
+      last: 'asi 34,90 Kč',
+      line2: 'Akce 24,90 Kč · Kaufland',
+      tone: 'offer',
+    });
+  });
+
+  it('last price without an offer: muted „Bez akce“; an offer without a last price', () => {
+    const item = priced('sure', 'sure');
+    item.offers = [];
+    expect(line2(item)).toMatchObject({ last: '34,90 Kč', line2: 'Bez akce', tone: 'none' });
+    const noLast = priced('sure', 'sure');
+    noLast.last_paid = null;
+    expect(line2(noLast)).toMatchObject({ last: '', line2: 'Akce 24,90 Kč · Kaufland' });
+  });
+});
+
+function sheet(item: OverviewItem) {
+  const onMatch = vi.fn();
+  render(<ShoppingItemSheet item={item} busy={false} onMatch={onMatch} onClose={vi.fn()} />);
+  return {
+    onMatch,
+    offer: screen.queryByTestId('family-shop-detail-offer'),
+    last: screen.queryByTestId('family-shop-detail-last'),
+  };
+}
+
+describe('ShoppingItemSheet: offer and last purchase blocks', () => {
+  // Day labels drop the year only inside the current one: pin the clock to 28. 12. 2026.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 11, 28, 12));
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it('sure matches: one quiet „Není to ono“ per block, same reject payloads', () => {
+    const item = priced('sure', 'sure');
+    Object.assign(item.offers[0]!, { needs_card: true, valid_to: '2026-12-31' });
+    const { onMatch, offer, last } = sheet(item);
+    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Jablka červená');
+    const text = (el: Element) => el.textContent!.replace(/\u00a0/g, ' ');
+    expect(text(offer!)).toBe(
+      'Akce do 31. 12.24,90 KčJablka test 1 kgKaufland · s kartouNení to ono',
+    );
+    expect(text(last!)).toBe('Naposledy 8. 3.34,90 KčJablka červená testLidl · za 1 kgNení to ono');
+    expect(screen.queryByTestId('family-shop-confirm')).toBeNull();
+    fireEvent.click(within(offer!).getByTestId('family-shop-reject'));
+    expect(onMatch).toHaveBeenLastCalledWith({
+      action: 'reject',
+      text: 'Jablka červená',
+      offer: { shop: 'kaufland', name: 'Jablka test' },
+    });
+    fireEvent.click(within(last!).getByTestId('family-shop-reject'));
+    expect(onMatch).toHaveBeenLastCalledWith({
       action: 'reject',
       text: 'Jablka červená',
       product_id: 3,
     });
-    // An answer closes the question; reopening asks the rest again.
-    expect(toggle.getAttribute('aria-expanded')).toBe('false');
-    fireEvent.click(toggle);
-    fireEvent.click(
-      within(screen.getAllByTestId('family-shop-ask')[1]!).getByTestId('family-shop-confirm'),
+  });
+
+  it('confirmed matches show no action', () => {
+    sheet(priced('confirmed', 'confirmed'));
+    expect(screen.queryByTestId('family-shop-reject')).toBeNull();
+    expect(screen.queryByTestId('family-shop-ask')).toBeNull();
+  });
+
+  it('uncertain offer: dates on the meta line, „Je to ono?“ Ne / Ano inside its block', () => {
+    const item = priced('sure', 'maybe');
+    Object.assign(item.offers[0]!, {
+      from: true,
+      valid_from: '2026-12-29',
+      valid_to: '2027-01-04',
+    });
+    const { onMatch, offer, last } = sheet(item);
+    expect(within(offer!).getByText('Možná akce').dataset.tone).toBe('maybe');
+    expect(offer!.querySelector('.fam-sd-meta')!.textContent!.replace(/\u00a0/g, ' ')).toBe(
+      'Kaufland · od 29. 12. do 4. 1. 2027',
     );
+    const ask = within(offer!).getByTestId('family-shop-ask');
+    expect(ask.textContent).toBe('Je to ono?NeAno');
+    const yes = within(ask).getByTestId('family-shop-confirm');
+    expect(yes.dataset.variant).toBe('primary');
+    expect(yes.dataset.contrast).toBe('high');
+    fireEvent.click(yes);
     expect(onMatch).toHaveBeenLastCalledWith({
       action: 'confirm',
       text: 'Jablka červená',
       offer: { shop: 'kaufland', name: 'Jablka test' },
     });
-
-    // Tapping the caption again closes the question without an answer.
-    fireEvent.click(toggle);
-    expect(toggle.getAttribute('aria-expanded')).toBe('true');
-    fireEvent.click(toggle);
-    expect(toggle.getAttribute('aria-expanded')).toBe('false');
-    expect(screen.queryByTestId('family-shop-ask')).toBeNull();
-    expect(onMatch).toHaveBeenCalledTimes(2);
+    expect(within(last!).queryByTestId('family-shop-ask')).toBeNull();
+    expect(within(last!).getByTestId('family-shop-reject').textContent).toBe('Není to ono');
   });
 
-  it('a sure row with one open match names just that match', () => {
-    const onMatch = vi.fn();
-    render(<ItemPrice item={priced('sure', 'confirmed')} busy={false} onMatch={onMatch} />);
-    fireEvent.click(screen.getByTestId('family-shop-correct'));
-    expect(screen.getByTestId('family-shop-ask').textContent).toBe(
-      'Je to „Jablka červená test“?AnoNe',
-    );
-    fireEvent.click(screen.getByTestId('family-shop-confirm'));
-    expect(onMatch).toHaveBeenCalledWith({
+  it('both uncertain: each block asks its own question', () => {
+    const { onMatch, offer, last } = sheet(priced('maybe', 'maybe'));
+    expect(screen.getAllByTestId('family-shop-ask')).toHaveLength(2);
+    fireEvent.click(within(last!).getByTestId('family-shop-confirm'));
+    expect(onMatch).toHaveBeenLastCalledWith({
       action: 'confirm',
       text: 'Jablka červená',
       product_id: 3,
     });
-  });
-
-  it('confirmed matches are plain text and never asked again', () => {
-    render(<ItemPrice item={priced('confirmed', 'confirmed')} busy={false} onMatch={vi.fn()} />);
-    expect(screen.queryByTestId('family-shop-correct')).toBeNull();
-    expect(screen.queryByRole('button')).toBeNull();
-  });
-
-  it('uncertain offer: its own block starts with the doubt and asks right under it', () => {
-    const onMatch = vi.fn();
-    const item = priced('sure', 'maybe');
-    item.offers[0]!.from = true;
-    item.offers[0]!.valid_from = '2026-12-29';
-    render(<ItemPrice item={item} busy={false} onMatch={onMatch} />);
-    expect(blocks()).toEqual([
-      'Naposledy 34,90 Kč · Lidl · 8. 3.',
-      'Možná akce: Jablka testKaufland 24,90 Kč · od 29. 12.Je to ono?AnoNe',
-    ]);
-    const maybe = screen.getByTestId('family-shop-maybe');
-    expect(within(maybe).getByTestId('family-shop-offer').dataset.tone).toBe('maybe');
-    const confirm = within(maybe).getByTestId('family-shop-confirm');
-    expect(confirm.getAttribute('aria-label')).toBe('Potvrdit, že „Jablka červená“ je Jablka test');
-    fireEvent.click(confirm);
-    expect(onMatch).toHaveBeenCalledWith({
-      action: 'confirm',
+    fireEvent.click(within(offer!).getByTestId('family-shop-reject'));
+    expect(onMatch).toHaveBeenLastCalledWith({
+      action: 'reject',
       text: 'Jablka červená',
       offer: { shop: 'kaufland', name: 'Jablka test' },
     });
-    // The sure last price above stays a quiet correction toggle, still closed.
-    expect(screen.getByTestId('family-shop-correct').getAttribute('aria-expanded')).toBe('false');
-    expect(screen.getAllByTestId('family-shop-confirm')).toHaveLength(1);
   });
 
-  it('uncertain product: „Možná: <product>“ comes before its price', () => {
-    const onMatch = vi.fn();
-    render(<ItemPrice item={priced('maybe', 'confirmed')} busy={false} onMatch={onMatch} />);
-    expect(blocks()).toEqual([
-      'Akce: Kaufland 24,90 Kč',
-      'Možná: Jablka červená testNaposledy 34,90 Kč · Lidl · 8. 3.Je to ono?AnoNe',
-    ]);
-    fireEvent.click(screen.getByTestId('family-shop-reject'));
-    expect(onMatch).toHaveBeenCalledWith({
-      action: 'reject',
-      text: 'Jablka červená',
-      product_id: 3,
-    });
-  });
-
-  it('both uncertain: the product is asked first, the offer is still marked uncertain', () => {
-    const onMatch = vi.fn();
-    render(<ItemPrice item={priced('maybe', 'maybe')} busy={false} onMatch={onMatch} />);
-    expect(screen.queryByTestId('family-shop-correct')).toBeNull();
-    const [product, offer] = screen.getAllByTestId('family-shop-maybe');
-    expect(product!.textContent).toMatch(
-      /^Možná: Jablka červená testNaposledy\s.*Je to ono\?AnoNe$/,
-    );
-    expect(offer!.textContent!.replace(/\u00a0/g, ' ')).toBe(
-      'Možná akce: Jablka testKaufland 24,90 Kč',
-    );
-    expect(within(offer!).queryByRole('button')).toBeNull();
-    expect(screen.getAllByTestId('family-shop-confirm')).toHaveLength(1);
-    fireEvent.click(screen.getByTestId('family-shop-confirm'));
-    expect(onMatch).toHaveBeenCalledWith({
-      action: 'confirm',
-      text: 'Jablka červená',
-      product_id: 3,
-    });
+  it('more offers: the others below, smaller and without actions', () => {
+    const item = priced('sure', 'sure');
+    item.offers.push({ ...item.offers[0]!, shop: 'billa', price_h: 2990 });
+    sheet(item);
+    const [other] = screen.getAllByTestId('family-shop-detail-other');
+    expect(other!.dataset.size).toBe('sm');
+    expect(other!.textContent).toMatch(/^Akce29,90\sKčJablka test 1 kgBilla$/);
+    expect(within(other!).queryByRole('button')).toBeNull();
   });
 });
 
@@ -323,7 +397,7 @@ function overviewWith(shops: Array<[string, number, number]>): ShoppingOverview 
   };
 }
 
-describe('ShopTotals header', () => {
+describe('ShopTotals row', () => {
   it('says „Nejlevněji“ only when the first shop prices every item', () => {
     render(
       <ShopTotals
@@ -350,23 +424,43 @@ describe('ShopTotals header', () => {
       />,
     );
     const best = screen.getByTestId('family-shop-totals-best').textContent!.replace(/\u00a0/g, ' ');
-    expect(best).toBe('Lidl 250,20 Kč · 4 z 5 položek');
+    expect(best).toBe('Lidl 250,20 Kč · oceněno 4 z 5');
   });
 });
 
 describe('ShoppingSuggestions', () => {
-  it('one „Návrhy“ heading for screen readers, no pill on each row', () => {
+  const s = (product_id: number, name: string) => ({
+    product_id,
+    name,
+    every_days: 3,
+    last_days_ago: 7,
+    times: 4,
+  });
+
+  it('44 px chips with „+“ under one „Návrhy“ heading; the frequency is in the label', () => {
+    const onAdd = vi.fn();
     render(
-      <ShoppingSuggestions
-        suggestions={[
-          { product_id: 1, name: 'Máslo test', every_days: 3, last_days_ago: 7, times: 4 },
-        ]}
-        busy={false}
-        onAdd={vi.fn()}
-      />,
+      <ShoppingSuggestions suggestions={[s(1, 'Máslo test 250 g')]} busy={false} onAdd={onAdd} />,
     );
     expect(screen.getByRole('heading', { name: 'Návrhy' })).toBeTruthy();
-    expect(screen.getByRole('list', { name: 'Návrhy' })).toBeTruthy();
-    expect(screen.queryByText('Návrh')).toBeNull();
+    const list = screen.getByRole('list', { name: 'Návrhy' });
+    const chip = within(list).getByRole('button');
+    expect(chip.className).toBe('fam-sp-chip');
+    expect(chip.textContent).toBe('Máslo test 250 g');
+    expect(chip.getAttribute('aria-label')!.replace(/\u00a0/g, ' ')).toBe(
+      'Přidat na seznam: Máslo test 250 g, každé 3 dny · naposledy před 7 dny',
+    );
+    fireEvent.click(chip);
+    expect(onAdd).toHaveBeenCalledWith('Máslo test 250 g');
+  });
+
+  it('hides what is already on the list or among the shown bought items', () => {
+    const all = [
+      s(1, 'Máslo test 250 g'),
+      s(2, 'Vejce test M 10 ks'),
+      s(3, 'Těstoviny penne test 500 g'),
+    ];
+    expect(visibleSuggestions(all, ['máslo', 'Vejce 10'])).toEqual([all[2]]);
+    expect(visibleSuggestions(all, ['Mléko 2×', 'Chléb'])).toEqual(all);
   });
 });

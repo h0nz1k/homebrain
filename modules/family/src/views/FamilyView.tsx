@@ -61,12 +61,15 @@ import type {
 } from '../types.js';
 import { familyStyles } from './familyStyles.js';
 import {
-  ItemPrice,
-  ShopTotals,
+  PricedRow,
   ShoppingHistorySheet,
+  ShoppingItemSheet,
+  ShoppingLinks,
   ShoppingSuggestions,
+  hasPriceData,
   shoppingStyles,
   useShoppingOverview,
+  visibleSuggestions,
 } from './ShoppingPrices.js';
 import { FreeTasks, PersonsRow, PersonView, personColor } from './PersonView.js';
 import { PersonsSettings } from './PersonsSettings.js';
@@ -1239,6 +1242,7 @@ function ShoppingCard({
   const [text, setText] = useState('');
   const [expanded, setExpanded] = useState(false);
   const [history, setHistory] = useState(false);
+  const [detail, setDetail] = useState<string | null>(null);
   const [matching, setMatching] = useState<string | null>(null);
   const notify = useToast();
   const openKey = (snap.shopping?.items ?? [])
@@ -1277,39 +1281,43 @@ function ShoppingCard({
     await onAdd(value);
     setText('');
   };
-  const row = (i: (typeof open)[number]) => (
-    <li
-      key={i.uid}
-      className="fam-item"
-      data-done={i.done || undefined}
-      data-testid="family-shop-item"
-    >
-      <button
-        type="button"
-        className="fam-box"
-        data-testid="family-shop-toggle"
-        disabled={busy === i.uid}
-        aria-label={i.done ? `Vrátit: ${i.summary}` : `Koupeno: ${i.summary}`}
-        onClick={() => onToggle(i.uid, !i.done)}
+  const row = (i: (typeof open)[number]) => {
+    const info = i.done ? undefined : priced.get(i.uid);
+    const withPrice = hasPriceData(info);
+    return (
+      <li
+        key={i.uid}
+        className="fam-item"
+        data-done={i.done || undefined}
+        data-priced={withPrice || undefined}
+        data-testid="family-shop-item"
       >
-        <Check />
-      </button>
-      {priced.get(i.uid) && !i.done ? (
-        <div className="fam-shop-body">
+        <button
+          type="button"
+          className="fam-box"
+          data-testid="family-shop-toggle"
+          disabled={busy === i.uid}
+          aria-label={i.done ? `Vrátit: ${i.summary}` : `Koupeno: ${i.summary}`}
+          onClick={() => onToggle(i.uid, !i.done)}
+        >
+          <Check />
+        </button>
+        {withPrice ? (
+          <PricedRow item={info} onOpen={() => setDetail(i.uid)} />
+        ) : (
           <span className="fam-shop-name">{i.summary}</span>
-          <ItemPrice
-            item={priced.get(i.uid)!}
-            busy={matching === i.uid}
-            onMatch={(input) => match(i.uid, input)}
-          />
-        </div>
-      ) : (
-        <span className="fam-shop-name">{i.summary}</span>
-      )}
-    </li>
-  );
+        )}
+      </li>
+    );
+  };
+  const shownDone = kiosk ? [] : done.slice(0, 6);
+  const detailItem = detail ? priced.get(detail) : undefined;
   return (
-    <Card className="fam-card" data-testid="family-shopping">
+    <Card
+      className="fam-card"
+      data-prices={overview ? '' : undefined}
+      data-testid="family-shopping"
+    >
       <div className="fam-card-h">
         <h2>Nákup</h2>
         <span className="fam-meta">
@@ -1332,20 +1340,33 @@ function ShoppingCard({
       {open.length === 0 ? (
         <p className="fam-empty">Nic k nákupu</p>
       ) : (
-        <ul className="fam-items">{visibleOpen.map(row)}</ul>
+        <>
+          {visibleOpen.some((i) => priced.get(i.uid)?.last_paid) && (
+            <div className="fam-sp-colh" aria-hidden="true" data-testid="family-shop-colh">
+              <span>Položka a akce</span>
+              <span>Naposledy</span>
+            </div>
+          )}
+          <ul className="fam-items">{visibleOpen.map(row)}</ul>
+        </>
       )}
       {overview && (
         <ShoppingSuggestions
-          suggestions={overview.suggestions}
+          suggestions={visibleSuggestions(
+            overview.suggestions,
+            [...open, ...shownDone].map((i) => i.summary),
+          )}
           busy={busy === 'add'}
           onAdd={(name) => void onAdd(name)}
         />
       )}
-      {overview && open.length > 0 && <ShopTotals overview={overview} count={open.length} />}
-      {!kiosk && done.length > 0 && (
+      {overview && (
+        <ShoppingLinks overview={overview} count={open.length} onHistory={() => setHistory(true)} />
+      )}
+      {shownDone.length > 0 && (
         <>
           <p className="fam-done-h">Koupeno · {done.length}</p>
-          <ul className="fam-items">{done.slice(0, 6).map(row)}</ul>
+          <ul className="fam-items">{shownDone.map(row)}</ul>
         </>
       )}
       {hiddenCount > 0 && (
@@ -1366,23 +1387,19 @@ function ShoppingCard({
           </div>
         </>
       )}
-      {overview && overview.counts.receipts > 0 && (
-        <div className="fam-shop-links">
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => setHistory(true)}
-            data-testid="family-shop-history-open"
-          >
-            Historie nákupů
-          </Button>
-        </div>
-      )}
       {history && (
         <ShoppingHistorySheet
           api={api}
           shops={overview?.totals.shops.map((t) => t.shop) ?? []}
           onClose={() => setHistory(false)}
+        />
+      )}
+      {detailItem && (
+        <ShoppingItemSheet
+          item={detailItem}
+          busy={matching === detailItem.uid}
+          onMatch={(input) => match(detailItem.uid, input)}
+          onClose={() => setDetail(null)}
         />
       )}
     </Card>

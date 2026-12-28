@@ -6,7 +6,6 @@ import {
   dayHeading,
   dayLabel,
   groupByDay,
-  offerValidity,
   shopName,
   suggestionHint,
   unitPriceLabel,
@@ -67,9 +66,6 @@ describe('shopping format', () => {
     expect(bestOffer([cheapLater, running, maybe])).toBe(running);
     expect(bestOffer([maybe])).toBe(maybe);
     expect(bestOffer([])).toBeNull();
-    const now = new Date(2026, 2, 10);
-    expect(offerValidity(running, now)).toBe(`do 7.${NB}3.`);
-    expect(offerValidity(cheapLater, now)).toBe(`od 12.${NB}3.`);
   });
 
   it('groups receipts by day in backend order', () => {
