@@ -1651,7 +1651,7 @@ async def test_scheduled_mop_cancelled_by_pause_is_notified(hass: HomeAssistant,
     )
     await hass.async_block_till_done()
     assert len(notes) == 1
-    assert "pozastaven" in notes[0]
+    assert notes[0].endswith("vytírání se nespustilo – po pozastavení už robot nevytře.")
 
 
 def test_every_reason_is_silent_or_worded():

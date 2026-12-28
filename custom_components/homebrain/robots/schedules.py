@@ -105,7 +105,7 @@ MOP_CANCEL_TEXT: Final = {
     "restart": "Home Assistant se restartoval při spouštění vytírání",
     "mop_start_failed": "vytírání se nepodařilo spustit",
     "stopped_elsewhere": "úklid zastavil někdo mimo HomeBrain",
-    "paused": "úklid byl pozastaven",
+    "paused": "po pozastavení už robot nevytře",
 }
 
 

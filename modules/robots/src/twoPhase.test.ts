@@ -52,7 +52,9 @@ describe('two-phase „Vysát, potom vytřít“ (#277)', () => {
     expect(twoPhaseCancelText('stopped_elsewhere')).toBe(
       'Vytírání zrušeno – úklid zastavil někdo mimo HomeBrain.',
     );
-    expect(twoPhaseCancelText('paused')).toBe('Vytírání zrušeno – úklid byl pozastaven.');
+    expect(twoPhaseCancelText('paused')).toBe(
+      'Vytírání zrušeno – po pozastavení už robot nevytře.',
+    );
     expect(twoPhaseCancelText('quiet_hours')).toBe(
       'Vytírání zrušeno – spadlo by do nočního klidu.',
     );
