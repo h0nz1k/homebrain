@@ -463,4 +463,10 @@ describe('ShoppingSuggestions', () => {
     expect(visibleSuggestions(all, ['máslo', 'Vejce 10'])).toEqual([all[2]]);
     expect(visibleSuggestions(all, ['Mléko 2×', 'Chléb'])).toEqual(all);
   });
+
+  it('does not hide a different product that only shares the first letters', () => {
+    const all = [s(1, 'Káva mletá test 250 g'), s(2, 'Máslo test 250 g')];
+    expect(visibleSuggestions(all, ['Mléko', 'Maso'])).toEqual(all);
+    expect(visibleSuggestions([s(3, 'Jablka červená test')], ['jablko'])).toEqual([]);
+  });
 });

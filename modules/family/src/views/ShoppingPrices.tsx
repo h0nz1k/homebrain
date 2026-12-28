@@ -1,8 +1,9 @@
 /**
  * Nákupy (#288) inside the Family shopping card: a two-line row per priced open item (last
  * price, best offer) that opens a detail sheet where the automatic match is confirmed or
- * rejected, repeat-purchase chips, shop totals and the paged receipt history sheet. Shown only when `canSeeShopping` allows it; the
- * card works unchanged without it. It never edits receipts – import and delete stay admin WS.
+ * rejected, repeat-purchase chips, shop totals and the paged receipt history sheet. Shown only
+ * when `canSeeShopping` allows it; the card works unchanged without it. It never edits
+ * receipts – import and delete stay admin WS.
  */
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useBackClosable } from '@homebrain/ha-client';
@@ -390,7 +391,8 @@ const words = (text: string) =>
   fold(text)
     .split(/[^a-z]+/)
     .filter((w) => w.length >= 3);
-const stem = (w: string) => w.slice(0, Math.max(3, w.length - 2));
+// At least 4 letters: with 3, „mléko“ would hide „mletá káva“ and „maso“ would hide „máslo“.
+const stem = (w: string) => w.slice(0, Math.max(4, w.length - 2));
 
 /**
  * Hides suggestions already on the card (open or among the shown bought items): a list text
