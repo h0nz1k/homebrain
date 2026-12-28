@@ -839,7 +839,9 @@ async def async_start_cleaning(
     Shared by the ``robots/start`` WS command and the schedules (one code path, so a
     scheduled run behaves exactly like a manual start). Raises :class:`PresetError`.
     ``vac_then_mop`` on a two-phase robot starts phase 1 and leaves the mop phase pending
-    (result ``two_phase: True``); ``source`` / ``schedule`` are kept with it.
+    (result ``two_phase: True``); ``source`` / ``schedule`` are kept with it. A waiting mop
+    phase of this robot is held during validation and cancelled only when the start is valid
+    (or refused as too soon after the previous phase-1 start).
     """
     vacuum = bindings.get(f"robot{slot}_vacuum")
     if not vacuum:

@@ -21,12 +21,22 @@ Phase 2 starts only when phase 1 is provably complete: the robot's newest clean 
 docked/idle with a clear run flag and no robot or dock error, and the battery is at least the
 scheduler's ``MIN_BATTERY`` (low battery = wait). A dock visit in
 the middle of the run (mop wash, emptying, recharge) is not an end: the record stays open.
-A record that cannot prove completion means no mopping (``completion_unknown``).
+A finished record that does not report completion means no mopping (``completion_unknown``).
 
-Cancelled without starting anything (reason codes in :data:`REASONS`): stop/return to dock or
-cancel from HomeBrain, a new HomeBrain start on that robot, a run that ended early, a run started
-elsewhere, a robot or dock error, more than :data:`MOP_WINDOW` after phase 1 ended, a scheduled
-run that would mop inside quiet hours. When in doubt, cancel.
+Unknown means wait, never start: after an HA restart or integration reload the robot, map or
+capability (:meth:`TwoPhaseRunner._matches_robot`: yes / no / unknown), the run flag, errors,
+readiness, quiet hours or the record may be unknown for a while. Only a provably different
+robot, map or capability cancels; the limits (:data:`PHASE1_LIMIT`, :data:`COMPLETION_WAIT`,
+:data:`MOP_WINDOW`) still end any wait. A wait found right before the phase 2 start returns the
+phase to waiting as long as the start was not dispatched. While a new HomeBrain start is being
+validated the mop phase is held (:meth:`TwoPhaseRunner.hold`: no start, cancels still work) and
+cancelled (``new_start``) only once that start is valid.
+
+Cancelled without starting anything (reason codes in :data:`REASONS`): dock or cancel from
+HomeBrain (``stop``/``user``, silent), a stop or dock from elsewhere (``stopped_elsewhere``), a
+pause from anywhere (``paused``), a valid new HomeBrain start on that robot, a run that ended
+early, a run started elsewhere, a robot or dock error, more than :data:`MOP_WINDOW` after phase
+1 ended, a scheduled run that would mop inside quiet hours.
 
 Exactly once: ``phase`` becomes ``mop_starting`` and is saved BEFORE the phase 2 start. A pending
 phase still in that state when HA starts again is dropped (``restart``): a crash may lose the mop
