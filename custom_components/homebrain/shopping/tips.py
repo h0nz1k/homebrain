@@ -27,6 +27,8 @@ VIEWS: Final = ("for_you", "usual", "gluten_free", "lactose_free", "all")
 SORTS: Final = ("ending", "price", "name")
 USUAL_WINDOW_DAYS: Final = 180
 USUAL_MIN_DAYS: Final = 3
+# „Co kupujete“ takes offers valid today or starting within this many days (#291).
+USUAL_AHEAD_DAYS: Final = 7
 PAGE_SIZE: Final = 20
 PAGE_SIZE_MAX: Final = 100
 
@@ -74,8 +76,12 @@ def _usual(
     offers: list[dict[str, Any]],
     products: Mapping[int, Mapping[str, Any]],
     decisions: Mapping[str, Mapping[str, str]],
+    today: date,
 ) -> None:
     """Attach ``usual`` (paid median, saving) to offers that are cheaper than usual.
+
+    Only offers valid today or starting within ``USUAL_AHEAD_DAYS`` qualify; a later
+    offer stays in the other views without ``usual``.
 
     ``products``: ``{pid: {"names": [...], "days": n, "unit_prices": [(per, value_h), ...]}}``
     for products bought in the window. An offer matched by several products keeps the
@@ -90,6 +96,7 @@ def _usual(
         by_target[offer_target(offer["shop"], offer["_name_fold"])].add(i)
         for key in index_keys(names[0]) | index_keys(names[1]):
             index[key].add(i)
+    horizon = (today + timedelta(days=USUAL_AHEAD_DAYS)).isoformat()
     for pid, product in products.items():
         if product["days"] < USUAL_MIN_DAYS:
             continue
@@ -109,6 +116,8 @@ def _usual(
                     candidates |= by_target[target]
         for i in candidates:
             offer = offers[i]
+            if offer["valid_from"] is not None and offer["valid_from"] > horizon:
+                continue
             target = offer_target(offer["shop"], offer["_name_fold"])
             verdicts = {decisions.get(subject, {}).get(target) for subject in subjects}
             if REJECTED in verdicts:
@@ -234,7 +243,7 @@ def compute(
     every chip says what tapping it would show.
     """
     offers = [o for row in data["offers"] if (o := _offer(row, today)) is not None]
-    _usual(offers, data["products"], data["decisions"])
+    _usual(offers, data["products"], data["decisions"], today)
     open_items = items or []
     texts = list_texts(open_items)
     for offer in offers:

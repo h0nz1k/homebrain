@@ -387,6 +387,20 @@ def test_usual_compares_per_unit_across_package_sizes(store):
     assert usual["price_h"] == 4000 and usual["saving_h"] == 500
 
 
+@pytest.mark.parametrize(("ahead", "shown"), [(0, True), (7, True), (8, False)])
+def test_usual_takes_offers_starting_within_seven_days(store, ahead, shown):
+    _bought(store, "Polotučné mléko 1 l", (24.9, 22.9, 26.9))
+    start = TODAY + timedelta(days=ahead)
+    offer = _offer("Polotučné mléko", detail="1 l", price=17.9, start=start)
+    offer["valid_to"] = (start + timedelta(days=6)).isoformat()
+    _import(store, offers=_offers([offer]))
+    result = store.offers(None, TODAY, view="usual")
+    assert result["total"] == (1 if shown else 0)
+    everything = store.offers(None, TODAY, view="all")
+    assert everything["total"] == 1  # a later offer stays in the other views
+    assert (everything["rows"][0]["usual"] is not None) is shown
+
+
 def test_usual_excludes_fewer_than_three_days(store):
     _bought(store, "Polotučné mléko 1 l", (24.9, 24.9))
     _import(store, offers=_offers([_offer("Polotučné mléko", detail="1 l", price=17.9)]))

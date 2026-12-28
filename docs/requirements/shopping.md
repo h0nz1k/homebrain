@@ -183,7 +183,7 @@ Stránka je jen pro dospělé (owner, adult). Dítě, kiosk a host nevidí žád
 
 Nabídka smí nést `diet` (seznam z `gluten_free`, `lactose_free`) a `price_without_card` (Kč, > 0). Obě pole jsou volitelná, staré payloady zůstávají platné. Schéma DB v2 přidává `offers.diet` a `offers.price_without_card_h`; migrace štítky stávajících nabídek doplní ze znění, downgrade sloupce odebere.
 
-Štítek = sjednocení importovaného `diet` a výslovného znění v názvu + `detail`: „bez lepku“, „bezlepkový“, „gluten free“, „bez laktózy“, „bezlaktózový“, „lactose free“ a spojení („bez lepku a laktózy“, „bez laktózy a lepku“). Nikdy: „se sníženým obsahem laktózy“, „bez cukru“, krmivo pro zvířata (ani s importovaným štítkem). Složení se nikdy neodvozuje. Řada „K-Free“ bez výslovného znění dostane jen textový štítek „řada K-Free, ověř na obalu“ (`diet_note: "k_free"`), žádný symbol. Chybějící symbol znamená jen „neoznačeno“.
+Štítek = sjednocení importovaného `diet` a výslovného znění v názvu + `detail`: „bez lepku“, „bezlepkový“, „gluten free“, „bez laktózy“, „bezlaktózový“, „lactose free“ a spojení („bez lepku a laktózy“, „bez laktózy a lepku“). Nikdy: „se sníženým obsahem laktózy“, „bez cukru“, krmivo pro zvířata (ani s importovaným štítkem). Složení se nikdy neodvozuje. Řada „K-Free“ bez výslovného znění dostane jen textový štítek „řada K-Free, ověř na obalu“ (`diet_note: "k_free"`), žádný symbol. Smíšená nabídka („klasické i bezlepkové“, „běžný nebo bezlepkový“, „i bez laktózy“, „s laktózou i bez laktózy“, „v nabídce také bez lepku“) nedostane symbol ani s importovaným `diet`, jen textový štítek „jen některé druhy, ověř na obalu“ (`diet_note: "mixed"`); „bez lepku a/i laktózy“ zůstává označené. Chybějící symbol znamená jen „neoznačeno“.
 
 ### `offers` `{text?, shops?: [..], view?: "for_you", sort?: "ending", page?: 0, page_size?: 20 (max 100)}`
 
@@ -215,11 +215,11 @@ Nabídka smí nést `diet` (seznam z `gluten_free`, `lactose_free`) a `price_wit
 - `leaflets`: po zdroji kdy se načetl, poslední platnost, počet platných a budoucích nabídek, `stale` = žádná platná nabídka. Důvod chybějícího letáku HomeBrain nezná a neuvádí.
 - `on_list`: otevřená položka seznamu nese stejný text nebo jistou shodu (`maybe` ne). `list.items[].diet` je ze znění textu položky.
 
-**„Co kupujete“ (`usual`)**: produkt koupený aspoň 3 různé dny za posledních 180 dní, nabídka s JISTOU shodou (automatické `sure` nebo potvrzené rozhodnutí; nikdy `maybe`, nikdy odmítnutá) a jednotková cena nabídky nižší než medián zaplacené jednotkové ceny. Neznámá nebo nesrovnatelná velikost (kg × ks) = nezobrazí se. `usual.price_h` = medián × balení nabídky, `saving_h` = rozdíl.
+**„Co kupujete“ (`usual`)**: jen nabídky platné dnes nebo začínající do 7 dnů (8. den a dál ne), produkt koupený aspoň 3 různé dny za posledních 180 dní, nabídka s JISTOU shodou (automatické `sure` nebo potvrzené rozhodnutí; nikdy `maybe`, nikdy odmítnutá) a jednotková cena nabídky nižší než medián zaplacené jednotkové ceny. Neznámá nebo nesrovnatelná velikost (kg × ks) = nezobrazí se. `usual.price_h` = medián × balení nabídky, `saving_h` = rozdíl.
 
-### `list/add` `{summary}` a `list/undo` `{uid}`
+### `list/add` `{summary, diet?}` a `list/undo` `{uid}`
 
-`list/add` přidá jednu položku do NASTAVENÉHO seznamu (`todo.add_item`) a uid zjistí rozdílem `todo.get_items` před a po: `{"uid", "summary", "diet"}` (`uid: null`, když ho nejde určit – pak bez „Vrátit“). `list/undo` odebere (`todo.remove_item`) jen uid, které TENTÝŽ uživatel přidal přes `list/add` v posledních 10 minutách; cizí, prošlé nebo neznámé uid = `not_found`. Jiné služby ani entity se nevolají. Chybějící seznam = `not_configured`, selhání služby = `service_failed`; akce fungují dál a UI hlásí nedostupný seznam.
+`diet` jsou štítky nabídky: co název neříká, přibude do textu („Těstoviny (bez lepku)“), takže symbol zůstane i v seznamu a „už na seznamu“ porovnává text bez té přípony. `list/add` přidá jednu položku do NASTAVENÉHO seznamu (`todo.add_item`) a uid zjistí rozdílem `todo.get_items` před a po: `{"uid", "summary", "diet"}` (`uid: null`, když ho nejde určit – pak bez „Vrátit“). `list/undo` odebere (`todo.remove_item`) jen uid, které TENTÝŽ uživatel přidal přes `list/add` v posledních 10 minutách; cizí, prošlé nebo neznámé uid = `not_found`. Jiné služby ani entity se nevolají. Chybějící seznam = `not_configured`, selhání služby = `service_failed`; akce fungují dál a UI hlásí nedostupný seznam.
 
 ### Akceptace
 
@@ -228,7 +228,7 @@ Nabídka smí nést `diet` (seznam z `gluten_free`, `lactose_free`) a `price_wit
 | SHP-020 | Dietní štítky jen ze znění a importu | Všechna znění výše včetně negativních (`test_shopping_tips.py`). |
 | SHP-021 | Schéma v2 | Migrace s backfillem, downgrade, chyba backfillu = rollback kroku. |
 | SHP-022 | Výpis akcí | Stránkování, text bez diakritiky, obchody, pohledy, řazení, počty, žádné prošlé, `starts_later`. |
-| SHP-023 | Co kupujete | Nejistá shoda, neznámá velikost, < 3 dny a dražší nabídka vyloučené; potvrzení zahrne, odmítnutí vyloučí. |
+| SHP-023 | Co kupujete | Začátek za 7 dní ano, za 8 dní ne; nejistá shoda, neznámá velikost, < 3 dny a dražší nabídka vyloučené; potvrzení zahrne, odmítnutí vyloučí. |
 | SHP-024 | Přidání a vrácení | uid vrácené, vrácení jen vlastní položky do 10 minut, selhání služby, chybějící seznam. |
 | SHP-025 | UI stránky | Pohledy, hledání, přidání/vrácení, „už na seznamu“, symboly s názvy, stavy načítání / chyby / bez výsledku / bez seznamu / bez účtenek / starý leták (`ShoppingView.test.tsx`, `shopping.spec.ts`). |
 | SHP-026 | Symboly v kartě Nákup | Akce v Rodině mají stejné symboly a jejich text v aria-label řádku (`ShoppingPrices.test.tsx`). |
