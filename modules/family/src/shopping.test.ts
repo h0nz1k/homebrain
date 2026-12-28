@@ -87,6 +87,9 @@ describe('shopping format', () => {
     ).toBe(`každých 7${NB}dní · naposledy před 8${NB}dny`);
     expect(
       suggestionHint({ product_id: 1, name: 'X', every_days: 3, last_days_ago: 1, times: 4 }),
-    ).toBe(`každých 3${NB}dny · naposledy včera`);
+    ).toBe(`každé 3${NB}dny · naposledy včera`);
+    expect(
+      suggestionHint({ product_id: 1, name: 'X', every_days: 1, last_days_ago: 2, times: 4 }),
+    ).toBe(`každý den · naposledy před 2${NB}dny`);
   });
 });
