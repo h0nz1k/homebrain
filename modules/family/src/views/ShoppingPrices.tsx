@@ -759,7 +759,7 @@ export const shoppingStyles = `
 .fam-sd-more-h { margin: 6px 0 0; color: var(--hb-t2); font-size: var(--hb-type-caption); font-weight: 600; }
 .fam-sd-more { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 /* Návrhy: wrapping 44 px chips. */
-.fam-suggest-h { margin: 18px 0 8px; color: var(--hb-t2); font-size: var(--hb-type-caption); font-weight: 600; }
+.fam .fam-suggest-h { margin: 20px 0 8px; color: var(--hb-t2); font-size: var(--hb-type-caption); font-weight: 600; }
 .fam-sp-chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
 .fam-sp-chips li { max-width: 100%; }
 .fam-sp-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-height: 44px; padding: 0 14px; border: 0; border-radius: var(--hb-radius-pill); background: color-mix(in srgb, var(--hb-t1) 6%, transparent); color: var(--hb-t1); font: inherit; font-size: var(--hb-font-body); font-weight: 500; cursor: pointer; }
@@ -770,8 +770,10 @@ export const shoppingStyles = `
 .fam-sp-chip:disabled { opacity: .5; cursor: default; }
 /* Porovnání obchodů / Historie nákupů: two equal rows with a hairline between. */
 .fam-sp-nav { margin-top: 20px; border-top: 1px solid var(--hb-edge); }
-.fam-sp-nav > * + * { border-top: 1px solid var(--hb-edge); }
 .fam-sp-nav-row { display: grid; grid-template-columns: minmax(0, 1fr) 16px; column-gap: 8px; row-gap: 1px; align-items: center; width: 100%; min-height: 56px; padding: 8px 0; border: 0; border-radius: 8px; background: none; color: var(--hb-t1); font: inherit; text-align: left; cursor: pointer; }
+.fam-sp-nav .fam-totals + .fam-sp-nav-row { border-top: 1px solid var(--hb-edge); border-radius: 0; }
+/* Koupeno after the shop rows: hairline + 16 px, as between the rows above (\`.fam p\` resets it). */
+.fam-card[data-prices] .fam-done-h { margin-top: 0; padding: 16px 0 4px; }
 .fam-sp-nav-row:focus-visible { outline: 2px solid var(--hb-ac); outline-offset: 2px; }
 .fam-sp-nav-t { grid-column: 1; font-size: var(--hb-type-body); font-weight: 600; }
 .fam-sp-nav-sub { grid-column: 1; grid-row: 2; color: var(--hb-t2); font-size: var(--hb-type-caption); }
