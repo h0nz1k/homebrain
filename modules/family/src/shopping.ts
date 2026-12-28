@@ -38,6 +38,8 @@ export interface ShoppingOffer {
   max_qty: number | null;
   match: MatchLevel;
   url: string | null;
+  /** Diet labels from the leaflet or explicit wording (#291); absent in older payloads. */
+  diet?: string[];
 }
 export interface OverviewItem {
   uid: string;

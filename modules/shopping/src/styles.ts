@@ -1,0 +1,119 @@
+/**
+ * Layout of the Nákupy page (#291). Shared pieces (Chip, Button, Card, Sheet, SearchField,
+ * DietSymbols) keep their own look from `@homebrain/ui`; this only places them.
+ * Breakpoint: the page container (not the viewport, the HA sidebar takes width) from 900 px
+ * shows the list as a sticky panel, below that as a fixed bottom bar with a sheet.
+ */
+export const shoppingStyles = `
+.sp-page{container:sp-page/inline-size;min-width:0;color:var(--hb-t1);font-size:14px;
+ --sp-hair:color-mix(in srgb,var(--hb-t1) 8%,transparent);
+ --sp-field-edge:color-mix(in srgb,var(--hb-t3) 80%,var(--hb-s1))}
+.sp-page h1,.sp-page h2,.sp-page h3,.sp-page p{margin:0}
+.sp-layout{display:grid;gap:24px;max-width:1240px;margin-inline:auto;min-width:0;
+ padding-bottom:calc(104px + env(safe-area-inset-bottom,0px))}
+.sp-main{display:grid;gap:12px;min-width:0;align-content:start}
+.sp-main h1{font-size:clamp(26px,4vw,34px);font-weight:700;letter-spacing:-.03em;line-height:1.15}
+
+.sp-chips{display:flex;gap:8px;min-width:0;overflow-x:auto;scrollbar-width:none;
+ -webkit-mask-image:linear-gradient(to right,#000 calc(100% - 32px),transparent);
+ mask-image:linear-gradient(to right,#000 calc(100% - 32px),transparent);padding-right:32px}
+.sp-chips::-webkit-scrollbar{display:none}
+.sp-chips .hb-chip[data-toggle]{flex:none;min-height:44px;padding:0 14px;gap:7px}
+.sp-chips .hb-diet-icon{width:22px;height:22px;background:none}
+.sp-chip-count{font-variant-numeric:tabular-nums;font-weight:500;opacity:.78}
+
+.sp-leaflets{font-size:13px;color:var(--hb-t2)}
+.sp-leaflets summary{display:flex;align-items:center;gap:8px;min-height:44px;cursor:pointer;list-style:none;width:fit-content;max-width:100%}
+.sp-leaflets summary::-webkit-details-marker{display:none}
+.sp-leaflets summary>.hb-svg-icon:last-child{transition:transform var(--hb-dur-fast) var(--hb-ease-out)}
+.sp-leaflets[open] summary>.hb-svg-icon:last-child{transform:rotate(90deg)}
+.sp-leaflets summary:focus-visible{outline:2px solid var(--hb-ac);outline-offset:2px;border-radius:6px}
+.sp-leaflets[data-tone=warn] summary{color:color-mix(in oklch,var(--hb-warn) 62%,var(--hb-t1));font-weight:600}
+.sp-leaflets ul{display:grid;gap:6px;margin:0 0 4px;padding:0 0 0 26px;list-style:none}
+.sp-leaflets li{display:flex;flex-wrap:wrap;gap:2px 8px;line-height:1.45}
+.sp-leaflets li strong{color:var(--hb-t1)}
+
+.sp-legend{display:flex;align-items:flex-start;gap:10px;font-size:13px;line-height:1.45;color:var(--hb-t2)}
+.sp-legend-icons{display:inline-flex;gap:4px;flex:none}
+
+.sp-results-head{display:flex;align-items:center;justify-content:space-between;gap:8px 16px;flex-wrap:wrap;margin-top:8px}
+.sp-results-head h2{font-size:20px;letter-spacing:-.02em;display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.sp-total{font-size:14px;font-weight:500;color:var(--hb-t2);letter-spacing:0}
+.sp-sort{display:inline-flex;align-items:center;gap:8px;font-size:13px;color:var(--hb-t2)}
+.sp-sort select{min-height:44px;padding:0 12px;border:1px solid var(--sp-field-edge);border-radius:10px;background:var(--hb-s1);color:var(--hb-t1);font:inherit;font-size:14px}
+.sp-sort select:focus-visible{outline:2px solid var(--hb-ac);outline-offset:1px}
+
+.sp-results{container:hb-diet-host/inline-size;padding:4px 16px 8px;min-width:0}
+.sp-results[aria-busy=true]{opacity:.6;transition:opacity var(--hb-dur-base)}
+.sp-group+.sp-group{border-top:1px solid var(--sp-hair);margin-top:4px}
+.sp-group-title{padding:14px 0 2px;font-size:13px;font-weight:650;color:var(--hb-t2)}
+.sp-rows{margin:0;padding:0;list-style:none}
+.sp-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px 12px;padding:14px 0;align-items:start}
+.sp-row-diet{grid-row:1/span 2}
+.sp-row-main{grid-column:2;grid-row:1/span 2}
+.sp-row-price{grid-column:3;grid-row:1}
+.sp-row-action{grid-column:3;grid-row:2;justify-self:end;align-self:start}
+.sp-row+.sp-row{border-top:1px solid var(--sp-hair)}
+.sp-row-main{display:grid;gap:3px;min-width:0}
+.sp-row-name{font-size:15px;font-weight:650;line-height:1.3;overflow-wrap:anywhere}
+.sp-row-detail{font-size:13px;color:var(--hb-t2);overflow-wrap:anywhere}
+.sp-row-meta{display:flex;flex-wrap:wrap;align-items:center;gap:2px 10px;font-size:13px;color:var(--hb-t2)}
+.sp-row-meta strong{color:var(--hb-t1);font-weight:600}
+.sp-row-later{display:inline-flex;align-items:center;gap:4px;font-weight:600;color:color-mix(in oklch,var(--hb-warn) 62%,var(--hb-t1))}
+.sp-row-later .hb-svg-icon,.sp-row-usual .hb-svg-icon,.sp-row-onlist .hb-svg-icon{display:inline-block;flex:none}
+.sp-row-usual{display:flex;align-items:flex-start;gap:6px;font-size:13px;font-weight:600;line-height:1.35;color:color-mix(in oklch,var(--hb-ok) 70%,var(--hb-t1))}
+.sp-row-usual .hb-svg-icon{margin-top:1px}
+.sp-row-tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:3px}
+.sp-tag{font-size:13px}
+.sp-row-price{display:grid;justify-items:end;gap:2px;text-align:right}
+.sp-row-price strong{font-size:17px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.sp-row-card{font-size:13px;font-weight:600;color:var(--hb-t2);max-width:13em;line-height:1.3}
+.sp-add.hb-btn{color:var(--hb-sel-ink);background:var(--hb-sel)}
+.sp-row-onlist{display:inline-flex;align-items:center;gap:6px;min-height:44px;font-size:13px;font-weight:600;white-space:nowrap;color:color-mix(in oklch,var(--hb-ok) 70%,var(--hb-t1))}
+
+/* Narrow rows (phones): the button gets its own line under the price, the name keeps width. */
+@container hb-diet-host (max-width:519px){
+ .sp-row-main{grid-row:1}
+ .sp-row-action{grid-column:2/-1;grid-row:2}
+ .sp-row-card{max-width:8.5em}
+}
+.sp-empty{display:grid;justify-items:center;gap:8px;padding:32px 16px;text-align:center;color:var(--hb-t2)}
+.sp-empty h2,.sp-empty h3{font-size:17px;color:var(--hb-t1)}
+.sp-more{display:grid;justify-items:center;gap:8px;padding:8px 0;font-size:13px;color:var(--hb-t2)}
+
+.sp-panel{display:none}
+.sp-panel h2{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:17px;margin-bottom:8px}
+.sp-panel-count{font-size:13px;font-weight:500;color:var(--hb-t2)}
+.sp-list-items{display:grid;margin:0;padding:0;list-style:none}
+.sp-list-items li{display:flex;align-items:center;gap:10px;min-height:40px;padding:6px 0;overflow-wrap:anywhere}
+.sp-list-items li+li{border-top:1px solid var(--sp-hair)}
+.sp-list-dot{width:6px;height:6px;margin-inline:9px;border-radius:50%;background:var(--hb-t3);flex:none}
+.sp-list-note{font-size:13px;line-height:1.5;color:var(--hb-t2)}
+.sp-sheet-body{display:grid;gap:8px;outline:none}
+
+.sp-bar{position:fixed;z-index:20;bottom:calc(12px + env(safe-area-inset-bottom,0px));
+ inset-inline:max(12px,calc((100vw - 640px) / 2));display:flex;align-items:center;gap:12px;
+ min-height:60px;padding:8px 14px;border:1px solid var(--hb-b2);border-radius:18px;
+ background:color-mix(in srgb,var(--hb-s1) 92%,transparent);backdrop-filter:blur(16px);
+ -webkit-backdrop-filter:blur(16px);box-shadow:0 8px 28px rgb(0 0 0 / 22%);color:var(--hb-t1);
+ font:inherit;text-align:left;cursor:pointer}
+.sp-bar:focus-visible{outline:2px solid var(--hb-ac);outline-offset:2px}
+.sp-bar-text{display:grid;flex:1;min-width:0}
+.sp-bar-text strong{font-size:15px}
+.sp-bar-text span{font-size:13px;color:var(--hb-t2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sp-bar-count{display:grid;place-items:center;min-width:28px;height:28px;padding:0 6px;border-radius:14px;background:var(--hb-ac-solid);color:#fff;font-weight:700;font-variant-numeric:tabular-nums}
+
+@container sp-page (min-width:600px){
+ .sp-chips{flex-wrap:wrap;overflow:visible;-webkit-mask-image:none;mask-image:none;padding-right:0}
+}
+@container sp-page (min-width:900px){
+ .sp-layout{grid-template-columns:minmax(0,1fr) 300px;align-items:start;padding-bottom:24px}
+ .sp-panel{display:block;position:sticky;top:16px;padding:16px;border:1px solid var(--hb-b1);
+  border-radius:var(--hb-radius-card,16px);background:var(--hb-s1);box-shadow:var(--hb-card-shadow,none);
+  max-height:calc(100vh - 32px);overflow:auto}
+ .sp-bar{display:none}
+}
+@media (prefers-reduced-motion:reduce){
+ .sp-results[aria-busy=true],.sp-leaflets summary>.hb-svg-icon:last-child{transition:none}
+}
+`;

@@ -17,6 +17,7 @@
     "@homebrain/module-coffee": "workspace:*",
     "@homebrain/module-energy": "workspace:*",
     "@homebrain/module-family": "workspace:*",
+    "@homebrain/module-shopping": "workspace:*",
     "@homebrain/module-health": "workspace:*",
     "@homebrain/module-network": "workspace:*",
     "@homebrain/module-heating": "workspace:*",

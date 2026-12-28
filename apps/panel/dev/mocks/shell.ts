@@ -55,12 +55,13 @@ const DEV_VISIBLE: Record<string, string[]> = {
     'heating',
     'network',
     'recipes',
+    'shopping',
     'today',
     'waste',
     'weather',
   ],
-  child: ['family', 'heating', 'recipes', 'today', 'waste', 'weather'],
-  kiosk: ['kitchen', 'energy', 'family', 'recipes', 'today', 'waste', 'weather'],
+  child: ['family', 'heating', 'recipes', 'shopping', 'today', 'waste', 'weather'],
+  kiosk: ['kitchen', 'energy', 'family', 'recipes', 'shopping', 'today', 'waste', 'weather'],
   guest: ['about'],
 };
 const DEV_CUSTOM: Record<

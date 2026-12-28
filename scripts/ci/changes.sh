@@ -35,6 +35,10 @@ add_module() {
   case "$m" in
     waste) add_glob tests/e2e/toast.spec.ts ;;
   esac
+  case "$m" in
+    # The Nákupy page reuses the Rodina shopping formatting (czk, shopName, dayLabel).
+    family) add_glob tests/e2e/shopping*.spec.ts ;;
+  esac
   # Unknown module without any own spec still gets the shell smoke test (added above).
   return 0
 }

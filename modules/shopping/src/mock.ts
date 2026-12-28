@@ -1,0 +1,479 @@
+/**
+ * Synthetic Nákupy API for the dev host, unit tests and e2e (`?shopping=<scenario>`).
+ *
+ * Invented products and brands only; chain ids as shops. It mirrors the backend contract of
+ * `homebrain/shopping/offers` (views, counts, paging, sort) closely enough for the UI, but it
+ * is not the source of truth – labels and „Co kupujete“ are fixed here, not computed.
+ *
+ * Scenarios: `full` (default), `start` (no receipts, empty list), `nolist` (list unavailable),
+ * `listfail` (adding fails), `error` (first load fails, retry works), `loading` (never
+ * answers), `stale` (every leaflet without valid offers), `noaccess` (offers for adults only).
+ */
+import type {
+  DietValue,
+  Leaflet,
+  ListItem,
+  OfferRow,
+  OffersPage,
+  OffersQuery,
+  ShoppingApi,
+  Usual,
+  View,
+} from './api.js';
+import { fold } from './format.js';
+
+const GF: DietValue = 'gluten_free';
+const LF: DietValue = 'lactose_free';
+
+function isoDay(base: Date, days: number): string {
+  const d = new Date(base.getFullYear(), base.getMonth(), base.getDate() + days);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+type Seed = {
+  name: string;
+  detail?: string;
+  shop: string;
+  price: number;
+  ends?: number | null;
+  starts?: number;
+  diet?: DietValue[];
+  note?: 'k_free';
+  card?: number | true;
+  unit?: [number, string];
+  usual?: [number, number, number];
+};
+
+/** Curated rows: „Co kupujete“, both diet groups, card prices, upcoming and K-Free. */
+const SEEDS: Seed[] = [
+  {
+    name: 'Polotučné mléko 1,5 %',
+    detail: 'Modrý vrch · 1 l',
+    shop: 'albert',
+    price: 17.9,
+    ends: 6,
+    unit: [17.9, 'l'],
+    usual: [24.9, 7, 9],
+  },
+  {
+    name: 'Toustový chléb celozrnný',
+    detail: 'Pekárna Ráno · 500 g',
+    shop: 'kaufland',
+    price: 29.9,
+    ends: 2,
+    card: 34.9,
+    unit: [59.8, 'kg'],
+    usual: [39.9, 10, 7],
+  },
+  {
+    name: 'Vejce M',
+    detail: 'Farma Lipová · 10 ks',
+    shop: 'penny',
+    price: 39.9,
+    ends: 1,
+    unit: [3.99, 'ks'],
+    usual: [52.9, 13, 5],
+  },
+  {
+    name: 'Banány',
+    detail: '1 kg',
+    shop: 'albert',
+    price: 24.9,
+    ends: 6,
+    unit: [24.9, 'kg'],
+    usual: [32.9, 8, 11],
+  },
+  {
+    name: 'Mletá káva',
+    detail: 'Zrnko · 250 g',
+    shop: 'kaufland',
+    price: 89.9,
+    ends: null,
+    unit: [359.6, 'kg'],
+    usual: [119, 29.1, 4],
+  },
+  {
+    name: 'Bílý jogurt',
+    detail: 'Bělka · 4 × 150 g',
+    shop: 'kaufland',
+    price: 32.9,
+    starts: 3,
+    ends: 9,
+    unit: [54.83, 'kg'],
+    usual: [41.9, 9, 6],
+  },
+  {
+    name: 'Těstoviny penne bez lepku',
+    detail: 'Glutenka · 400 g',
+    shop: 'kaufland',
+    price: 44.9,
+    ends: 2,
+    diet: [GF],
+    unit: [112.25, 'kg'],
+  },
+  {
+    name: 'Mléko bez laktózy 1,5 %',
+    detail: 'Modrý vrch · 1 l',
+    shop: 'kaufland',
+    price: 21.9,
+    ends: 2,
+    diet: [LF],
+    card: 25.9,
+    unit: [21.9, 'l'],
+  },
+  {
+    name: 'Čokoládový dezert bez laktózy a lepku',
+    detail: 'Bělka · 4 × 100 g',
+    shop: 'albert',
+    price: 49.9,
+    ends: 6,
+    diet: [GF, LF],
+    unit: [124.75, 'kg'],
+  },
+  {
+    name: 'Eidam 30 % plátky bez laktózy',
+    detail: 'Sýrárna Hora · 100 g',
+    shop: 'penny',
+    price: 26.9,
+    ends: 1,
+    diet: [LF],
+    unit: [269, 'kg'],
+  },
+  {
+    name: 'Kukuřičné chlebíčky',
+    detail: 'Křupka · bezlepkové · 120 g',
+    shop: 'albert',
+    price: 27.9,
+    ends: 6,
+    diet: [GF],
+    unit: [232.5, 'kg'],
+  },
+  {
+    name: 'Ovesné vločky bez lepku',
+    detail: 'Vrchovina · 500 g',
+    shop: 'penny',
+    price: 54.9,
+    ends: 1,
+    diet: [GF],
+    card: 64.9,
+    unit: [109.8, 'kg'],
+  },
+  {
+    name: 'Rýžové sušenky',
+    detail: 'Křupka · gluten free · 150 g',
+    shop: 'albert',
+    price: 34.9,
+    ends: null,
+    diet: [GF],
+    unit: [232.67, 'kg'],
+  },
+  {
+    name: 'Řecký jogurt bez laktózy',
+    detail: 'Bělka · 140 g',
+    shop: 'albert',
+    price: 19.9,
+    ends: 6,
+    diet: [LF],
+    unit: [142.14, 'kg'],
+  },
+  {
+    name: 'Univerzální mouka bez lepku',
+    detail: 'Glutenka · 1 kg',
+    shop: 'kaufland',
+    price: 69.9,
+    starts: 3,
+    ends: 9,
+    diet: [GF],
+    unit: [69.9, 'kg'],
+  },
+  {
+    name: 'Máslo',
+    detail: 'Polabí · 250 g',
+    shop: 'kaufland',
+    price: 49.9,
+    ends: 2,
+    unit: [199.6, 'kg'],
+  },
+  {
+    name: 'K-Free mléčný nápoj',
+    detail: 'Bělka · 1 l',
+    shop: 'kaufland',
+    price: 24.9,
+    ends: 2,
+    note: 'k_free',
+    unit: [24.9, 'l'],
+  },
+  {
+    name: 'Mléko se sníženým obsahem laktózy',
+    detail: 'Modrý vrch · 1 l',
+    shop: 'penny',
+    price: 23.9,
+    ends: 1,
+    unit: [23.9, 'l'],
+  },
+  {
+    name: 'Sušenky bez cukru',
+    detail: 'Křupka · 200 g',
+    shop: 'penny',
+    price: 39.9,
+    ends: 1,
+    card: true,
+    unit: [199.5, 'kg'],
+  },
+  {
+    name: 'Granule pro psy bez lepku',
+    detail: 'Psík · 2 kg',
+    shop: 'kaufland',
+    price: 129.9,
+    ends: 2,
+    unit: [64.95, 'kg'],
+  },
+];
+
+const FILLER = [
+  'Jablka Gala',
+  'Hrušky',
+  'Rajčata keříková',
+  'Okurka hadovka',
+  'Brambory',
+  'Cibule',
+  'Mrkev',
+  'Paprika červená',
+  'Kuřecí prsa',
+  'Vepřová kotleta',
+  'Párky',
+  'Šunka',
+  'Gouda plátky',
+  'Tvaroh',
+  'Smetana na vaření',
+  'Rohlík',
+  'Chléb Šumava',
+  'Kaiserka',
+  'Rýže dlouhozrnná',
+  'Špagety',
+  'Olej slunečnicový',
+  'Cukr krystal',
+  'Sůl',
+  'Čaj černý',
+  'Minerální voda',
+  'Pomerančový džus',
+  'Pivo světlé',
+  'Prací gel',
+  'Toaletní papír',
+  'Zubní pasta',
+  'Šampon',
+  'Mýdlo',
+  'Houbičky na nádobí',
+  'Pečivo sladké',
+  'Müsli',
+];
+
+function makeOffers(base: Date): OfferRow[] {
+  const shops = ['albert', 'kaufland', 'penny'];
+  const rows: OfferRow[] = SEEDS.map((s, i) => {
+    const usual: Usual | null = s.usual
+      ? {
+          product_id: i + 1,
+          price_h: Math.round(s.usual[0] * 100),
+          unit_price: { value_h: null, per: null, reason: null },
+          saving_h: Math.round(s.usual[1] * 100),
+          days: s.usual[2],
+        }
+      : null;
+    return {
+      id: i + 1,
+      source: s.shop,
+      shop: s.shop,
+      name: s.name,
+      detail: s.detail ?? null,
+      price_h: Math.round(s.price * 100),
+      price_without_card_h: typeof s.card === 'number' ? Math.round(s.card * 100) : null,
+      needs_card: s.card !== undefined,
+      max_qty: null,
+      kind: 'promo',
+      url: null,
+      valid_from: s.starts ? isoDay(base, s.starts) : isoDay(base, -2),
+      valid_to: s.ends === null ? null : isoDay(base, s.ends ?? 5),
+      starts_later: Boolean(s.starts),
+      unit_price: s.unit
+        ? { value_h: Math.round(s.unit[0] * 100), per: s.unit[1], reason: null }
+        : null,
+      diet: s.diet ?? [],
+      diet_note: s.note ?? null,
+      usual,
+      on_list: false,
+      group: null,
+    };
+  });
+  let id = 100;
+  for (let round = 0; round < 4; round++) {
+    FILLER.forEach((name, i) => {
+      const shop = shops[(i + round) % shops.length]!;
+      const price = 990 + ((i * 37 + round * 101) % 9000);
+      rows.push({
+        ...rows[rows.length - 1]!,
+        id: id++,
+        source: shop,
+        shop,
+        name: round ? `${name} ${['', 'Výběr', 'Klasik', 'Domácí'][round]}`.trim() : name,
+        detail: null,
+        price_h: price,
+        price_without_card_h: null,
+        needs_card: false,
+        valid_to: isoDay(base, 1 + ((i + round) % 6)),
+        valid_from: isoDay(base, -1),
+        starts_later: false,
+        unit_price: null,
+        diet: [],
+        diet_note: null,
+        usual: null,
+      });
+    });
+  }
+  return rows;
+}
+
+function inView(row: OfferRow, view: View): boolean {
+  if (view === 'all') return true;
+  if (view === 'usual') return row.usual !== null;
+  if (view === 'for_you') return row.usual !== null || row.diet.length > 0;
+  return row.diet.includes(view);
+}
+
+export interface MockShoppingApi extends ShoppingApi {
+  /** Calls made so far (tests read them). */
+  calls: Array<{ type: string; payload: unknown }>;
+}
+
+/** Synthetic API; `now` fixes the dates (tests), default = today. */
+export function createMockShoppingApi(
+  scenario?: string | null,
+  now: Date = new Date(),
+): MockShoppingApi {
+  const kind = scenario || 'full';
+  const receipts = kind !== 'start';
+  const all = makeOffers(now).filter((row) => receipts || row.usual === null);
+  const offers = kind === 'stale' ? [] : all;
+  let list: ListItem[] =
+    kind === 'start'
+      ? []
+      : [
+          { uid: 'm1', summary: 'Mléko', diet: [] },
+          { uid: 'm2', summary: 'Chléb bez lepku', diet: [GF] },
+          { uid: 'm3', summary: 'Banány', diet: [] },
+          { uid: 'm4', summary: 'Prací gel', diet: [] },
+          { uid: 'm5', summary: 'Dárek pro babičku', diet: [] },
+        ];
+  const listAvailable = kind !== 'nolist';
+  let failedOnce = false;
+  let next = 10;
+  const calls: MockShoppingApi['calls'] = [];
+  const leaflets = (): Leaflet[] => {
+    const per = (shop: string, fetchedDays: number, stale = false): Leaflet => ({
+      source: shop,
+      fetched_at: `${isoDay(now, -fetchedDays)}T05:12:00Z`,
+      valid_to: isoDay(now, stale ? -2 : 6),
+      valid: stale ? 0 : offers.filter((o) => o.shop === shop && !o.starts_later).length,
+      upcoming: stale ? 0 : offers.filter((o) => o.shop === shop && o.starts_later).length,
+      shops: [shop],
+      stale,
+    });
+    const allStale = kind === 'stale';
+    return [
+      per('albert', 0, allStale),
+      per('kaufland', 0, allStale),
+      per('lidl', 9, true),
+      per('penny', 1, allStale),
+    ];
+  };
+  const onList = (row: OfferRow) => list.some((item) => fold(item.summary) === fold(row.name));
+
+  return {
+    calls,
+    async offers(query: OffersQuery): Promise<OffersPage> {
+      calls.push({ type: 'offers', payload: query });
+      if (kind === 'loading') return new Promise(() => undefined);
+      if (kind === 'noaccess') throw { code: 'unauthorized', message: 'Unauthorized' };
+      if (kind === 'error' && !failedOnce) {
+        failedOnce = true;
+        throw { code: 'unknown_error', message: 'boom' };
+      }
+      const words = fold(query.text ?? '')
+        .split(' ')
+        .filter(Boolean);
+      const wanted = new Set(query.shops ?? []);
+      const texted = offers.filter((o) => {
+        const hay = fold(`${o.name} ${o.detail ?? ''}`);
+        return words.every((w) => hay.includes(w));
+      });
+      const shopped = texted.filter((o) => !wanted.size || wanted.has(o.shop));
+      const views = Object.fromEntries(
+        (['for_you', 'usual', 'gluten_free', 'lactose_free', 'all'] as View[]).map((v) => [
+          v,
+          shopped.filter((o) => inView(o, v)).length,
+        ]),
+      ) as Record<View, number>;
+      const shops: Record<string, number> = {};
+      for (const o of offers) shops[o.shop] = 0;
+      for (const o of texted) if (inView(o, query.view)) shops[o.shop]! += 1;
+      const group = (o: OfferRow) => (query.view === 'for_you' && o.usual ? 0 : 1);
+      const key = (o: OfferRow): string | number =>
+        query.sort === 'price'
+          ? o.price_h
+          : query.sort === 'name'
+            ? fold(o.name)
+            : `${o.valid_to ?? '9999-12-31'}${o.starts_later ? 1 : 0}`;
+      const selected = shopped
+        .filter((o) => inView(o, query.view))
+        .sort((a, b) => {
+          const ka = key(a);
+          const kb = key(b);
+          return (
+            group(a) - group(b) ||
+            (typeof ka === 'number' && typeof kb === 'number'
+              ? ka - kb
+              : String(ka).localeCompare(String(kb), 'cs')) ||
+            fold(a.name).localeCompare(fold(b.name), 'cs')
+          );
+        });
+      const size = query.page_size ?? 20;
+      const rows = selected.slice(query.page * size, query.page * size + size).map((o) => ({
+        ...o,
+        on_list: listAvailable && onList(o),
+        group: query.view === 'for_you' ? (o.usual ? ('usual' as const) : ('diet' as const)) : null,
+      }));
+      return {
+        rows,
+        total: selected.length,
+        page: query.page,
+        page_size: size,
+        offers_total: offers.length,
+        counts: { views, shops },
+        leaflets: leaflets(),
+        has_receipts: receipts,
+        list: { available: listAvailable, items: listAvailable ? [...list] : [] },
+      };
+    },
+    async add(summary: string) {
+      calls.push({ type: 'add', payload: summary });
+      if (!listAvailable) throw { code: 'not_configured', message: 'Nákupní seznam není nastaven' };
+      if (kind === 'listfail') throw { code: 'service_failed', message: 'Nedostupný' };
+      const lower = fold(summary);
+      const diet: DietValue[] = [
+        ...(/bez lepku|bezlepkov|gluten free/.test(lower) ? [GF] : []),
+        ...(/bez laktozy|bezlaktozov|lactose free/.test(lower) ? [LF] : []),
+      ];
+      const item = { uid: `m${next++}`, summary, diet };
+      list = [...list, item];
+      return item;
+    },
+    async undo(uid: string) {
+      calls.push({ type: 'undo', payload: uid });
+      if (!list.some((item) => item.uid === uid)) {
+        throw { code: 'not_found', message: 'Položku už nejde vrátit' };
+      }
+      list = list.filter((item) => item.uid !== uid);
+      return { ok: true as const };
+    },
+  };
+}
