@@ -53,10 +53,16 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta
 from typing import Any, Final
 
-from homeassistant.const import EVENT_CALL_SERVICE, EVENT_STATE_CHANGED
+from homeassistant.const import (
+    ATTR_ENTITY_ID,
+    ENTITY_MATCH_ALL,
+    EVENT_CALL_SERVICE,
+    EVENT_STATE_CHANGED,
+)
 from homeassistant.core import Context, Event, HomeAssistant, callback
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.storage import Store
+from homeassistant.helpers.target import TargetSelection, async_extract_referenced_entity_ids
 from homeassistant.util import dt as dt_util
 
 from ..const import DOMAIN
@@ -563,16 +569,37 @@ class TwoPhaseRunner:
             reason = "started_elsewhere"
         else:
             return
-        entities = data.get("entity_id")
-        if isinstance(entities, str):
-            entities = entities.split(",")
+        targets = self._service_targets(data)
         for slot in ROBOT_SLOTS:
             if (
                 (pending := self.pending(slot)) is not None
-                and (not entities or pending["vacuum"] in entities or "all" in entities)
+                and (targets is None or pending["vacuum"] in targets)
                 and event.context.id != pending.get("context_id")
             ):
                 self._record_interruption(slot, pending, reason)
+
+    def _service_targets(self, data: Mapping[str, Any]) -> set[str] | None:
+        """Entities a vacuum service call is aimed at; ``None`` = every robot.
+
+        ``device_id`` / ``area_id`` / floor / label targets are resolved through the registries,
+        so a call aimed at one robot cancels only that robot's mop phase. No target, ``all`` or a
+        target that cannot be resolved (unknown device or area) counts as every robot.
+        """
+        entities = data.get(ATTR_ENTITY_ID)
+        if isinstance(entities, str):
+            entities = entities.split(",")
+        selection = TargetSelection({**data, ATTR_ENTITY_ID: entities})
+        if not selection.has_any_target or ENTITY_MATCH_ALL in selection.entity_ids:
+            return None
+        selected = async_extract_referenced_entity_ids(self.hass, selection)
+        if (
+            selected.missing_devices
+            or selected.missing_areas
+            or selected.missing_floors
+            or selected.missing_labels
+        ):
+            return None
+        return selected.referenced | selected.indirectly_referenced
 
     @callback
     def _on_state_changed(self, event: Event) -> None:

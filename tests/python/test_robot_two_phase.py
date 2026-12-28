@@ -12,6 +12,7 @@ from typing import Any
 import pytest
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
@@ -1659,3 +1660,70 @@ def test_every_reason_is_silent_or_worded():
     assert two_phase_mod.USER_REASONS == schedules.USER_CANCEL_REASONS
     for reason in two_phase_mod.REASONS:
         assert reason in two_phase_mod.USER_REASONS or reason in schedules.MOP_CANCEL_TEXT
+
+
+# --- a service aimed at a device or area cancels only that robot (r7) --------------------
+
+
+def _other_robot(hass: HomeAssistant) -> str:
+    """A second, unbound robot device with its own vacuum; returns the device id."""
+    entry = MockConfigEntry(domain="roborock", data={})
+    entry.add_to_hass(hass)
+    device = dr.async_get(hass).async_get_or_create(
+        config_entry_id=entry.entry_id, identifiers={("roborock", "synthetic-duid-3")}
+    )
+    er.async_get(hass).async_get_or_create(
+        "vacuum",
+        "roborock",
+        "synthetic-vacuum-c",
+        suggested_object_id="robot_c",
+        config_entry=entry,
+        device_id=device.id,
+    )
+    hass.states.async_set("vacuum.robot_c", "cleaning")
+    return device.id
+
+
+@pytest.mark.parametrize(
+    ("target", "cancelled"),
+    [
+        ("own_device", True),
+        ("other_device", False),
+        ("own_area", True),
+        ("other_area", False),
+        ("unknown_device", True),  # cannot be resolved: cancel as before (safe side)
+        ("unknown_area", True),
+    ],
+)
+async def test_device_or_area_target_cancels_only_that_robot(
+    hass: HomeAssistant, setup, hass_ws_client, target, cancelled
+):
+    _install(hass)
+    _states(hass)
+    _mock_services(hass)
+    _robot_services(hass)
+    other = _other_robot(hass)
+    devices = dr.async_get(hass)
+    own = er.async_get(hass).async_get("vacuum.robot_b").device_id
+    areas = ar.async_get(hass)
+    hall, office = areas.async_create("Synthetic hall"), areas.async_create("Synthetic office")
+    devices.async_update_device(own, area_id=hall.id)
+    devices.async_update_device(other, area_id=office.id)
+    assert (await _start(hass, hass_ws_client))["success"]
+    service_target = {
+        "own_device": {"device_id": own},
+        "other_device": {"device_id": other},
+        "own_area": {"area_id": hall.id},
+        "other_area": {"area_id": office.id},
+        "unknown_device": {"device_id": "0" * 32},
+        "unknown_area": {"area_id": "synthetic_missing_area"},
+    }[target]
+    await hass.services.async_call("vacuum", "stop", target=service_target, blocking=True)
+    await hass.async_block_till_done()
+    runner = _runner(hass)
+    if cancelled:
+        assert runner.pending(1) is None
+        assert runner.status(1)["reason"] == "stopped_elsewhere"
+    else:
+        assert runner.pending(1) is not None
+        assert runner.status(1) == {"state": "vacuum"}
