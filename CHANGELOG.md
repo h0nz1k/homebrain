@@ -4,6 +4,14 @@
 
 ## Nevydáno
 
+## 2026.12.0-rc.15 · 2026-12-28
+
+Oprava nového nákupního seznamu: spolehlivé první otevření, přesnější rozlišení výrobků podle procent a datum u nejistých akcí, které ještě nezačaly. Ostatní novinky pro roboty, kávu, víno a topení počkají na další verzi.
+
+### Opravy
+
+- Rodina: Nákupy: spolehlivé první otevření, přesnější rozlišení výrobků podle procent a datum u nejistých akcí, které ještě nezačaly. ([#290](https://github.com/h0nz1k/homebrain/pull/290), [#288](https://github.com/h0nz1k/homebrain/issues/288))
+
 ## 2026.12.0-rc.14 · 2026-12-28
 
 Nákupní seznam v kartě Nákup umí ukázat poslední zaplacenou cenu, akce v obchodech, porovnání obchodů a historii účtenek. Ceny se objeví až po importu dat. Vydání obsahuje jen tuto změnu, ostatní novinky pro roboty, kávu, víno a topení počkají na další verzi.

@@ -2380,6 +2380,22 @@
           "issues": [288]
         }
       ]
+    },
+    {
+      "version": "2026.12.0-rc.15",
+      "tag": "v2026.12.0-rc.15",
+      "date": "2026-12-28",
+      "prerelease": true,
+      "summary": "Oprava nového nákupního seznamu: spolehlivé první otevření, přesnější rozlišení výrobků podle procent a datum u nejistých akcí, které ještě nezačaly. Ostatní novinky pro roboty, kávu, víno a topení počkají na další verzi.",
+      "entries": [
+        {
+          "type": "fixed",
+          "module": "family",
+          "text": "Nákupy: spolehlivé první otevření, přesnější rozlišení výrobků podle procent a datum u nejistých akcí, které ještě nezačaly.",
+          "pr": 290,
+          "issues": [288]
+        }
+      ]
     }
   ],
   "unreleased": { "entries": [] }
