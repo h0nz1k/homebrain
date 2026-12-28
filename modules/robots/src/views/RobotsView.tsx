@@ -817,7 +817,9 @@ function RobotPanel({
         const plan = confirm.plan;
         const sendPlan = async () => {
           if (action === 'home' && (robot.vacThenMop === 'two_phase' || mopPending)) {
-            await cancelTwoPhase(connection, robot.slot, 'stop')
+            // Sent first, never awaited: the backend may hold its lock for seconds and the
+            // robot must go home now. A failed cancel never stops the dock command.
+            void cancelTwoPhase(connection, robot.slot, 'stop')
               .catch(() => undefined)
               .finally(onHistoryChanged);
           }

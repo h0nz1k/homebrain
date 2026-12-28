@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import {
   createEntityStore,
@@ -301,17 +301,11 @@ it.each(['available', 'unavailable'])(
   },
 );
 
-it('návrat do doku chrání i okno bez načteného čekajícího vytírání', async () => {
-  let release: (cancelled: boolean) => void = () => {};
-  const hold = new Promise<boolean>((resolve) => (release = resolve));
-  const { sent, store, demo } = setup(
-    'off',
-    undefined,
-    'default',
-    undefined,
-    undefined,
-    () => hold,
-  );
+it.each([
+  ['nikdy neodpoví', () => new Promise<boolean>(() => {})],
+  ['selže', () => Promise.reject(new Error('timeout'))],
+])('do doku nečeká na zrušení vytírání, které %s; zrušení odejde první', async (_label, cancel) => {
+  const { sent, store, demo } = setup('off', undefined, 'default', undefined, undefined, cancel);
   fireEvent.click(await screen.findByTestId('robots-floor-3'));
   const id = demo.bindings.robot3_vacuum!;
   const status = demo.bindings.robot3_status!;
@@ -324,9 +318,9 @@ it('návrat do doku chrání i okno bez načteného čekajícího vytírání', 
   );
   fireEvent.click(await screen.findByTestId('robots-home'));
   await act(async () => fireEvent.click(screen.getByTestId('robots-confirm-send')));
-  expect(sent).toEqual([{ type: 'homebrain/robots/two_phase/cancel', slot: 3, reason: 'stop' }]);
-  await act(async () => release(false));
-  expect(sent.at(-1)).toMatchObject({ type: 'call_service', service: 'return_to_base' });
+  await waitFor(() => expect(sent).toHaveLength(2));
+  expect(sent[0]).toEqual({ type: 'homebrain/robots/two_phase/cancel', slot: 3, reason: 'stop' });
+  expect(sent[1]).toMatchObject({ type: 'call_service', service: 'return_to_base' });
 });
 
 it('Vysát, potom vytřít dvěma úklidy: automatické zrušení ukáže důvod jednou větou', async () => {
