@@ -69,7 +69,8 @@ export const shoppingStyles = `
 .sp-row-later .hb-svg-icon,.sp-row-usual .hb-svg-icon,.sp-row-onlist .hb-svg-icon{display:inline-block;flex:none}
 .sp-row-usual{display:flex;align-items:flex-start;gap:6px;font-size:13px;font-weight:600;line-height:1.35;color:color-mix(in oklch,var(--hb-ok) 70%,var(--hb-t1))}
 .sp-row-usual .hb-svg-icon{margin-top:1px}
-.sp-row-tags{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:10px}
+/* .sp-page p{margin:0} would win over a single class: the 3 px row gap + 3 px = 6 px. */
+.sp-page .sp-row-tags{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:3px}
 .sp-tag{font-size:13px}
 .sp-row-price{display:grid;justify-items:end;gap:2px;text-align:right}
 .sp-row-price strong{font-size:17px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}

@@ -103,6 +103,12 @@ test('řádky: symboly jako štítky, tlačítko pod cenou, bez prázdného slou
   const detail = (await milk.locator('.sp-row-detail').boundingBox())!;
   expect(name.x - rowBox.x).toBeLessThanOrEqual(1);
   expect((await pill.boundingBox())!.y).toBeGreaterThan(detail.y);
+  // 6 px between the info above and the pill line (the row's 3 px gap + the tags' margin).
+  const tagsGap = await milk.locator('.sp-row-tags').evaluate((el) => {
+    const above = el.previousElementSibling!.getBoundingClientRect().bottom;
+    return el.getBoundingClientRect().top - above;
+  });
+  expect(Math.abs(tagsGap - 6)).toBeLessThanOrEqual(0.5);
   // The button is under the price on the right, also on the phone.
   const egg = rows.filter({ hasText: 'Vejce M' });
   const price = (await egg.locator('.sp-row-price').boundingBox())!;
