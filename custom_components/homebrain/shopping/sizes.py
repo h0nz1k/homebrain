@@ -2,7 +2,8 @@
 
 Why: a price per package says little when packages differ; a price per kg, l or piece does.
 Where it ends: the size is read only from what is printed (name + detail) or set by a person.
-Nothing is guessed: no printed size means no unit price (``size_unknown``). Unit prices are
+Nothing is guessed: no printed size, a range („90–150 g“) or several sizes („150 g, 90 g“)
+mean no unit price (``size_unknown``), because the price per kg differs. Unit prices are
 only comparable within one dimension (``kg`` / ``l`` / ``ks``).
 """
 
@@ -29,6 +30,15 @@ DIMENSION_MISMATCH: Final = "dimension_mismatch"
 _NUM = r"\d+(?:[.,]\d+)?"
 _MULTI = re.compile(rf"(?<![\d.,])(\d+)\s*[x×]\s*({_NUM})\s*(kg|dkg|g|ml|cl|l)(?![a-z])")
 _SINGLE = re.compile(rf"(?<![\d.,])({_NUM})\s*(kg|dkg|g|ml|cl|l|ks)(?![a-z])")
+# „100 g = 17,96 Kč“, „1 kg 89,90 Kč“: a printed unit price, not a package.
+_PER_UNIT = re.compile(
+    r"(?<![\d.,])(?:100\s*(?:g|ml)|1\s*(?:kg|l|ks))\s*(?:=|-|–|:)?\s*\d+(?:[.,]\d+)?\s*kc\b"
+)
+# „90–150 g“, „90 az 150 g“, „90/150 g“, „od 100 g“.
+_RANGE = re.compile(
+    rf"(?<![\d.,])(?:{_NUM}\s*(?:kg|dkg|g|ml|cl|l|ks)?\s*(?:-|–|—|/|\baz\b)\s*{_NUM}|\bod\s+{_NUM})"
+    r"\s*(?:kg|dkg|g|ml|cl|l|ks)(?![a-z])"
+)
 
 
 def _fold(text: str | None) -> str:
@@ -40,28 +50,45 @@ def _number(text: str) -> float:
     return float(text.replace(",", "."))
 
 
+def _printed(folded: str) -> list[tuple[str, float]]:
+    """Every package size printed in a folded text, in order, as ``(dim, amount)``."""
+    text = _PER_UNIT.sub(" ", folded)
+    found = []
+    for match in _MULTI.finditer(text):
+        count, amount, unit = match.groups()
+        dim, factor = UNITS[unit]
+        found.append((match.start(), dim, round(int(count) * _number(amount) * factor, 6)))
+    for match in _SINGLE.finditer(_MULTI.sub(lambda m: " " * len(m[0]), text)):
+        amount, unit = match.groups()
+        dim, factor = UNITS[unit]
+        found.append((match.start(), dim, round(_number(amount) * factor, 6)))
+    return [(dim, amount) for _, dim, amount in sorted(found) if amount > 0]
+
+
+def is_ambiguous(text: str | None) -> bool:
+    """Whether the text prints a range or several different sizes of one dimension."""
+    folded = _fold(text)
+    if _RANGE.search(_PER_UNIT.sub(" ", folded)):
+        return True
+    printed = set(_printed(folded))
+    return len(printed) > len({dim for dim, _ in printed})
+
+
 def parse_size(*texts: str | None) -> dict[str, Any] | None:
     """``{"dim", "amount"}`` in base units (kg, l, ks) from the first text that prints one.
 
     ``"6x0,5 l"`` -> ``{"dim": "l", "amount": 3.0}``; ``"Rohlík"`` -> ``None``.
-    Later texts win (``detail`` is more specific than the name), so pass ``name, detail``.
+    A text with a range or several sizes gives ``None``. Later texts win (``detail`` is more
+    specific than the name), so pass ``name, detail``.
     """
     for text in reversed(texts):
         folded = _fold(text)
         if not folded:
             continue
-        if found := _MULTI.search(folded):
-            count, amount, unit = found.groups()
-            dim, factor = UNITS[unit]
-            total = int(count) * _number(amount) * factor
-        elif found := _SINGLE.search(folded):
-            amount, unit = found.groups()
-            dim, factor = UNITS[unit]
-            total = _number(amount) * factor
-        else:
-            continue
-        if total > 0:
-            return {"dim": dim, "amount": round(total, 6)}
+        if is_ambiguous(text):
+            return None
+        if printed := _printed(folded):
+            return {"dim": printed[0][0], "amount": printed[0][1]}
     return None
 
 

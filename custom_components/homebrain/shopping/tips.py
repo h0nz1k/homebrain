@@ -107,7 +107,8 @@ def _dedupe(offers: list[dict[str, Any]]) -> list[dict[str, Any]]:
         if group(offer) in doubted:
             offer["diet"] = [d for d in offer["diet"] if d in said]
         package = offer["_package"]
-        size = (package["dim"], package["amount"]) if package else None
+        # Without one certain size („90–150 g“) only the same detail is the same offer.
+        size = (package["dim"], package["amount"]) if package else fold(offer["detail"] or "")
         first = kept.setdefault((group(offer), size, offer["_variant"], frozenset(said)), offer)
         found = {*first["diet"], *offer["diet"]}
         first["diet"] = [d for d in diet.DIETS if d in found]

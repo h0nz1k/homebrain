@@ -94,7 +94,7 @@ it('names diet symbols and never shows one for unlabelled products', async () =>
   await waitFor(() => expect(row('Těstoviny fusilli')).toBeTruthy());
   const mixed = row('Těstoviny fusilli');
   expect(within(mixed).queryAllByRole('img')).toHaveLength(0);
-  expect(text(mixed)).toContain('jen některé druhy, ověř na obalu');
+  expect(text(mixed)).toContain('možná jen některé druhy, ověř na obalu');
 });
 
 it('says „zdroj Kupi“ only on rows from the Kupi search', async () => {

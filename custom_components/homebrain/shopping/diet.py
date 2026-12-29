@@ -5,14 +5,17 @@ The label is the union of what the leaflet import states (``diet``) and explicit
 the product name and detail („bez lepku“, „bezlaktózový“, „gluten free“, „bez lepku a
 laktózy“ …).
 
-Where it ends: a wrong symbol is worse than none, so the wording is not parsed as a sentence.
-Any doubt word anywhere in the text (``_NOT``, ``_PARTIAL``, a leftover „lepek“ / „laktóza“)
-drops the symbol, whatever its position or the punctuation around it; some truly free products
-lose it too. In the detail the diet must also be an item of its own („bezlepkové, 65 g“), not
-part of a longer phrase. A partial offer („klasické i bezlepkové“, „jen vybrané druhy“) gets
-the note ``mixed`` („jen některé druhy, ověř na obalu“), a negation gets nothing. Only a note
-about the store („jen hypermarket“) is ignored: it says nothing about the product. Composition
-is never inferred, the K-Free line only gets the note ``k_free``, pet food never gets a label.
+Where it ends: a wrong symbol is worse than none, so the rule is closed: the symbol needs
+wording known to be safe, anything else drops it and some truly free products lose it too.
+- Name: one product, so no list or conjunction („pšeničný a bezlepkový“, comma, slash), no
+  abbreviation („vč.“), no doubt word and only a plain form („bezlepkových“ is not one).
+- Detail: when only the detail names the diet, everything beside it must be on the short list
+  ``_NEUTRAL`` (size, price, „různé druhy“, the store). Any other word may be another variant
+  („vaječné, bezlepkové“).
+- Doubt words (``_NOT``, ``_PARTIAL``, ``_GRAIN``) anywhere drop the symbol in both.
+A named diet without the symbol gets the note ``mixed`` („možná jen některé druhy, ověř na
+obalu“), a negation gets nothing. Composition is never inferred, the K-Free line only gets the
+note ``k_free``, pet food never gets a label.
 A missing label means „not labelled“, never „unsuitable“. Pure functions, no HA imports.
 """
 
@@ -52,11 +55,29 @@ _NOT: Final = re.compile(
 _PARTIAL: Final = re.compile(
     r"\b(?:i|nebo|anebo|ci|take|taky|tez|rovnez|jen|jenom|pouze|nekter\w*|vybran\w*|varian\w*"
     r"|klasick\w*|bezn\w*|normaln\w*|standardn\w*"
-    r"|krome|mimo|vyjma|cast|casti|castecn\w*|temer|skoro|drive|puvodn\w*|dle|podle)\b"
+    r"|krome|mimo|vyjma|cast|casti|castecn\w*|temer|skoro|drive|puvodn\w*|dle|podle"
+    r"|vcetne|napriklad|popripade|pripadne|respektive|eventualne|navic|dale|plus|zejmena|hlavne"
+    r"|jin[eyai]|jinych|ostatni\w*|dalsi\w*|sortiment\w*|vyber\w*|nabid\w*"
+    r"|vc|napr|popr|prip|resp|event|ev|mj|aj|apod|atd|vybr|klas|nekt|dal|bezn|norm|std)\b"
     r"|[/+]\s*§|§\s*[/+]"
 )
-# A detail states a diet only as an item of its own: „bezlepkové, různé druhy; 65 g“.
-_ITEM_END: Final = re.compile(r"[,;:|·•()\[\]\n]|\.(?=\s|$)|\s[-–—]\s")
+# Gluten grain or „lepkový“ named beside the diet: most likely another variant.
+_GRAIN: Final = re.compile(r"\b(?:lepkov|psenic|psenicn|zitn|spald|semolin|jecmen|jecn)\w*")
+# The name is one product: no list, conjunction or abbreviation (decimals are removed first).
+_NAME_LIST: Final = re.compile(r"[,;:/+&|]|\b(?:a|i|vs)\b|\b(?!dr\.)[a-z]{1,6}\.")
+_DECIMAL: Final = re.compile(r"\d+[.,]\d+")
+# „bezlepkových“, „bezlaktózovým“: said of something else than the product itself.
+_OBLIQUE: Final = re.compile(r"\bbez(?:lepkov|laktozov)(?!(?:y|a|e|i|ou)\b)\w*")
+# A colon or a bracket is no item end: „různé druhy: bezlepkové“ may be a list.
+_ITEM_END: Final = re.compile(r"[,;|·•\n]|\.(?=\s|$)|\s[-–—]\s")
+_PRICE: Final = re.compile(
+    r"(?:\b(?:bez\s+karty|s\s+kartou|cena(?:\s+za)?)\s*)?=?\s*\d+(?:[.,]\d+)?\s*kc\b"
+)
+# All that may stand beside a diet named only in the detail.
+_NEUTRAL: Final = re.compile(
+    r"(?:(?:ruzne|\d+)\s+(?:druh[yu]|prichut[ei]|prichuti)|baleno|balen[eyai]|chlazen[eyai]"
+    r"|mrazen[eyai]|do\s+vyprodani\s+zasob)?"
+)
 _LEFTOVER: Final = re.compile(r"\b(?:lep(?:ek|ku|kem)|laktoz\w*|gluten|lactose)\b")
 # Where it is sold, not what it is: „jen hypermarket“, „pouze ve vybraných prodejnách“.
 _STORES: Final = re.compile(
@@ -93,9 +114,10 @@ def is_negated(name: str | None, detail: str | None = None) -> bool:
 
 
 def is_mixed(name: str | None, detail: str | None = None) -> bool:
-    """Whether the wording says only some variants are free: no symbol, only a note."""
-    rest = _rest(name, detail)
-    return "§" in rest and not _NOT.search(rest) and bool(_PARTIAL.search(rest))
+    """Whether a diet is named without being certain for the whole offer: only a note."""
+    if is_pet_food(name, detail) or is_negated(name, detail):
+        return False
+    return bool(_all_named(name, detail) - from_wording(name, detail))
 
 
 def _blocked(name: str | None, detail: str | None = None) -> bool:
@@ -112,35 +134,56 @@ def _named(text: str) -> set[str]:
     return found | ({LACTOSE_FREE} if both or _LACTOSE.search(text) else set())
 
 
-def _own_items(detail: str) -> set[str]:
-    """Diets a folded detail states as an item of its own, nothing but a size beside it."""
-    found: set[str] = set()
+def _all_named(name: str | None, detail: str | None) -> set[str]:
+    return _named(fold(name or "")) | _named(fold(detail or ""))
+
+
+def _name_states(name: str) -> set[str]:
+    """Diets a folded name states of the one product it names."""
+    if _OBLIQUE.search(name) or _NAME_LIST.search(_DECIMAL.sub("0", _marked(name))):
+        return set()
+    return _named(name)
+
+
+def _detail_states(detail: str) -> set[str]:
+    """Diets a folded detail states of the whole offer: nothing unknown beside them."""
+    if _OBLIQUE.search(detail) or sizes.is_ambiguous(detail):
+        return set()
     # „bez lepku, laktózy“ is one phrase: its comma must not split it.
-    joined = _BOTH.sub(" bez lepku ; bez laktozy ", detail)
-    for item in _ITEM_END.split(sizes.without_size(joined)):
-        if _marked(item).strip() == "§":
-            found |= _named(item)
-    return found
+    joined = _BOTH.sub(" bez lepku ; bez laktozy ", _STORES.sub(" ", detail))
+    items = [i.strip() for i in _ITEM_END.split(sizes.without_size(_PRICE.sub(" ", joined)))]
+    if not all(_marked(item) == "§" or _NEUTRAL.fullmatch(item) for item in items):
+        return set()
+    return _named(joined)
 
 
 def from_wording(name: str | None, detail: str | None = None) -> set[str]:
     """Diet labels stated explicitly in the text; nothing is inferred from ingredients."""
     if _blocked(name, detail):
         return set()
-    return _named(fold(name or "")) | _own_items(fold(detail or ""))
+    title, more = fold(name or ""), fold(detail or "")
+    by_name, by_detail = _name_states(title), _detail_states(more)
+    # The name says what the product is: a detail cannot make an uncertain name certain.
+    found = by_name | (by_detail - _named(title))
+    if _GRAIN.search(_rest(name, detail)):
+        found.discard(GLUTEN_FREE)
+    return found
 
 
 def labels(imported: Iterable[str] | None, name: str | None, detail: str | None) -> list[str]:
     """Union of the imported labels and the wording, in the fixed order of ``DIETS``.
 
-    Pet food and any doubt word get none, whatever the import says. A diet the text names
-    counts only as the wording states it: the import read the same text.
+    Pet food and any doubt word get none, whatever the import says. When the text names a diet
+    without certainty the import counts for nothing: it read the same text. A gluten grain in
+    the text also overrules an imported „bez lepku“.
     """
     if _blocked(name, detail):
         return []
     said = from_wording(name, detail)
-    unclear = (_named(fold(name or "")) | _named(fold(detail or ""))) - said
-    found = said | ({d for d in imported or () if d in DIETS} - unclear)
+    unclear = _all_named(name, detail) - said
+    found = said if unclear else said | {d for d in imported or () if d in DIETS}
+    if _GRAIN.search(_rest(name, detail)):
+        found = found - {GLUTEN_FREE}
     return [d for d in DIETS if d in found]
 
 

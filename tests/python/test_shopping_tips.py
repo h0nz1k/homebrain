@@ -20,7 +20,7 @@ import custom_components.homebrain.recipes.websocket as rws
 import custom_components.homebrain.shopping.ws as sws
 from custom_components.homebrain.const import DOMAIN
 from custom_components.homebrain.roles import role_ws_commands, visible_modules
-from custom_components.homebrain.shopping import diet, validate
+from custom_components.homebrain.shopping import diet, sizes, validate
 from custom_components.homebrain.shopping import store as store_mod
 from custom_components.homebrain.shopping.store import ShoppingStore
 from custom_components.homebrain.shopping.validate import ShoppingError
@@ -70,6 +70,7 @@ def test_imported_diet_is_united_with_the_wording():
     assert diet.labels([LF], "Těstoviny bez lepku", None) == [GF, LF]
     assert diet.labels([GF], "Rýžové chlebíčky", None) == [GF]
     assert diet.labels([GF, LF], "Krmivo pro psy", None) == []  # never on pet food
+    assert diet.labels([GF, LF], "Chléb pšeničný", None) == [LF]  # the grain overrules it
 
 
 MIXED_WORDING = [
@@ -116,6 +117,36 @@ MIXED_WORDING = [
     ("Těstoviny bez lepku", "mimo penne"),
     ("Těstoviny bez lepku", "část sortimentu"),
     ("Těstoviny", "téměř bez lepku"),
+    # A list: the diet may be one of the variants (closed rule, no unknown word beside it).
+    ("Piškoty", "lepkové, bezlepkové"),
+    ("Sušenky", "pšeničné, bezlepkové"),
+    ("Chléb", "žitný, toustový, bezlepkový, 250–500 g"),
+    ("Těstoviny", "různé druhy: vaječné, bezlepkové, 500 g"),
+    ("Pizza", "šunková 425 g, sýrová 400 g, bezlepková 350 g"),
+    ("Mléko", "polotučné, plnotučné, bez laktózy, 1 l"),
+    ("Dezert", "jahoda (bez lepku) 150 g"),
+    ("Dezert", "250 g, bez lepku 300 g"),
+    ("Sušenky", "různé druhy, např. bezlepkové"),
+    ("Sušenky", "různé druhy, vč. bezlepkových"),
+    ("Sušenky", "různé druhy, bezlepkových 100 g"),
+    ("Sušenky", "vybr. druhy, bezlepkové"),
+    ("Sušenky", "klas., bezlepkový"),
+    ("Sušenky", "popř. bezlepkové"),
+    ("Sušenky", "příp. bezlepkové"),
+    ("Sušenky", "navíc, bezlepkové"),
+    ("Chléb pšeničný a bezlepkový", None),
+    ("Těstoviny pšeničné a bezlepkové Barilla", None),
+    ("Chléb tradiční a bezlepkový", None),
+    ("Rohlíky lepkové a bezlepkové", None),
+    ("Těstoviny semolinové bezlepkové", None),
+    ("Sušenky máslové, bezlepkové", None),
+    ("Sušenky včetně bezlepkových", None),
+    ("Sušenky vč. bezlepkových", None),
+    ("Sušenky např. bezlepkové", None),
+    ("Mléko plnotučné a bez laktózy", None),
+    ("Jogurty bílé, bez laktózy a ochucené", None),
+    ("Těstoviny bez lepku", "pšeničné"),
+    ("Sušenky máslové, bezlepkové", "bezlepkové"),  # a certain detail does not outvote the name
 ]
 
 NEGATED_WORDING = [
@@ -167,7 +198,8 @@ def test_negated_wording_gets_no_symbol_and_no_note(name, detail):
 @pytest.mark.parametrize(
     ("name", "expected"),
     [
-        ("Tradiční recept, bez lepku", [GF]),
+        ("Pizza Dr. Oetker bez lepku", [GF]),
+        ("Mléko bez laktózy Vrch - 1,5% polotučné 1 l", [LF]),
         ("Bezlepkový chléb", [GF]),
         ("Vhodné pro bezlepkovou dietu", [GF]),
     ],
@@ -183,6 +215,9 @@ def test_one_free_product_keeps_its_symbol(name, expected):
         # Wording seen in real leaflets and the Kupi search (invented products).
         ("Kečup bez lepku", "2 druhy, pouze ve vybraných prodejnách", [GF]),
         ("Chipsy", "bezlepkové, různé druhy; 65 g", [GF]),
+        # A certain name stays certain when the detail repeats the diet beside flavours.
+        ("Jogurt bez laktózy Vrch 150 g", "Vrch bez laktózy (višeň, jahoda) 150g", [LF]),
+        ("Listové těsto bez lepku 300 g", "Vrch Bezlepkové babické těsto 300g", [GF]),
         ("Křupky bez lepku", "50 g; jen hypermarket", [GF]),
         ("Tradiční pomazánka bez laktózy", "150 g; bez karty 29,90 Kč", [LF]),
     ],
@@ -209,10 +244,11 @@ def test_diet_inside_a_longer_phrase_of_the_detail_is_no_label(imported, detail)
     [
         ("bez lepku", [GF]),
         ("bezlepkové 65 g", [GF]),
-        ("tradiční výrobek mango, bez laktózy 130g", [LF]),
+        ("2 druhy, bez laktózy 130g", [LF]),
+        ("bezlepkové, různé druhy | 65 g 100 g 30,62 Kč", [GF]),
+        ("bez lepku; bez karty 29,90 Kč; jen hypermarket", [GF]),
         ("500 g · bez lepku, laktózy", [GF, LF]),
-        ("jahoda (bez lepku) 150 g", [GF]),
-        ("jahoda. Bez lepku a laktózy.", [GF, LF]),
+        ("Bez lepku a laktózy.", [GF, LF]),
     ],
 )
 def test_diet_as_its_own_item_of_the_detail_is_a_label(detail, expected):
@@ -643,6 +679,56 @@ def test_usual_takes_offers_starting_within_seven_days(store, ahead, shown):
     everything = store.offers(None, TODAY, view="all")
     assert everything["total"] == 1  # a later offer stays in the other views
     assert (everything["rows"][0]["usual"] is not None) is shown
+
+
+@pytest.mark.parametrize(
+    ("detail", "size"),
+    [
+        ("90–150 g", None),
+        ("90 až 150 g", None),
+        ("90/150 g", None),
+        ("od 100 g", None),
+        ("150 g, 90 g", None),
+        ("90 g, 150 g", None),
+        ("0,5-1 l", None),
+        ("150 g", ("kg", 0.15)),
+        ("4 × 150 g, 600 g", ("kg", 0.6)),
+        ("65 g 100 g 30,62 Kč", ("kg", 0.065)),
+        ("250 g • 100 g = 17,96 Kč", ("kg", 0.25)),
+        ("1,5% - 1 l", ("l", 1.0)),
+    ],
+)
+def test_range_or_several_sizes_have_no_unit_price(detail, size):
+    parsed = sizes.parse_size("Jogurt test 120 g", detail)
+    assert (parsed and (parsed["dim"], parsed["amount"])) == size
+
+
+@pytest.mark.parametrize("detail", ["90–150 g", "150 g, 90 g", "90 g, 150 g"])
+def test_usual_excludes_a_range_whose_small_pack_is_dearer(store, detail):
+    """25 Kč is 167 Kč/kg for 150 g but 278 Kč/kg for 90 g; usual is 200 Kč/kg."""
+    _bought(store, "Jogurt test 150 g", [30.0, 30.0, 30.0])
+    _import(store, offers=_offers([_offer("Jogurt test", price=25.0, detail=detail)]))
+    assert store.offers([], TODAY, view="usual")["rows"] == []
+    row = store.offers([], TODAY, view="all")["rows"][0]
+    assert row["unit_price"]["reason"] == sizes.SIZE_UNKNOWN
+    _import(store, offers=_offers([_offer("Jogurt test", price=25.0, detail="150 g")]))
+    assert len(store.offers([], TODAY, view="usual")["rows"]) == 1  # one size is compared
+
+
+def test_offers_without_one_certain_size_do_not_merge(store):
+    _import(
+        store,
+        offers=_offers([_offer("Jogurt", detail="150 g, 90 g")], source="letaky-albert"),
+    )
+    _import(
+        store,
+        offers=_offers([_offer("Jogurt", detail="150 g, 400 g", diet=[LF])], source="letaky-kupi"),
+    )
+    rows = store.offers([], TODAY, view="all")["rows"]
+    assert sorted((r["detail"], r["diet"]) for r in rows) == [
+        ("150 g, 400 g", [LF]),
+        ("150 g, 90 g", []),
+    ]
 
 
 def test_usual_excludes_fewer_than_three_days(store):

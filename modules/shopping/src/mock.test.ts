@@ -20,7 +20,8 @@ describe('wordingDiet', () => {
     ['Dezert bezlepkový i bezlaktózový', [GF, LF]],
     ['Granule pro psy bez lepku', []],
     ['Mléko se sníženým obsahem laktózy', []],
-    ['Tradiční recept, bez lepku', [GF]],
+    ['Pizza Dr. Oetker bez lepku', [GF]],
+    ['Mléko bez laktózy Vrch - 1,5% polotučné 1 l', [LF]],
     ['Bezlepkový chléb', [GF]],
   ])('%s', (text, expected) => {
     expect(wordingDiet(text)).toEqual(expected);
@@ -60,6 +61,13 @@ describe('wordingDiet', () => {
     'Těstoviny bez lepku — vybrané druhy',
     'Chléb nelze zaručit, že je bez lepku',
     'Chléb bez lepku, může obsahovat stopy lepku',
+    'Chléb pšeničný a bezlepkový',
+    'Těstoviny semolinové bezlepkové',
+    'Sušenky máslové, bezlepkové',
+    'Sušenky vč. bezlepkových',
+    'Sušenky např. bezlepkové',
+    'Sušenky včetně bezlepkových',
+    'Mléko plnotučné a bez laktózy',
   ])('no symbol: %s', (text) => {
     expect(wordingDiet(text)).toEqual([]);
   });

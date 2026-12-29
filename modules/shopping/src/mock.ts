@@ -36,7 +36,7 @@ const BOTH = new RegExp(
 /** Any of these words drops the symbol, wherever it stands; `§` is a diet phrase. */
 const DOUBT = new RegExp(
   String.raw`\b(?:ne|nikoli\w*|zaruk\w*|muze|mohou|stop(?:y|ove|ach)|ne(?:ni|jsou|jde|lze|musi|vhodn|urcen|zaruc|garant|certifik|deklar|oznac|doporuc)\w*)\b` +
-    String.raw`|\b(?:i|nebo|anebo|ci|take|taky|tez|rovnez|jen|jenom|pouze|nekter\w*|vybran\w*|varian\w*|klasick\w*|bezn\w*|normaln\w*|standardn\w*|krome|mimo|vyjma|cast|casti|castecn\w*|temer|skoro|drive|puvodn\w*|dle|podle)\b` +
+    String.raw`|\b(?:i|nebo|anebo|ci|take|taky|tez|rovnez|jen|jenom|pouze|nekter\w*|vybran\w*|varian\w*|klasick\w*|bezn\w*|normaln\w*|standardn\w*|krome|mimo|vyjma|cast|casti|castecn\w*|temer|skoro|drive|puvodn\w*|dle|podle|vcetne|napriklad|popripade|pripadne|respektive|eventualne|navic|dale|plus|zejmena|hlavne|jin[eyai]|jinych|ostatni\w*|dalsi\w*|sortiment\w*|vyber\w*|nabid\w*|vc|napr|popr|prip|resp|event|ev|mj|aj|apod|atd|vybr|klas|nekt|dal|bezn|norm|std)\b` +
     String.raw`|[/+]\s*§|§\s*[/+]|\b(?:lep(?:ek|ku|kem)|laktoz\w*|gluten|lactose)\b`,
 );
 const PET = new RegExp(
@@ -46,21 +46,34 @@ const PET = new RegExp(
 const GLUTEN = /\bbez\s+lepku\b|\bbezlepkov\w*|\bgluten[\s-]*free\b/g;
 const LACTOSE = /\bbez\s+laktozy\b|\bbezlaktozov\w*|\blactose[\s-]*free\b/g;
 
+/** One product only: no list, conjunction, abbreviation, oblique form or gluten grain. */
+const NAME_LIST = /[,;:/+&|]|\b(?:a|i|vs)\b|\b(?!dr\.)[a-z]{1,6}\./;
+const OBLIQUE = /\bbez(?:lepkov|laktozov)(?!(?:y|a|e|i|ou)\b)\w*/;
+const GRAIN = /\b(?:lepkov|psenic|psenicn|zitn|spald|semolin|jecmen|jecn)\w*/;
+
+function marked(folded: string): string {
+  return folded.replace(BOTH, '§').replace(GLUTEN, '§').replace(LACTOSE, '§');
+}
+
 function blocked(folded: string): boolean {
-  const rest = folded.replace(BOTH, '§').replace(GLUTEN, '§').replace(LACTOSE, '§');
-  return PET.test(folded) || DOUBT.test(rest);
+  return PET.test(folded) || DOUBT.test(marked(folded));
 }
 
 /**
- * Diet labels the text states (the mock's copy of `diet.from_wording`): none for pet food, a
- * negation („není bez lepku“) or a mixed offer („bezlepkové i klasické“); „bezlepkový i
- * bezlaktózový“ is one product with both.
+ * Diet labels a name states (the mock's copy of `diet.from_wording`): only one product with
+ * plain wording counts; a list, a doubt word, a negation or pet food gives none.
  */
 export function wordingDiet(text: string): DietValue[] {
   const folded = fold(text);
-  if (!folded || blocked(folded)) return [];
+  if (!folded || blocked(folded) || OBLIQUE.test(folded)) return [];
+  const rest = marked(folded);
+  if (NAME_LIST.test(rest.replace(/\d+[.,]\d+/g, '0'))) return [];
   const has = (pattern: RegExp) => folded.search(pattern) >= 0;
-  return [...(has(BOTH) || has(GLUTEN) ? [GF] : []), ...(has(BOTH) || has(LACTOSE) ? [LF] : [])];
+  const grain = GRAIN.test(rest);
+  return [
+    ...(!grain && (has(BOTH) || has(GLUTEN)) ? [GF] : []),
+    ...(has(BOTH) || has(LACTOSE) ? [LF] : []),
+  ];
 }
 
 function isoDay(base: Date, days: number): string {
@@ -181,7 +194,7 @@ const SEEDS: Seed[] = [
   },
   {
     name: 'Kukuřičné chlebíčky',
-    detail: 'Křupka · bezlepkové · 120 g',
+    detail: 'bezlepkové · 120 g',
     shop: 'albert',
     price: 27.9,
     ends: 6,
@@ -200,7 +213,7 @@ const SEEDS: Seed[] = [
   },
   {
     name: 'Rýžové sušenky',
-    detail: 'Křupka · gluten free · 150 g',
+    detail: 'gluten free · 150 g',
     shop: 'albert',
     price: 34.9,
     ends: null,

@@ -79,7 +79,7 @@ export function OfferRow({
                 <span className="hb-pill sp-tag">řada K-Free, ověř na obalu</span>
               )}
               {offer.diet_note === 'mixed' && (
-                <span className="hb-pill sp-tag">jen některé druhy, ověř na obalu</span>
+                <span className="hb-pill sp-tag">možná jen některé druhy, ověř na obalu</span>
               )}
               {offer.max_qty && (
                 <span className="hb-pill sp-tag">
