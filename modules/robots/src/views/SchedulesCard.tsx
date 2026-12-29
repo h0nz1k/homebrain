@@ -29,6 +29,27 @@ const CUSTOM = '__custom';
 const errorText = (error: unknown) =>
   error instanceof Error && error.message ? `: ${error.message}` : '.';
 
+/** „first · rest“: when the rest wraps to its own line, CSS clips the separator. */
+function DotPair({ first, rest }: { first: string; rest?: string }) {
+  return (
+    <span className="rb-sched-pair">
+      <span className="rb-sched-pair-first">{first}</span>
+      {rest && (
+        <span className="rb-sched-pair-rest">
+          <span className="rb-sched-pair-sep"> · </span>
+          <span>{rest}</span>
+        </span>
+      )}
+    </span>
+  );
+}
+
+/** Badge label „Výsledek · důvod“. */
+function BadgeLabel({ label }: { label: string }) {
+  const [result = '', ...reason] = label.split(' · ');
+  return <DotPair first={result} rest={reason.join(' · ')} />;
+}
+
 /**
  * Plány úklidu of the selected robot: list (next run, last result), editor sheet and the
  * global pause / quiet hours. The integration runs them; nothing starts from the panel here.
@@ -141,7 +162,11 @@ export function SchedulesCard({
                   <span className="rb-sched-text">
                     <span className="rb-sched-name">{schedule.name}</span>
                     <span className="rb-sched-meta">
-                      {describeDays(schedule.days)} · {scheduleWhat(schedule, presets)}
+                      {/* „2×“ never alone on a line */}
+                      <DotPair
+                        first={describeDays(schedule.days)}
+                        rest={scheduleWhat(schedule, presets).replace(/ (\d+×)/g, '\u00a0$1')}
+                      />
                     </span>
                     <span className="rb-sched-meta" data-testid="robots-schedule-next">
                       {schedule.pending
@@ -164,7 +189,7 @@ export function SchedulesCard({
                       data-testid="robots-schedule-result"
                       title={schedule.last_run ? formatWhen(schedule.last_run.at) : undefined}
                     >
-                      {badge.label}
+                      <BadgeLabel label={badge.label} />
                     </Pill>
                   )}
                   <Switch

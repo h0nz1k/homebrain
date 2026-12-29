@@ -18,6 +18,8 @@ value (short timeout, avoids starting with the old suction/water), then starts:
 Mode ``vac_then_mop`` („Vysát, potom vytřít“, #272) is ``vac_and_mop`` on the select plus the
 vendor sequence command (type 1) sent right before the start; on robots that support it, every
 other run sends type 0 first, because the robot keeps the setting (see :mod:`.sequence`).
+Robots that report the mode as unsupported get it as two runs (#277, :mod:`.two_phase`); any
+HomeBrain start on a robot first cancels its waiting mop phase.
 """
 
 from __future__ import annotations
@@ -27,9 +29,10 @@ import logging
 import re
 import uuid
 from collections.abc import Awaitable, Callable, Mapping
+from contextlib import nullcontext
 from typing import Any, Final
 
-from homeassistant.core import HomeAssistant, State
+from homeassistant.core import Context, HomeAssistant, State
 from homeassistant.helpers.storage import Store
 
 from ..const import DOMAIN
@@ -39,7 +42,9 @@ from .sequence import (
     SEQ_TOGETHER,
     SEQ_VAC_THEN_MOP,
     SEQUENCE_COMMAND,
+    TWO_PHASE,
     sequence_codes,
+    vac_then_mop_support,
     vac_then_mop_supported,
 )
 
@@ -533,6 +538,7 @@ async def _apply_steps(
     verify_limit: float,
     applied: list[str],
     unconfirmed: list[str],
+    context: Context | None = None,
 ) -> None:
     for step in steps:
         await hass.services.async_call(
@@ -541,6 +547,7 @@ async def _apply_steps(
             step["data"],
             target={"entity_id": step["entity_id"]},
             blocking=True,
+            context=context,
         )
         if step["verify"]:
             loop = asyncio.get_running_loop()
@@ -719,8 +726,13 @@ async def async_apply_and_start(
     settings: Mapping[str, Any],
     rooms: list[int],
     verify_timeout: float | None = None,
+    *,
+    before_phase_start: Callable[[], None] | None = None,
+    phase_context: Context | None = None,
 ) -> dict[str, Any]:
-    """Apply settings, wait for each new value, then start. Raises :class:`PresetError`."""
+    """Apply settings, wait for each new value, then start. Two-phase callers require exact
+    settings and supply a final guard just before dispatch. Raises :class:`PresetError`.
+    """
     vacuum = bindings.get(f"robot{slot}_vacuum")
     state = hass.states.get(vacuum) if vacuum else None
     if state is None or state.state in ("unavailable", "unknown"):
@@ -737,6 +749,9 @@ async def async_apply_and_start(
     steps, skipped = build_plan(
         bindings, slot, hass.states.get, settings, rooms, max_passes=pass_cap
     )
+    # Extra passes are left out like in every other mode (whole home, or more than the model does).
+    if before_phase_start is not None and set(skipped) - {"passes"}:
+        raise PresetError("apply_timeout", "Robot does not support a requested phase setting")
     check_allowlist(steps, bindings, slot)
     setting_steps = [s for s in steps if s["field"] != "start"]
     start_steps = [s for s in steps if s["field"] == "start"]
@@ -770,12 +785,40 @@ async def async_apply_and_start(
             "mode_flipped": True,
         }
     # Last command before the start: nothing sent in between may reset the sequence type.
-    if capable:
+    if before_phase_start is not None:
+        _verify_phase_settings(hass, bindings, slot, settings, vacuum)
+        before_phase_start()
+    elif capable:
         await _apply_sequence(
             hass, bindings, slot, settings, skipped, start_steps, applied, unconfirmed
         )
-    await _apply_steps(hass, start_steps, verify_limit, applied, unconfirmed)
+    await _apply_steps(hass, start_steps, verify_limit, applied, unconfirmed, phase_context)
     return {"started": True, "applied": applied, "skipped": skipped, "unconfirmed": unconfirmed}
+
+
+def _verify_phase_settings(
+    hass: HomeAssistant,
+    bindings: Mapping[str, str],
+    slot: int,
+    settings: Mapping[str, Any],
+    vacuum: str,
+) -> None:
+    """Require current phase readback, including values normal starts may leave unconfirmed."""
+    for field, suffix in (
+        ("mode", "cleaning_mode"),
+        ("water", "mop_intensity"),
+        ("route", "mop_mode"),
+    ):
+        expected = settings.get(field)
+        if (
+            expected is not None
+            and _actual_select(hass, bindings.get(f"robot{slot}_{suffix}")) != expected
+        ):
+            raise PresetError("apply_timeout", f"Robot did not confirm {field}")
+    if (fan := settings.get("fan")) is not None:
+        state = hass.states.get(vacuum)
+        if state is None or state.attributes.get("fan_speed") != fan:
+            raise PresetError("apply_timeout", "Robot did not confirm fan")
 
 
 async def async_start_cleaning(
@@ -788,26 +831,81 @@ async def async_start_cleaning(
     rooms: list[int] | None = None,
     settings: Mapping[str, Any] | None = None,
     known_rooms: Callable[[str], Awaitable[set[int]]] | None = None,
+    source: str = "manual",
+    schedule: Mapping[str, Any] | None = None,
+    run_id: str | None = None,
 ) -> dict[str, Any]:
     """Resolve defaults ← preset ← explicit settings, check rooms, apply, then start.
 
     Shared by the ``robots/start`` WS command and the schedules (one code path, so a
     scheduled run behaves exactly like a manual start). Raises :class:`PresetError`.
+    ``vac_then_mop`` on a two-phase robot starts phase 1 and leaves the mop phase pending
+    (result ``two_phase: True``); ``source`` / ``schedule`` are kept with it. A waiting mop
+    phase of this robot is held during validation and cancelled only when the start is valid
+    (or refused as too soon after the previous phase-1 start). A two-phase start refused because
+    the robot is busy (or its run state unknown) keeps the waiting mop phase.
     """
     vacuum = bindings.get(f"robot{slot}_vacuum")
     if not vacuum:
         raise PresetError("not_found", "Robot is not configured")
-    preset = None
-    if preset_id:
-        if (preset := await store.async_get_preset(slot, preset_id)) is None:
-            raise PresetError("not_found", "Preset not found")
-    effective = effective_settings(await store.async_get_defaults(slot), preset, settings)
-    room_ids = clean_rooms(rooms if preset is None else preset["rooms"])
-    if room_ids and known_rooms is not None:
-        known = await known_rooms(vacuum)
-        if known and not set(room_ids) <= known:
-            raise PresetError("unknown_room", "Room is not on the robot's map")
-    if (history := hass.data.get(DOMAIN, {}).get("robot_history")) is not None:
-        history.mark(slot)  # a run starting in the next minutes is HomeBrain's (source)
-    result = await async_apply_and_start(hass, bindings, slot, effective, room_ids)
+    runner = hass.data.get(DOMAIN, {}).get("robot_two_phase")
+    # A waiting mop phase only pauses while this request is validated (room discovery may
+    # wait for the robot); it is cancelled once the request is known to be valid.
+    with runner.hold(slot) if runner is not None else nullcontext():
+        preset = None
+        if preset_id:
+            if (preset := await store.async_get_preset(slot, preset_id)) is None:
+                raise PresetError("not_found", "Preset not found")
+        effective = effective_settings(await store.async_get_defaults(slot), preset, settings)
+        room_ids = clean_rooms(rooms if preset is None else preset["rooms"])
+        if room_ids and known_rooms is not None:
+            known = await known_rooms(vacuum)
+            if known and not set(room_ids) <= known:
+                raise PresetError("unknown_room", "Room is not on the robot's map")
+        async with runner.start_lock(slot) if runner is not None else nullcontext():
+            two_phase = effective["mode"] == VAC_THEN_MOP and _two_phase(hass, bindings, slot)
+            if effective["mode"] == VAC_THEN_MOP and (
+                runner is None if two_phase else not vac_then_mop_supported(hass, vacuum)
+            ):
+                raise PresetError("vac_then_mop_unsupported", "Robot cannot vacuum, then mop")
+            if (
+                two_phase
+                and not runner.recently_dispatched(slot)
+                and not runner.idle(bindings, slot)
+            ):
+                # Phase 1 could not start anyway: refuse before cancelling the waiting mop phase.
+                raise PresetError("not_ready", "Robot is not idle")
+            replaced = None
+            if runner is not None:
+                waiting = runner.pending(slot)
+                if await runner.async_cancel(slot, "new_start"):
+                    replaced = waiting
+            started = False
+            try:
+                if two_phase and runner.recently_dispatched(slot):
+                    raise PresetError("not_ready", "The previous vacuum start is still too recent")
+                if (history := hass.data.get(DOMAIN, {}).get("robot_history")) is not None:
+                    history.mark(slot)  # a run starting in the next minutes is HomeBrain's (source)
+                if two_phase:
+                    result = await runner.async_start_run(
+                        bindings,
+                        slot,
+                        effective,
+                        room_ids,
+                        source=source,
+                        schedule=schedule,
+                        run_id=run_id,
+                    )
+                else:
+                    result = await async_apply_and_start(hass, bindings, slot, effective, room_ids)
+                started = result.get("started") is True
+            finally:
+                if replaced is not None and not started:
+                    await runner.async_new_start_failed(slot, replaced)
     return {**result, "settings": effective, "rooms": room_ids}
+
+
+def _two_phase(hass: HomeAssistant, bindings: Mapping[str, str], slot: int) -> bool:
+    mode_entity = bindings.get(f"robot{slot}_cleaning_mode")
+    options = _options(hass.states.get(mode_entity) if mode_entity else None)
+    return vac_then_mop_support(hass, bindings.get(f"robot{slot}_vacuum"), options) == TWO_PHASE

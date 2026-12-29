@@ -754,6 +754,10 @@ class RobotHistory:
         for listener in list(self._listeners):
             listener({"slot": slot})
 
+    def push(self, slot: int) -> None:
+        """Ask subscribed panels to reload (also used for the two-phase state, #277)."""
+        self._notify(slot)
+
 
 def _public(run: Mapping[str, Any]) -> dict[str, Any]:
     return {

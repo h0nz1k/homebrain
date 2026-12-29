@@ -137,10 +137,43 @@ export const REASON_LABELS: Record<string, string> = {
   failed: 'chyba spuštění',
 };
 
+/**
+ * Two-phase run (#277) whose mop phase was cancelled: the backend logs `mop_<two_phase reason>`.
+ * Vacuuming did run, so the badge says „Nevytřeno“, not „Nespuštěno“.
+ */
+const MOP_REASON_LABELS: Record<string, string> = {
+  user: 'zrušeno',
+  stop: 'poslán do doku',
+  new_start: 'spuštěn jiný úklid',
+  new_start_failed: 'jiný úklid se nespustil',
+  ended_early: 'vysávání skončilo dřív',
+  started_elsewhere: 'jiný úklid mimo plán',
+  robot_error: 'chyba robota',
+  dock_error: 'chyba doku',
+  completion_unknown: 'vysávání neověřeno',
+  expired: 'po 4 hodinách',
+  timeout: 'vysávání příliš dlouhé',
+  quiet_hours: 'noční klid',
+  restart: 'restart Home Assistantu',
+  mop_start_failed: 'chyba spuštění',
+  stopped_elsewhere: 'zastaveno mimo HomeBrain',
+  paused: 'pozastaveno',
+};
+/** Cancelled by the user's own action in HomeBrain (backend `USER_CANCEL_REASONS`). */
+const MOP_USER_REASONS = new Set(['user', 'stop', 'new_start']);
+
 export type BadgeTone = 'ok' | 'warn' | 'crit' | 'neutral';
 /** Last-result badge: label + tone. */
 export function runBadge(run: ScheduleRun | null): { label: string; tone: BadgeTone } | null {
   if (!run) return null;
+  if (run.result === 'failed' && run.reason?.startsWith('mop_')) {
+    const why = run.reason.slice(4);
+    const label = MOP_REASON_LABELS[why];
+    return {
+      label: label ? `Nevytřeno · ${label}` : 'Nevytřeno',
+      tone: MOP_USER_REASONS.has(why) ? 'neutral' : 'warn',
+    };
+  }
   const reason = run.reason ? (REASON_LABELS[run.reason] ?? run.reason) : null;
   switch (run.result) {
     case 'ok':

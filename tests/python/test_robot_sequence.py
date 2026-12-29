@@ -388,7 +388,8 @@ async def test_vac_then_mop_unknown_codes_sends_nothing(hass: HomeAssistant, set
     assert calls == []
 
 
-@pytest.mark.parametrize("runtime", [SimpleNamespace(v1=[_coordinator(False)]), None])
+# Capability False is the two-phase path (#277, test_robot_two_phase); unknown stays refused.
+@pytest.mark.parametrize("runtime", [SimpleNamespace(v1=[_coordinator("yes")]), None])
 async def test_not_capable_never_gets_the_command(
     hass: HomeAssistant, setup, hass_ws_client, runtime
 ):
@@ -493,7 +494,7 @@ async def test_ws_get_exposes_capability(hass: HomeAssistant, setup, hass_ws_cli
     _states(hass)
     client = await hass_ws_client(hass)
     res = await _ws(client, {"type": "homebrain/robots/get"})
-    assert res["result"]["robots"][0]["vac_then_mop"] is True
+    assert res["result"]["robots"][0]["vac_then_mop"] == "native"
 
 
 # --- shared mode rules + allowlist ------------------------------------------------------

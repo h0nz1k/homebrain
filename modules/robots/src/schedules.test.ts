@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { delayedStart, PRESET_START_DELAY_MS } from './presets.js';
 import {
@@ -64,6 +66,42 @@ describe('schedules', () => {
     expect(runBadge(null)).toBeNull();
     expect(scheduleWhat({ preset_id: null, rooms: [1, 2], slot: 1 }, {})).toBe('2 místnosti');
     expect(scheduleWhat({ preset_id: 'abc', rooms: [], slot: 1 }, {})).toBe('Smazaná předvolba');
+  });
+  it('cancelled mop phase of a two-phase run: Czech, never a raw code (#277)', () => {
+    const backend = join(import.meta.dirname, '../../../custom_components/homebrain/robots');
+    const tuple = /^REASONS: Final = \(([^)]*)\)/m.exec(
+      readFileSync(join(backend, 'two_phase.py'), 'utf8'),
+    )![1]!;
+    const reasons = [...tuple.matchAll(/"(\w+)"/g)].map((m) => `mop_${m[1]}`);
+    const literal = [
+      ...readFileSync(join(backend, 'schedules.py'), 'utf8').matchAll(/"failed", "(mop_\w+)"/g),
+    ].map((m) => m[1]!);
+    expect(reasons).toContain('mop_paused');
+    expect(literal).toContain('mop_completion_unknown');
+    const run = {
+      id: 'r',
+      schedule_id: 's',
+      name: 'x',
+      slot: 1,
+      at: '2026-11-04T10:00:00+01:00',
+      attempts: 1,
+      manual: false,
+      result: 'failed' as const,
+    };
+    for (const reason of new Set([...reasons, ...literal])) {
+      const badge = runBadge({ ...run, reason })!;
+      expect(badge.label, reason).toMatch(/^Nevytřeno · [^_]+$/);
+      expect(badge.label, reason).not.toMatch(/mop|Nespuštěno/);
+      const own = ['mop_user', 'mop_stop', 'mop_new_start'].includes(reason);
+      expect(badge.tone, reason).toBe(own ? 'neutral' : 'warn');
+    }
+    expect(runBadge({ ...run, reason: 'mop_user' })!.label).toBe('Nevytřeno · zrušeno');
+    expect(runBadge({ ...run, reason: 'mop_paused' })!.label).toBe('Nevytřeno · pozastaveno');
+    expect(runBadge({ ...run, reason: 'mop_something_new' })).toEqual({
+      label: 'Nevytřeno',
+      tone: 'warn',
+    });
+    expect(runBadge({ ...run, reason: 'battery' })!.label).toBe('Nespuštěno · slabá baterie');
   });
   it('formats next run relative to now', () => {
     const now = new Date(2026, 10, 4, 8, 0);

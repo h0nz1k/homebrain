@@ -5,9 +5,9 @@ import {
   CLEAN_MODE_LABELS,
   FAN_LABELS,
   MOP_ROUTE_LABELS,
-  VAC_THEN_MOP_HELP,
   WATER_LABELS,
   modeCombined,
+  modeHelp,
   modeMops,
   type CleanMode,
 } from '../commands.js';
@@ -169,7 +169,7 @@ export function CleanSettingsFields({
   const [maxPlusHint, setMaxPlusHint] = useState(false);
   const [deepRoutesHint, setDeepRoutesHint] = useState(false);
   const fans = fansForMode(caps.fans, value.mode);
-  const routes = routesForMode(caps.routes, value.mode);
+  const routes = routesForMode(caps.routes, value.mode, robot.vacThenMop);
   const pick = (option: string) => (option === KEEP ? null : option);
   const withKeep = (options: [string, string][]) => [
     [KEEP, 'Ponechat'] as [string, string],
@@ -190,6 +190,7 @@ export function CleanSettingsFields({
               pick(v) as CleanMode | null,
               caps.fans,
               caps.routes,
+              robot.vacThenMop,
             );
             setMaxPlusHint(downgradedFan);
             setDeepRoutesHint(downgradedRoute);
@@ -199,7 +200,7 @@ export function CleanSettingsFields({
       )}
       {value.mode === 'vac_then_mop' && (
         <p className="rb-micro rb-hint" data-testid="robots-mode-help">
-          {VAC_THEN_MOP_HELP}
+          {modeHelp(robot.vacThenMop)}
         </p>
       )}
       {caps.fans.length > 1 && value.mode !== 'mop' && (
@@ -218,7 +219,7 @@ export function CleanSettingsFields({
       )}
       {(deepRoutesHint ||
         (mops &&
-          modeCombined(value.mode) &&
+          modeCombined(value.mode, robot.vacThenMop) &&
           caps.routes.some((r) => DEEP_ROUTES.includes(r as (typeof DEEP_ROUTES)[number])))) && (
         <p className="rb-micro rb-hint" role="status" data-testid="robots-deep-routes-hint">
           {DEEP_ROUTES_HINT}

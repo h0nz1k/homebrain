@@ -1,5 +1,6 @@
 import type { ConnectionLike } from '@homebrain/ha-client';
 import type { Room } from './rooms.js';
+import { parseTwoPhase, type TwoPhaseState } from './twoPhase.js';
 
 /**
  * Cleaning history (`homebrain/robots/history`): recorded by the integration from HA states
@@ -37,6 +38,8 @@ export interface RobotHistory {
   last_cleaned: RoomCleaned[];
   runs: CleanRun[];
   active: { start: string; source: RunSource } | null;
+  /** Waiting mop phase of a two-phase „Vysát, potom vytřít“ (#277); absent = none. */
+  two_phase?: TwoPhaseState;
 }
 
 export type HistoryBySlot = Record<string, RobotHistory>;
@@ -94,7 +97,8 @@ export function parseHistory(value: unknown): HistoryBySlot {
       isObj(raw.active) && str(raw.active.start)
         ? { start: raw.active.start, source: source(raw.active.source) }
         : null;
-    out[slot] = { last_cleaned: last, runs, active };
+    const twoPhase = parseTwoPhase(raw.two_phase);
+    out[slot] = { last_cleaned: last, runs, active, ...(twoPhase ? { two_phase: twoPhase } : {}) };
   }
   return out;
 }

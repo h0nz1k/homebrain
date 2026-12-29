@@ -143,6 +143,11 @@ export const robotsStyles = `
 .rb-progress em { position: absolute; top: 12px; left: 0; font-style: normal; font-size: 13px; color: var(--hb-t2); }
 .rb-hero-foot { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; margin-top: 18px; }
 .rb-hero-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+/* Two-phase „Vysát, potom vytřít“ (#277): mop phase waiting, cancel ≥ 44 px. */
+.rb-two-phase { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-top: 12px; padding: 8px 8px 8px 12px; border-radius: var(--hb-radius-sm); background: color-mix(in srgb, var(--hb-ac) 12%, transparent); }
+.rb-two-phase > span { font-weight: 600; }
+.rb-two-phase .hb-btn { min-height: 44px; }
+.rb-hero .rb-two-phase-note { margin: 10px 0 0; }
 
 .rb-battery { display: flex; align-items: center; gap: 10px; }
 .rb-battery svg { width: 44px; height: 22px; }
@@ -940,7 +945,7 @@ export const robotsStyles = `
   padding: 10px 0; border-top: 1px solid color-mix(in srgb, var(--hb-t1) 9%, transparent);
 }
 .rb-sched-item:first-child { border-top: 0; }
-.rb-sched-item:not([data-enabled]) .rb-sched-main { opacity: .55; }
+.rb-sched-item:not([data-enabled]) .rb-sched-main { opacity: .85; }
 .rb-sched-main {
   all: unset; box-sizing: border-box; cursor: pointer; flex: 1; min-width: 0;
   display: flex; align-items: center; gap: 14px; border-radius: var(--hb-radius-sm);
@@ -954,7 +959,19 @@ export const robotsStyles = `
 .rb-sched-text { display: grid; gap: 2px; min-width: 0; }
 .rb-sched-name { color: var(--hb-t1); font-weight: 600; font-size: 15px; overflow-wrap: anywhere; }
 .rb-sched-meta { color: var(--hb-t2); font-size: 13px; overflow-wrap: anywhere; }
-.rb-sched-side { display: flex; align-items: center; gap: 10px; flex: none; }
+.rb-sched-side { display: flex; align-items: center; gap: 10px; flex: 0 1 auto; min-width: 0; }
+/* A long last-run label wraps instead of pushing the switch out of the card (#277); a fixed radius
+   keeps the text of every line inside the tinted background. */
+.rb-sched-side > .hb-pill {
+  flex: 0 1 auto; min-width: 0; white-space: normal; overflow-wrap: break-word;
+  padding: 4px 12px; border-radius: 12px;
+}
+/* Tone text on its own tint is just under 4.5:1 in the light theme. */
+.rb-sched-side > .hb-pill[data-tone='warn'] { color: color-mix(in srgb, var(--hb-tone) 85%, var(--hb-t1)); }
+.rb-sched-pair { display: flex; flex-wrap: wrap; min-width: 0; margin-left: -12px; clip-path: inset(0 0 0 12px); }
+.rb-sched-pair-first { padding-left: 12px; }
+.rb-sched-pair-rest { display: flex; min-width: 0; }
+.rb-sched-pair-sep { flex: 0 0 12px; text-align: center; }
 .rb-sched-empty { margin: 0 0 6px; }
 .rb-sched-paused {
   margin: 0 0 10px; padding: 8px 12px; border-radius: var(--hb-radius-sm); font-size: 14px;
@@ -967,9 +984,11 @@ export const robotsStyles = `
 .rb-sched-row > .rb-field { flex: 1 1 120px; }
 .rb-sched-enabled { flex: 0 0 auto !important; justify-items: start; }
 @media (max-width: 600px) {
-  .rb-sched-item { flex-wrap: wrap; }
-  .rb-sched-side { width: 100%; justify-content: flex-start; padding-left: 76px; }
-  .rb-sched-side > .hb-switch { margin-left: auto; }
+  /* Switch always beside the text; the last-run label gets its own line under it. */
+  .rb-sched-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; }
+  .rb-sched-side { display: contents; }
+  .rb-sched-side > .hb-switch { grid-area: 1 / 2; }
+  .rb-sched-side > .hb-pill { grid-area: 2 / 1 / auto / -1; justify-self: start; margin-left: 76px; }
 }
 .rb-hint { margin: -6px 0 0; color: var(--hb-warn-ink, var(--hb-t2)); }
 

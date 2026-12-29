@@ -54,6 +54,7 @@ PAYLOADS: dict[str, dict] = {
     "homebrain/robots/history": {},
     "homebrain/robots/history/subscribe": {},
     "homebrain/robots/history/mark": {"slot": 1},
+    "homebrain/robots/two_phase/cancel": {"slot": 1},
     "homebrain/robots/schedules/list": {},
     "homebrain/robots/schedules/save": {
         "schedule": {"name": "x", "slot": 1, "days": [0], "time": "10:00"}

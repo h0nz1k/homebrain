@@ -8,6 +8,7 @@ import {
   modeCombined,
   modeMops,
   planCleanRooms,
+  type VacThenMopSupport,
   type CleanMode,
   type ServiceCallPlan,
 } from './commands.js';
@@ -80,9 +81,12 @@ export interface RobotCapabilities {
   fans: string[];
   water: string[];
   routes: string[];
+  /** How `vac_then_mop` runs on this robot (two-phase: mop rules for the route). */
+  vacThenMop?: VacThenMopSupport;
 }
 export function robotCapabilities(robot: RobotModel): RobotCapabilities {
   return {
+    vacThenMop: robot.vacThenMop,
     modes: availableModes(robot.modeSelect ? robot.modeOptions : [], robot.vacThenMop),
     fans: robot.fanChoices.filter((f) => !BLOCKED.has(f)),
     water: (robot.water?.choices ?? []).filter((w) => !BLOCKED.has(w)),
@@ -109,15 +113,30 @@ export function fansForMode(fans: string[], mode: CleanMode | null): string[] {
   return mode === 'vacuum' ? fans : fans.filter((f) => f !== MAX_PLUS);
 }
 
-/** Deep routes are mop-only; vac+mop keeps fast/standard/smart/custom. */
-export function routesForMode(routes: string[], mode: CleanMode | null): string[] {
-  return mode === 'mop'
+/**
+ * Deep routes are mop-only; vac+mop keeps fast/standard/smart/custom. A two-phase
+ * „Vysát, potom vytřít“ mops in a run of its own, so it keeps them (#277).
+ */
+export function routesForMode(
+  routes: string[],
+  mode: CleanMode | null,
+  support: VacThenMopSupport = null,
+): string[] {
+  return mode === 'mop' || (mode === 'vac_then_mop' && support === 'two_phase')
     ? routes
     : routes.filter((r) => !DEEP_ROUTES.includes(r as (typeof DEEP_ROUTES)[number]));
 }
 
-export function resolvedRoute(route: string | null, mode: CleanMode | null): string | null {
-  if (route && DEEP_ROUTES.includes(route as (typeof DEEP_ROUTES)[number]) && modeCombined(mode))
+export function resolvedRoute(
+  route: string | null,
+  mode: CleanMode | null,
+  support: VacThenMopSupport = null,
+): string | null {
+  if (
+    route &&
+    DEEP_ROUTES.includes(route as (typeof DEEP_ROUTES)[number]) &&
+    modeCombined(mode, support)
+  )
     return 'standard';
   return route;
 }
@@ -133,13 +152,14 @@ export function applyMode<
   mode: CleanMode | null,
   fans: string[],
   routes: string[] = [],
+  support: VacThenMopSupport = null,
 ): { next: T; downgradedFan: boolean; downgradedRoute: boolean } {
   const downgradedFan = settings.fan === MAX_PLUS && mode !== 'vacuum';
   const fan = downgradedFan ? (fans.includes('max') ? 'max' : null) : settings.fan;
   const downgradedRoute =
     !!settings.route &&
     DEEP_ROUTES.includes(settings.route as (typeof DEEP_ROUTES)[number]) &&
-    modeCombined(mode);
+    modeCombined(mode, support);
   const route = downgradedRoute
     ? routes.includes('standard')
       ? 'standard'
@@ -169,7 +189,8 @@ export function fitSettings(
           : null,
     water: settings.water && caps.water.includes(settings.water) ? settings.water : null,
     route:
-      settings.route && routesForMode(caps.routes, settings.mode).includes(settings.route)
+      settings.route &&
+      routesForMode(caps.routes, settings.mode, caps.vacThenMop).includes(settings.route)
         ? settings.route
         : settings.route &&
             DEEP_ROUTES.includes(settings.route as (typeof DEEP_ROUTES)[number]) &&
@@ -223,10 +244,11 @@ export function planStart(
     mopRoute: robot.mopRoute
       ? {
           entity: robot.mopRoute.entity,
-          value: resolvedRoute(fitted.route, fitted.mode),
+          value: resolvedRoute(fitted.route, fitted.mode, robot.vacThenMop),
           current: robot.mopRoute.value,
         }
       : undefined,
+    vacThenMop: robot.vacThenMop,
   });
   if (!rooms.length)
     plan.push({ service: 'vacuum.start', entityId: robot.vacuum, summary: 'Uklidit celý byt' });
@@ -320,6 +342,8 @@ export interface StartCleaningResult {
   unconfirmed?: string[];
   mode_flipped?: boolean;
   paused?: boolean;
+  /** Two-phase „Vysát, potom vytřít“ (#277): phase 1 runs, the mop phase waits. */
+  two_phase?: boolean;
 }
 
 /** Czech toasts after a successful or aborted backend start. */
@@ -350,9 +374,22 @@ export async function startCleaning(
  * In-memory backend for the dev panel and e2e: same commands as the HA integration; a start
  * records the service calls the real backend would make (via {@link planStart}).
  */
+const callOf = (step: ServiceCallPlan): Record<string, unknown> => {
+  const [domain, service] = step.service.split('.');
+  return {
+    type: 'call_service',
+    domain,
+    service,
+    service_data: step.data ?? {},
+    target: { entity_id: step.entityId },
+  };
+};
+
 export function createPresetsDemo(
   robotFor: (slot: number) => RobotModel | null,
   record: (message: Record<string, unknown>) => void,
+  /** A two-phase start left a mop phase waiting on this robot (dev mock, #277). */
+  onTwoPhase?: (slot: number) => void,
 ) {
   const data: PresetsBySlot = {};
   let next = 0xa11ce0;
@@ -402,26 +439,24 @@ export function createPresetsDemo(
         const sequential = settings.mode === 'vac_then_mop';
         if (sequential && !robotCapabilities(model).modes.includes('vac_then_mop'))
           throw new Error('vac_then_mop_unsupported');
+        if (sequential && model.vacThenMop === 'two_phase') {
+          // Like the backend (#277): phase 1 vacuums now, the mop phase waits.
+          for (const step of planStart(model, { ...settings, mode: 'vacuum' }, rooms))
+            record(callOf(step));
+          onTwoPhase?.(msg.slot);
+          return { started: true, applied: [], skipped: [], unconfirmed: [], two_phase: true };
+        }
         const plan = planStart(model, settings, rooms);
         // Like the backend: the clean sequence (type 1, else 0 on capable robots) right
         // before the start; codes are left out here (the mock has no wire codes).
-        if (model.vacThenMop)
+        if (model.vacThenMop === 'native')
           plan.splice(plan.length - 1, 0, {
             service: 'vacuum.send_command',
             entityId: model.vacuum,
             data: { command: 'app_set_clean_sequence_type', params: { type: sequential ? 1 : 0 } },
             summary: '',
           });
-        for (const step of plan) {
-          const [domain, service] = step.service.split('.');
-          record({
-            type: 'call_service',
-            domain,
-            service,
-            service_data: step.data ?? {},
-            target: { entity_id: step.entityId },
-          });
-        }
+        for (const step of plan) record(callOf(step));
         return {
           started: true,
           applied: [],

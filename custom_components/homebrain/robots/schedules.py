@@ -35,6 +35,9 @@ Timing (all in HA's configured time zone, ``dt_util`` local time):
   that config entry option names an existing notify service.
 
 Starting reuses :func:`presets.async_start_cleaning` (same path as ``robots/start``).
+A two-phase „Vysát, potom vytřít“ (#277, :mod:`.two_phase`) is ONE run: while its mop phase is
+pending the run stays open and the next job of that robot waits; the log reports ``ok`` only
+after phase 2 ran, a cancelled mop phase turns the run into ``failed`` (reason ``mop_<why>``).
 """
 
 from __future__ import annotations
@@ -55,6 +58,7 @@ from homeassistant.util import dt as dt_util
 
 from ..const import DOMAIN
 from .config import ROBOT_SLOTS, clean_text
+from .history import history_entities, run_flag
 from .presets import (
     PresetError,
     PresetStore,
@@ -86,6 +90,24 @@ NOTIFY_EXCLUDED: Final = ("send_message", "persistent_notification")
 _TIME_RE: Final = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 _ID_RE: Final = re.compile(r"^[a-f0-9]{8,32}$")
 RESULTS: Final = ("started", "ok", "failed", "error", "gave_up", "skipped")
+# Mop phase cancelled by the user in HomeBrain (dock, cancel, new start): logged, never
+# notified. A stop elsewhere (``stopped_elsewhere``) and any pause (``paused``) are notified.
+USER_CANCEL_REASONS: Final = frozenset({"user", "stop", "new_start"})
+MOP_CANCEL_TEXT: Final = {
+    "ended_early": "vysávání skončilo předčasně",
+    "started_elsewhere": "robot mezitím spustil jiný úklid",
+    "robot_error": "robot hlásí chybu",
+    "dock_error": "dok hlásí chybu",
+    "completion_unknown": "nepodařilo se ověřit, že vysávání doběhlo",
+    "expired": "od vysávání uběhly víc než 4 hodiny",
+    "timeout": "vysávání trvalo příliš dlouho",
+    "quiet_hours": "vytírání by spadlo do nočního klidu",
+    "restart": "Home Assistant se restartoval při spouštění vytírání",
+    "mop_start_failed": "vytírání se nepodařilo spustit",
+    "new_start_failed": "nahradil ho jiný úklid, který se nepodařilo spustit",
+    "stopped_elsewhere": "úklid zastavil někdo mimo HomeBrain",
+    "paused": "po pozastavení už robot nevytře",
+}
 
 
 class ScheduleError(Exception):
@@ -450,7 +472,7 @@ class RobotScheduler:
                 changed = True
                 continue
             slot = schedule["slot"]
-            if slot in self._active or slot in started_slots:
+            if slot in self._active or slot in started_slots or self._mop_pending(slot):
                 # Conflict: wait for this robot's scheduled run to finish (queue, no retry).
                 job["next_try"] = (now + QUEUE_INTERVAL).isoformat()
                 job["reason"] = "queued"
@@ -481,6 +503,7 @@ class RobotScheduler:
         attempts: int,
         manual: bool = False,
     ) -> bool:
+        run_id = uuid.uuid4().hex[:12]
         try:
             await async_start_cleaning(
                 self.hass,
@@ -491,6 +514,9 @@ class RobotScheduler:
                 rooms=schedule["rooms"],
                 settings=schedule["settings"],
                 known_rooms=self._known_rooms,
+                source="schedule",
+                schedule=schedule,
+                run_id=run_id,
             )
         except Exception as err:  # noqa: BLE001 - any failure is logged + notified
             code = err.code if isinstance(err, PresetError) else "failed"
@@ -501,9 +527,11 @@ class RobotScheduler:
                 f"Plán „{schedule['name']}“ se nepodařilo spustit ({code}).",
             )
             return False
-        run = self._log(data, schedule, "started", None, now, attempts=attempts, manual=manual)
+        self._log(
+            data, schedule, "started", None, now, attempts=attempts, manual=manual, run_id=run_id
+        )
         self._active[schedule["slot"]] = {
-            "run_id": run["id"],
+            "run_id": run_id,
             "schedule": dict(schedule),
             "started": now,
             "seen_cleaning": False,
@@ -532,6 +560,8 @@ class RobotScheduler:
             state = self.hass.states.get(vacuum) if vacuum else None
             current = state.state if state else "unavailable"
             data = await self.async_data()
+            if current != "error" and self._mop_pending(slot):
+                continue  # two-phase run: phase 1 or the wait for phase 2 (one run, #277)
             if current == "error":
                 error_entity = bindings.get(f"robot{slot}_error")
                 error_state = self.hass.states.get(error_entity) if error_entity else None
@@ -542,6 +572,21 @@ class RobotScheduler:
                     f"Robot při plánu „{run['schedule']['name']}“ hlásí chybu"
                     + (f": {detail}." if detail else "."),
                 )
+            elif run.get("watching_mop"):
+                roles = history_entities(self.hass, bindings, slot)
+                sensor = (
+                    self.hass.states.get(roles["in_cleaning"]) if "in_cleaning" in roles else None
+                )
+                mop_running = run_flag(
+                    current, sensor.state if sensor else None, run["seen_cleaning"]
+                )
+                run["seen_cleaning"] |= current == "cleaning"
+                if current in READY_STATES and mop_running is False and run["seen_cleaning"]:
+                    self._update_run(data, run["run_id"], "ok", None)
+                elif now - run["started"] > RUN_WATCH_LIMIT:
+                    self._update_run(data, run["run_id"], "failed", "mop_completion_unknown")
+                else:
+                    continue
             elif current in ("cleaning", "returning"):
                 run["seen_cleaning"] = True
                 if now - run["started"] <= RUN_WATCH_LIMIT:
@@ -559,6 +604,62 @@ class RobotScheduler:
             changed = True
         return changed
 
+    # two-phase runs (#277) ------------------------------------------------------------------
+    def _runner(self) -> Any:
+        return self.hass.data.get(DOMAIN, {}).get("robot_two_phase")
+
+    def _mop_pending(self, slot: int) -> bool:
+        runner = self._runner()
+        return runner is not None and runner.pending(slot) is not None
+
+    def quiet_now(self, now: datetime) -> bool | None:
+        """Whether quiet hours apply right now, or unknown until schedule storage is loaded."""
+        if self._data is None:
+            return None
+        return self._quiet(self._data, dt_util.as_local(now).time())
+
+    async def async_two_phase_ended(
+        self, pending: Mapping[str, Any], reason: str | None, now: datetime | None = None
+    ) -> None:
+        """Mop phase of a scheduled run: started (``None``) or cancelled (``reason``).
+
+        Called from the start path, possibly while the tick holds the lock: no locking here.
+        """
+        now = dt_util.as_local(now or dt_util.now())
+        slot, run_id = pending["slot"], pending.get("run_id")
+        active = self._active.get(slot)
+        mine = active is not None and active["run_id"] == run_id
+        data = await self.async_data()
+        run = next((r for r in data["runs"] if run_id and r["id"] == run_id), None)
+        if reason is None:
+            if mine and active is not None:
+                active.update(started=now, seen_cleaning=False, watching_mop=True)
+            elif active is None and run is not None and run["result"] == "started":
+                # The runner retained the plan across restart; reconstruct the phase-2 watch.
+                self._active[slot] = {
+                    "run_id": run_id,
+                    "schedule": {"id": run["schedule_id"], "name": run["name"]},
+                    "started": now,
+                    "seen_cleaning": False,
+                    "watching_mop": True,
+                }
+            return
+        if mine:
+            del self._active[slot]
+        if run is not None and run["result"] == "error":
+            return  # the robot error was already logged and notified
+        if run is not None:
+            run["result"], run["reason"] = "failed", f"mop_{reason}"
+            await self._save()
+        if reason in USER_CANCEL_REASONS:
+            return
+        schedule = {"id": pending.get("schedule_id") or "", "name": pending.get("schedule_name")}
+        await self._notify(
+            schedule,
+            f"Plán „{schedule['name'] or 'úklid'}“: vytírání se nespustilo – "
+            f"{MOP_CANCEL_TEXT.get(reason, reason)}.",
+        )
+
     # log + notify -------------------------------------------------------------------------
     def _log(
         self,
@@ -570,9 +671,10 @@ class RobotScheduler:
         *,
         attempts: int = 0,
         manual: bool = False,
+        run_id: str | None = None,
     ) -> dict[str, Any]:
         run = {
-            "id": uuid.uuid4().hex[:12],
+            "id": run_id or uuid.uuid4().hex[:12],
             "schedule_id": schedule["id"],
             "name": schedule["name"],
             "slot": schedule["slot"],
