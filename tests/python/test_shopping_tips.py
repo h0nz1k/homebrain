@@ -282,6 +282,24 @@ def test_other_detail_wording_is_another_offer(store):
     ]
 
 
+@pytest.mark.parametrize("unsized_in", ["letaky-albert", "letaky-kupi"])
+@pytest.mark.parametrize("details", [["150 g", "400 g"], ["400 g", "150 g"], ["150 g"]])
+def test_unsized_row_joins_only_the_one_size_of_its_group(store, unsized_in, details):
+    sized = [_offer("Jogurt", price=12.9, detail=d) for d in details]
+    unsized = [_offer("Jogurt", price=12.9, detail=None, diet=["lactose_free"])]
+    for source in ("letaky-albert", "letaky-kupi"):
+        _import(store, offers=_offers(unsized if source == unsized_in else sized, source=source))
+    rows = store.offers(None, TODAY, view="all")["rows"]
+    if len(details) == 1:  # one size: the unsized row is that offer (the leaflet row wins)
+        assert [(r["source"], r["diet"]) for r in rows] == [("letaky-albert", [LF])]
+    else:  # several sizes: the label of the unsized row stays on its own row
+        assert sorted((r["detail"] or "", r["diet"]) for r in rows) == [
+            ("", [LF]),
+            ("150 g", []),
+            ("400 g", []),
+        ]
+
+
 def test_k_free_gets_a_note_and_no_symbol():
     assert diet.labels(None, "K-Free mléko", None) == []
     assert diet.note([], "K-Free mléko", None) == diet.K_FREE

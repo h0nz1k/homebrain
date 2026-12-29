@@ -90,24 +90,30 @@ def _dedupe(offers: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
     Rows of another package size, another diet wording („Jogurt 150 g“ vs „Jogurt, bez
     laktózy, 400 g“) or another variant in the detail („jahoda 150 g“ vs „bílý 150 g“) are
-    different products and stay apart; a row without a printed size joins the one with a size.
+    different products and stay apart. A row without a printed size joins the one with a size
+    only when the group prints a single size; with 150 g and 400 g it stays on its own.
 
     The chain's own leaflet wins over the Kupi search. Labels are the union of both rows,
     unless either wording is mixed (then no label, only the ``mixed`` note) or negated
     („není bez lepku“: no label, and no ``mixed`` note).
     """
+
+    def same(offer: Mapping[str, Any]) -> tuple[Any, ...]:
+        keys = ("shop", "_name_fold", "price_h", "valid_from", "valid_to")
+        return tuple(offer[k] for k in keys)
+
+    # Printed sizes per group: an unsized row cannot tell 150 g from 400 g.
+    sized: dict[tuple[Any, ...], set[tuple[Any, ...]]] = defaultdict(set)
+    for offer in offers:
+        if (package := offer["_package"]) is not None:
+            sized[same(offer)].add((package["dim"], package["amount"]))
     kept: dict[tuple[Any, ...], list[dict[str, Any]]] = {}
     ordered = sorted(offers, key=lambda o: (o["source"] == KUPI_SOURCE, o["id"]))
     for offer in ordered:
-        same = (
-            offer["shop"],
-            offer["_name_fold"],
-            offer["price_h"],
-            offer["valid_from"],
-            offer["valid_to"],
-        )
-        rows = kept.setdefault(same, [])
-        first = next((row for row in rows if _same_product(row, offer)), None)
+        key = same(offer)
+        rows = kept.setdefault(key, [])
+        one_size = len(sized[key]) <= 1
+        first = next((row for row in rows if _same_product(row, offer, one_size)), None)
         if first is None:
             rows.append(offer)
             continue
@@ -123,11 +129,13 @@ def _dedupe(offers: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return sorted((o for rows in kept.values() for o in rows), key=lambda o: o["id"])
 
 
-def _same_product(one: Mapping[str, Any], other: Mapping[str, Any]) -> bool:
-    """Same package size (or one unknown), the same variant (or one unnamed) and the same diet
-    stated in the wording."""
-    sized = one["_package"] is not None and other["_package"] is not None
-    if sized and one["_package"] != other["_package"]:
+def _same_product(one: Mapping[str, Any], other: Mapping[str, Any], one_size: bool) -> bool:
+    """Same package size (or one unknown while the group prints ``one_size``), the same
+    variant (or one unnamed) and the same diet stated in the wording."""
+    known = (one["_package"] is not None) + (other["_package"] is not None)
+    if known == 2 and one["_package"] != other["_package"]:
+        return False
+    if known == 1 and not one_size:
         return False
     if one["_variant"] and other["_variant"] and one["_variant"] != other["_variant"]:
         return False
