@@ -959,7 +959,9 @@ export const robotsStyles = `
 .rb-sched-text { display: grid; gap: 2px; min-width: 0; }
 .rb-sched-name { color: var(--hb-t1); font-weight: 600; font-size: 15px; overflow-wrap: anywhere; }
 .rb-sched-meta { color: var(--hb-t2); font-size: 13px; overflow-wrap: anywhere; }
-.rb-sched-side { display: flex; align-items: center; gap: 10px; flex: none; }
+.rb-sched-side { display: flex; align-items: center; gap: 10px; flex: 0 1 auto; min-width: 0; }
+/* A long last-run label wraps instead of pushing the switch out of the card (#277). */
+.rb-sched-side > .hb-pill { flex: 0 1 auto; min-width: 0; white-space: normal; overflow-wrap: break-word; }
 .rb-sched-empty { margin: 0 0 6px; }
 .rb-sched-paused {
   margin: 0 0 10px; padding: 8px 12px; border-radius: var(--hb-radius-sm); font-size: 14px;
