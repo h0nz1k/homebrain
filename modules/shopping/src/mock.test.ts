@@ -39,6 +39,11 @@ describe('wordingDiet', () => {
     'Chléb není bez lepku',
     'Chléb není bezlepkový',
     'Sušenky nevhodné pro bezlepkovou dietu',
+    'Chléb není zcela bez lepku',
+    'Sušenky není vhodné pro bezlepkovou dietu',
+    'Sušenky není vhodný pro osoby s bezlepkovou dietou',
+    'Sušenky nevhodné při bezlepkové dietě',
+    'Jogurt nevhodné pro osoby s bezlaktózovou dietou',
   ])('no symbol: %s', (text) => {
     expect(wordingDiet(text)).toEqual([]);
   });

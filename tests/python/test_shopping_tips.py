@@ -93,6 +93,17 @@ NEGATED_WORDING = [
     ("Chléb", "není bez lepku"),
     ("Chléb není bezlepkový", None),
     ("Sušenky", "nevhodné pro bezlepkovou dietu"),
+    ("Chléb", "není zcela bez lepku"),
+    ("Sušenky", "není vhodné pro bezlepkovou dietu"),
+    ("Sušenky", "není vhodný pro osoby s bezlepkovou dietou"),
+    ("Sušenky", "nejsou vhodné při bezlepkové dietě"),
+    ("Sušenky", "nevhodný pro osoby s bezlepkovou dietou"),
+    ("Sušenky", "nevhodné při bezlepkové dietě"),
+    ("Sušenky", "nevhodné pro osoby na bezlepkové dietě"),
+    ("Sušenky", "nevhodné v rámci bezlepkové diety"),
+    ("Jogurt", "není vhodný pro bezlaktózovou dietu"),
+    ("Jogurt", "nevhodné pro osoby s bezlaktózovou dietou"),
+    ("Jogurt", "nejsou zcela bez laktózy"),
 ]
 
 
@@ -108,8 +119,9 @@ def test_negated_wording_gets_no_symbol_and_no_note(name, detail):
     assert diet.labels(None, name, detail) == []
     assert diet.labels([GF, LF], name, detail) == []
     assert diet.note([], name, detail) is None
+    assert not diet.is_mixed(name, detail)
     said = f"{name} {detail or ''}".strip()
-    assert diet.item_text(said, [GF]) == said
+    assert diet.item_text(said, [GF, LF]) == said
 
 
 @pytest.mark.parametrize(
