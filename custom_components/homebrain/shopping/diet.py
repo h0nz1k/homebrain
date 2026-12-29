@@ -5,14 +5,15 @@ The label is the union of what the leaflet import states (``diet``) and explicit
 the product name and detail („bez lepku“, „bezlaktózový“, „gluten free“, „bez lepku a
 laktózy“ …).
 
-Where it ends: composition is never inferred. „se sníženým obsahem laktózy“, „bez cukru“ or a
-brand line (``K-Free``) give no label; the K-Free line only gets the note ``k_free`` („ověř na
-obalu“). A mixed offer („klasické i bezlepkové“, „bezlepkový nebo běžný“, „vybrané druhy
-bez lepku“, „také v bezlepkové variantě“) gets no label either, even when the import sends
-``diet``: only the note ``mixed`` („jen některé druhy, ověř na obalu“). A negation („není bez
-lepku“, „nevhodné pro bezlepkovou dietu“) gets neither a label nor a note. Pet food never
-gets a label (a dog food „bez lepku“ is not food for the household). A missing label means
-„not labelled“, never „unsuitable“. Pure functions, no HA imports.
+Where it ends: a wrong symbol is worse than none, so the wording is not parsed as a sentence.
+Any doubt word anywhere in the text (``_NOT``, ``_PARTIAL``, a leftover „lepek“ / „laktóza“)
+drops the symbol, whatever its position or the punctuation around it; some truly free products
+lose it too. In the detail the diet must also be an item of its own („bezlepkové, 65 g“), not
+part of a longer phrase. A partial offer („klasické i bezlepkové“, „jen vybrané druhy“) gets
+the note ``mixed`` („jen některé druhy, ověř na obalu“), a negation gets nothing. Only a note
+about the store („jen hypermarket“) is ignored: it says nothing about the product. Composition
+is never inferred, the K-Free line only gets the note ``k_free``, pet food never gets a label.
+A missing label means „not labelled“, never „unsuitable“. Pure functions, no HA imports.
 """
 
 from __future__ import annotations
@@ -21,6 +22,7 @@ import re
 from collections.abc import Iterable
 from typing import Final
 
+from . import sizes
 from .matching import fold
 
 GLUTEN_FREE: Final = "gluten_free"
@@ -33,7 +35,6 @@ MIXED: Final = "mixed"
 _G: Final = r"(?:bez\s+lepku|bezlepkov\w*)"
 _L: Final = r"(?:bez\s+laktozy|bezlaktozov\w*)"
 _AND: Final = r"(?:\s*(?:,|&)\s*|\s+(?:a|i)\s+)"
-_OR: Final = r"(?:\s*(?:,|&|/|\+)\s*|\s+(?:a|i|nebo|ci)\s+)"
 # One product free of both: „bez lepku a laktózy“, „bezlepkový i bezlaktózový“.
 _BOTH: Final = re.compile(
     rf"\b{_G}{_AND}(?:{_L}|laktozy)\b|\b{_L}{_AND}(?:{_G}|lepku)\b"
@@ -42,32 +43,25 @@ _BOTH: Final = re.compile(
 )
 _GLUTEN: Final = re.compile(r"\bbez\s+lepku\b|\bbezlepkov\w*|\bgluten[\s-]*free\b")
 _LACTOSE: Final = re.compile(r"\bbez\s+laktozy\b|\bbezlaktozov\w*|\blactose[\s-]*free\b")
-_FREE: Final = rf"(?:{_G}|{_L})"
-_PLAIN: Final = r"(?:klasick|bezn|normaln|standardn|tradicn)\w*"
-_SOME: Final = r"(?:nektere|nekter[aey]|vybran\w*)"
-# Between the words of a partial phrase: spaces, or a comma / bracket / dash with spaces.
-_SEP: Final = r"(?:\s*[,;:(\-–]\s*|\s+)"
-# Only some variants are free: „klasické i bezlepkové“, „bezlepkový nebo běžný“,
-# „klasický/bezlepkový“, „i bez laktózy“, „s laktózou i bez laktózy“, „v nabídce také bez
-# lepku“, „také v bezlepkové variantě“, „některé / vybrané druhy (jsou) bez lepku“, „bez lepku
-# jen vybrané druhy“ (also „bez lepku, jen vybrané druhy“, „bez lepku (vybrané druhy)“),
-# „klasické + bezlepkové“ (checked after the one-product wording „bez lepku a/i laktózy“
-# became a plain „bez lepku“).
-_MIXED: Final = re.compile(
-    rf"\b(?:i|nebo|ci|take|tez|rovnez)\s+(?:(?:v|ve|jako)\s+)?{_FREE}"
-    rf"|\b{_FREE}{_OR}{_PLAIN}\b|\b{_PLAIN}{_OR}{_FREE}"
-    rf"|\b{_SOME}\s+(?:(?:druh|variant|prichut|typ)\w*{_SEP})?(?:(?:je|jsou)\s+)?{_FREE}"
-    rf"|\b{_FREE}{_SEP}(?:(?:jen|pouze|jsou)\s+)?{_SOME}"
-    r"|\b(?:s|se)\s+(?:lepkem|laktozou)\b"
-)
-# Said to be NOT free: „není (zcela) bez lepku“, „není bezlepkový“, „není vhodné pro bezlepkovou
-# dietu“, „nevhodný pro osoby s bezlaktózovou dietou“, „nevhodné při bezlepkové dietě“, „není
-# určeno pro bezlepkovou dietu“, „není garantováno bez lepku“, „nelze označit jako bez lepku“.
-# Up to three words („pro osoby s“, „v rámci“, „označit jako“) may stand before the diet.
+# Said to be NOT free, or not guaranteed.
 _NOT: Final = re.compile(
-    rf"\b(?:neni|nejsou|nejde\s+o)\s+(?:(?:zcela|uplne|nutne|vzdy)\s+)?{_FREE}"
-    r"|\b(?:(?:neni|nejsou)\s+(?:vhodn|urcen|garantovan|zarucen|oznacen|doporucen)|nevhodn"
-    rf"|nelze\b)\w*(?:\s+\w+){{0,3}}?\s+{_FREE}"
+    r"\b(?:ne|nikoli\w*|zaruk\w*|muze|mohou|stop(?:y|ove|ach)"
+    r"|ne(?:ni|jsou|jde|lze|musi|vhodn|urcen|zaruc|garant|certifik|deklar|oznac|doporuc)\w*)\b"
+)
+# Only some variants may be free. ``§`` stands for a diet phrase („klasický/bezlepkový“).
+_PARTIAL: Final = re.compile(
+    r"\b(?:i|nebo|anebo|ci|take|taky|tez|rovnez|jen|jenom|pouze|nekter\w*|vybran\w*|varian\w*"
+    r"|klasick\w*|bezn\w*|normaln\w*|standardn\w*"
+    r"|krome|mimo|vyjma|cast|casti|castecn\w*|temer|skoro|drive|puvodn\w*|dle|podle)\b"
+    r"|[/+]\s*§|§\s*[/+]"
+)
+# A detail states a diet only as an item of its own: „bezlepkové, různé druhy; 65 g“.
+_ITEM_END: Final = re.compile(r"[,;:|·•()\[\]\n]|\.(?=\s|$)|\s[-–—]\s")
+_LEFTOVER: Final = re.compile(r"\b(?:lep(?:ek|ku|kem)|laktoz\w*|gluten|lactose)\b")
+# Where it is sold, not what it is: „jen hypermarket“, „pouze ve vybraných prodejnách“.
+_STORES: Final = re.compile(
+    r"\b(?:(?:jen|pouze)\s+)?(?:ve?\s+)?vybranych\s+(?:prodejnach|obchodech)\b"
+    r"|\b(?:jen|pouze)\s+(?:v\s+)?(?:hyper|super)market\w*"
 )
 _K_FREE: Final = re.compile(r"\bk[\s-]*free\b")
 _PET: Final = re.compile(
@@ -82,61 +76,77 @@ def is_pet_food(*texts: str | None) -> bool:
     return bool(_PET.search(fold(" ".join(t for t in texts if t))))
 
 
-def _apart(texts: tuple[str | None, ...]) -> str:
-    """Folded texts joined by `` | ``: a phrase never runs from the name into the detail.
-
-    „Sýr bez laktózy“ + „vybrané druhy“ (the flavours on offer) is not „bez laktózy vybrané
-    druhy“.
-    """
-    return " | ".join(fold(t) for t in texts if t)
+def _marked(text: str) -> str:
+    """Folded text with every diet phrase replaced by ``§``."""
+    return _LACTOSE.sub("§", _GLUTEN.sub("§", _BOTH.sub("§", text)))
 
 
-def is_negated(*texts: str | None) -> bool:
-    """Whether the wording says the product is NOT free (then no symbol and no note)."""
-    return bool(_NOT.search(_apart(texts)))
+def _rest(name: str | None, detail: str | None) -> str:
+    """What the doubt words are looked up in: marked name and detail without store notes."""
+    return " | ".join(_STORES.sub(" ", _marked(fold(t or ""))) for t in (name, detail))
 
 
-def is_mixed(*texts: str | None) -> bool:
-    """Whether the wording says only some variants are free (then no symbol, only a note)."""
-    folded = _apart(texts)
-    if _NOT.search(folded):
-        return False
-    return bool(_MIXED.search(_BOTH.sub(" bez lepku ", folded)))
+def is_negated(name: str | None, detail: str | None = None) -> bool:
+    """Whether the wording says the product is NOT (surely) free: no symbol, no note."""
+    rest = _rest(name, detail)
+    return "§" in rest and bool(_NOT.search(rest))
 
 
-def _blocked(*texts: str | None) -> bool:
-    return is_pet_food(*texts) or is_negated(*texts) or is_mixed(*texts)
+def is_mixed(name: str | None, detail: str | None = None) -> bool:
+    """Whether the wording says only some variants are free: no symbol, only a note."""
+    rest = _rest(name, detail)
+    return "§" in rest and not _NOT.search(rest) and bool(_PARTIAL.search(rest))
 
 
-def from_wording(*texts: str | None) -> set[str]:
-    """Diet labels stated explicitly in the text; nothing is inferred from ingredients."""
-    folded = fold(" ".join(t for t in texts if t))
-    if not folded or _blocked(*texts):
-        return set()
+def _blocked(name: str | None, detail: str | None = None) -> bool:
+    rest = _rest(name, detail)
+    return is_pet_food(name, detail) or any(
+        pattern.search(rest) for pattern in (_NOT, _PARTIAL, _LEFTOVER)
+    )
+
+
+def _named(text: str) -> set[str]:
+    """Diets a folded text names, in any context."""
+    both = bool(_BOTH.search(text))
+    found = {GLUTEN_FREE} if both or _GLUTEN.search(text) else set()
+    return found | ({LACTOSE_FREE} if both or _LACTOSE.search(text) else set())
+
+
+def _own_items(detail: str) -> set[str]:
+    """Diets a folded detail states as an item of its own, nothing but a size beside it."""
     found: set[str] = set()
-    if _BOTH.search(folded):
-        found |= {GLUTEN_FREE, LACTOSE_FREE}
-    if _GLUTEN.search(folded):
-        found.add(GLUTEN_FREE)
-    if _LACTOSE.search(folded):
-        found.add(LACTOSE_FREE)
+    # „bez lepku, laktózy“ is one phrase: its comma must not split it.
+    joined = _BOTH.sub(" bez lepku ; bez laktozy ", detail)
+    for item in _ITEM_END.split(sizes.without_size(joined)):
+        if _marked(item).strip() == "§":
+            found |= _named(item)
     return found
+
+
+def from_wording(name: str | None, detail: str | None = None) -> set[str]:
+    """Diet labels stated explicitly in the text; nothing is inferred from ingredients."""
+    if _blocked(name, detail):
+        return set()
+    return _named(fold(name or "")) | _own_items(fold(detail or ""))
 
 
 def labels(imported: Iterable[str] | None, name: str | None, detail: str | None) -> list[str]:
     """Union of the imported labels and the wording, in the fixed order of ``DIETS``.
 
-    Pet food, mixed and negated wording get none, whatever the import says.
+    Pet food and any doubt word get none, whatever the import says. A diet the text names
+    counts only as the wording states it: the import read the same text.
     """
     if _blocked(name, detail):
         return []
-    found = {d for d in imported or () if d in DIETS} | from_wording(name, detail)
+    said = from_wording(name, detail)
+    unclear = (_named(fold(name or "")) | _named(fold(detail or ""))) - said
+    found = said | ({d for d in imported or () if d in DIETS} - unclear)
     return [d for d in DIETS if d in found]
 
 
 def without_wording(folded: str) -> str:
     """Folded text without the diet phrases („bez lepku“, „bezlaktózový“, „gluten free“)."""
-    return _LACTOSE.sub(" ", _GLUTEN.sub(" ", _BOTH.sub(" ", folded)))
+    return _marked(folded).replace("§", " ")
 
 
 TEXT: Final = {GLUTEN_FREE: "bez lepku", LACTOSE_FREE: "bez laktózy"}

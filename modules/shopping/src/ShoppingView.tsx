@@ -83,6 +83,18 @@ function Leaflets({ page, now }: { page: OffersPage; now: Date }) {
   );
 }
 
+/** What the symbols mean; stands where they are: the diet group, a diet view, else the end. */
+function Legend() {
+  return (
+    <p className="sp-legend">
+      <DietIcon diet="gluten_free" size={16} />
+      {' bez lepku / '}
+      <DietIcon diet="lactose_free" size={16} />
+      {` ${LEGEND}`}
+    </p>
+  );
+}
+
 function Empty({
   view,
   text,
@@ -278,6 +290,7 @@ export default function ShoppingView({ connection }: ModuleViewProps) {
       current.includes(shop) ? current.filter((s) => s !== shop) : [...current, shop],
     );
 
+  const dietView = view === 'gluten_free' || view === 'lactose_free';
   const viewLabel = VIEWS.find((v) => v.id === view)!.label;
   const shown = rows.map((row) => ({ ...row, on_list: row.on_list || onList.has(key(row.name)) }));
 
@@ -319,28 +332,24 @@ export default function ShoppingView({ connection }: ModuleViewProps) {
                   </Chip>
                 ))}
               </div>
-              {page && Object.keys(page.counts.shops).length > 1 && (
-                <div className="sp-chips" role="group" aria-label="Obchody">
-                  {Object.entries(page.counts.shops).map(([shop, n]) => (
-                    <Chip
-                      key={shop}
-                      look="soft"
-                      pressed={shops.includes(shop)}
-                      onPress={() => toggleShop(shop)}
-                    >
-                      {shopName(shop)}
-                      <span className="sp-chip-count">{num(n)}</span>
-                    </Chip>
-                  ))}
-                </div>
-              )}
-              {page && <Leaflets page={page} now={now} />}
-              <p className="sp-legend">
-                <DietIcon diet="gluten_free" size={16} />
-                {' bez lepku / '}
-                <DietIcon diet="lactose_free" size={16} />
-                {` ${LEGEND}`}
-              </p>
+              <div className="sp-sources">
+                {page && Object.keys(page.counts.shops).length > 1 && (
+                  <div className="sp-chips" role="group" aria-label="Obchody">
+                    {Object.entries(page.counts.shops).map(([shop, n]) => (
+                      <Chip
+                        key={shop}
+                        look="soft"
+                        pressed={shops.includes(shop)}
+                        onPress={() => toggleShop(shop)}
+                      >
+                        {shopName(shop)}
+                        <span className="sp-chip-count">{num(n)}</span>
+                      </Chip>
+                    ))}
+                  </div>
+                )}
+                {page && <Leaflets page={page} now={now} />}
+              </div>
               <div className="sp-results-head">
                 <h2>
                   {viewLabel}
@@ -381,6 +390,7 @@ export default function ShoppingView({ connection }: ModuleViewProps) {
                           {block.group && (
                             <h3 className="sp-group-title">{GROUP_TITLES[block.group]}</h3>
                           )}
+                          {(block.group === 'diet' || dietView) && <Legend />}
                           <ul className="sp-rows">
                             {block.rows.map((row) => (
                               <OfferRow
@@ -397,6 +407,7 @@ export default function ShoppingView({ connection }: ModuleViewProps) {
                       ))}
                     </Card>
                   )}
+                  {!dietView && !shown.some((row) => row.group === 'diet') && <Legend />}
                   {rows.length < page.total && (
                     <div className="sp-more">
                       <p>

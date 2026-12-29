@@ -57,6 +57,9 @@ describe('wordingDiet', () => {
     'Sušenky není určeno pro bezlepkovou dietu',
     'Chléb není garantováno bez lepku',
     'Chléb nelze označit jako bez lepku',
+    'Těstoviny bez lepku — vybrané druhy',
+    'Chléb nelze zaručit, že je bez lepku',
+    'Chléb bez lepku, může obsahovat stopy lepku',
   ])('no symbol: %s', (text) => {
     expect(wordingDiet(text)).toEqual([]);
   });

@@ -50,10 +50,10 @@ it('opens on „Pro vás“ with both groups, counts and the legend', async () =
   const bread = row('Toustový chléb celozrnný');
   // Both parts whole; the „·“ comes from CSS and vanishes where the line breaks.
   const usual = Array.from(bread.querySelectorAll('.sp-row-usual .sp-dots > span'));
-  // Screen readers hear „obvykle …, ušetříš …“ (a hidden comma instead of the dot).
+  // Screen readers hear „ušetříš …, obvykle …“ (a hidden comma instead of the dot).
   expect(usual.map((el) => el.textContent?.replace(/\u00a0/g, ' '))).toEqual([
-    'obvykle 39,90 Kč',
-    ', ušetříš 10 Kč',
+    'ušetříš 10 Kč s kartou',
+    ', obvykle 39,90 Kč',
   ]);
   const coffee = row('Mletá káva').querySelector('.sp-row-when');
   expect(coffee?.textContent).toMatch(/^od \d+\.\u00a0\d+\.(\u00a0\d{4})?, konec\u00a0neuveden$/);

@@ -29,35 +29,26 @@ const LF: DietValue = 'lactose_free';
 const G = String.raw`(?:bez\s+lepku|bezlepkov\w*)`;
 const L = String.raw`(?:bez\s+laktozy|bezlaktozov\w*)`;
 const AND = String.raw`(?:\s*(?:,|&)\s*|\s+(?:a|i)\s+)`;
-const OR = String.raw`(?:\s*(?:,|&|/|\+)\s*|\s+(?:a|i|nebo|ci)\s+)`;
-const FREE = `(?:${G}|${L})`;
-const SOME = String.raw`(?:nektere|nekter[aey]|vybran\w*)`;
-const SEP = String.raw`(?:\s*[,;:(\-–]\s*|\s+)`;
-const PLAIN = String.raw`(?:klasick|bezn|normaln|standardn|tradicn)\w*`;
 const BOTH = new RegExp(
   String.raw`\b${G}${AND}(?:${L}|laktozy)\b|\b${L}${AND}(?:${G}|lepku)\b|\bgluten\s*(?:a|and|&|,)\s*lactose[\s-]*free\b|\blactose\s*(?:a|and|&|,)\s*gluten[\s-]*free\b`,
   'g',
 );
-const MIXED = new RegExp(
-  String.raw`\b(?:i|nebo|ci|take|tez|rovnez)\s+(?:(?:v|ve|jako)\s+)?${FREE}` +
-    String.raw`|\b${FREE}${OR}${PLAIN}\b|\b${PLAIN}${OR}${FREE}` +
-    String.raw`|\b${SOME}\s+(?:(?:druh|variant|prichut|typ)\w*${SEP})?(?:(?:je|jsou)\s+)?${FREE}` +
-    String.raw`|\b${FREE}${SEP}(?:(?:jen|pouze|jsou)\s+)?${SOME}` +
-    String.raw`|\b(?:s|se)\s+(?:lepkem|laktozou)\b`,
-);
-const NOT = new RegExp(
-  String.raw`\b(?:neni|nejsou|nejde\s+o)\s+(?:(?:zcela|uplne|nutne|vzdy)\s+)?${FREE}` +
-    String.raw`|\b(?:(?:neni|nejsou)\s+(?:vhodn|urcen|garantovan|zarucen|oznacen|doporucen)|nevhodn|nelze\b)\w*(?:\s+\w+){0,3}?\s+${FREE}`,
+/** Any of these words drops the symbol, wherever it stands; `§` is a diet phrase. */
+const DOUBT = new RegExp(
+  String.raw`\b(?:ne|nikoli\w*|zaruk\w*|muze|mohou|stop(?:y|ove|ach)|ne(?:ni|jsou|jde|lze|musi|vhodn|urcen|zaruc|garant|certifik|deklar|oznac|doporuc)\w*)\b` +
+    String.raw`|\b(?:i|nebo|anebo|ci|take|taky|tez|rovnez|jen|jenom|pouze|nekter\w*|vybran\w*|varian\w*|klasick\w*|bezn\w*|normaln\w*|standardn\w*|krome|mimo|vyjma|cast|casti|castecn\w*|temer|skoro|drive|puvodn\w*|dle|podle)\b` +
+    String.raw`|[/+]\s*§|§\s*[/+]|\b(?:lep(?:ek|ku|kem)|laktoz\w*|gluten|lactose)\b`,
 );
 const PET = new RegExp(
   String.raw`\bpro\s+(?:psy|psa|pejsky|kocky|kocku|kotata|stenata|mazlicky|zvirata)\b` +
     String.raw`|\b(?:psi|kocici)\b|\bkrmivo\b|\bgranule\b|\bpamlsk\w*|\bkapsick\w*\s+pro\b|\b(?:dog|cat|pet)\s*food\b`,
 );
-const GLUTEN = /\bbez\s+lepku\b|\bbezlepkov\w*|\bgluten[\s-]*free\b/;
-const LACTOSE = /\bbez\s+laktozy\b|\bbezlaktozov\w*|\blactose[\s-]*free\b/;
+const GLUTEN = /\bbez\s+lepku\b|\bbezlepkov\w*|\bgluten[\s-]*free\b/g;
+const LACTOSE = /\bbez\s+laktozy\b|\bbezlaktozov\w*|\blactose[\s-]*free\b/g;
 
 function blocked(folded: string): boolean {
-  return PET.test(folded) || NOT.test(folded) || MIXED.test(folded.replace(BOTH, ' bez lepku '));
+  const rest = folded.replace(BOTH, '§').replace(GLUTEN, '§').replace(LACTOSE, '§');
+  return PET.test(folded) || DOUBT.test(rest);
 }
 
 /**
@@ -68,11 +59,8 @@ function blocked(folded: string): boolean {
 export function wordingDiet(text: string): DietValue[] {
   const folded = fold(text);
   if (!folded || blocked(folded)) return [];
-  const both = new RegExp(BOTH.source).test(folded);
-  return [
-    ...(both || GLUTEN.test(folded) ? [GF] : []),
-    ...(both || LACTOSE.test(folded) ? [LF] : []),
-  ];
+  const has = (pattern: RegExp) => folded.search(pattern) >= 0;
+  return [...(has(BOTH) || has(GLUTEN) ? [GF] : []), ...(has(BOTH) || has(LACTOSE) ? [LF] : [])];
 }
 
 function isoDay(base: Date, days: number): string {

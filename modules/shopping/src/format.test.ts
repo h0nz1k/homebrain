@@ -51,7 +51,7 @@ it('says when the end of an offer is missing', () => {
 
 it('keeps numbers with their units', () => {
   const nbsp = '\u00a0';
-  expect(keepUnits('Mléko bez laktózy 1,5 %')).toBe(`Mléko bez laktózy 1,5${nbsp}%`);
+  expect(keepUnits('Mléko bez laktózy 1,5 %')).toBe(`Mléko bez${nbsp}laktózy 1,5${nbsp}%`);
   expect(keepUnits('Křupka · bezlepkové · 120 g')).toBe(`Křupka · bezlepkové · 120${nbsp}g`);
   expect(keepUnits('Bělka · 4 × 100 g')).toBe(`Bělka · 4${nbsp}×${nbsp}100${nbsp}g`);
   expect(keepUnits('Eidam 30 % plátky')).toBe(`Eidam 30${nbsp}% plátky`);

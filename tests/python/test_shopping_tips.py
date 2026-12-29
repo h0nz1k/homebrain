@@ -96,6 +96,26 @@ MIXED_WORDING = [
     ("Těstoviny", "bez lepku (vybrané druhy)"),
     ("Jogurt", "bez laktózy, jen vybrané druhy"),
     ("Jogurt", "bez laktózy (vybrané druhy)"),
+    # The doubt word counts wherever it stands and whatever separates it.
+    ("Těstoviny bez lepku", "jen vybrané druhy"),
+    ("Těstoviny bez lepku", "vybrané druhy · 500 g"),
+    ("Sýr bez laktózy", "vybrané druhy"),
+    ("Sýr bez laktózy", "cena od, vybrané druhy"),
+    ("Jogurt bez laktózy", "jen některé druhy"),
+    ("Těstoviny bezlepkové", "i klasické"),
+    ("Chléb bezlepkový", "nebo běžný"),
+    ("Těstoviny vybrané druhy", "bez lepku"),
+    ("Těstoviny", "bez lepku — vybrané druhy"),
+    ("Těstoviny", "bez lepku / vybrané druhy"),
+    ("Těstoviny", "vybrané druhy · bez lepku"),
+    ("Těstoviny", "bez lepku. Vybrané druhy"),
+    ("Těstoviny", "bez lepku jen u vybraných druhů"),
+    ("Těstoviny", "500 g; bez lepku; vybrané druhy"),
+    ("Těstoviny", "bez lepku + s lepkem"),
+    ("Těstoviny bez lepku", "kromě špaget"),
+    ("Těstoviny bez lepku", "mimo penne"),
+    ("Těstoviny bez lepku", "část sortimentu"),
+    ("Těstoviny", "téměř bez lepku"),
 ]
 
 NEGATED_WORDING = [
@@ -117,6 +137,13 @@ NEGATED_WORDING = [
     ("Chléb", "není garantováno bez lepku"),
     ("Chléb", "nelze označit jako bez lepku"),
     ("Jogurt", "není garantováno bez laktózy"),
+    ("Sušenky", "neurčeno pro bezlepkovou dietu"),
+    ("Chléb", "není deklarován jako bezlepkový"),
+    ("Chléb", "není certifikován jako bezlepkový"),
+    ("Chléb", "nelze zaručit, že je bez lepku"),
+    ("Chléb", "bez záruky bez lepku"),
+    ("Chléb", "není to bezlepkový výrobek"),
+    ("Chléb bez lepku", "může obsahovat stopy lepku"),
 ]
 
 
@@ -153,15 +180,43 @@ def test_one_free_product_keeps_its_symbol(name, expected):
 @pytest.mark.parametrize(
     ("name", "detail", "expected"),
     [
-        ("Sýr bez laktózy", "vybrané druhy", [LF]),
-        ("Těstoviny bez lepku", "vybrané druhy · 500 g", [GF]),
+        # Wording seen in real leaflets and the Kupi search (invented products).
+        ("Kečup bez lepku", "2 druhy, pouze ve vybraných prodejnách", [GF]),
+        ("Chipsy", "bezlepkové, různé druhy; 65 g", [GF]),
+        ("Křupky bez lepku", "50 g; jen hypermarket", [GF]),
+        ("Tradiční pomazánka bez laktózy", "150 g; bez karty 29,90 Kč", [LF]),
     ],
 )
-def test_flavour_wording_in_the_detail_keeps_the_symbol_of_the_name(name, detail, expected):
+def test_wording_that_is_not_about_the_diet_keeps_the_symbol(name, detail, expected):
     # „vybrané druhy“ alone names the flavours on offer; it is not „vybrané druhy bez lepku“.
     assert diet.labels(None, name, detail) == expected
     assert diet.note(expected, name, detail) is None
     assert diet.note([], "Sýr", "vybrané druhy bez laktózy") == diet.MIXED
+
+
+@pytest.mark.parametrize("imported", [[], [GF], [GF, LF]])
+@pytest.mark.parametrize(
+    "detail",
+    ["vhodné k receptům bez lepku", "ochucené bez lepku na objednávku", "mouka na bezlepkové"],
+)
+def test_diet_inside_a_longer_phrase_of_the_detail_is_no_label(imported, detail):
+    assert GF not in diet.labels(imported, "Směs", detail)
+    assert diet.labels([GF], "Směs", "500 g") == [GF]  # the import alone still counts
+
+
+@pytest.mark.parametrize(
+    ("detail", "expected"),
+    [
+        ("bez lepku", [GF]),
+        ("bezlepkové 65 g", [GF]),
+        ("tradiční výrobek mango, bez laktózy 130g", [LF]),
+        ("500 g · bez lepku, laktózy", [GF, LF]),
+        ("jahoda (bez lepku) 150 g", [GF]),
+        ("jahoda. Bez lepku a laktózy.", [GF, LF]),
+    ],
+)
+def test_diet_as_its_own_item_of_the_detail_is_a_label(detail, expected):
+    assert diet.labels([], "Dezert", detail) == expected
 
 
 @pytest.mark.parametrize(
@@ -234,12 +289,13 @@ def test_same_offer_from_two_sources_is_shown_once(store):
         ("Chléb", 3990, "letaky-albert", [GF], None),
         ("Chléb", 3790, "letaky-kupi", [], None),
         ("Jogurt", 1290, "letaky-kupi", [], None),
+        ("Sušenky", 2990, "letaky-kupi", [], None),  # the import's label is doubted
         ("Sušenky", 2990, "letaky-albert", [], diet.MIXED),
         ("Těstoviny penne", 3490, "letaky-albert", [GF], None),
     ]
-    assert result["total"] == result["offers_total"] == 5
+    assert result["total"] == result["offers_total"] == 6
     assert result["counts"]["views"]["gluten_free"] == 2
-    assert result["counts"]["shops"] == {"albert": 5}
+    assert result["counts"]["shops"] == {"albert": 6}
 
 
 @pytest.mark.parametrize("negated_in", ["letaky-albert", "letaky-kupi"])
@@ -251,7 +307,7 @@ def test_negated_wording_in_either_source_blocks_the_merged_labels(store, negate
             item = _offer("Chléb", price=39.9, diet=["gluten_free"])
         _import(store, offers=_offers([item], source=source))
     rows = store.offers(None, TODAY, view="all")["rows"]
-    assert [(r["source"], r["diet"], r["diet_note"]) for r in rows] == [("letaky-albert", [], None)]
+    assert [(r["diet"], r["diet_note"]) for r in rows] == [([], None), ([], None)]
 
 
 @pytest.mark.parametrize("labelled_in", ["letaky-albert", "letaky-kupi"])
@@ -283,21 +339,16 @@ def test_other_detail_wording_is_another_offer(store):
 
 
 @pytest.mark.parametrize("unsized_in", ["letaky-albert", "letaky-kupi"])
-@pytest.mark.parametrize("details", [["150 g", "400 g"], ["400 g", "150 g"], ["150 g"]])
-def test_unsized_row_joins_only_the_one_size_of_its_group(store, unsized_in, details):
+@pytest.mark.parametrize("details", [["150 g"], ["150 g", "400 g"], ["jahoda 150 g", "bílý 150 g"]])
+def test_row_without_size_or_variant_keeps_its_label_to_itself(store, unsized_in, details):
     sized = [_offer("Jogurt", price=12.9, detail=d) for d in details]
     unsized = [_offer("Jogurt", price=12.9, detail=None, diet=["lactose_free"])]
     for source in ("letaky-albert", "letaky-kupi"):
         _import(store, offers=_offers(unsized if source == unsized_in else sized, source=source))
     rows = store.offers(None, TODAY, view="all")["rows"]
-    if len(details) == 1:  # one size: the unsized row is that offer (the leaflet row wins)
-        assert [(r["source"], r["diet"]) for r in rows] == [("letaky-albert", [LF])]
-    else:  # several sizes: the label of the unsized row stays on its own row
-        assert sorted((r["detail"] or "", r["diet"]) for r in rows) == [
-            ("", [LF]),
-            ("150 g", []),
-            ("400 g", []),
-        ]
+    assert sorted((r["detail"] or "", r["diet"]) for r in rows) == sorted(
+        [("", [LF]), *((d, []) for d in details)]
+    )
 
 
 def test_k_free_gets_a_note_and_no_symbol():

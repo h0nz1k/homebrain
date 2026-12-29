@@ -22,13 +22,20 @@ test('hledá, filtruje, přidá na seznam a vrátí', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Bez lepku nebo bez laktózy' })).toBeVisible();
   await noOverflow(page);
 
-  // Touch targets: chips, add buttons and the list bar are at least 44 px high.
-  for (const target of [
-    page.getByRole('group', { name: 'Výběr' }).getByRole('button').first(),
-    page.getByRole('button', { name: 'Na seznam: Vejce M' }),
-  ]) {
-    expect((await target.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-  }
+  // Touch targets are at least 44 px high. The add button is drawn lower, so tap its edges:
+  // 21 px above and below its middle must still hit it.
+  const chip = page.getByRole('group', { name: 'Výběr' }).getByRole('button').first();
+  expect((await chip.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  const hits = await page.getByRole('button', { name: 'Na seznam: Vejce M' }).evaluate((el) => {
+    el.scrollIntoView({ block: 'center' });
+    const box = el.getBoundingClientRect();
+    const root = el.getRootNode() as Document | ShadowRoot;
+    return [-21, 0, 21].map((dy) => {
+      const hit = root.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2 + dy);
+      return hit !== null && el.contains(hit);
+    });
+  });
+  expect(hits).toEqual([true, true, true]);
 
   const dessert = rows.filter({ hasText: 'Čokoládový dezert bez laktózy a lepku' });
   await expect(dessert.getByRole('img', { name: 'bez lepku' })).toBeVisible();
@@ -87,10 +94,10 @@ test('stavy: bez účtenek, bez seznamu, chyba', async ({ page }) => {
 // Screenshots go outside the repo when HB_SHOTS is set (Playwright wipes test-results).
 const SHOTS = process.env.HB_SHOTS ?? 'test-results/shopping';
 
-test('řádky: symboly jako štítky, tlačítko pod cenou, bez prázdného sloupce', async ({ page }) => {
+test('řádky: symboly jako štítky, tlačítko u ceny, bez prázdného sloupce', async ({ page }) => {
   await page.goto('/homebrain-nakupy?shopping=full');
   const rows = page.getByTestId('sp-row');
-  const milk = rows.filter({ hasText: /^Mléko bez laktózy/ }).first();
+  const milk = rows.filter({ hasText: /^Mléko bez\slaktózy/ }).first();
   const pill = milk.getByRole('img', { name: 'bez laktózy' });
   await expect(pill).toBeVisible();
   await expect(pill).toContainText('bez laktózy');
@@ -109,24 +116,35 @@ test('řádky: symboly jako štítky, tlačítko pod cenou, bez prázdného slou
     return el.getBoundingClientRect().top - above;
   });
   expect(Math.abs(tagsGap - 6)).toBeLessThanOrEqual(0.5);
-  // The button is under the price on the right, also on the phone.
-  const egg = rows.filter({ hasText: 'Vejce M' });
-  const price = (await egg.locator('.sp-row-price').boundingBox())!;
-  const add = (await egg.getByRole('button', { name: 'Na seznam: Vejce M' }).boundingBox())!;
-  expect(add.y).toBeGreaterThanOrEqual(price.y + price.height - 1);
-  expect(add.x + add.width).toBeGreaterThan(price.x + price.width - 2);
-  const eggName = (await egg.locator('.sp-row-main').boundingBox())!;
-  expect(add.y).toBeLessThan(eggName.y + eggName.height);
-  // One fixed gap (8 px) between the price block and the button on every row.
+  // The button is right of the product, under the price; rows from 700 px have it beside the
+  // price. Its drawn part is lower than the 44 px it takes to touch it.
+  const wide = rowBox.width >= 700;
   for (const name of [
     'Vejce M',
     'Toustový chléb celozrnný',
     'Čokoládový dezert bez laktózy a lepku',
   ]) {
     const offer = rows.filter({ hasText: name }).first();
-    const priceBox = (await offer.locator('.sp-row-price').boundingBox())!;
-    const button = (await offer.getByRole('button', { name: `Na seznam: ${name}` }).boundingBox())!;
-    expect(Math.abs(button.y - (priceBox.y + priceBox.height) - 8)).toBeLessThanOrEqual(1);
+    const row = (await offer.boundingBox())!;
+    const price = (await offer.locator('.sp-row-price strong').boundingBox())!;
+    const facts = (await offer.locator('.sp-row-facts').boundingBox())!;
+    const add = offer.getByRole('button', { name: `Na seznam: ${name}` });
+    const button = (await add.boundingBox())!;
+    expect(Math.abs(button.x + button.width - (row.x + row.width))).toBeLessThanOrEqual(1);
+    expect(button.x).toBeGreaterThanOrEqual(facts.x + facts.width - 1);
+    if (wide) {
+      expect(button.x).toBeGreaterThanOrEqual(price.x + price.width);
+      const middle = (box: { y: number; height: number }) => box.y + box.height / 2;
+      expect(Math.abs(middle(button) - middle(price))).toBeLessThanOrEqual(3);
+    } else {
+      expect(button.y).toBeGreaterThanOrEqual(price.y + price.height - 1);
+    }
+    const touch = await add.evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      const after = getComputedStyle(el, '::after');
+      return box.height - parseFloat(after.top) - parseFloat(after.bottom);
+    });
+    expect(touch).toBeGreaterThanOrEqual(44);
   }
   await expect(page.getByRole('searchbox', { name: 'Hledat v akcích' })).toHaveAttribute(
     'placeholder',

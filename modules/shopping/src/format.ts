@@ -10,9 +10,9 @@ import type { Leaflet, View } from './api.js';
 export const VIEWS: ReadonlyArray<{ id: View; label: string }> = [
   { id: 'for_you', label: 'Pro vás' },
   { id: 'usual', label: 'Co kupujete' },
+  { id: 'all', label: 'Vše' },
   { id: 'gluten_free', label: 'Bez lepku' },
   { id: 'lactose_free', label: 'Bez laktózy' },
-  { id: 'all', label: 'Vše' },
 ];
 
 export const GROUP_TITLES = {
@@ -65,13 +65,15 @@ export function searchPlaceholder(total: number): string {
 }
 
 /**
- * Keeps a number with its unit on one line: „1,5 %“, „120 g“, „4 × 100 g“ (no-break spaces).
+ * Keeps a number with its unit on one line: „1,5 %“, „120 g“, „4 × 100 g“ (no-break spaces),
+ * and „bez lepku“ / „bez laktózy“.
  * Only the space between a digit and a unit, „×“ or „%“ changes; the rest wraps normally.
  */
 export function keepUnits(text: string): string {
   return text
     .replace(/(\d) (?=(?:%|×|x|ks|kg|g|mg|ml|l|cl|dl|m|cm|mm|Kč)(?![\p{L}\d]))/gu, `$1${NBSP}`)
-    .replace(/(×) (?=\d)/g, `$1${NBSP}`);
+    .replace(/(×) (?=\d)/g, `$1${NBSP}`)
+    .replace(/(bez) (?=lepku|laktózy)/gi, `$1${NBSP}`);
 }
 
 /** „Načíst dalších 20“ / „Načíst další 3“ / „Načíst další 1“. */
@@ -120,7 +122,7 @@ export function validity(
   validFrom: string | null,
   validTo: string | null,
   now: Date = new Date(),
-): { text: string; later: boolean } {
+): { text: string; later: boolean; soon?: boolean } {
   const later = validFrom !== null && daysBetween(now, validFrom) > 0;
   if (!validTo) {
     return validFrom
@@ -129,7 +131,11 @@ export function validity(
   }
   return later
     ? { text: startsOn(validFrom!, now), later }
-    : { text: validUntil(validTo, now)!, later };
+    : {
+        text: validUntil(validTo, now)!,
+        later,
+        ...(daysBetween(now, validTo) <= 1 && { soon: true }),
+      };
 }
 
 /** The importer's Kupi search source (the chains' own leaflets are `letaky-<chain>`). */
