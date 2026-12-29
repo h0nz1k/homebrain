@@ -232,6 +232,19 @@ def test_negated_wording_in_either_source_blocks_the_merged_labels(store, negate
     assert [(r["source"], r["diet"], r["diet_note"]) for r in rows] == [("letaky-albert", [], None)]
 
 
+@pytest.mark.parametrize("labelled_in", ["letaky-albert", "letaky-kupi"])
+@pytest.mark.parametrize("other", ["bez laktózy, 400 g", "bez laktózy · 150 g", "400 g"])
+def test_other_size_or_wording_is_another_offer(store, labelled_in, other):
+    for source in ("letaky-albert", "letaky-kupi"):
+        detail = other if source == labelled_in else "150 g"
+        _import(store, offers=_offers([_offer("Jogurt", price=12.9, detail=detail)], source=source))
+    rows = store.offers(None, TODAY, view="all")["rows"]
+    labelled = [LF] if "laktózy" in other else []
+    assert sorted((r["detail"], r["diet"]) for r in rows) == sorted(
+        [("150 g", []), (other, labelled)]
+    )
+
+
 def test_k_free_gets_a_note_and_no_symbol():
     assert diet.labels(None, "K-Free mléko", None) == []
     assert diet.note([], "K-Free mléko", None) == diet.K_FREE

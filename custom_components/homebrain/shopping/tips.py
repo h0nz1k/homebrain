@@ -77,11 +77,15 @@ def _offer(row: Mapping[str, Any], today: date) -> dict[str, Any] | None:
 def _dedupe(offers: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """One row per offer seen by several sources (same shop, name, price and validity).
 
+    Rows of another package size or another diet wording („Jogurt 150 g“ vs „Jogurt, bez
+    laktózy, 400 g“) are different products and stay apart; a row without a printed size
+    joins the one with a size.
+
     The chain's own leaflet wins over the Kupi search. Labels are the union of both rows,
     unless either wording is mixed (then no label, only the ``mixed`` note) or negated
     („není bez lepku“: no label, and no ``mixed`` note).
     """
-    kept: dict[tuple[Any, ...], dict[str, Any]] = {}
+    kept: dict[tuple[Any, ...], list[dict[str, Any]]] = {}
     ordered = sorted(offers, key=lambda o: (o["source"] == KUPI_SOURCE, o["id"]))
     for offer in ordered:
         same = (
@@ -91,9 +95,10 @@ def _dedupe(offers: list[dict[str, Any]]) -> list[dict[str, Any]]:
             offer["valid_from"],
             offer["valid_to"],
         )
-        first = kept.get(same)
+        rows = kept.setdefault(same, [])
+        first = next((row for row in rows if _same_product(row, offer)), None)
         if first is None:
-            kept[same] = offer
+            rows.append(offer)
             continue
         if diet.MIXED in (first["diet_note"], offer["diet_note"]):
             first["diet"], first["diet_note"] = [], diet.MIXED
@@ -104,7 +109,17 @@ def _dedupe(offers: list[dict[str, Any]]) -> list[dict[str, Any]]:
             found = set(first["diet"]) | set(offer["diet"])
             first["diet"] = [d for d in diet.DIETS if d in found]
             first["diet_note"] = diet.note(first["diet"], first["name"], first["detail"])
-    return sorted(kept.values(), key=lambda o: o["id"])
+    return sorted((o for rows in kept.values() for o in rows), key=lambda o: o["id"])
+
+
+def _same_product(one: Mapping[str, Any], other: Mapping[str, Any]) -> bool:
+    """Same package size (or one unknown) and the same diet stated in the wording."""
+    sized = one["_package"] is not None and other["_package"] is not None
+    if sized and one["_package"] != other["_package"]:
+        return False
+    return diet.from_wording(one["name"], one["detail"]) == diet.from_wording(
+        other["name"], other["detail"]
+    )
 
 
 def _usual(
