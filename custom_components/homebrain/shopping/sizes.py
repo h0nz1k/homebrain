@@ -65,6 +65,11 @@ def parse_size(*texts: str | None) -> dict[str, Any] | None:
     return None
 
 
+def without_size(text: str | None) -> str:
+    """Folded text with every printed size removed (``"jahoda 6x150 g"`` -> ``"jahoda "``)."""
+    return _SINGLE.sub(" ", _MULTI.sub(" ", _fold(text)))
+
+
 def unit_size(unit: str | None, qty: float) -> dict[str, Any] | None:
     """Size implied by a receipt line sold by weight or volume (``0,532 kg``)."""
     if unit in UNITS and UNITS[unit][0] != "ks" and qty > 0:

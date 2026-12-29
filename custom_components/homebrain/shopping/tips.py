@@ -14,6 +14,7 @@ comparable package size on both sides; otherwise the product is not shown.
 
 from __future__ import annotations
 
+import re
 from collections import defaultdict
 from collections.abc import Iterable, Mapping
 from datetime import date, timedelta
@@ -71,15 +72,25 @@ def _offer(row: Mapping[str, Any], today: date) -> dict[str, Any] | None:
         "_fold": fold(f"{row['name']} {row['detail'] or ''}"),
         "_name_fold": row["name_fold"],
         "_package": package,
+        "_variant": _variant(row["detail"]),
     }
+
+
+def _variant(detail: str | None) -> str:
+    """Detail wording without sizes, diet phrases and punctuation („jahoda“, „bílý“).
+
+    Two rows of one product name with another non-empty variant are different products.
+    """
+    rest = diet.without_wording(sizes.without_size(detail))
+    return " ".join(re.sub(r"[^\w%]+", " ", rest).split())
 
 
 def _dedupe(offers: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """One row per offer seen by several sources (same shop, name, price and validity).
 
-    Rows of another package size or another diet wording („Jogurt 150 g“ vs „Jogurt, bez
-    laktózy, 400 g“) are different products and stay apart; a row without a printed size
-    joins the one with a size.
+    Rows of another package size, another diet wording („Jogurt 150 g“ vs „Jogurt, bez
+    laktózy, 400 g“) or another variant in the detail („jahoda 150 g“ vs „bílý 150 g“) are
+    different products and stay apart; a row without a printed size joins the one with a size.
 
     The chain's own leaflet wins over the Kupi search. Labels are the union of both rows,
     unless either wording is mixed (then no label, only the ``mixed`` note) or negated
@@ -113,9 +124,12 @@ def _dedupe(offers: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 def _same_product(one: Mapping[str, Any], other: Mapping[str, Any]) -> bool:
-    """Same package size (or one unknown) and the same diet stated in the wording."""
+    """Same package size (or one unknown), the same variant (or one unnamed) and the same diet
+    stated in the wording."""
     sized = one["_package"] is not None and other["_package"] is not None
     if sized and one["_package"] != other["_package"]:
+        return False
+    if one["_variant"] and other["_variant"] and one["_variant"] != other["_variant"]:
         return False
     return diet.from_wording(one["name"], one["detail"]) == diet.from_wording(
         other["name"], other["detail"]

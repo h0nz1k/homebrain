@@ -134,6 +134,11 @@ def labels(imported: Iterable[str] | None, name: str | None, detail: str | None)
     return [d for d in DIETS if d in found]
 
 
+def without_wording(folded: str) -> str:
+    """Folded text without the diet phrases („bez lepku“, „bezlaktózový“, „gluten free“)."""
+    return _LACTOSE.sub(" ", _GLUTEN.sub(" ", _BOTH.sub(" ", folded)))
+
+
 TEXT: Final = {GLUTEN_FREE: "bez lepku", LACTOSE_FREE: "bez laktózy"}
 _SUFFIX: Final = re.compile(r"\s*\((?:bez (?:lepku|laktozy))(?:, bez (?:lepku|laktozy))?\)\s*$")
 

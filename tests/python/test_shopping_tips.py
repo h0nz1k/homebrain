@@ -267,6 +267,21 @@ def test_other_size_or_wording_is_another_offer(store, labelled_in, other):
     )
 
 
+def test_other_detail_wording_is_another_offer(store):
+    leaflet = [
+        _offer("Jogurt", price=12.9, detail="jahoda 150 g"),
+        _offer("Jogurt", price=12.9, detail="bílý 150 g"),
+    ]
+    _import(store, offers=_offers(leaflet, source="letaky-albert"))
+    kupi = [_offer("Jogurt", price=12.9, detail="Bílý · 150 g", diet=["lactose_free"])]
+    _import(store, offers=_offers(kupi, source="letaky-kupi"))
+    rows = store.offers(None, TODAY, view="all")["rows"]
+    assert sorted((r["detail"], r["source"], r["diet"]) for r in rows) == [
+        ("bílý 150 g", "letaky-albert", [LF]),  # the same product from Kupi merges
+        ("jahoda 150 g", "letaky-albert", []),
+    ]
+
+
 def test_k_free_gets_a_note_and_no_symbol():
     assert diet.labels(None, "K-Free mléko", None) == []
     assert diet.note([], "K-Free mléko", None) == diet.K_FREE
