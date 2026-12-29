@@ -47,7 +47,7 @@ const MIXED = new RegExp(
 );
 const NOT = new RegExp(
   String.raw`\b(?:neni|nejsou|nejde\s+o)\s+(?:(?:zcela|uplne|nutne|vzdy)\s+)?${FREE}` +
-    String.raw`|\b(?:(?:neni|nejsou)\s+vhodn|nevhodn)\w*(?:\s+\w+){0,3}?\s+${FREE}`,
+    String.raw`|\b(?:(?:neni|nejsou)\s+(?:vhodn|urcen|garantovan|zarucen|oznacen|doporucen)|nevhodn|nelze\b)\w*(?:\s+\w+){0,3}?\s+${FREE}`,
 );
 const PET = new RegExp(
   String.raw`\bpro\s+(?:psy|psa|pejsky|kocky|kocku|kotata|stenata|mazlicky|zvirata)\b` +

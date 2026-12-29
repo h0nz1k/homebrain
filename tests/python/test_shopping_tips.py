@@ -113,6 +113,10 @@ NEGATED_WORDING = [
     ("Jogurt", "není vhodný pro bezlaktózovou dietu"),
     ("Jogurt", "nevhodné pro osoby s bezlaktózovou dietou"),
     ("Jogurt", "nejsou zcela bez laktózy"),
+    ("Sušenky", "není určeno pro bezlepkovou dietu"),
+    ("Chléb", "není garantováno bez lepku"),
+    ("Chléb", "nelze označit jako bez lepku"),
+    ("Jogurt", "není garantováno bez laktózy"),
 ]
 
 

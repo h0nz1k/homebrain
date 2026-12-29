@@ -61,11 +61,13 @@ _MIXED: Final = re.compile(
     r"|\b(?:s|se)\s+(?:lepkem|laktozou)\b"
 )
 # Said to be NOT free: „není (zcela) bez lepku“, „není bezlepkový“, „není vhodné pro bezlepkovou
-# dietu“, „nevhodný pro osoby s bezlaktózovou dietou“, „nevhodné při bezlepkové dietě“. Up to
-# three words („pro osoby s“, „v rámci“) may stand between „nevhodný“ and the diet.
+# dietu“, „nevhodný pro osoby s bezlaktózovou dietou“, „nevhodné při bezlepkové dietě“, „není
+# určeno pro bezlepkovou dietu“, „není garantováno bez lepku“, „nelze označit jako bez lepku“.
+# Up to three words („pro osoby s“, „v rámci“, „označit jako“) may stand before the diet.
 _NOT: Final = re.compile(
     rf"\b(?:neni|nejsou|nejde\s+o)\s+(?:(?:zcela|uplne|nutne|vzdy)\s+)?{_FREE}"
-    rf"|\b(?:(?:neni|nejsou)\s+vhodn|nevhodn)\w*(?:\s+\w+){{0,3}}?\s+{_FREE}"
+    r"|\b(?:(?:neni|nejsou)\s+(?:vhodn|urcen|garantovan|zarucen|oznacen|doporucen)|nevhodn"
+    rf"|nelze\b)\w*(?:\s+\w+){{0,3}}?\s+{_FREE}"
 )
 _K_FREE: Final = re.compile(r"\bk[\s-]*free\b")
 _PET: Final = re.compile(

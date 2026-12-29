@@ -54,6 +54,9 @@ describe('wordingDiet', () => {
     'Těstoviny bez lepku (vybrané druhy)',
     'Jogurt bez laktózy, jen vybrané druhy',
     'Jogurt bez laktózy (vybrané druhy)',
+    'Sušenky není určeno pro bezlepkovou dietu',
+    'Chléb není garantováno bez lepku',
+    'Chléb nelze označit jako bez lepku',
   ])('no symbol: %s', (text) => {
     expect(wordingDiet(text)).toEqual([]);
   });
