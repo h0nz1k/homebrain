@@ -49,6 +49,9 @@ GF, LF = diet.GLUTEN_FREE, diet.LACTOSE_FREE
         ("Sušenky BEZ LEPKU", "bez laktózy", [GF, LF]),
         ("Dezert bez lepku i laktózy", None, [GF, LF]),
         ("Dezert bez lepku i bez laktózy", None, [GF, LF]),
+        ("Sušenky bezlepkové i bezlaktózové", None, [GF, LF]),
+        ("Dezert", "bezlepkový i bezlaktózový · 100 g", [GF, LF]),
+        ("Dezert bez laktózy i lepku", None, [GF, LF]),
         # Never a label: reduced lactose, sugar-free, pet food, a brand line, plain products.
         ("Mléko se sníženým obsahem laktózy", None, []),
         ("Sušenky bez cukru", None, []),
@@ -75,6 +78,21 @@ MIXED_WORDING = [
     ("Jogurt bílý", "i bez laktózy"),
     ("Mléko", "s laktózou i bez laktózy · 1 l"),
     ("Sušenky", "v nabídce také bez lepku"),
+    ("Těstoviny", "bezlepkové i klasické · 500 g"),
+    ("Chléb bezlepkový nebo běžný", None),
+    ("Jogurt", "bez laktózy i klasický"),
+    ("Chléb klasický/bezlepkový", None),
+    ("Sušenky", "klasické, bezlepkové · 200 g"),
+    ("Sušenky", "různé druhy, některé bez lepku"),
+    ("Těstoviny", "vybrané druhy bez lepku"),
+    ("Pizza", "také v bezlepkové variantě"),
+    ("Dezert", "klasický i bez lepku a laktózy"),
+]
+
+NEGATED_WORDING = [
+    ("Chléb", "není bez lepku"),
+    ("Chléb není bezlepkový", None),
+    ("Sušenky", "nevhodné pro bezlepkovou dietu"),
 ]
 
 
@@ -85,7 +103,23 @@ def test_mixed_offer_gets_no_symbol_only_a_note(name, detail):
     assert diet.note([], name, detail) == diet.MIXED
 
 
-@pytest.mark.parametrize("name", ["Dezert bez lepku a laktózy", "Dezert bez lepku i laktózy"])
+@pytest.mark.parametrize(("name", "detail"), NEGATED_WORDING)
+def test_negated_wording_gets_no_symbol_and_no_note(name, detail):
+    assert diet.labels(None, name, detail) == []
+    assert diet.labels([GF, LF], name, detail) == []
+    assert diet.note([], name, detail) is None
+    said = f"{name} {detail or ''}".strip()
+    assert diet.item_text(said, [GF]) == said
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "Dezert bez lepku a laktózy",
+        "Dezert bez lepku i laktózy",
+        "Sušenky bezlepkové i bezlaktózové",
+    ],
+)
 def test_both_free_is_not_mixed(name):
     assert not diet.is_mixed(name, None)
     assert diet.note(diet.labels(None, name, None), name, None) is None
@@ -105,6 +139,14 @@ def test_imported_mixed_offer_is_not_in_the_diet_views(store):
     pasta = next(r for r in result["rows"] if r["name"] == "Těstoviny")
     assert pasta["diet"] == [] and pasta["diet_note"] == diet.MIXED
     assert result["counts"]["views"]["gluten_free"] == 1
+
+
+def test_stored_label_is_dropped_when_the_wording_negates_it(store):
+    _import(store, offers=_offers([_offer("Chléb", detail="není bez lepku")]))
+    with store._lock:
+        store.conn.execute("UPDATE offers SET diet = 'gluten_free'")
+    row = store.offers(None, TODAY, view="all")["rows"][0]
+    assert row["diet"] == [] and row["diet_note"] is None
 
 
 def test_k_free_gets_a_note_and_no_symbol():

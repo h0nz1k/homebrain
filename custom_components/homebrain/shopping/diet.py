@@ -7,11 +7,12 @@ laktózy“ …).
 
 Where it ends: composition is never inferred. „se sníženým obsahem laktózy“, „bez cukru“ or a
 brand line (``K-Free``) give no label; the K-Free line only gets the note ``k_free`` („ověř na
-obalu“). A mixed offer („klasické i bezlepkové“, „i bez laktózy“, „v nabídce také bez lepku“)
-gets no label either, even when the import sends ``diet``: only the note ``mixed`` („jen
-některé druhy, ověř na obalu“). Pet food never gets a label (a dog food „bez lepku“ is not
-food for the household). A missing label means „not labelled“, never „unsuitable“. Pure
-functions, no HA imports.
+obalu“). A mixed offer („klasické i bezlepkové“, „bezlepkový nebo běžný“, „vybrané druhy
+bez lepku“, „také v bezlepkové variantě“) gets no label either, even when the import sends
+``diet``: only the note ``mixed`` („jen některé druhy, ověř na obalu“). A negation („není bez
+lepku“, „nevhodné pro bezlepkovou dietu“) gets neither a label nor a note. Pet food never
+gets a label (a dog food „bez lepku“ is not food for the household). A missing label means
+„not labelled“, never „unsuitable“. Pure functions, no HA imports.
 """
 
 from __future__ import annotations
@@ -29,20 +30,34 @@ K_FREE: Final = "k_free"
 MIXED: Final = "mixed"
 
 # Matched in the folded text (lower case, no diacritics).
+_G: Final = r"(?:bez\s+lepku|bezlepkov\w*)"
+_L: Final = r"(?:bez\s+laktozy|bezlaktozov\w*)"
+_AND: Final = r"(?:\s*(?:,|&)\s*|\s+(?:a|i)\s+)"
+_OR: Final = r"(?:\s*(?:,|&|/)\s*|\s+(?:a|i|nebo|ci)\s+)"
+# One product free of both: „bez lepku a laktózy“, „bezlepkový i bezlaktózový“.
 _BOTH: Final = re.compile(
-    r"\bbez\s+(?:lepku|laktozy)\s*(?:a|i|,|&)\s*(?:bez\s+)?(?:lepku|laktozy)\b"
+    rf"\b{_G}{_AND}(?:{_L}|laktozy)\b|\b{_L}{_AND}(?:{_G}|lepku)\b"
     r"|\bgluten\s*(?:a|and|&|,)\s*lactose[\s-]*free\b"
     r"|\blactose\s*(?:a|and|&|,)\s*gluten[\s-]*free\b"
 )
 _GLUTEN: Final = re.compile(r"\bbez\s+lepku\b|\bbezlepkov\w*|\bgluten[\s-]*free\b")
 _LACTOSE: Final = re.compile(r"\bbez\s+laktozy\b|\bbezlaktozov\w*|\blactose[\s-]*free\b")
-_FREE: Final = r"(?:bez\s+(?:lepku|laktozy)|bezlepkov\w*|bezlaktozov\w*)"
-# Only some variants are free: „klasické i bezlepkové“, „běžný nebo bezlepkový“, „i bez
-# laktózy“, „s laktózou i bez laktózy“, „v nabídce také bez lepku“ (checked after removing
-# the „bez lepku a/i laktózy“ wording, which labels one product).
+_FREE: Final = rf"(?:{_G}|{_L})"
+_PLAIN: Final = r"(?:klasick|bezn|normaln|standardn|tradicn)\w*"
+# Only some variants are free: „klasické i bezlepkové“, „bezlepkový nebo běžný“,
+# „klasický/bezlepkový“, „i bez laktózy“, „s laktózou i bez laktózy“, „v nabídce také bez
+# lepku“, „také v bezlepkové variantě“, „některé / vybrané druhy bez lepku“ (checked after
+# the one-product wording „bez lepku a/i laktózy“ became a plain „bez lepku“).
 _MIXED: Final = re.compile(
-    rf"\b(?:i|nebo|ci|take|tez|rovnez)\s+{_FREE}"
+    rf"\b(?:i|nebo|ci|take|tez|rovnez)\s+(?:(?:v|ve|jako)\s+)?{_FREE}"
+    rf"|\b{_FREE}{_OR}{_PLAIN}\b|\b{_PLAIN}{_OR}{_FREE}"
+    rf"|\b(?:nektere|nekter[aey]|vybran\w*)\s+(?:(?:druh|variant|prichut|typ)\w*\s+)?{_FREE}"
     r"|\b(?:s|se)\s+(?:lepkem|laktozou)\b"
+)
+# Said to be NOT free: „není bez lepku“, „není bezlepkový“, „nevhodné pro bezlepkovou dietu“.
+_NOT: Final = re.compile(
+    rf"\b(?:neni|nejsou|nejde\s+o)\s+{_FREE}"
+    rf"|\bnevhodn\w*\s+(?:pro\s+)?{_FREE}"
 )
 _K_FREE: Final = re.compile(r"\bk[\s-]*free\b")
 _PET: Final = re.compile(
@@ -57,16 +72,27 @@ def is_pet_food(*texts: str | None) -> bool:
     return bool(_PET.search(fold(" ".join(t for t in texts if t))))
 
 
+def is_negated(*texts: str | None) -> bool:
+    """Whether the wording says the product is NOT free (then no symbol and no note)."""
+    return bool(_NOT.search(fold(" ".join(t for t in texts if t))))
+
+
 def is_mixed(*texts: str | None) -> bool:
     """Whether the wording says only some variants are free (then no symbol, only a note)."""
-    folded = _BOTH.sub(" ", fold(" ".join(t for t in texts if t)))
-    return bool(_MIXED.search(folded))
+    folded = fold(" ".join(t for t in texts if t))
+    if _NOT.search(folded):
+        return False
+    return bool(_MIXED.search(_BOTH.sub(" bez lepku ", folded)))
+
+
+def _blocked(*texts: str | None) -> bool:
+    return is_pet_food(*texts) or is_negated(*texts) or is_mixed(*texts)
 
 
 def from_wording(*texts: str | None) -> set[str]:
     """Diet labels stated explicitly in the text; nothing is inferred from ingredients."""
     folded = fold(" ".join(t for t in texts if t))
-    if not folded or _PET.search(folded) or is_mixed(folded):
+    if not folded or _blocked(folded):
         return set()
     found: set[str] = set()
     if _BOTH.search(folded):
@@ -81,9 +107,9 @@ def from_wording(*texts: str | None) -> set[str]:
 def labels(imported: Iterable[str] | None, name: str | None, detail: str | None) -> list[str]:
     """Union of the imported labels and the wording, in the fixed order of ``DIETS``.
 
-    Pet food and mixed offers get none, whatever the import says.
+    Pet food, mixed and negated wording get none, whatever the import says.
     """
-    if is_pet_food(name, detail) or is_mixed(name, detail):
+    if _blocked(name, detail):
         return []
     found = {d for d in imported or () if d in DIETS} | from_wording(name, detail)
     return [d for d in DIETS if d in found]
@@ -101,7 +127,7 @@ def item_text(summary: str, diet: Iterable[str]) -> str:
     """
     wanted = [d for d in DIETS if d in set(diet)]
     missing = [d for d in wanted if d not in from_wording(summary)]
-    if not missing or is_pet_food(summary) or is_mixed(summary):
+    if not missing or _blocked(summary):
         return summary
     return f"{summary} ({', '.join(TEXT[d] for d in missing)})"
 
@@ -122,7 +148,7 @@ def decode(value: str | None) -> list[str]:
 
 def note(diet: Iterable[str], name: str | None, detail: str | None) -> str | None:
     """Text tag without a symbol: ``mixed`` for a mixed offer, ``k_free`` for the K-Free line."""
-    if list(diet) or is_pet_food(name, detail):
+    if list(diet) or is_pet_food(name, detail) or is_negated(name, detail):
         return None
     if is_mixed(name, detail):
         return MIXED

@@ -1,0 +1,61 @@
+/**
+ * The mock's diet wording follows the backend rules (`tests/python/test_shopping_tips.py`,
+ * same phrases), so the dev host and e2e never show a symbol the backend would not.
+ */
+import { describe, expect, it } from 'vitest';
+import { listKey } from './format.js';
+import { createMockShoppingApi, wordingDiet } from './mock.js';
+
+const GF = 'gluten_free';
+const LF = 'lactose_free';
+
+describe('wordingDiet', () => {
+  it.each([
+    ['Těstoviny penne bez lepku', [GF]],
+    ['Bezlaktózový jogurt', [LF]],
+    ['Dezert bez lepku a laktózy', [GF, LF]],
+    ['Dezert bez laktózy i lepku', [GF, LF]],
+    ['Dezert bez lepku i bez laktózy', [GF, LF]],
+    ['Sušenky bezlepkové i bezlaktózové', [GF, LF]],
+    ['Dezert bezlepkový i bezlaktózový', [GF, LF]],
+    ['Granule pro psy bez lepku', []],
+    ['Mléko se sníženým obsahem laktózy', []],
+  ])('%s', (text, expected) => {
+    expect(wordingDiet(text)).toEqual(expected);
+  });
+
+  it.each([
+    'Těstoviny klasické i bezlepkové',
+    'Těstoviny bezlepkové i klasické',
+    'Chléb bezlepkový nebo běžný',
+    'Jogurt bez laktózy i klasický',
+    'Chléb klasický/bezlepkový',
+    'Sušenky klasické, bezlepkové',
+    'Sušenky různé druhy, některé bez lepku',
+    'Těstoviny vybrané druhy bez lepku',
+    'Pizza také v bezlepkové variantě',
+    'Mléko s laktózou i bez laktózy',
+    'Dezert klasický i bez lepku a laktózy',
+    'Chléb není bez lepku',
+    'Chléb není bezlepkový',
+    'Sušenky nevhodné pro bezlepkovou dietu',
+  ])('no symbol: %s', (text) => {
+    expect(wordingDiet(text)).toEqual([]);
+  });
+});
+
+describe('mock add', () => {
+  it('keeps the label in brackets and listKey finds the offer again', async () => {
+    const api = createMockShoppingApi('start');
+    const item = await api.add('Těstoviny', [GF]);
+    expect(item.summary).toBe('Těstoviny (bez lepku)');
+    expect(item.diet).toEqual([GF]);
+    expect(listKey(item.summary)).toBe('testoviny');
+  });
+
+  it('adds no label to a negated or mixed name', async () => {
+    const api = createMockShoppingApi('start');
+    expect((await api.add('Chléb není bez lepku', [GF])).summary).toBe('Chléb není bez lepku');
+    expect((await api.add('Chléb bezlepkový nebo běžný', [GF])).diet).toEqual([]);
+  });
+});

@@ -25,6 +25,52 @@ import { fold, listKey } from './format.js';
 const GF: DietValue = 'gluten_free';
 const LF: DietValue = 'lactose_free';
 
+// Same wording rules as the backend `shopping/diet.py` (folded text, no diacritics).
+const G = String.raw`(?:bez\s+lepku|bezlepkov\w*)`;
+const L = String.raw`(?:bez\s+laktozy|bezlaktozov\w*)`;
+const AND = String.raw`(?:\s*(?:,|&)\s*|\s+(?:a|i)\s+)`;
+const OR = String.raw`(?:\s*(?:,|&|/)\s*|\s+(?:a|i|nebo|ci)\s+)`;
+const FREE = `(?:${G}|${L})`;
+const PLAIN = String.raw`(?:klasick|bezn|normaln|standardn|tradicn)\w*`;
+const BOTH = new RegExp(
+  String.raw`\b${G}${AND}(?:${L}|laktozy)\b|\b${L}${AND}(?:${G}|lepku)\b|\bgluten\s*(?:a|and|&|,)\s*lactose[\s-]*free\b|\blactose\s*(?:a|and|&|,)\s*gluten[\s-]*free\b`,
+  'g',
+);
+const MIXED = new RegExp(
+  String.raw`\b(?:i|nebo|ci|take|tez|rovnez)\s+(?:(?:v|ve|jako)\s+)?${FREE}` +
+    String.raw`|\b${FREE}${OR}${PLAIN}\b|\b${PLAIN}${OR}${FREE}` +
+    String.raw`|\b(?:nektere|nekter[aey]|vybran\w*)\s+(?:(?:druh|variant|prichut|typ)\w*\s+)?${FREE}` +
+    String.raw`|\b(?:s|se)\s+(?:lepkem|laktozou)\b`,
+);
+const NOT = new RegExp(
+  String.raw`\b(?:neni|nejsou|nejde\s+o)\s+${FREE}|\bnevhodn\w*\s+(?:pro\s+)?${FREE}`,
+);
+const PET = new RegExp(
+  String.raw`\bpro\s+(?:psy|psa|pejsky|kocky|kocku|kotata|stenata|mazlicky|zvirata)\b` +
+    String.raw`|\b(?:psi|kocici)\b|\bkrmivo\b|\bgranule\b|\bpamlsk\w*|\bkapsick\w*\s+pro\b|\b(?:dog|cat|pet)\s*food\b`,
+);
+const GLUTEN = /\bbez\s+lepku\b|\bbezlepkov\w*|\bgluten[\s-]*free\b/;
+const LACTOSE = /\bbez\s+laktozy\b|\bbezlaktozov\w*|\blactose[\s-]*free\b/;
+
+function blocked(folded: string): boolean {
+  return PET.test(folded) || NOT.test(folded) || MIXED.test(folded.replace(BOTH, ' bez lepku '));
+}
+
+/**
+ * Diet labels the text states (the mock's copy of `diet.from_wording`): none for pet food, a
+ * negation („není bez lepku“) or a mixed offer („bezlepkové i klasické“); „bezlepkový i
+ * bezlaktózový“ is one product with both.
+ */
+export function wordingDiet(text: string): DietValue[] {
+  const folded = fold(text);
+  if (!folded || blocked(folded)) return [];
+  const both = new RegExp(BOTH.source).test(folded);
+  return [
+    ...(both || GLUTEN.test(folded) ? [GF] : []),
+    ...(both || LACTOSE.test(folded) ? [LF] : []),
+  ];
+}
+
 function isoDay(base: Date, days: number): string {
   const d = new Date(base.getFullYear(), base.getMonth(), base.getDate() + days);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -468,20 +514,12 @@ export function createMockShoppingApi(
       if (!listAvailable) throw { code: 'not_configured', message: 'Nákupní seznam není nastaven' };
       if (kind === 'listfail') throw { code: 'service_failed', message: 'Nedostupný' };
       // Same as the backend `diet.item_text`: labels the name does not say go in brackets.
-      const said = fold(name);
-      const missing = labels.filter((d) =>
-        d === GF
-          ? !/bez lepku|bezlepkov|gluten free/.test(said)
-          : !/bez laktozy|bezlaktozov|lactose free/.test(said),
-      );
+      const said = wordingDiet(name);
+      const missing = blocked(fold(name)) ? [] : labels.filter((d) => !said.includes(d));
       const summary = missing.length
         ? `${name} (${missing.map((d) => (d === GF ? 'bez lepku' : 'bez laktózy')).join(', ')})`
         : name;
-      const lower = fold(summary);
-      const diet: DietValue[] = [
-        ...(/bez lepku|bezlepkov|gluten free/.test(lower) ? [GF] : []),
-        ...(/bez laktozy|bezlaktozov|lactose free/.test(lower) ? [LF] : []),
-      ];
+      const diet = wordingDiet(summary);
       const item = { uid: `m${next++}`, summary, diet };
       list = [...list, item];
       return item;
