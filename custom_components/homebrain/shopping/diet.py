@@ -45,16 +45,19 @@ _LACTOSE: Final = re.compile(r"\bbez\s+laktozy\b|\bbezlaktozov\w*|\blactose[\s-]
 _FREE: Final = rf"(?:{_G}|{_L})"
 _PLAIN: Final = r"(?:klasick|bezn|normaln|standardn|tradicn)\w*"
 _SOME: Final = r"(?:nektere|nekter[aey]|vybran\w*)"
+# Between the words of a partial phrase: spaces, or a comma / bracket / dash with spaces.
+_SEP: Final = r"(?:\s*[,;:(\-–]\s*|\s+)"
 # Only some variants are free: „klasické i bezlepkové“, „bezlepkový nebo běžný“,
 # „klasický/bezlepkový“, „i bez laktózy“, „s laktózou i bez laktózy“, „v nabídce také bez
 # lepku“, „také v bezlepkové variantě“, „některé / vybrané druhy (jsou) bez lepku“, „bez lepku
-# jen vybrané druhy“, „klasické + bezlepkové“ (checked after the one-product wording „bez lepku
-# a/i laktózy“ became a plain „bez lepku“).
+# jen vybrané druhy“ (also „bez lepku, jen vybrané druhy“, „bez lepku (vybrané druhy)“),
+# „klasické + bezlepkové“ (checked after the one-product wording „bez lepku a/i laktózy“
+# became a plain „bez lepku“).
 _MIXED: Final = re.compile(
     rf"\b(?:i|nebo|ci|take|tez|rovnez)\s+(?:(?:v|ve|jako)\s+)?{_FREE}"
     rf"|\b{_FREE}{_OR}{_PLAIN}\b|\b{_PLAIN}{_OR}{_FREE}"
-    rf"|\b{_SOME}\s+(?:(?:druh|variant|prichut|typ)\w*\s+)?(?:(?:je|jsou)\s+)?{_FREE}"
-    rf"|\b{_FREE}\s+(?:(?:jen|pouze|jsou)\s+)?{_SOME}"
+    rf"|\b{_SOME}\s+(?:(?:druh|variant|prichut|typ)\w*{_SEP})?(?:(?:je|jsou)\s+)?{_FREE}"
+    rf"|\b{_FREE}{_SEP}(?:(?:jen|pouze|jsou)\s+)?{_SOME}"
     r"|\b(?:s|se)\s+(?:lepkem|laktozou)\b"
 )
 # Said to be NOT free: „není (zcela) bez lepku“, „není bezlepkový“, „není vhodné pro bezlepkovou

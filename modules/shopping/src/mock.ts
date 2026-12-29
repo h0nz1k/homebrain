@@ -32,6 +32,7 @@ const AND = String.raw`(?:\s*(?:,|&)\s*|\s+(?:a|i)\s+)`;
 const OR = String.raw`(?:\s*(?:,|&|/|\+)\s*|\s+(?:a|i|nebo|ci)\s+)`;
 const FREE = `(?:${G}|${L})`;
 const SOME = String.raw`(?:nektere|nekter[aey]|vybran\w*)`;
+const SEP = String.raw`(?:\s*[,;:(\-–]\s*|\s+)`;
 const PLAIN = String.raw`(?:klasick|bezn|normaln|standardn|tradicn)\w*`;
 const BOTH = new RegExp(
   String.raw`\b${G}${AND}(?:${L}|laktozy)\b|\b${L}${AND}(?:${G}|lepku)\b|\bgluten\s*(?:a|and|&|,)\s*lactose[\s-]*free\b|\blactose\s*(?:a|and|&|,)\s*gluten[\s-]*free\b`,
@@ -40,8 +41,8 @@ const BOTH = new RegExp(
 const MIXED = new RegExp(
   String.raw`\b(?:i|nebo|ci|take|tez|rovnez)\s+(?:(?:v|ve|jako)\s+)?${FREE}` +
     String.raw`|\b${FREE}${OR}${PLAIN}\b|\b${PLAIN}${OR}${FREE}` +
-    String.raw`|\b${SOME}\s+(?:(?:druh|variant|prichut|typ)\w*\s+)?(?:(?:je|jsou)\s+)?${FREE}` +
-    String.raw`|\b${FREE}\s+(?:(?:jen|pouze|jsou)\s+)?${SOME}` +
+    String.raw`|\b${SOME}\s+(?:(?:druh|variant|prichut|typ)\w*${SEP})?(?:(?:je|jsou)\s+)?${FREE}` +
+    String.raw`|\b${FREE}${SEP}(?:(?:jen|pouze|jsou)\s+)?${SOME}` +
     String.raw`|\b(?:s|se)\s+(?:lepkem|laktozou)\b`,
 );
 const NOT = new RegExp(

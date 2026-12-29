@@ -92,6 +92,10 @@ MIXED_WORDING = [
     ("Těstoviny", "bezlepkové jen některé druhy"),
     ("Chléb", "klasické + bezlepkové"),
     ("Jogurt", "některé příchutě jsou bez laktózy"),
+    ("Těstoviny", "bez lepku, jen vybrané druhy"),
+    ("Těstoviny", "bez lepku (vybrané druhy)"),
+    ("Jogurt", "bez laktózy, jen vybrané druhy"),
+    ("Jogurt", "bez laktózy (vybrané druhy)"),
 ]
 
 NEGATED_WORDING = [

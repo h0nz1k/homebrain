@@ -50,6 +50,10 @@ describe('wordingDiet', () => {
     'Sušenky není vhodný pro osoby s bezlepkovou dietou',
     'Sušenky nevhodné při bezlepkové dietě',
     'Jogurt nevhodné pro osoby s bezlaktózovou dietou',
+    'Těstoviny bez lepku, jen vybrané druhy',
+    'Těstoviny bez lepku (vybrané druhy)',
+    'Jogurt bez laktózy, jen vybrané druhy',
+    'Jogurt bez laktózy (vybrané druhy)',
   ])('no symbol: %s', (text) => {
     expect(wordingDiet(text)).toEqual([]);
   });
