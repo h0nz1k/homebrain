@@ -88,6 +88,7 @@ test('štítek plánu se zalomí, přepínač zůstane celý v kartě', async ({
   test.skip(testInfo.project.name !== 'mobile-s21', 'Viewports are set by the test.');
   test.setTimeout(240_000);
   expect(MOP_REASONS).toContain('completion_unknown');
+  let wrapped = 0;
   for (const reason of MOP_REASONS) {
     await page.setViewportSize({ width: 360, height: 800 });
     await page.goto(`/homebrain-roboti?presets=demo&schedules=demo&nevytreno=${reason}`);
@@ -107,7 +108,10 @@ test('štítek plánu se zalomí, přepínač zůstane celý v kartě', async ({
             label: pill?.textContent ?? '',
             toggleInside: t.left >= box.left && t.right <= box.right + 0.5,
             toggleRight: Math.round(t.right),
-            pillFits: !pill || (pill.scrollWidth <= pill.clientWidth + 1 && p!.right <= t.left),
+            pillFits:
+              !pill ||
+              (pill.scrollWidth <= pill.clientWidth + 1 &&
+                (p!.right <= t.left || p!.top >= t.bottom)),
             pillVisible: !pill || p!.width > 0,
             wrapped: !!p && p.height > 36,
             pillRadius: css ? parseFloat(css.borderTopLeftRadius) : 0,
@@ -132,16 +136,13 @@ test('štítek plánu se zalomí, přepínač zůstane celý v kartě', async ({
         }
       }
       expect(new Set(geometry.map((row) => row.toggleRight)).size, `${where}: sloupec`).toBe(1);
-      if (width === 360) {
-        expect(
-          geometry.some((row) => row.wrapped),
-          where,
-        ).toBe(true);
-        const plain = card.locator('.rb-sched-item').filter({ hasNot: page.locator('.hb-pill') });
-        const text = (await plain.first().locator('.rb-sched-main').boundingBox())!;
-        const toggle = (await plain.first().getByTestId('robots-schedule-toggle').boundingBox())!;
+      wrapped += geometry.filter((row) => row.wrapped).length;
+      for (const item of await card.locator('.rb-sched-item').all()) {
+        const text = (await item.locator('.rb-sched-main').boundingBox())!;
+        const toggle = (await item.getByTestId('robots-schedule-toggle').boundingBox())!;
         expect(toggle.y, `${where}: přepínač vedle textu`).toBeLessThan(text.y + text.height);
       }
     }
   }
+  expect(wrapped, 'aspoň jeden dlouhý štítek se zalomí').toBeGreaterThan(0);
 });

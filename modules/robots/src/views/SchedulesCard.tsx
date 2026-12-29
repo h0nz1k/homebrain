@@ -33,6 +33,22 @@ const errorText = (error: unknown) =>
  * Plány úklidu of the selected robot: list (next run, last result), editor sheet and the
  * global pause / quiet hours. The integration runs them; nothing starts from the panel here.
  */
+/** „Výsledek · důvod“: when the reason wraps to its own line, CSS clips the separator. */
+function BadgeLabel({ label }: { label: string }) {
+  const [result, ...reason] = label.split(' · ');
+  return (
+    <span className="rb-sched-badge">
+      <span className="rb-sched-badge-result">{result}</span>
+      {reason.length > 0 && (
+        <span className="rb-sched-badge-reason">
+          <span className="rb-sched-badge-sep"> · </span>
+          <span>{reason.join(' · ')}</span>
+        </span>
+      )}
+    </span>
+  );
+}
+
 export function SchedulesCard({
   robot,
   connection,
@@ -165,7 +181,7 @@ export function SchedulesCard({
                       data-testid="robots-schedule-result"
                       title={schedule.last_run ? formatWhen(schedule.last_run.at) : undefined}
                     >
-                      {badge.label}
+                      <BadgeLabel label={badge.label} />
                     </Pill>
                   )}
                   <Switch
