@@ -14,16 +14,14 @@ export const shoppingStyles = `
 .sp-main{display:grid;gap:12px;min-width:0;align-content:start}
 .sp-main h1{font-size:clamp(26px,4vw,34px);font-weight:700;letter-spacing:-.03em;line-height:1.15}
 
-.sp-chips{display:flex;gap:8px;min-width:0;overflow-x:auto;scrollbar-width:none;
- -webkit-mask-image:linear-gradient(to right,#000 calc(100% - 32px),transparent);
- mask-image:linear-gradient(to right,#000 calc(100% - 32px),transparent);padding-right:32px}
-.sp-chips::-webkit-scrollbar{display:none}
+/* Chips wrap (mockup B): every chip whole, no sideways scrolling. */
+.sp-chips{display:flex;flex-wrap:wrap;gap:8px;min-width:0}
 .sp-chips .hb-chip[data-toggle]{flex:none;min-height:44px;padding:0 14px;gap:7px}
 .sp-chips .hb-diet-icon{width:22px;height:22px;background:none}
 .sp-chip-count{font-variant-numeric:tabular-nums;font-weight:500;opacity:.78}
 
 .sp-leaflets{font-size:13px;color:var(--hb-t2)}
-.sp-leaflets summary{display:flex;align-items:center;gap:8px;min-height:44px;cursor:pointer;list-style:none;width:fit-content;max-width:100%}
+.sp-leaflets summary{display:flex;align-items:center;gap:8px;line-height:1.4;min-height:44px;cursor:pointer;list-style:none;width:fit-content;max-width:100%}
 .sp-leaflets summary::-webkit-details-marker{display:none}
 .sp-leaflets summary>.hb-svg-icon:last-child{transition:transform var(--hb-dur-fast) var(--hb-ease-out)}
 .sp-leaflets[open] summary>.hb-svg-icon:last-child{transform:rotate(90deg)}
@@ -33,36 +31,45 @@ export const shoppingStyles = `
 .sp-leaflets li{display:flex;flex-wrap:wrap;gap:2px 8px;line-height:1.45}
 .sp-leaflets li strong{color:var(--hb-t1)}
 
-.sp-legend{display:flex;align-items:flex-start;gap:10px;font-size:13px;line-height:1.45;color:var(--hb-t2)}
-.sp-legend-icons{display:inline-flex;gap:4px;flex:none}
+.sp-legend{font-size:13px;line-height:1.45;color:var(--hb-t2);text-wrap:pretty}
+.sp-legend .hb-diet-icon{width:20px;height:20px;vertical-align:-5px}
 
-.sp-results-head{display:flex;align-items:center;justify-content:space-between;gap:8px 16px;flex-wrap:wrap;margin-top:8px}
+.sp-results-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:8px}
 .sp-results-head h2{font-size:20px;letter-spacing:-.02em;display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
 .sp-total{font-size:14px;font-weight:500;color:var(--hb-t2);letter-spacing:0}
 .sp-sort{display:inline-flex;align-items:center;gap:8px;font-size:13px;color:var(--hb-t2)}
 .sp-sort select{min-height:44px;padding:0 12px;border:1px solid var(--sp-field-edge);border-radius:10px;background:var(--hb-s1);color:var(--hb-t1);font:inherit;font-size:14px}
 .sp-sort select:focus-visible{outline:2px solid var(--hb-ac);outline-offset:1px}
+/* Phone: „Řadit“ only for screen readers, so the heading and the select share one line. */
+@container sp-page (max-width:519px){
+ .sp-sort>span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+}
 
 .sp-results{container:hb-diet-host/inline-size;padding:4px 16px 8px;min-width:0}
 .sp-results[aria-busy=true]{opacity:.6;transition:opacity var(--hb-dur-base)}
 .sp-group+.sp-group{border-top:1px solid var(--sp-hair);margin-top:4px}
 .sp-group-title{padding:14px 0 2px;font-size:13px;font-weight:650;color:var(--hb-t2)}
 .sp-rows{margin:0;padding:0;list-style:none}
-.sp-row{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto 1fr;gap:8px 12px;padding:14px 0;align-items:start}
-.sp-row-main{grid-column:1;grid-row:1/span 2}
-.sp-row-price{grid-column:2;grid-row:1}
-.sp-row-action{grid-column:2;grid-row:2;justify-self:end;align-self:center}
+.sp-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;padding:14px 0;align-items:start}
+/* Price and button stacked: the button keeps one gap under the price whatever the row height. */
+.sp-row-side{display:flex;flex-direction:column;align-items:flex-end;gap:8px}
 .sp-row+.sp-row{border-top:1px solid var(--sp-hair)}
 .sp-row-main{display:grid;gap:3px;min-width:0}
 .sp-row-name{font-size:15px;font-weight:650;line-height:1.3;overflow-wrap:anywhere}
 .sp-row-detail{font-size:13px;color:var(--hb-t2);overflow-wrap:anywhere}
-.sp-row-meta{display:flex;flex-wrap:wrap;align-items:center;gap:2px 10px;font-size:13px;color:var(--hb-t2)}
+.sp-row-detail .sp-dots>*{white-space:normal;min-width:0}
+/* „a · b · c“ that wraps between parts; the dot at a line start is clipped away. */
+.sp-page .sp-dots{display:flex;flex-wrap:wrap;min-width:0;margin-left:-14px;clip-path:inset(0 0 0 14px)}
+.sp-dots>*{position:relative;padding-left:14px;white-space:nowrap}
+.sp-dots>*::before{content:'·';content:'·' / '';position:absolute;left:0;width:14px;text-align:center}
+.sp-row-meta{font-size:13px;color:var(--hb-t2)}
 .sp-row-meta strong{color:var(--hb-t1);font-weight:600}
-.sp-row-later{display:inline-flex;align-items:center;gap:4px;font-weight:600;color:color-mix(in oklch,var(--hb-warn) 62%,var(--hb-t1))}
+.sp-row-when{display:flex;align-items:center;gap:4px;font-size:13px;color:var(--hb-t2)}
+.sp-row-later{font-weight:600;color:color-mix(in oklch,var(--hb-warn) 62%,var(--hb-t1))}
 .sp-row-later .hb-svg-icon,.sp-row-usual .hb-svg-icon,.sp-row-onlist .hb-svg-icon{display:inline-block;flex:none}
 .sp-row-usual{display:flex;align-items:flex-start;gap:6px;font-size:13px;font-weight:600;line-height:1.35;color:color-mix(in oklch,var(--hb-ok) 70%,var(--hb-t1))}
 .sp-row-usual .hb-svg-icon{margin-top:1px}
-.sp-row-tags{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:4px}
+.sp-row-tags{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:10px}
 .sp-tag{font-size:13px}
 .sp-row-price{display:grid;justify-items:end;gap:2px;text-align:right}
 .sp-row-price strong{font-size:17px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -103,9 +110,6 @@ export const shoppingStyles = `
 .sp-bar-text span{font-size:13px;color:var(--hb-t2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sp-bar-count{display:grid;place-items:center;min-width:28px;height:28px;padding:0 6px;border-radius:14px;background:var(--hb-ac-solid);color:#fff;font-weight:700;font-variant-numeric:tabular-nums}
 
-@container sp-page (min-width:600px){
- .sp-chips{flex-wrap:wrap;overflow:visible;-webkit-mask-image:none;mask-image:none;padding-right:0}
-}
 @container sp-page (min-width:900px){
  .sp-layout{grid-template-columns:minmax(0,1fr) 300px;align-items:start;padding-bottom:24px}
  .sp-panel{display:block;position:sticky;top:16px;padding:16px;border:1px solid var(--hb-b1);

@@ -1,14 +1,34 @@
 import { Button, DietSymbols, Icon, NBSP } from '@homebrain/ui';
 import { czk, shopName, unitPriceLabel } from '@homebrain/module-family';
+import type { ReactNode } from 'react';
 import type { OfferRow as Offer } from './api.js';
 import { KUPI_SOURCE, keepUnits, validity } from './format.js';
+
+/**
+ * Parts shown as „a · b · c“: the dot is CSS (`.sp-dots`) and disappears where a line breaks;
+ * screen readers get a hidden comma instead.
+ */
+function Dots({ className, parts }: { className: string; parts: ReactNode[] }) {
+  const shown = parts.filter((part) => part !== null && part !== false && part !== '');
+  return (
+    <span className={`${className} sp-dots`}>
+      {shown.map((part, i) => (
+        <span key={i}>
+          {i > 0 && <span className="hb-sr-only">, </span>}
+          {part}
+        </span>
+      ))}
+    </span>
+  );
+}
 
 /**
  * One offer of the Nákupy page (#291), layout of mockup B: product info on the left with the
  * diet symbols as pills („bez lepku“ / „bez laktózy“) in the tag line under it, the price with
  * „s kartou“ (and „bez karty …“ on its own line) top right and the add button – or „už na
- * seznamu“ – right under the price, on the phone too. No reserved symbol column. Numbers keep
- * their units on one line.
+ * seznamu“ – a fixed gap under the price, on the phone too. Validity has its own line under
+ * the shop; „·“ separators vanish where a line breaks. No reserved symbol column. Numbers
+ * keep their units on one line.
  *
  * Where it ends: shows what the backend returned; no discount is computed (there is no
  * regular price), a missing symbol means only „not labelled“. An offer only the Kupi search
@@ -33,26 +53,39 @@ export function OfferRow({
     <li className="sp-row" data-testid="sp-row">
       <div className="sp-row-main">
         <p className="sp-row-name">{keepUnits(offer.name)}</p>
-        {offer.detail && <p className="sp-row-detail">{keepUnits(offer.detail)}</p>}
+        {offer.detail && (
+          <p className="sp-row-detail">
+            <Dots className="sp-row-parts" parts={keepUnits(offer.detail).split(/\s+·\s+/)} />
+          </p>
+        )}
         <p className="sp-row-meta">
-          <strong>{shopName(offer.shop)}</strong>
-          {when.later ? (
-            <span className="sp-row-later">
-              <Icon name="clock" size={16} />
-              {when.text}
-            </span>
-          ) : (
-            <span>{when.text}</span>
-          )}
-          {unit && <span>{unit}</span>}
-          {offer.source === KUPI_SOURCE && <span className="sp-row-source">zdroj Kupi</span>}
+          <Dots
+            className="sp-row-parts"
+            parts={[
+              <strong key="shop">{shopName(offer.shop)}</strong>,
+              unit,
+              offer.source === KUPI_SOURCE && (
+                <span key="source" className="sp-row-source">
+                  zdroj Kupi
+                </span>
+              ),
+            ]}
+          />
+        </p>
+        <p className={when.later ? 'sp-row-when sp-row-later' : 'sp-row-when'}>
+          {when.later && <Icon name="clock" size={16} />}
+          <span>{when.text}</span>
         </p>
         {offer.usual && (
           <p className="sp-row-usual">
             <Icon name="check" size={16} />
-            <span>
-              obvykle {czk(offer.usual.price_h)} · ušetříš {czk(offer.usual.saving_h)}
-            </span>
+            <Dots
+              className="sp-row-parts"
+              parts={[
+                `obvykle ${czk(offer.usual.price_h)}`,
+                `ušetříš ${czk(offer.usual.saving_h)}`,
+              ]}
+            />
           </p>
         )}
         {(offer.diet.length > 0 || offer.diet_note || offer.max_qty) && (
@@ -74,33 +107,35 @@ export function OfferRow({
           </p>
         )}
       </div>
-      <p className="sp-row-price">
-        <strong>{czk(offer.price_h)}</strong>
-        {offer.needs_card && <span className="sp-row-card">s kartou</span>}
-        {offer.needs_card && offer.price_without_card_h !== null && (
-          <span className="sp-row-nocard">bez karty {czk(offer.price_without_card_h)}</span>
-        )}
-      </p>
-      <div className="sp-row-action">
-        {offer.on_list ? (
-          <span className="sp-row-onlist">
-            <Icon name="check" size={18} />
-            už na seznamu
-          </span>
-        ) : (
-          listAvailable && (
-            <Button
-              size="md"
-              className="sp-add"
-              icon={<Icon name="plus" />}
-              loading={busy}
-              aria-label={`Na seznam: ${offer.name}`}
-              onClick={() => onAdd(offer)}
-            >
-              Na seznam
-            </Button>
-          )
-        )}
+      <div className="sp-row-side">
+        <p className="sp-row-price">
+          <strong>{czk(offer.price_h)}</strong>
+          {offer.needs_card && <span className="sp-row-card">s kartou</span>}
+          {offer.needs_card && offer.price_without_card_h !== null && (
+            <span className="sp-row-nocard">bez karty {czk(offer.price_without_card_h)}</span>
+          )}
+        </p>
+        <div className="sp-row-action">
+          {offer.on_list ? (
+            <span className="sp-row-onlist">
+              <Icon name="check" size={18} />
+              už na seznamu
+            </span>
+          ) : (
+            listAvailable && (
+              <Button
+                size="md"
+                className="sp-add"
+                icon={<Icon name="plus" />}
+                loading={busy}
+                aria-label={`Na seznam: ${offer.name}`}
+                onClick={() => onAdd(offer)}
+              >
+                Na seznam
+              </Button>
+            )
+          )}
+        </div>
       </div>
     </li>
   );

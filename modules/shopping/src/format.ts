@@ -20,8 +20,8 @@ export const GROUP_TITLES = {
   diet: 'Bez lepku nebo bez laktózy',
 } as const;
 
-export const LEGEND =
-  'Symbol znamená, že to píše leták nebo název výrobku. Bez symbolu nevíme. Rozhoduje obal.';
+/** Legend after the symbols: „[symbol] bez lepku / [symbol] bez laktózy píše leták …“. */
+export const LEGEND = 'bez laktózy píše leták nebo název. Bez symbolu nevíme, rozhoduje obal.';
 
 const numberFormat = new Intl.NumberFormat('cs-CZ');
 
@@ -124,7 +124,7 @@ export function validity(
   const later = validFrom !== null && daysBetween(now, validFrom) > 0;
   if (!validTo) {
     return validFrom
-      ? { text: `${startsOn(validFrom, now)}, konec neuveden`, later }
+      ? { text: `${startsOn(validFrom, now)}, konec${NBSP}neuveden`, later }
       : { text: 'platnost neuvedena', later: false };
   }
   return later
@@ -159,12 +159,14 @@ export function zFor(n: number): string {
     : 'z';
 }
 
-/** One-line leaflet summary for the page: „Letáky: 3 ze 4 platné · Lidl: žádné platné akce“. */
+/** One-line leaflet summary for the page: „Letáky: 3 ze 4 platné · Lidl neplatný“ (details below). */
 export function leafletSummary(leaflets: Leaflet[]): string {
   if (!leaflets.length) return 'Zatím žádné letáky';
   const stale = leaflets.filter((l) => l.stale);
   const ok = leaflets.length - stale.length;
   const head = `Letáky: ${num(ok)} ${zFor(leaflets.length)}${NBSP}${num(leaflets.length)} platné`;
   if (!stale.length) return head;
-  return `${head} · ${stale.map(sourceName).join(', ')}: žádné platné akce`;
+  const names = stale.map(sourceName);
+  const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} a ${names.at(-1)}` : names[0];
+  return `${head} · ${list} ${names.length > 1 ? 'neplatné' : 'neplatný'}`;
 }

@@ -41,18 +41,32 @@ it('opens on „Pro vás“ with both groups, counts and the legend', async () =
   expect(text(chip(/^Co kupujete/))).toContain('6');
   expect(screen.getByRole('heading', { name: 'Co kupujete' })).toBeTruthy();
   expect(screen.getByRole('heading', { name: 'Bez lepku nebo bez laktózy' })).toBeTruthy();
-  expect(screen.getByText(/Symbol znamená, že to píše leták nebo název výrobku/)).toBeTruthy();
+  expect(
+    screen.getByText(
+      'bez lepku / bez laktózy píše leták nebo název. Bez symbolu nevíme, rozhoduje obal.',
+    ),
+  ).toBeTruthy();
   // The usual row: saving, and „s kartou“ with the price without the card at the price.
   const bread = row('Toustový chléb celozrnný');
-  expect(text(bread)).toMatch(/obvykle 39,90 Kč · ušetříš 10 Kč/);
-  expect(text(row('Mletá káva'))).toMatch(/od \d+\. \d+\.( \d{4})?, konec neuveden/);
+  // Both parts whole; the „·“ comes from CSS and vanishes where the line breaks.
+  const usual = Array.from(bread.querySelectorAll('.sp-row-usual .sp-dots > span'));
+  // Screen readers hear „obvykle …, ušetříš …“ (a hidden comma instead of the dot).
+  expect(usual.map((el) => el.textContent?.replace(/\u00a0/g, ' '))).toEqual([
+    'obvykle 39,90 Kč',
+    ', ušetříš 10 Kč',
+  ]);
+  const coffee = row('Mletá káva').querySelector('.sp-row-when');
+  expect(coffee?.textContent).toMatch(/^od \d+\.\u00a0\d+\.(\u00a0\d{4})?, konec\u00a0neuveden$/);
   const price = bread.querySelector('.sp-row-price')!;
   expect(price.querySelector('.sp-row-card')?.textContent).toBe('s kartou');
   expect(price.querySelector('.sp-row-nocard')?.textContent?.replace(/\u00a0/g, ' ')).toBe(
     'bez karty 34,90 Kč',
   );
   // One place for a missing leaflet, without a reason.
-  expect(screen.getAllByText(/Lidl: žádné platné akce/)).toHaveLength(1);
+  expect(text(document.querySelector('.sp-leaflets summary'))).toBe(
+    'Letáky: 3 ze 4 platné · Lidl neplatný',
+  );
+  expect(screen.getAllByText(/Lidl neplatný/)).toHaveLength(1);
   expect(screen.queryByText(/nenačetl|nenačten/)).toBeNull();
 });
 

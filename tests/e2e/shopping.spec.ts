@@ -111,20 +111,62 @@ test('řádky: symboly jako štítky, tlačítko pod cenou, bez prázdného slou
   expect(add.x + add.width).toBeGreaterThan(price.x + price.width - 2);
   const eggName = (await egg.locator('.sp-row-main').boundingBox())!;
   expect(add.y).toBeLessThan(eggName.y + eggName.height);
+  // One fixed gap (8 px) between the price block and the button on every row.
+  for (const name of [
+    'Vejce M',
+    'Toustový chléb celozrnný',
+    'Čokoládový dezert bez laktózy a lepku',
+  ]) {
+    const offer = rows.filter({ hasText: name }).first();
+    const priceBox = (await offer.locator('.sp-row-price').boundingBox())!;
+    const button = (await offer.getByRole('button', { name: `Na seznam: ${name}` }).boundingBox())!;
+    expect(Math.abs(button.y - (priceBox.y + priceBox.height) - 8)).toBeLessThanOrEqual(1);
+  }
   await expect(page.getByRole('searchbox', { name: 'Hledat v akcích' })).toHaveAttribute(
     'placeholder',
     /^Prohledat \d[\d\u00a0]*\s(akce|akcí|akci)$/,
   );
 });
 
-test('snímek telefonu 360 (jen viewport)', async ({ page }, testInfo) => {
-  test.skip(testInfo.project.name !== 'desktop', 'one screenshot is enough');
-  await page.setViewportSize({ width: 360, height: 800 });
-  await page.goto('/homebrain-nakupy?shopping=full&theme=light');
-  await expect(page.getByTestId('sp-row').first()).toBeVisible();
-  await noOverflow(page);
-  await page.screenshot({ path: `${SHOTS}/full-light-360-viewport.png`, animations: 'disabled' });
-});
+for (const width of [360, 390]) {
+  test(`telefon ${width}: čipy celé, první akce nad lištou`, async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'desktop', 'fixed phone viewports');
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 800 });
+    await page.goto('/homebrain-nakupy?shopping=full&theme=light');
+    const first = page.getByTestId('sp-row').first();
+    await expect(first).toBeVisible();
+    // Every view chip is whole: inside its group and the viewport, nothing to scroll.
+    const group = page.getByRole('group', { name: 'Výběr' });
+    const groupBox = (await group.boundingBox())!;
+    const chips = group.getByRole('button');
+    for (let i = 0; i < (await chips.count()); i++) {
+      const box = (await chips.nth(i).boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(groupBox.x - 0.5);
+      expect(box.x + box.width).toBeLessThanOrEqual(groupBox.x + groupBox.width + 0.5);
+      expect(box.x + box.width).toBeLessThanOrEqual(width);
+    }
+    expect(await group.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+    await expect(chips.filter({ hasText: 'Bez lepku' })).toBeInViewport({ ratio: 1 });
+    await expect(chips.filter({ hasText: 'Bez laktózy' })).toBeInViewport({ ratio: 1 });
+    // The leaflet warning is one line.
+    const summary = page.locator('.sp-leaflets summary > span');
+    const lines = await summary.evaluate(
+      (el) => el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight),
+    );
+    expect(lines).toBeLessThan(1.5);
+    await noOverflow(page);
+    if (width === 390) {
+      // The first offer is completely visible above the list bar.
+      const row = (await first.boundingBox())!;
+      const bar = (await page.getByTestId('sp-bar').boundingBox())!;
+      expect(row.y + row.height).toBeLessThanOrEqual(bar.y);
+    }
+    await page.screenshot({
+      path: `${SHOTS}/full-light-${width}-viewport.png`,
+      animations: 'disabled',
+    });
+  });
+}
 
 for (const theme of ['light', 'dark']) {
   test(`snímky Nákupů – ${theme}`, async ({ page }, testInfo) => {

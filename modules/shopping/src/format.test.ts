@@ -69,8 +69,11 @@ it('summarises leaflets with facts only', () => {
     stale,
   });
   expect(nb(leafletSummary([leaflet('albert', false), leaflet('lidl', true)]))).toBe(
-    'Letáky: 1 z 2 platné · Lidl: žádné platné akce',
+    'Letáky: 1 z 2 platné · Lidl neplatný',
   );
+  expect(
+    nb(leafletSummary([leaflet('albert', false), leaflet('lidl', true), leaflet('penny', true)])),
+  ).toBe('Letáky: 1 ze 3 platné · Lidl a Penny neplatné');
   expect(nb(leafletSummary([1, 2, 3].map((n) => leaflet(`s${n}`, false))))).toBe(
     'Letáky: 3 ze 3 platné',
   );

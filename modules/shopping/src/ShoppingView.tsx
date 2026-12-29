@@ -336,11 +336,10 @@ export default function ShoppingView({ connection }: ModuleViewProps) {
               )}
               {page && <Leaflets page={page} now={now} />}
               <p className="sp-legend">
-                <span className="sp-legend-icons" aria-hidden="true">
-                  <DietIcon diet="gluten_free" />
-                  <DietIcon diet="lactose_free" />
-                </span>
-                <span>{LEGEND}</span>
+                <DietIcon diet="gluten_free" size={16} />
+                {' bez lepku / '}
+                <DietIcon diet="lactose_free" size={16} />
+                {` ${LEGEND}`}
               </p>
               <div className="sp-results-head">
                 <h2>
