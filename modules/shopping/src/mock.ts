@@ -36,7 +36,7 @@ const BOTH = new RegExp(
 /** Any of these words drops the symbol, wherever it stands; `§` is a diet phrase. */
 const DOUBT = new RegExp(
   String.raw`\b(?:ne|nikoli\w*|zaruk\w*|muze|mohou|stop(?:y|ove|ach)|ne(?:ni|jsou|jde|lze|musi|vhodn|urcen|zaruc|garant|certifik|deklar|oznac|doporuc)\w*)\b` +
-    String.raw`|\b(?:i|nebo|anebo|ci|take|taky|tez|rovnez|jen|jenom|pouze|nekter\w*|vybran\w*|varian\w*|klasick\w*|bezn\w*|normaln\w*|standardn\w*|krome|mimo|vyjma|cast|casti|castecn\w*|temer|skoro|drive|puvodn\w*|dle|podle|vcetne|napriklad|popripade|pripadne|respektive|eventualne|navic|dale|plus|zejmena|hlavne|jin[eyai]|jinych|ostatni\w*|dalsi\w*|sortiment\w*|vyber\w*|nabid\w*|vc|napr|popr|prip|resp|event|ev|mj|aj|apod|atd|vybr|klas|nekt|dal|bezn|norm|std)\b` +
+    String.raw`|\b(?:i|nebo|anebo|ci|take|taky|tez|rovnez|jen|jenom|pouze|nekter\w*|vybran\w*|varian\w*|klasick\w*|bezn\w*|normaln\w*|standardn\w*|nejen\w*|krome|mimo|vyjma|vyjim\w*|cast|casti|castecn\w*|temer|skoro|drive|puvodn\w*|dle|podle|vcetne|napriklad|popripade|pripadne|respektive|eventualne|navic|dale|plus|zejmena|hlavne|jin[eyai]|jinych|ostatni\w*|dalsi\w*|sortiment\w*|vyber\w*|nabid\w*|vc|napr|popr|prip|resp|event|ev|mj|aj|apod|atd|vybr|klas|nekt|dal|bezn|norm|std)\b` +
     String.raw`|[/+]\s*§|§\s*[/+]|\b(?:lep(?:ek|ku|kem)|laktoz\w*|gluten|lactose)\b`,
 );
 const PET = new RegExp(
@@ -46,9 +46,15 @@ const PET = new RegExp(
 const GLUTEN = /\bbez\s+lepku\b|\bbezlepkov\w*|\bgluten[\s-]*free\b/g;
 const LACTOSE = /\bbez\s+laktozy\b|\bbezlaktozov\w*|\blactose[\s-]*free\b/g;
 
-/** One product only: no list, conjunction, abbreviation, oblique form or gluten grain. */
-const NAME_LIST = /[,;:/+&|]|\b(?:a|i|vs)\b|\b(?!dr\.)[a-z]{1,6}\./;
-const OBLIQUE = /\bbez(?:lepkov|laktozov)(?!(?:y|a|e|i|ou)\b)\w*/;
+/** One product only: any sign not listed here, a loose dash, conjunction or abbreviation is a list. */
+const NAME_LIST = /[^\w\s§%.'’!®™×-]|(?<!\w)-|-(?!\w)|\b(?:a|i|vs)\b|\b(?!dr\.)[a-z]{1,6}\./;
+/** Said of an ingredient, a side or a purpose: „s bezlepkovou omáčkou“. */
+const NAME_PART =
+  /(?<![\w'’-])(?:s|se|v|ve|na|k|ke|ku|do|od|z|ze|pro|pri|po|u|o|za|pod|nad|proti|mezi|pred|vedle|misto)(?![\w'’-]).*§/;
+const NAME_USE =
+  /\b(?:(?:na|ke?)\s+(?:vareni|slehani|peceni|smazeni|grilovani)|do\s+kavy|ve\s+spreji)\b|^smes\s+na\s+\w+(?:\s+\w+)?(?=\s+§)/g;
+const OBLIQUE = /\bbez(?:lepkov|laktozov)(?!(?:y|a|e|i)\b)\w*/;
+const SUFFIX = /\s*\((bez (?:lepku|laktozy)(?:, bez (?:lepku|laktozy))?)\)$/;
 const GRAIN = /\b(?:lepkov|psenic|psenicn|zitn|spald|semolin|jecmen|jecn)\w*/;
 
 function marked(folded: string): string {
@@ -64,16 +70,32 @@ function blocked(folded: string): boolean {
  * plain wording counts; a list, a doubt word, a negation or pet food gives none.
  */
 export function wordingDiet(text: string): DietValue[] {
-  const folded = fold(text);
+  const folded = fold(text.trim().replace(/\s*[\r\n]+\s*/g, ' | '));
   if (!folded || blocked(folded) || OBLIQUE.test(folded)) return [];
-  const rest = marked(folded);
-  if (NAME_LIST.test(rest.replace(/\d+[.,]\d+/g, '0'))) return [];
+  const rest = marked(folded)
+    .replace(/\d+[.,]\d+/g, '0')
+    .replace(/(§.*?)\s[-–—]\s(?=\d)/, '$1 ');
+  if (NAME_LIST.test(rest) || NAME_PART.test(rest.replace(NAME_USE, ' '))) return [];
   const has = (pattern: RegExp) => folded.search(pattern) >= 0;
   const grain = GRAIN.test(rest);
   return [
     ...(!grain && (has(BOTH) || has(GLUTEN)) ? [GF] : []),
     ...(has(BOTH) || has(LACTOSE) ? [LF] : []),
   ];
+}
+
+/** Labels of a list item (`diet.item_labels`): the suffix of `add` counts for any name. */
+function itemDiet(summary: string): DietValue[] {
+  const folded = fold(summary);
+  const suffix = SUFFIX.exec(folded)?.[1];
+  const stem = folded.replace(SUFFIX, '');
+  if (!suffix || blocked(stem)) return wordingDiet(summary);
+  const said = wordingDiet(stem);
+  return [GF, LF].filter((d) => {
+    if (said.includes(d)) return true;
+    const word = d === GF ? 'lepk' : 'laktoz';
+    return suffix.includes(word) && !stem.includes(word) && !(d === GF && GRAIN.test(stem));
+  });
 }
 
 function isoDay(base: Date, days: number): string {
@@ -527,7 +549,7 @@ export function createMockShoppingApi(
       const summary = missing.length
         ? `${name} (${missing.map((d) => (d === GF ? 'bez lepku' : 'bez laktózy')).join(', ')})`
         : name;
-      const diet = wordingDiet(summary);
+      const diet = itemDiet(summary);
       const item = { uid: `m${next++}`, summary, diet };
       list = [...list, item];
       return item;

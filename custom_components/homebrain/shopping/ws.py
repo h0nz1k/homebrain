@@ -442,7 +442,7 @@ async def websocket_shopping_list_add(
         _prune(added, now)
         added[uid] = (connection.user.id, now)
     connection.send_result(
-        msg["id"], {"uid": uid, "summary": summary, "diet": diet.labels(None, summary, None)}
+        msg["id"], {"uid": uid, "summary": summary, "diet": diet.item_labels(summary)}
     )
 
 

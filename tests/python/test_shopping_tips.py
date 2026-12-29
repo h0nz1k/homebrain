@@ -209,6 +209,58 @@ def test_one_free_product_keeps_its_symbol(name, expected):
     assert diet.note(expected, name, None) is None
 
 
+@pytest.mark.parametrize("imported", [[], [GF, LF]])
+@pytest.mark.parametrize(
+    "name",
+    [
+        # Only a part, a side or the purpose is free, not the product.
+        "Těstoviny s bezlepkovou omáčkou",
+        "Rohlík plněný bezlepkovou šunkou",
+        "Párek s hořčicí bez lepku",
+        "Smažený sýr v bezlepkové strouhance",
+        "Zmrzlina v kornoutu bez lepku",
+        "Koření na bezlepkový chléb",
+        "Káva s bezlaktózovou smetanou",
+        "Salát s dresinkem bez laktózy",
+        "Těstoviny nejen bezlepkové",
+        "Perníčky bez lepku s výjimkou medových",
+        # A list written with other signs than a comma.
+        "Těstoviny vaječné - bezlepkové",
+        "Těstoviny vaječné – bezlepkové",
+        "Pizza šunková - sýrová - bezlepková",
+        "Sušenky máslové • bezlepkové",
+        "Sušenky máslové · bez lepku",
+        "Sušenky máslové (bezlepkové)",
+        "Sušenky máslové [bezlepkové]",
+        "Sušenky máslové\nbezlepkové",
+    ],
+)
+def test_diet_of_a_part_or_a_listed_variant_is_no_symbol(imported, name):
+    assert diet.labels(imported, name, None) == []
+    assert diet.note([], name, None) == diet.MIXED
+
+
+@pytest.mark.parametrize("detail", ["nejen bezlepkové", "bezlepkové, s výjimkou medových"])
+def test_exception_in_the_detail_overrules_a_certain_name(detail):
+    assert diet.labels([GF], "Perníčky bez lepku", detail) == []
+
+
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [
+        ("Směs bez lepku na chléb", [GF]),
+        ("Směs na chléb bez lepku", [GF]),
+        ("Smetana na vaření bez laktózy", [LF]),
+        ("Smetana ke šlehání 30% bez laktózy", [LF]),
+        ("Šlehačka ve spreji bez laktózy", [LF]),
+        ("Bezlepkový chléb se semínky", [GF]),
+        ("Chléb vhodný pro bezlepkovou dietu", [GF]),
+    ],
+)
+def test_use_of_the_product_keeps_the_symbol(name, expected):
+    assert diet.labels(None, name, None) == expected
+
+
 @pytest.mark.parametrize(
     ("name", "detail", "expected"),
     [
@@ -691,6 +743,18 @@ def test_usual_takes_offers_starting_within_seven_days(store, ahead, shown):
         ("150 g, 90 g", None),
         ("90 g, 150 g", None),
         ("0,5-1 l", None),
+        ("90 a 150 g", None),
+        ("90, 150 g", None),
+        ("90,150 g", None),
+        ("90 nebo 150 g", None),
+        ("od 90 do 150 g", None),
+        ("až 150 g", None),
+        ("90+150 g", None),
+        ("90\u2011150 g", None),
+        ("90\u2212150 g", None),
+        ("max 12 ks/osoba/den", ("kg", 0.12)),  # a limit; the name prints the size
+        ("4× 80 ks", ("ks", 320.0)),
+        ("F1 • 100 ks", ("ks", 100.0)),
         ("150 g", ("kg", 0.15)),
         ("4 × 150 g, 600 g", ("kg", 0.6)),
         ("65 g 100 g 30,62 Kč", ("kg", 0.065)),
@@ -703,7 +767,7 @@ def test_range_or_several_sizes_have_no_unit_price(detail, size):
     assert (parsed and (parsed["dim"], parsed["amount"])) == size
 
 
-@pytest.mark.parametrize("detail", ["90–150 g", "150 g, 90 g", "90 g, 150 g"])
+@pytest.mark.parametrize("detail", ["90–150 g", "150 g, 90 g", "90 g, 150 g", "90 a 150 g"])
 def test_usual_excludes_a_range_whose_small_pack_is_dearer(store, detail):
     """25 Kč is 167 Kč/kg for 150 g but 278 Kč/kg for 90 g; usual is 200 Kč/kg."""
     _bought(store, "Jogurt test 150 g", [30.0, 30.0, 30.0])
@@ -728,6 +792,17 @@ def test_offers_without_one_certain_size_do_not_merge(store):
     assert sorted((r["detail"], r["diet"]) for r in rows) == [
         ("150 g, 400 g", [LF]),
         ("150 g, 90 g", []),
+    ]
+
+
+def test_same_piece_count_with_another_weight_does_not_merge(store):
+    small, big = _offer("Jogurt", detail="3 ks, 100 g"), _offer("Jogurt", detail="3 ks, 200 g")
+    _import(store, offers=_offers([small], source="letaky-albert"))
+    _import(store, offers=_offers([{**big, "diet": [LF]}], source="letaky-kupi"))
+    rows = store.offers([], TODAY, view="all")["rows"]
+    assert sorted((r["detail"], r["diet"]) for r in rows) == [
+        ("3 ks, 100 g", []),
+        ("3 ks, 200 g", [LF]),
     ]
 
 
@@ -815,9 +890,32 @@ def test_without_receipts_usual_is_empty_and_flagged(store):
 )
 def test_item_text_keeps_the_label(summary, labels, expected):
     assert diet.item_text(summary, labels) == expected
-    assert diet.labels(None, expected, None) == sorted(
+    assert diet.item_labels(expected) == sorted(
         set(labels) | set(diet.from_wording(summary)), key=diet.DIETS.index
     )
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "Sušenky máslové, 150 g",
+        "Jogurt jahoda a vanilka",
+        "Smetana 30 % tuk.",
+        "Kaše č. 3",
+        "Těstoviny s omáčkou",
+        "Sušenky máslové (bez lepku)",
+    ],
+)
+def test_list_item_keeps_the_symbol_of_any_offer_name(name):
+    text = diet.item_text(name, [GF])
+    assert text.count("(bez lepku)") == 1
+    assert diet.item_labels(text) == [GF]
+
+
+def test_uncertain_name_with_a_bracket_gets_no_symbol_on_the_list():
+    text = diet.item_text("Sušenky máslové (bez lepku)", [])
+    assert text == "Sušenky máslové, bez lepku"
+    assert diet.item_labels(text) == []
 
 
 def test_labelled_list_item_is_still_on_list(store):

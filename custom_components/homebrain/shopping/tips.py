@@ -72,6 +72,7 @@ def _offer(row: Mapping[str, Any], today: date) -> dict[str, Any] | None:
         "_fold": fold(f"{row['name']} {row['detail'] or ''}"),
         "_name_fold": row["name_fold"],
         "_package": package,
+        "_sizes": sizes.printed(row["name"]) | sizes.printed(row["detail"]),
         "_variant": _variant(row["detail"]),
     }
 
@@ -108,7 +109,12 @@ def _dedupe(offers: list[dict[str, Any]]) -> list[dict[str, Any]]:
             offer["diet"] = [d for d in offer["diet"] if d in said]
         package = offer["_package"]
         # Without one certain size („90–150 g“) only the same detail is the same offer.
-        size = (package["dim"], package["amount"]) if package else fold(offer["detail"] or "")
+        # Every printed size counts: „3 ks, 100 g“ is not „3 ks, 200 g“.
+        size = (
+            (package["dim"], package["amount"], offer["_sizes"])
+            if package
+            else fold(offer["detail"] or "")
+        )
         first = kept.setdefault((group(offer), size, offer["_variant"], frozenset(said)), offer)
         found = {*first["diet"], *offer["diet"]}
         first["diet"] = [d for d in diet.DIETS if d in found]
@@ -326,7 +332,7 @@ def compute(
                 {
                     "uid": item.get("uid"),
                     "summary": item.get("summary") or "",
-                    "diet": diet.labels(None, item.get("summary"), None),
+                    "diet": diet.item_labels(item.get("summary")),
                 }
                 for item in open_items
             ],

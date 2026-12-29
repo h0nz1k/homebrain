@@ -28,16 +28,26 @@ SIZE_UNKNOWN: Final = "size_unknown"
 DIMENSION_MISMATCH: Final = "dimension_mismatch"
 
 _NUM = r"\d+(?:[.,]\d+)?"
-_MULTI = re.compile(rf"(?<![\d.,])(\d+)\s*[x×]\s*({_NUM})\s*(kg|dkg|g|ml|cl|l)(?![a-z])")
+_MULTI = re.compile(rf"(?<![\d.,])(\d+)\s*[x×]\s*({_NUM})\s*(kg|dkg|g|ml|cl|l|ks)(?![a-z])")
 _SINGLE = re.compile(rf"(?<![\d.,])({_NUM})\s*(kg|dkg|g|ml|cl|l|ks)(?![a-z])")
-# „100 g = 17,96 Kč“, „1 kg 89,90 Kč“: a printed unit price, not a package.
+_UNIT = r"(?:kg|dkg|g|ml|cl|l|ks)(?![a-z])"
+_PRICE = r"(?:\d{1,3}(?:\s\d{3})+|\d+)(?:[.,]\d+)?"
+_PRICES = rf"{_PRICE}(?:\s*[-–]\s*{_PRICE})?"
+# „100 g = 17,96 Kč“, „1 kg 89,90 Kč“: a printed unit price; „max. 5 ks“: a limit. No package.
 _PER_UNIT = re.compile(
-    r"(?<![\d.,])(?:100\s*(?:g|ml)|1\s*(?:kg|l|ks))\s*(?:=|-|–|:)?\s*\d+(?:[.,]\d+)?\s*kc\b"
+    r"(?<![\d.,])(?:100\s*(?:g|ml)|1\s*(?:kg|l|ks))\s*"
+    rf"(?:=\s*{_PRICES}(?!\d|[.,]\d|\s*{_UNIT})(?:\s*kc\b)?|(?:-|–|:|/)?\s*{_PRICES}\s*kc\b)"
+    r"|(?<!dr\.)(?<!dr\.\s)\b(?:max|min|maximalne|minimalne)\b\.?\s*\d+\s*ks\b"
 )
-# „90–150 g“, „90 az 150 g“, „90/150 g“, „od 100 g“.
+# A number tied to the size after it: „90–150 g“, „90 a 150 g“, „90, 150 g“, „od 100 g“,
+# „az 150 g“. Any sign but %, a dot and a bracket ties them; a decimal comma has no space.
+_TIE = r"(?:[^\w\s%.,()]|,(?=\s)|\b(?:a|i|nebo|anebo|ci|az|do|vs|resp|popr|prip|pripadne)\b\.?)"
 _RANGE = re.compile(
-    rf"(?<![\d.,])(?:{_NUM}\s*(?:kg|dkg|g|ml|cl|l|ks)?\s*(?:-|–|—|/|\baz\b)\s*{_NUM}|\bod\s+{_NUM})"
-    r"\s*(?:kg|dkg|g|ml|cl|l|ks)(?![a-z])"
+    rf"(?<![\w.,]){_NUM}\s*(?:{_TIE}\s*)+{_NUM}\s*{_UNIT}"
+    rf"|(?<![\d.,]){_NUM}\s*{_UNIT}\s*(?:-|–|—|/|\baz\b|\bdo\b)\s*{_NUM}\s*{_UNIT}"
+    rf"|(?<!dr\.)(?<!dr\.\s)\b(?:od|do|az|min|max|minimalne|maximalne)\b\.?\s*{_NUM}\s*{_UNIT}"
+    # „90,150 g“ and „1 196 g“: a list or thousands, never 90.15 g or 196 g.
+    r"|(?<![\w.,-])\d{1,3}(?:[.,]|\s)\d{3}\s*(?:g|ml)(?![a-z])"
 )
 
 
@@ -48,6 +58,11 @@ def _fold(text: str | None) -> str:
 
 def _number(text: str) -> float:
     return float(text.replace(",", "."))
+
+
+def printed(text: str | None) -> frozenset[tuple[str, float]]:
+    """Every different package size a text prints (``3 ks, 100 g`` -> pieces and weight)."""
+    return frozenset(_printed(_fold(text)))
 
 
 def _printed(folded: str) -> list[tuple[str, float]]:
@@ -68,10 +83,10 @@ def _printed(folded: str) -> list[tuple[str, float]]:
 def is_ambiguous(text: str | None) -> bool:
     """Whether the text prints a range or several different sizes of one dimension."""
     folded = _fold(text)
-    if _RANGE.search(_PER_UNIT.sub(" ", folded)):
+    if _RANGE.search(_MULTI.sub(" ", _PER_UNIT.sub(" ", folded))):
         return True
-    printed = set(_printed(folded))
-    return len(printed) > len({dim for dim, _ in printed})
+    found = printed(text)
+    return len(found) > len({dim for dim, _ in found})
 
 
 def parse_size(*texts: str | None) -> dict[str, Any] | None:
@@ -87,8 +102,8 @@ def parse_size(*texts: str | None) -> dict[str, Any] | None:
             continue
         if is_ambiguous(text):
             return None
-        if printed := _printed(folded):
-            return {"dim": printed[0][0], "amount": printed[0][1]}
+        if found := _printed(folded):
+            return {"dim": found[0][0], "amount": found[0][1]}
     return None
 
 

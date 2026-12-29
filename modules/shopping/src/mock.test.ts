@@ -23,6 +23,8 @@ describe('wordingDiet', () => {
     ['Pizza Dr. Oetker bez lepku', [GF]],
     ['Mléko bez laktózy Vrch - 1,5% polotučné 1 l', [LF]],
     ['Bezlepkový chléb', [GF]],
+    ['Směs bez lepku na chléb', [GF]],
+    ['Smetana na vaření bez laktózy', [LF]],
   ])('%s', (text, expected) => {
     expect(wordingDiet(text)).toEqual(expected);
   });
@@ -68,6 +70,13 @@ describe('wordingDiet', () => {
     'Sušenky např. bezlepkové',
     'Sušenky včetně bezlepkových',
     'Mléko plnotučné a bez laktózy',
+    'Těstoviny s bezlepkovou omáčkou',
+    'Těstoviny nejen bezlepkové',
+    'Perníčky bez lepku s výjimkou medových',
+    'Párek s hořčicí bez lepku',
+    'Těstoviny vaječné - bezlepkové',
+    'Sušenky máslové (bezlepkové)',
+    'Sušenky máslové • bezlepkové',
   ])('no symbol: %s', (text) => {
     expect(wordingDiet(text)).toEqual([]);
   });
@@ -80,6 +89,11 @@ describe('mock add', () => {
     expect(item.summary).toBe('Těstoviny (bez lepku)');
     expect(item.diet).toEqual([GF]);
     expect(listKey(item.summary)).toBe('testoviny');
+  });
+
+  it('keeps the symbol for a name with a comma', async () => {
+    const api = createMockShoppingApi('start');
+    expect((await api.add('Sušenky máslové, 150 g', [GF])).diet).toEqual([GF]);
   });
 
   it('adds no label to a negated or mixed name', async () => {

@@ -55,7 +55,7 @@ _NOT: Final = re.compile(
 _PARTIAL: Final = re.compile(
     r"\b(?:i|nebo|anebo|ci|take|taky|tez|rovnez|jen|jenom|pouze|nekter\w*|vybran\w*|varian\w*"
     r"|klasick\w*|bezn\w*|normaln\w*|standardn\w*"
-    r"|krome|mimo|vyjma|cast|casti|castecn\w*|temer|skoro|drive|puvodn\w*|dle|podle"
+    r"|nejen\w*|krome|mimo|vyjma|vyjim\w*|cast|casti|castecn\w*|temer|skoro|drive|puvodn\w*|dle|podle"
     r"|vcetne|napriklad|popripade|pripadne|respektive|eventualne|navic|dale|plus|zejmena|hlavne"
     r"|jin[eyai]|jinych|ostatni\w*|dalsi\w*|sortiment\w*|vyber\w*|nabid\w*"
     r"|vc|napr|popr|prip|resp|event|ev|mj|aj|apod|atd|vybr|klas|nekt|dal|bezn|norm|std)\b"
@@ -63,11 +63,29 @@ _PARTIAL: Final = re.compile(
 )
 # Gluten grain or „lepkový“ named beside the diet: most likely another variant.
 _GRAIN: Final = re.compile(r"\b(?:lepkov|psenic|psenicn|zitn|spald|semolin|jecmen|jecn)\w*")
-# The name is one product: no list, conjunction or abbreviation (decimals are removed first).
-_NAME_LIST: Final = re.compile(r"[,;:/+&|]|\b(?:a|i|vs)\b|\b(?!dr\.)[a-z]{1,6}\.")
+# The name is one product. Closed: any sign that is not listed here (comma, slash, bracket,
+# bullet, line break …), a loose or touching dash, a conjunction or an abbreviation is a list.
+_NAME_LIST: Final = re.compile(
+    r"[^\w\s§%.'’!®™×-]|(?<!\w)-|-(?!\w)|\b(?:a|i|vs)\b|\b(?!dr\.)[a-z]{1,6}\."
+)
+# „bez laktózy Pragolaktos - 1,5% polotučné“: a dash before a number after the diet.
+_NAME_FIGURE: Final = re.compile(r"(§.*?)\s[-–—]\s(?=\d)")
+# Said of an ingredient, a side or a purpose: „s bezlepkovou omáčkou“, „v kornoutu bez lepku“.
+_NAME_PART: Final = re.compile(
+    r"(?<![\w'’-])(?:s|se|v|ve|na|k|ke|ku|do|od|z|ze|pro|pri|po|u|o|za|pod|nad|proti|mezi|pred"
+    r"|vedle|misto)(?![\w'’-]).*§"
+)
+# Uses of the product itself, which may stand before the diet.
+_NAME_USE: Final = re.compile(
+    r"\b(?:(?:na|ke?)\s+(?:vareni|slehani|peceni|smazeni|grilovani)|do\s+kavy|ve\s+spreji)\b"
+    r"|^smes\s+na\s+\w+(?:\s+\w+)?(?=\s+§)"
+)
+_SUITABLE: Final = re.compile(
+    r"\bvhodn\w*\s+(?:pro|pri)\s+(bez(?:lepkov|laktozov))(?:ou|e)\s+diet[ue]\b"
+)
 _DECIMAL: Final = re.compile(r"\d+[.,]\d+")
 # „bezlepkových“, „bezlaktózovým“: said of something else than the product itself.
-_OBLIQUE: Final = re.compile(r"\bbez(?:lepkov|laktozov)(?!(?:y|a|e|i|ou)\b)\w*")
+_OBLIQUE: Final = re.compile(r"\bbez(?:lepkov|laktozov)(?!(?:y|a|e|i)\b)\w*")
 # A colon or a bracket is no item end: „různé druhy: bezlepkové“ may be a list.
 _ITEM_END: Final = re.compile(r"[,;|·•\n]|\.(?=\s|$)|\s[-–—]\s")
 _PRICE: Final = re.compile(
@@ -138,9 +156,18 @@ def _all_named(name: str | None, detail: str | None) -> set[str]:
     return _named(fold(name or "")) | _named(fold(detail or ""))
 
 
+def _fold_lines(text: str | None) -> str:
+    """Folded text that keeps a line break as ``|`` (``fold`` would hide it)."""
+    return fold(re.sub(r"\s*[\r\n]+\s*", " | ", (text or "").strip()))
+
+
 def _name_states(name: str) -> set[str]:
     """Diets a folded name states of the one product it names."""
-    if _OBLIQUE.search(name) or _NAME_LIST.search(_DECIMAL.sub("0", _marked(name))):
+    name = _SUITABLE.sub(r"\1y", name)
+    rest = _NAME_FIGURE.sub(r"\1 ", _DECIMAL.sub("0", _marked(name)), count=1)
+    if _OBLIQUE.search(name) or _NAME_LIST.search(rest):
+        return set()
+    if _NAME_PART.search(_NAME_USE.sub(" ", rest)):
         return set()
     return _named(name)
 
@@ -161,7 +188,7 @@ def from_wording(name: str | None, detail: str | None = None) -> set[str]:
     """Diet labels stated explicitly in the text; nothing is inferred from ingredients."""
     if _blocked(name, detail):
         return set()
-    title, more = fold(name or ""), fold(detail or "")
+    title, more = _fold_lines(name), _fold_lines(detail)
     by_name, by_detail = _name_states(title), _detail_states(more)
     # The name says what the product is: a detail cannot make an uncertain name certain.
     found = by_name | (by_detail - _named(title))
@@ -200,13 +227,35 @@ def item_text(summary: str, diet: Iterable[str]) -> str:
     """List item text that keeps the offer's labels: „Těstoviny (bez lepku)“.
 
     Only labels the text does not already say are appended (the label may come from the
-    detail or the import). The list then shows the symbol again from the wording.
+    detail or the import). The list then shows the symbol again (``item_labels``).
     """
     wanted = [d for d in DIETS if d in set(diet)]
+    # An offer name may itself end like our suffix. With the labels it is written anew; without
+    # them the brackets go, so the list does not read them as a confirmed label.
+    if suffix := _SUFFIX.search(fold(summary)):
+        stem, said = re.sub(r"\s*\([^()]*\)\s*$", "", summary), _named(suffix[0])
+        if said <= set(wanted):
+            summary = stem
+        else:
+            summary = f"{stem}, {', '.join(TEXT[d] for d in DIETS if d in said)}"
     missing = [d for d in wanted if d not in from_wording(summary)]
     if not missing or _blocked(summary):
         return summary
     return f"{summary} ({', '.join(TEXT[d] for d in missing)})"
+
+
+def item_labels(summary: str | None) -> list[str]:
+    """Labels of a list item: the suffix of ``item_text`` counts whatever the name looks like."""
+    folded = fold(summary or "")
+    suffix = _SUFFIX.search(folded)
+    stem = folded[: suffix.start()] if suffix else folded
+    if not suffix or _blocked(stem):
+        return labels(None, summary, None)
+    said = from_wording(stem)
+    found = said | (_named(suffix[0]) - (_named(stem) - said))
+    if _GRAIN.search(_marked(stem)):
+        found.discard(GLUTEN_FREE)
+    return [d for d in DIETS if d in found]
 
 
 def strip_suffix(folded: str) -> str:

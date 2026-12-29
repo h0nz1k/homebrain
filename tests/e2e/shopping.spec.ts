@@ -152,6 +152,63 @@ test('řádky: symboly jako štítky, tlačítko u ceny, bez prázdného sloupce
   );
 });
 
+for (const width of [360, 700, 768, 800, 1024, 1280]) {
+  test(`šířka ${width}: dlouhý název s poznámkou nezasahuje do obchodu`, async ({
+    page,
+  }, testInfo) => {
+    test.skip(testInfo.project.name !== 'desktop', 'fixed viewports');
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/homebrain-nakupy?shopping=full');
+    await page.getByRole('group', { name: 'Výběr' }).getByRole('button', { name: /^Vše/ }).click();
+    await page.getByRole('searchbox', { name: 'Hledat v akcích' }).fill('fusilli');
+    const row = page.getByTestId('sp-row').filter({ hasText: 'Těstoviny fusilli' });
+    await expect(row).toHaveCount(1);
+    const overlap = await row.evaluate((el) => {
+      el.querySelector('.sp-row-name')!.textContent = 'Kaše rýžová bez lepku Dr. Vzorek 50 g';
+      const facts = el.querySelector('.sp-row-facts')!.getBoundingClientRect();
+      return ['.sp-row-name', '.sp-row-tags', '.sp-tag'].filter((selector) => {
+        const range = document.createRange();
+        range.selectNodeContents(el.querySelector(selector)!);
+        return [
+          ...Array.from(range.getClientRects()),
+          el.querySelector(selector)!.getBoundingClientRect(),
+        ].some(
+          (box) =>
+            box.right > facts.left + 0.5 &&
+            box.left < facts.right - 0.5 &&
+            box.bottom > facts.top + 0.5 &&
+            box.top < facts.bottom - 0.5,
+        );
+      });
+    });
+    expect(overlap).toEqual([]);
+    await noOverflow(page);
+  });
+}
+
+test('počítač: nadpis seznamu zůstane po odrolování pod horní lištou', async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', 'fixed viewport');
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/homebrain-nakupy?shopping=full');
+  await expect(page.getByTestId('sp-row').first()).toBeVisible();
+  await page.evaluate(() => {
+    for (const el of [document.scrollingElement, ...Array.from(document.querySelectorAll('*'))]) {
+      if (el && el.scrollHeight > el.clientHeight + 1) el.scrollTop = el.scrollHeight;
+    }
+  });
+  const heading = page.getByTestId('sp-panel').getByRole('heading', { name: /Nákupní seznam/ });
+  await expect(heading).toBeInViewport({ ratio: 1 });
+  const visible = await heading.evaluate((el) => {
+    const box = el.getBoundingClientRect();
+    const root = el.getRootNode() as Document | ShadowRoot;
+    const hit = root.elementFromPoint(box.x + 8, box.y + 4);
+    return hit !== null && (el.contains(hit) || hit.contains(el));
+  });
+  expect(visible).toBe(true);
+});
+
 for (const width of [360, 390]) {
   test(`telefon ${width}: čipy celé, první akce nad lištou`, async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'desktop', 'fixed phone viewports');

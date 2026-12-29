@@ -78,7 +78,7 @@ export const shoppingStyles = `
 .sp-dots>*{position:relative;padding-left:14px;white-space:nowrap}
 .sp-dots>*::before{content:'·';content:'·' / '';position:absolute;left:0;width:14px;text-align:center}
 /* Shop with validity, and the saving: under the product on a phone, their own column on wide rows. */
-.sp-row-info,.sp-row-facts{display:grid;gap:3px;min-width:0;align-content:start}
+.sp-row-info,.sp-row-facts{display:grid;grid-template-columns:minmax(0,1fr);gap:3px;min-width:0;align-content:start}
 .sp-row-meta{font-size:13px;line-height:1.4;color:var(--hb-t2)}
 .sp-row-meta strong{color:var(--hb-t1);font-weight:600}
 .sp-row-when .hb-svg-icon{display:inline-block;width:14px;height:14px;margin-right:4px;vertical-align:-2px}
@@ -90,6 +90,8 @@ export const shoppingStyles = `
 /* .sp-page p{margin:0} would win over a single class: the 3 px row gap + 3 px = 6 px. */
 .sp-page .sp-row-tags{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:3px}
 .sp-tag{font-size:13px}
+/* A long note wraps inside its column; it must never widen the product over the shop. */
+.sp-row-tags .sp-tag{flex:0 1 auto;min-width:0;max-width:100%;border-radius:12px;white-space:normal}
 .sp-row-price{display:grid;justify-items:end;gap:3px;text-align:right}
 .sp-row-price strong{font-size:17px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
 .sp-row-cond{display:contents}
@@ -178,9 +180,9 @@ export const shoppingStyles = `
 }
 @container sp-page (min-width:900px){
  .sp-layout{grid-template-columns:minmax(0,1fr) 300px;align-items:start;padding-bottom:24px}
- .sp-panel{display:block;position:sticky;top:16px;padding:16px;border:1px solid var(--hb-b1);
+ .sp-panel{display:block;position:sticky;top:calc(var(--hb-topbar-height,56px) + 16px);padding:16px;border:1px solid var(--hb-b1);
   border-radius:var(--hb-radius-card,16px);background:var(--hb-s1);box-shadow:var(--hb-card-shadow,none);
-  max-height:calc(100vh - 32px);overflow:auto}
+  max-height:calc(100vh - var(--hb-topbar-height,56px) - 32px);overflow:auto}
  .sp-bar{display:none}
 }
 @media (prefers-reduced-motion:reduce){
