@@ -223,6 +223,17 @@ it('shows loading, then error with a working retry', async () => {
   expect(await screen.findByText('Načítám akce…')).toBeTruthy();
 });
 
+it('a failed view loads again after switching away and back', async () => {
+  setup('error');
+  expect(await screen.findByRole('alert')).toBeTruthy();
+  fireEvent.click(chip(/^Vše/));
+  await waitFor(() => expect(rows().length).toBeGreaterThan(0));
+  fireEvent.click(chip(/^Pro vás/));
+  await waitFor(() => expect(screen.getByRole('heading', { name: 'Co kupujete' })).toBeTruthy());
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(rows().length).toBeGreaterThan(0);
+});
+
 it('stale leaflets: no offers, one warning line, no invented reason', async () => {
   setup('stale');
   expect(await screen.findByText('Teď tu nejsou žádné platné akce')).toBeTruthy();

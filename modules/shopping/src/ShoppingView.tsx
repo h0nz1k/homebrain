@@ -188,6 +188,7 @@ export default function ShoppingView({ connection }: ModuleViewProps) {
         setRows(result.rows);
         setList(result.list);
         setLoadedKey(key);
+        setFailure(null);
       })
       .catch((error: unknown) => {
         if (id !== request.current) return;
