@@ -83,6 +83,19 @@ it('names diet symbols and never shows one for unlabelled products', async () =>
   expect(text(mixed)).toContain('jen některé druhy, ověř na obalu');
 });
 
+it('says „zdroj Kupi“ only on rows from the Kupi search', async () => {
+  setup();
+  await waitFor(() => expect(rows().length).toBeGreaterThan(0));
+  fireEvent.click(chip(/^Vše/));
+  fireEvent.change(screen.getByRole('searchbox', { name: 'Hledat v akcích' }), {
+    target: { value: 'sušenky' },
+  });
+  await waitFor(() => expect(row('Sušenky bez cukru')).toBeTruthy());
+  const meta = row('Sušenky bez cukru').querySelector('.sp-row-meta');
+  expect(meta?.querySelector('.sp-row-source')?.textContent).toBe('zdroj Kupi');
+  expect(rows().filter((r) => r.textContent?.includes('zdroj Kupi'))).toHaveLength(1);
+});
+
 it('filters by view, shop and accent-insensitive search, and loads more', async () => {
   const api = setup();
   await waitFor(() => expect(rows().length).toBeGreaterThan(0));

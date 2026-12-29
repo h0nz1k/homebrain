@@ -1,7 +1,7 @@
 import { Button, DietSymbols, Icon, NBSP } from '@homebrain/ui';
 import { czk, shopName, unitPriceLabel } from '@homebrain/module-family';
 import type { OfferRow as Offer } from './api.js';
-import { keepUnits, validity } from './format.js';
+import { KUPI_SOURCE, keepUnits, validity } from './format.js';
 
 /**
  * One offer of the Nákupy page (#291), layout of mockup B: product info on the left with the
@@ -11,7 +11,8 @@ import { keepUnits, validity } from './format.js';
  * their units on one line.
  *
  * Where it ends: shows what the backend returned; no discount is computed (there is no
- * regular price), a missing symbol means only „not labelled“.
+ * regular price), a missing symbol means only „not labelled“. An offer only the Kupi search
+ * found says „zdroj Kupi“ in the meta line (duplicates are merged by the backend).
  */
 export function OfferRow({
   offer,
@@ -44,6 +45,7 @@ export function OfferRow({
             <span>{when.text}</span>
           )}
           {unit && <span>{unit}</span>}
+          {offer.source === KUPI_SOURCE && <span className="sp-row-source">zdroj Kupi</span>}
         </p>
         {offer.usual && (
           <p className="sp-row-usual">

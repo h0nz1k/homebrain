@@ -149,6 +149,47 @@ def test_stored_label_is_dropped_when_the_wording_negates_it(store):
     assert row["diet"] == [] and row["diet_note"] is None
 
 
+def test_same_offer_from_two_sources_is_shown_once(store):
+    _import(
+        store,
+        offers=_offers(
+            [
+                _offer("Těstoviny penne", price=34.9),
+                _offer("Chléb", price=39.9),
+                _offer("Sušenky", price=29.9, detail="klasické i bezlepkové"),
+            ],
+            source="letaky-albert",
+        ),
+    )
+    _import(
+        store,
+        offers=_offers(
+            [
+                _offer("TĚSTOVINY  penne", price=34.9, diet=["gluten_free"]),
+                _offer("Chléb", price=39.9, diet=["gluten_free"]),
+                _offer("Chléb", price=37.9),  # another price: another offer
+                _offer("Sušenky", price=29.9, diet=["gluten_free"]),
+                _offer("Jogurt", price=12.9),  # only Kupi found it
+            ],
+            source="letaky-kupi",
+        ),
+    )
+    result = store.offers(None, TODAY, view="all", sort="name")
+    rows = [
+        (r["name"], r["price_h"], r["source"], r["diet"], r["diet_note"]) for r in result["rows"]
+    ]
+    assert rows == [
+        ("Chléb", 3990, "letaky-albert", [GF], None),
+        ("Chléb", 3790, "letaky-kupi", [], None),
+        ("Jogurt", 1290, "letaky-kupi", [], None),
+        ("Sušenky", 2990, "letaky-albert", [], diet.MIXED),
+        ("Těstoviny penne", 3490, "letaky-albert", [GF], None),
+    ]
+    assert result["total"] == result["offers_total"] == 5
+    assert result["counts"]["views"]["gluten_free"] == 2
+    assert result["counts"]["shops"] == {"albert": 5}
+
+
 def test_k_free_gets_a_note_and_no_symbol():
     assert diet.labels(None, "K-Free mléko", None) == []
     assert diet.note([], "K-Free mléko", None) == diet.K_FREE

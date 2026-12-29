@@ -30,6 +30,8 @@ USUAL_MIN_DAYS: Final = 3
 # „Co kupujete“ takes offers valid today or starting within this many days (#291).
 USUAL_AHEAD_DAYS: Final = 7
 PAGE_SIZE: Final = 20
+# The Kupi search source of the importer (``letaky-<chain>`` are the chains' own leaflets).
+KUPI_SOURCE: Final = "letaky-kupi"
 PAGE_SIZE_MAX: Final = 100
 
 
@@ -70,6 +72,35 @@ def _offer(row: Mapping[str, Any], today: date) -> dict[str, Any] | None:
         "_name_fold": row["name_fold"],
         "_package": package,
     }
+
+
+def _dedupe(offers: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """One row per offer seen by several sources (same shop, name, price and validity).
+
+    The chain's own leaflet wins over the Kupi search. Labels are the union of both rows,
+    unless either wording is mixed: then no label, only the ``mixed`` note.
+    """
+    kept: dict[tuple[Any, ...], dict[str, Any]] = {}
+    ordered = sorted(offers, key=lambda o: (o["source"] == KUPI_SOURCE, o["id"]))
+    for offer in ordered:
+        same = (
+            offer["shop"],
+            offer["_name_fold"],
+            offer["price_h"],
+            offer["valid_from"],
+            offer["valid_to"],
+        )
+        first = kept.get(same)
+        if first is None:
+            kept[same] = offer
+            continue
+        if diet.MIXED in (first["diet_note"], offer["diet_note"]):
+            first["diet"], first["diet_note"] = [], diet.MIXED
+        else:
+            found = set(first["diet"]) | set(offer["diet"])
+            first["diet"] = [d for d in diet.DIETS if d in found]
+            first["diet_note"] = diet.note(first["diet"], first["name"], first["detail"])
+    return sorted(kept.values(), key=lambda o: o["id"])
 
 
 def _usual(
@@ -242,7 +273,7 @@ def compute(
     View counts honour the text and shop filters, shop counts the text and the view, so
     every chip says what tapping it would show.
     """
-    offers = [o for row in data["offers"] if (o := _offer(row, today)) is not None]
+    offers = _dedupe([o for row in data["offers"] if (o := _offer(row, today)) is not None])
     _usual(offers, data["products"], data["decisions"], today)
     open_items = items or []
     texts = list_texts(open_items)

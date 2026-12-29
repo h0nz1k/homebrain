@@ -132,6 +132,9 @@ export function validity(
     : { text: validUntil(validTo, now)!, later };
 }
 
+/** The importer's Kupi search source (the chains' own leaflets are `letaky-<chain>`). */
+export const KUPI_SOURCE = 'letaky-kupi';
+
 /** Name of a leaflet source: its shop(s) („Lidl“, „Albert a Penny“), else the source id. */
 export function sourceName(leaflet: Leaflet): string {
   const names = (leaflet.shops.length ? leaflet.shops : [leaflet.source]).map(shopName);

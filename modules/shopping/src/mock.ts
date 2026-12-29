@@ -20,7 +20,7 @@ import type {
   Usual,
   View,
 } from './api.js';
-import { fold, listKey } from './format.js';
+import { KUPI_SOURCE, fold, listKey } from './format.js';
 
 const GF: DietValue = 'gluten_free';
 const LF: DietValue = 'lactose_free';
@@ -88,6 +88,8 @@ type Seed = {
   card?: number | true;
   unit?: [number, string];
   usual?: [number, number, number];
+  /** Found only by the importer's Kupi search (source `letaky-kupi`). */
+  kupi?: true;
 };
 
 /** Curated rows: „Co kupujete“, both diet groups, card prices, upcoming, K-Free and a mixed offer. */
@@ -270,6 +272,7 @@ const SEEDS: Seed[] = [
     name: 'Sušenky bez cukru',
     detail: 'Křupka · 200 g',
     shop: 'penny',
+    kupi: true,
     price: 39.9,
     ends: 1,
     card: true,
@@ -337,7 +340,7 @@ function makeOffers(base: Date): OfferRow[] {
       : null;
     return {
       id: i + 1,
-      source: s.shop,
+      source: s.kupi ? KUPI_SOURCE : `letaky-${s.shop}`,
       shop: s.shop,
       name: s.name,
       detail: s.detail ?? null,
@@ -368,7 +371,7 @@ function makeOffers(base: Date): OfferRow[] {
       rows.push({
         ...rows[rows.length - 1]!,
         id: id++,
-        source: shop,
+        source: `letaky-${shop}`,
         shop,
         name: round ? `${name} ${['', 'Výběr', 'Klasik', 'Domácí'][round]}`.trim() : name,
         detail: null,
@@ -425,7 +428,7 @@ export function createMockShoppingApi(
   const calls: MockShoppingApi['calls'] = [];
   const leaflets = (): Leaflet[] => {
     const per = (shop: string, fetchedDays: number, stale = false): Leaflet => ({
-      source: shop,
+      source: `letaky-${shop}`,
       fetched_at: `${isoDay(now, -fetchedDays)}T05:12:00Z`,
       valid_to: isoDay(now, stale ? -2 : 6),
       valid: stale ? 0 : offers.filter((o) => o.shop === shop && !o.starts_later).length,
