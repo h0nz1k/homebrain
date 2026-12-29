@@ -84,6 +84,48 @@ test('stavy: bez účtenek, bez seznamu, chyba', async ({ page }) => {
   await noOverflow(page);
 });
 
+// Screenshots go outside the repo when HB_SHOTS is set (Playwright wipes test-results).
+const SHOTS = process.env.HB_SHOTS ?? 'test-results/shopping';
+
+test('řádky: symboly jako štítky, tlačítko pod cenou, bez prázdného sloupce', async ({ page }) => {
+  await page.goto('/homebrain-nakupy?shopping=full');
+  const rows = page.getByTestId('sp-row');
+  const milk = rows.filter({ hasText: /^Mléko bez laktózy/ }).first();
+  const pill = milk.getByRole('img', { name: 'bez laktózy' });
+  await expect(pill).toBeVisible();
+  await expect(pill).toContainText('bez laktózy');
+  const icon = (await pill.locator('svg').boundingBox())!;
+  expect(icon.width).toBeGreaterThanOrEqual(20);
+  // The name starts at the row's left edge (no reserved symbol column) and the pill sits
+  // under the product info.
+  const rowBox = (await milk.boundingBox())!;
+  const name = (await milk.locator('.sp-row-name').boundingBox())!;
+  const detail = (await milk.locator('.sp-row-detail').boundingBox())!;
+  expect(name.x - rowBox.x).toBeLessThanOrEqual(1);
+  expect((await pill.boundingBox())!.y).toBeGreaterThan(detail.y);
+  // The button is under the price on the right, also on the phone.
+  const egg = rows.filter({ hasText: 'Vejce M' });
+  const price = (await egg.locator('.sp-row-price').boundingBox())!;
+  const add = (await egg.getByRole('button', { name: 'Na seznam: Vejce M' }).boundingBox())!;
+  expect(add.y).toBeGreaterThanOrEqual(price.y + price.height - 1);
+  expect(add.x + add.width).toBeGreaterThan(price.x + price.width - 2);
+  const eggName = (await egg.locator('.sp-row-main').boundingBox())!;
+  expect(add.y).toBeLessThan(eggName.y + eggName.height);
+  await expect(page.getByRole('searchbox', { name: 'Hledat v akcích' })).toHaveAttribute(
+    'placeholder',
+    /^Prohledat \d[\d\u00a0]*\s(akce|akcí|akci)$/,
+  );
+});
+
+test('snímek telefonu 360 (jen viewport)', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', 'one screenshot is enough');
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto('/homebrain-nakupy?shopping=full&theme=light');
+  await expect(page.getByTestId('sp-row').first()).toBeVisible();
+  await noOverflow(page);
+  await page.screenshot({ path: `${SHOTS}/full-light-360-viewport.png`, animations: 'disabled' });
+});
+
 for (const theme of ['light', 'dark']) {
   test(`snímky Nákupů – ${theme}`, async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'desktop', 'one set of screenshots is enough');
@@ -95,7 +137,7 @@ for (const theme of ['light', 'dark']) {
         await expect(page.getByTestId('sp-row').first()).toBeVisible();
         await noOverflow(page);
         await page.screenshot({
-          path: `test-results/shopping/${state}-${theme}-${width}.png`,
+          path: `${SHOTS}/${state}-${theme}-${width}.png`,
           fullPage: true,
           animations: 'disabled',
         });

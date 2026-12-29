@@ -74,6 +74,7 @@ export const shoppingStyles = `
 /* Narrow rows (phones): same two columns, the button stays under the price on the right. */
 @container hb-diet-host (max-width:519px){
  .sp-row{gap:6px 10px}
+ .sp-add.hb-btn{padding-inline:10px 12px;gap:4px}
 }
 .sp-empty{display:grid;justify-items:center;gap:8px;padding:32px 16px;text-align:center;color:var(--hb-t2)}
 .sp-empty h2,.sp-empty h3{font-size:17px;color:var(--hb-t1)}

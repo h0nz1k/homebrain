@@ -88,7 +88,10 @@ test('dítě: Energie je mimo jeho roli', async ({ page }) => {
 for (const role of ['child', 'kiosk', 'guest']) {
   test(`${role}: Nákupy nejsou v navigaci a stránka je zavřená`, async ({ page }) => {
     await page.goto(`/homebrain-nakupy?session=${role}&role=${role}`);
-    await expect(page.getByTestId('hb-no-access')).toBeVisible({ timeout: 20_000 });
+    // The kiosk role always gets the Dnes kiosk, as before; the others „Nemáte přístup“.
+    await expect(page.getByTestId(role === 'kiosk' ? 'today' : 'hb-no-access')).toBeVisible({
+      timeout: 20_000,
+    });
     await expect(page.getByTestId('sp-row')).toHaveCount(0);
     await expect(page.getByTestId('hb-module-nav-shopping')).toHaveCount(0);
     await expect(page.getByRole('link', { name: 'Nákupy' })).toHaveCount(0);
