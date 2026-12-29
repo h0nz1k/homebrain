@@ -17,6 +17,7 @@ import type {
   PersonHistoryEntry,
   SwapIssue,
 } from './types.js';
+import { createShoppingMock, syntheticReceipts } from './shoppingMock.js';
 import { timetableClock } from '@homebrain/ha-client';
 import { canTransferChore, choreTally, localKey } from './format.js';
 import { mockSchool, type SchoolScenario } from './schoolMock.js';
@@ -33,6 +34,8 @@ export interface FamilyMockOptions {
   now?: () => Date;
   school?: SchoolScenario;
   timetable?: TimetableScenario;
+  /** Nákupy: number of synthetic receipts sent through the mock import (default 40). */
+  shoppingReceipts?: number;
 }
 
 const at = (base: Date, dayOffset: number, h: number, m = 0) =>
@@ -381,6 +384,13 @@ export function createMockFamilyApi(opts: FamilyMockOptions = {}): FamilyApi & {
   };
   const log: unknown[] = [];
   const own = 'syn';
+  const shopping = createShoppingMock(now);
+  if (!empty) shopping.importReceipts(syntheticReceipts(opts.shoppingReceipts ?? 40, now()));
+  const parentOnly = async <T>(read: () => T): Promise<T> => {
+    if (role !== 'owner' && role !== 'adult')
+      throw { code: 'unauthorized', message: 'Unauthorized' };
+    return read();
+  };
   if ((opts.reassignDemo === 'overdue' || opts.reassignDemo === 'error') && !empty) {
     const [ema] = state.kids as [FamilyKid];
     ema.chores.push({
@@ -1015,6 +1025,13 @@ export function createMockFamilyApi(opts: FamilyMockOptions = {}): FamilyApi & {
       truncated: days === 30,
       generated_at: now().toISOString(),
     }),
+    shoppingOverview: () => parentOnly(() => shopping.overview(state.items.filter((i) => !i.done))),
+    shoppingHistory: (query) => parentOnly(() => shopping.history(query)),
+    shoppingMatch: (input) =>
+      parentOnly(() => {
+        log.push({ kind: 'shopping-match', action: input.action });
+        return shopping.match(input);
+      }),
   };
   return api;
 }

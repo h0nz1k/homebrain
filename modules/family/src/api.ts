@@ -19,6 +19,12 @@ import type {
   PointsSummary,
   SwapRequestInput,
 } from './types.js';
+import type {
+  ShoppingHistory,
+  ShoppingHistoryQuery,
+  ShoppingMatchInput,
+  ShoppingOverview,
+} from './shopping.js';
 
 export interface FamilyApi {
   now?: () => Date;
@@ -64,6 +70,10 @@ export interface FamilyApi {
   createChore(input: CreateChoreInput): Promise<Record<string, unknown>>;
   pointsGet(kid: string): Promise<PointsSummary>;
   pointsHistory(kid: string, days?: 7 | 30, limit?: number): Promise<PointsHistory>;
+  /** Nákupy (#288), parents only: prices, offers and shop totals of the open list. */
+  shoppingOverview?(): Promise<ShoppingOverview>;
+  shoppingHistory?(query: ShoppingHistoryQuery): Promise<ShoppingHistory>;
+  shoppingMatch?(input: ShoppingMatchInput): Promise<unknown>;
 }
 
 export function createWsFamilyApi(connection: ConnectionLike): FamilyApi {
@@ -106,6 +116,13 @@ export function createWsFamilyApi(connection: ConnectionLike): FamilyApi {
     pointsGet: (kid) => call('homebrain/family/points/get', { kid }),
     pointsHistory: (kid, days = 7, limit = 30) =>
       call('homebrain/family/points/history', { kid, days, limit }),
+    shoppingOverview: () => call('homebrain/shopping/overview'),
+    shoppingHistory: (query) =>
+      call(
+        'homebrain/shopping/history',
+        Object.fromEntries(Object.entries(query).filter(([, v]) => v != null && v !== '')),
+      ),
+    shoppingMatch: (input) => call('homebrain/shopping/match', { ...input }),
   };
 }
 
