@@ -82,14 +82,23 @@ def is_pet_food(*texts: str | None) -> bool:
     return bool(_PET.search(fold(" ".join(t for t in texts if t))))
 
 
+def _apart(texts: tuple[str | None, ...]) -> str:
+    """Folded texts joined by `` | ``: a phrase never runs from the name into the detail.
+
+    „Sýr bez laktózy“ + „vybrané druhy“ (the flavours on offer) is not „bez laktózy vybrané
+    druhy“.
+    """
+    return " | ".join(fold(t) for t in texts if t)
+
+
 def is_negated(*texts: str | None) -> bool:
     """Whether the wording says the product is NOT free (then no symbol and no note)."""
-    return bool(_NOT.search(fold(" ".join(t for t in texts if t))))
+    return bool(_NOT.search(_apart(texts)))
 
 
 def is_mixed(*texts: str | None) -> bool:
     """Whether the wording says only some variants are free (then no symbol, only a note)."""
-    folded = fold(" ".join(t for t in texts if t))
+    folded = _apart(texts)
     if _NOT.search(folded):
         return False
     return bool(_MIXED.search(_BOTH.sub(" bez lepku ", folded)))
@@ -102,7 +111,7 @@ def _blocked(*texts: str | None) -> bool:
 def from_wording(*texts: str | None) -> set[str]:
     """Diet labels stated explicitly in the text; nothing is inferred from ingredients."""
     folded = fold(" ".join(t for t in texts if t))
-    if not folded or _blocked(folded):
+    if not folded or _blocked(*texts):
         return set()
     found: set[str] = set()
     if _BOTH.search(folded):

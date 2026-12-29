@@ -151,6 +151,20 @@ def test_one_free_product_keeps_its_symbol(name, expected):
 
 
 @pytest.mark.parametrize(
+    ("name", "detail", "expected"),
+    [
+        ("Sýr bez laktózy", "vybrané druhy", [LF]),
+        ("Těstoviny bez lepku", "vybrané druhy · 500 g", [GF]),
+    ],
+)
+def test_flavour_wording_in_the_detail_keeps_the_symbol_of_the_name(name, detail, expected):
+    # „vybrané druhy“ alone names the flavours on offer; it is not „vybrané druhy bez lepku“.
+    assert diet.labels(None, name, detail) == expected
+    assert diet.note(expected, name, detail) is None
+    assert diet.note([], "Sýr", "vybrané druhy bez laktózy") == diet.MIXED
+
+
+@pytest.mark.parametrize(
     "name",
     [
         "Dezert bez lepku a laktózy",
