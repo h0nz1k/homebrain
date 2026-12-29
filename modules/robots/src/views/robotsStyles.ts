@@ -945,7 +945,7 @@ export const robotsStyles = `
   padding: 10px 0; border-top: 1px solid color-mix(in srgb, var(--hb-t1) 9%, transparent);
 }
 .rb-sched-item:first-child { border-top: 0; }
-.rb-sched-item:not([data-enabled]) .rb-sched-main { opacity: .75; }
+.rb-sched-item:not([data-enabled]) .rb-sched-main { opacity: .85; }
 .rb-sched-main {
   all: unset; box-sizing: border-box; cursor: pointer; flex: 1; min-width: 0;
   display: flex; align-items: center; gap: 14px; border-radius: var(--hb-radius-sm);
@@ -966,10 +966,12 @@ export const robotsStyles = `
   flex: 0 1 auto; min-width: 0; white-space: normal; overflow-wrap: break-word;
   padding: 4px 12px; border-radius: 12px;
 }
-.rb-sched-badge { display: flex; flex-wrap: wrap; min-width: 0; margin-left: -12px; clip-path: inset(0 0 0 12px); }
-.rb-sched-badge-result { padding-left: 12px; }
-.rb-sched-badge-reason { display: flex; min-width: 0; }
-.rb-sched-badge-sep { flex: 0 0 12px; text-align: center; }
+/* Tone text on its own tint is just under 4.5:1 in the light theme. */
+.rb-sched-side > .hb-pill[data-tone='warn'] { color: color-mix(in srgb, var(--hb-tone) 85%, var(--hb-t1)); }
+.rb-sched-pair { display: flex; flex-wrap: wrap; min-width: 0; margin-left: -12px; clip-path: inset(0 0 0 12px); }
+.rb-sched-pair-first { padding-left: 12px; }
+.rb-sched-pair-rest { display: flex; min-width: 0; }
+.rb-sched-pair-sep { flex: 0 0 12px; text-align: center; }
 .rb-sched-empty { margin: 0 0 6px; }
 .rb-sched-paused {
   margin: 0 0 10px; padding: 8px 12px; border-radius: var(--hb-radius-sm); font-size: 14px;
