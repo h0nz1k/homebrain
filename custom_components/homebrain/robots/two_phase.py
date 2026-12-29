@@ -56,10 +56,12 @@ from typing import Any, Final
 from homeassistant.const import (
     ATTR_ENTITY_ID,
     ENTITY_MATCH_ALL,
+    ENTITY_MATCH_NONE,
     EVENT_CALL_SERVICE,
     EVENT_STATE_CHANGED,
 )
 from homeassistant.core import Context, Event, HomeAssistant, callback
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.target import TargetSelection, async_extract_referenced_entity_ids
@@ -586,12 +588,25 @@ class TwoPhaseRunner:
         """Entities a vacuum service call is aimed at; ``None`` = every robot.
 
         ``device_id`` / ``area_id`` / floor / label targets are resolved through the registries,
-        so a call aimed at one robot cancels only that robot's mop phase. No target, ``all`` or a
-        target that cannot be resolved (unknown device or area) counts as every robot.
+        so a call aimed at one robot cancels only that robot's mop phase. An entity registry id
+        (device actions in automations send that instead of the ``entity_id``) is translated to
+        its ``entity_id``. No target, ``all`` or a target that cannot be resolved (unknown device,
+        area or registry id) counts as every robot.
         """
         entities = data.get(ATTR_ENTITY_ID)
         if isinstance(entities, str):
-            entities = entities.split(",")
+            entities = [entity.strip() for entity in entities.split(",")]
+        if isinstance(entities, list) and ENTITY_MATCH_ALL not in entities:
+            registry = er.async_get(self.hass)
+            resolved = [
+                entity
+                if entity == ENTITY_MATCH_NONE
+                else er.async_resolve_entity_id(registry, entity)
+                for entity in map(str, entities)
+            ]
+            if None in resolved:
+                return None
+            entities = resolved
         selection = TargetSelection({**data, ATTR_ENTITY_ID: entities})
         if not selection.has_any_target or ENTITY_MATCH_ALL in selection.entity_ids:
             return None

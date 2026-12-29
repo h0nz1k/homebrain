@@ -1729,6 +1729,51 @@ async def test_device_or_area_target_cancels_only_that_robot(
         assert runner.status(1) == {"state": "vacuum"}
 
 
+# --- a service aimed at an entity registry id (device actions) is recognised (r8) --------
+
+_REASON_BY_SERVICE = {
+    "pause": "paused",
+    "stop": "stopped_elsewhere",
+    "return_to_base": "stopped_elsewhere",
+    "start": "started_elsewhere",
+}
+
+
+@pytest.mark.parametrize("service", list(_REASON_BY_SERVICE))
+@pytest.mark.parametrize(
+    ("target", "cancelled"),
+    [
+        ("own_registry_id", True),
+        ("other_registry_id", False),
+        ("unknown_registry_id", True),  # cannot be resolved: cancel as before (safe side)
+    ],
+)
+async def test_registry_id_target_cancels_only_that_robot(
+    hass: HomeAssistant, setup, hass_ws_client, service, target, cancelled
+):
+    _install(hass)
+    _states(hass)
+    _mock_services(hass)
+    _robot_services(hass)
+    _other_robot(hass)
+    entities = er.async_get(hass)
+    assert (await _start(hass, hass_ws_client))["success"]
+    entity_id = {
+        "own_registry_id": entities.async_get("vacuum.robot_b").id,
+        "other_registry_id": entities.async_get("vacuum.robot_c").id,
+        "unknown_registry_id": "0" * 32,
+    }[target]
+    await hass.services.async_call("vacuum", service, {"entity_id": entity_id}, blocking=True)
+    await hass.async_block_till_done()
+    runner = _runner(hass)
+    if cancelled:
+        assert runner.pending(1) is None
+        assert runner.status(1)["reason"] == _REASON_BY_SERVICE[service]
+    else:
+        assert runner.pending(1) is not None
+        assert runner.status(1) == {"state": "vacuum"}
+
+
 # --- a start refused because the robot is busy keeps the mop phase (r7) ------------------
 
 
