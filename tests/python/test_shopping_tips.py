@@ -87,6 +87,11 @@ MIXED_WORDING = [
     ("Těstoviny", "vybrané druhy bez lepku"),
     ("Pizza", "také v bezlepkové variantě"),
     ("Dezert", "klasický i bez lepku a laktózy"),
+    ("Sušenky", "některé druhy jsou bez lepku"),
+    ("Těstoviny", "bez lepku jen vybrané druhy"),
+    ("Těstoviny", "bezlepkové jen některé druhy"),
+    ("Chléb", "klasické + bezlepkové"),
+    ("Jogurt", "některé příchutě jsou bez laktózy"),
 ]
 
 NEGATED_WORDING = [
@@ -122,6 +127,19 @@ def test_negated_wording_gets_no_symbol_and_no_note(name, detail):
     assert not diet.is_mixed(name, detail)
     said = f"{name} {detail or ''}".strip()
     assert diet.item_text(said, [GF, LF]) == said
+
+
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [
+        ("Tradiční recept, bez lepku", [GF]),
+        ("Bezlepkový chléb", [GF]),
+        ("Vhodné pro bezlepkovou dietu", [GF]),
+    ],
+)
+def test_one_free_product_keeps_its_symbol(name, expected):
+    assert diet.labels(None, name, None) == expected
+    assert diet.note(expected, name, None) is None
 
 
 @pytest.mark.parametrize(

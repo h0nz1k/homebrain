@@ -33,7 +33,7 @@ MIXED: Final = "mixed"
 _G: Final = r"(?:bez\s+lepku|bezlepkov\w*)"
 _L: Final = r"(?:bez\s+laktozy|bezlaktozov\w*)"
 _AND: Final = r"(?:\s*(?:,|&)\s*|\s+(?:a|i)\s+)"
-_OR: Final = r"(?:\s*(?:,|&|/)\s*|\s+(?:a|i|nebo|ci)\s+)"
+_OR: Final = r"(?:\s*(?:,|&|/|\+)\s*|\s+(?:a|i|nebo|ci)\s+)"
 # One product free of both: „bez lepku a laktózy“, „bezlepkový i bezlaktózový“.
 _BOTH: Final = re.compile(
     rf"\b{_G}{_AND}(?:{_L}|laktozy)\b|\b{_L}{_AND}(?:{_G}|lepku)\b"
@@ -44,14 +44,17 @@ _GLUTEN: Final = re.compile(r"\bbez\s+lepku\b|\bbezlepkov\w*|\bgluten[\s-]*free\
 _LACTOSE: Final = re.compile(r"\bbez\s+laktozy\b|\bbezlaktozov\w*|\blactose[\s-]*free\b")
 _FREE: Final = rf"(?:{_G}|{_L})"
 _PLAIN: Final = r"(?:klasick|bezn|normaln|standardn|tradicn)\w*"
+_SOME: Final = r"(?:nektere|nekter[aey]|vybran\w*)"
 # Only some variants are free: „klasické i bezlepkové“, „bezlepkový nebo běžný“,
 # „klasický/bezlepkový“, „i bez laktózy“, „s laktózou i bez laktózy“, „v nabídce také bez
-# lepku“, „také v bezlepkové variantě“, „některé / vybrané druhy bez lepku“ (checked after
-# the one-product wording „bez lepku a/i laktózy“ became a plain „bez lepku“).
+# lepku“, „také v bezlepkové variantě“, „některé / vybrané druhy (jsou) bez lepku“, „bez lepku
+# jen vybrané druhy“, „klasické + bezlepkové“ (checked after the one-product wording „bez lepku
+# a/i laktózy“ became a plain „bez lepku“).
 _MIXED: Final = re.compile(
     rf"\b(?:i|nebo|ci|take|tez|rovnez)\s+(?:(?:v|ve|jako)\s+)?{_FREE}"
     rf"|\b{_FREE}{_OR}{_PLAIN}\b|\b{_PLAIN}{_OR}{_FREE}"
-    rf"|\b(?:nektere|nekter[aey]|vybran\w*)\s+(?:(?:druh|variant|prichut|typ)\w*\s+)?{_FREE}"
+    rf"|\b{_SOME}\s+(?:(?:druh|variant|prichut|typ)\w*\s+)?(?:(?:je|jsou)\s+)?{_FREE}"
+    rf"|\b{_FREE}\s+(?:(?:jen|pouze|jsou)\s+)?{_SOME}"
     r"|\b(?:s|se)\s+(?:lepkem|laktozou)\b"
 )
 # Said to be NOT free: „není (zcela) bez lepku“, „není bezlepkový“, „není vhodné pro bezlepkovou
