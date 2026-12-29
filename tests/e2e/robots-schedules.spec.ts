@@ -97,17 +97,23 @@ test('štítek plánu se zalomí, přepínač zůstane celý v kartě', async ({
       await page.setViewportSize({ width, height: 800 });
       const geometry = await card.evaluate((root) => {
         const box = root.getBoundingClientRect();
-        return [...root.querySelectorAll('.rb-sched-item')].map((item) => {
+        return Array.from(root.querySelectorAll<HTMLElement>('.rb-sched-item'), (item) => {
           const toggle = item.querySelector('[data-testid="robots-schedule-toggle"]')!;
           const pill = item.querySelector<HTMLElement>('[data-testid="robots-schedule-result"]');
           const t = toggle.getBoundingClientRect();
           const p = pill?.getBoundingClientRect();
+          const css = pill && getComputedStyle(pill);
           return {
             label: pill?.textContent ?? '',
             toggleInside: t.left >= box.left && t.right <= box.right + 0.5,
             toggleRight: Math.round(t.right),
             pillFits: !pill || (pill.scrollWidth <= pill.clientWidth + 1 && p!.right <= t.left),
             pillVisible: !pill || p!.width > 0,
+            wrapped: !!p && p.height > 36,
+            pillRadius: css ? parseFloat(css.borderTopLeftRadius) : 0,
+            pillPadding: css
+              ? Math.min(parseFloat(css.paddingLeft), parseFloat(css.paddingRight))
+              : 0,
           };
         });
       });
@@ -117,8 +123,20 @@ test('štítek plánu se zalomí, přepínač zůstane celý v kartě', async ({
         expect(row.toggleInside, `${where}: přepínač u „${row.label}“`).toBe(true);
         expect(row.pillFits, `${where}: štítek „${row.label}“ přetéká`).toBe(true);
         expect(row.pillVisible, where).toBe(true);
+        // Fully round corners would cut the first and last line of a wrapped label.
+        if (row.wrapped) {
+          expect(row.pillRadius, `${where}: rohy štítku „${row.label}“`).toBeLessThanOrEqual(12);
+          expect(row.pillPadding, `${where}: okraj štítku „${row.label}“`).toBeGreaterThanOrEqual(
+            12,
+          );
+        }
       }
       expect(new Set(geometry.map((row) => row.toggleRight)).size, `${where}: sloupec`).toBe(1);
+      if (width === 360)
+        expect(
+          geometry.some((row) => row.wrapped),
+          where,
+        ).toBe(true);
     }
   }
 });
