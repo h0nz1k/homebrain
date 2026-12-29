@@ -41,6 +41,7 @@ describe('two-phase „Vysát, potom vytřít“ (#277)', () => {
       'quiet_hours',
       'restart',
       'mop_start_failed',
+      'new_start_failed',
       'stopped_elsewhere',
       'paused',
       'something_new',

@@ -24,6 +24,7 @@ const CANCEL_TEXT: Record<string, string> = {
   quiet_hours: 'Vytírání zrušeno – spadlo by do nočního klidu.',
   restart: 'Vytírání zrušeno – Home Assistant se při spouštění restartoval.',
   mop_start_failed: 'Vytírání se nepodařilo spustit.',
+  new_start_failed: 'Vytírání zrušeno – nový úklid se nepodařilo spustit.',
   stopped_elsewhere: 'Vytírání zrušeno – úklid zastavil někdo mimo HomeBrain.',
   paused: 'Vytírání zrušeno – po pozastavení už robot nevytře.',
 };

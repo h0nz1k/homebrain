@@ -1438,7 +1438,8 @@ async def test_recently_dispatched_rejection_still_cancels(
     with pytest.raises(presets_mod.PresetError):
         await _new_start(hass, settings={"mode": "vac_then_mop"}, known_rooms=_known_rooms)
     assert _runner(hass).pending(1) is None
-    assert _runner(hass)._data["robots"]["1"]["cancelled"]["reason"] == "new_start"
+    # Neither the old mop phase nor the new run goes on: the panel says so.
+    assert _runner(hass).status(1)["reason"] == "new_start_failed"
 
 
 async def test_hold_blocks_mop_already_in_preparation(hass: HomeAssistant, setup, hass_ws_client):
@@ -1823,3 +1824,165 @@ async def test_idle_robot_new_two_phase_start_still_replaces_mop(
     assert result["two_phase"] is True
     assert runner.pending(1)["id"] != first
     assert len(_cleaning_calls(calls)) == 1
+
+
+# --- findings of the independent review (r10) ---------------------------------------------
+
+
+def _sent_ago(runner: TwoPhaseRunner, seconds: int):
+    """Shift the command into the past (a frozen clock would stop the settle timers)."""
+    pending = runner.pending(1)
+    for key in ("started_at", "sent_at", "idle_since"):
+        if pending[key]:
+            moved = dt_util.parse_datetime(pending[key]) - timedelta(seconds=seconds)
+            pending[key] = moved.isoformat()
+    return dt_util.parse_datetime(pending["sent_at"]).replace(microsecond=0)
+
+
+@pytest.mark.parametrize("seen_after", [20, 90])
+async def test_check_before_cleaning_is_seen_does_not_cancel(
+    hass: HomeAssistant, setup, hass_ws_client, seen_after
+):
+    """The robot is polled every 30-60 s: a check may still see it docked after the command."""
+    coordinator = _install(hass)
+    _states(hass)
+    calls = _mock_services(hass)
+    assert (await _start(hass, hass_ws_client))["success"]
+    runner = _runner(hass)
+    await runner.async_evaluate()
+    assert runner.pending(1)["idle_since"] is not None
+    begin = _sent_ago(runner, seen_after)
+    _robot(hass, "cleaning", cleaning=True)
+    await hass.async_block_till_done()
+    await runner.async_evaluate()
+    _robot(hass, "cleaning", cleaning=True, battery=80)  # only an attribute changed
+    await hass.async_block_till_done()
+    await runner.async_evaluate()
+    assert runner.status(1) == {"state": "vacuum"}
+    ended = begin + timedelta(minutes=40)
+    _record(coordinator, begin, ended)
+    _robot(hass, "docked")
+    calls.clear()
+    await runner.async_evaluate(ended + timedelta(minutes=2))
+    assert len(_cleaning_calls(calls)) == 1
+    assert _trace(calls)[0] == ("mode", "mop")
+
+
+async def test_later_run_of_someone_else_is_not_taken_for_phase1(
+    hass: HomeAssistant, setup, hass_ws_client
+):
+    """Seeing the start late must not adopt a run that began after the start window."""
+    coordinator = _install(hass)
+    _states(hass)
+    calls = _mock_services(hass)
+    assert (await _start(hass, hass_ws_client))["success"]
+    runner = _runner(hass)
+    sent = _sent_ago(runner, 100)
+    _robot(hass, "cleaning", cleaning=True)
+    await hass.async_block_till_done()
+    _record(coordinator, sent + timedelta(seconds=95))
+    calls.clear()
+    await runner.async_evaluate()
+    assert runner.status(1)["reason"] == "started_elsewhere"
+    assert not _cleaning_calls(calls)
+
+
+async def test_observed_start_survives_restart_without_unload(
+    hass: HomeAssistant, setup, hass_ws_client, hass_storage
+):
+    """HA killed during vacuuming (no clean stop): the stored phase knows the run was seen."""
+    coordinator = _install(hass)
+    _states(hass)
+    calls = _mock_services(hass)
+    assert (await _start(hass, hass_ws_client))["success"]
+    old = _runner(hass)
+    begin = dt_util.parse_datetime(old.pending(1)["sent_at"]).replace(microsecond=0)
+    _robot(hass, "cleaning", cleaning=True)
+    await hass.async_block_till_done()
+    stored = hass_storage["homebrain.robot_two_phase"]["data"]["robots"]["1"]["pending"]
+    assert stored["active_at"] is not None
+    for unsub in old._unsubs:  # gone without async_stop, which would save
+        unsub()
+    old._unsubs.clear()
+    fresh = TwoPhaseRunner(hass, lambda: BINDINGS)
+    hass.data[DOMAIN]["robot_two_phase"] = fresh
+    await fresh.async_data()
+    ended = begin + timedelta(minutes=40)
+    _record(coordinator, begin, ended)
+    _robot(hass, "docked")
+    calls.clear()
+    await fresh.async_evaluate(ended + timedelta(minutes=1))
+    assert _trace(calls)[0] == ("mode", "mop")
+    await fresh.async_stop()
+
+
+@pytest.mark.parametrize("mode", ["vacuum", "vac_then_mop"])
+async def test_new_start_that_fails_reports_the_lost_mop(
+    hass: HomeAssistant, setup, hass_ws_client, mode
+):
+    coordinator = _install(hass)
+    _states(hass)
+    _mock_services(hass)
+    assert (await _start(hass, hass_ws_client))["success"]
+    ended = await _phase1_done(hass, coordinator)
+    _robot(hass, battery=10)
+    runner = _runner(hass)
+    await runner.async_evaluate(ended + timedelta(minutes=1))
+    _robot(hass)
+    _after_dispatch_window(runner)
+    calls = _mock_services(hass, fail_start=True)
+    with pytest.raises((presets_mod.PresetError, HomeAssistantError)):
+        await _new_start(hass, settings={"mode": mode}, known_rooms=_known_rooms)
+    assert runner.pending(1) is None
+    assert runner.status(1)["reason"] == "new_start_failed"
+    calls.clear()
+    await runner.async_evaluate(ended + timedelta(minutes=2))
+    assert not _cleaning_calls(calls)
+
+
+async def test_new_start_that_runs_stays_silent(hass: HomeAssistant, setup, hass_ws_client):
+    coordinator = _install(hass)
+    _states(hass)
+    _mock_services(hass)
+    assert (await _start(hass, hass_ws_client))["success"]
+    await _phase1_done(hass, coordinator)
+    result = await _new_start(hass, known_rooms=_known_rooms)
+    assert result["started"] is True
+    assert _runner(hass).status(1) is None
+
+
+async def test_scheduled_mop_lost_to_a_failed_start_is_logged_and_notified(
+    hass: HomeAssistant, setup
+):
+    coordinator = _install(hass)
+    _states(hass)
+    _mock_services(hass)
+    scheduler, schedule, notes = await _scheduled(hass)
+    assert (await scheduler.async_run_now(schedule["id"]))["started"]
+    await _phase1_done(hass, coordinator)
+    _mock_services(hass, fail_start=True)
+    before = len(notes)
+    with pytest.raises((presets_mod.PresetError, HomeAssistantError)):
+        await _new_start(hass, known_rooms=_known_rooms)
+    run = (await scheduler.async_data())["runs"][0]
+    assert (run["result"], run["reason"]) == ("failed", "mop_new_start_failed")
+    assert len(notes) == before + 1
+
+
+async def test_whole_home_with_extra_passes_starts_both_phases(
+    hass: HomeAssistant, setup, hass_ws_client
+):
+    """Whole home has no repeat parameter: the extra pass is left out, the run still starts."""
+    coordinator = _install(hass)
+    _states(hass)
+    calls = _mock_services(hass)
+    res = await _start(hass, hass_ws_client, rooms=[])
+    assert res["success"], res
+    assert res["result"]["two_phase"] is True
+    assert "passes" in res["result"]["skipped"]
+    assert _trace(calls) == [("mode", "vacuum"), "start"]
+    ended = await _phase1_done(hass, coordinator)
+    calls.clear()
+    await _runner(hass).async_evaluate(ended + timedelta(minutes=1))
+    assert _trace(calls)[0] == ("mode", "mop")
+    assert _trace(calls)[-1] == "start"

@@ -749,7 +749,8 @@ async def async_apply_and_start(
     steps, skipped = build_plan(
         bindings, slot, hass.states.get, settings, rooms, max_passes=pass_cap
     )
-    if before_phase_start is not None and skipped:
+    # Extra passes are left out like in every other mode (whole home, or more than the model does).
+    if before_phase_start is not None and set(skipped) - {"passes"}:
         raise PresetError("apply_timeout", "Robot does not support a requested phase setting")
     check_allowlist(steps, bindings, slot)
     setting_steps = [s for s in steps if s["field"] != "start"]
@@ -874,24 +875,33 @@ async def async_start_cleaning(
             ):
                 # Phase 1 could not start anyway: refuse before cancelling the waiting mop phase.
                 raise PresetError("not_ready", "Robot is not idle")
+            replaced = None
             if runner is not None:
-                await runner.async_cancel(slot, "new_start")
+                waiting = runner.pending(slot)
+                if await runner.async_cancel(slot, "new_start"):
+                    replaced = waiting
+            started = False
+            try:
                 if two_phase and runner.recently_dispatched(slot):
                     raise PresetError("not_ready", "The previous vacuum start is still too recent")
-            if (history := hass.data.get(DOMAIN, {}).get("robot_history")) is not None:
-                history.mark(slot)  # a run starting in the next minutes is HomeBrain's (source)
-            if two_phase:
-                result = await runner.async_start_run(
-                    bindings,
-                    slot,
-                    effective,
-                    room_ids,
-                    source=source,
-                    schedule=schedule,
-                    run_id=run_id,
-                )
-            else:
-                result = await async_apply_and_start(hass, bindings, slot, effective, room_ids)
+                if (history := hass.data.get(DOMAIN, {}).get("robot_history")) is not None:
+                    history.mark(slot)  # a run starting in the next minutes is HomeBrain's (source)
+                if two_phase:
+                    result = await runner.async_start_run(
+                        bindings,
+                        slot,
+                        effective,
+                        room_ids,
+                        source=source,
+                        schedule=schedule,
+                        run_id=run_id,
+                    )
+                else:
+                    result = await async_apply_and_start(hass, bindings, slot, effective, room_ids)
+                started = result.get("started") is True
+            finally:
+                if replaced is not None and not started:
+                    await runner.async_new_start_failed(slot, replaced)
     return {**result, "settings": effective, "rooms": room_ids}
 
 

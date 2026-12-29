@@ -81,6 +81,9 @@ STORAGE_VERSION: Final = 1
 TICK: Final = timedelta(seconds=30)
 # Device timestamps have one-second resolution. A much later start belongs to another run.
 START_WINDOW: Final = timedelta(minutes=1)
+# Home Assistant polls the robot every 30-60 s, so „cleaning“ may be seen later than it began.
+# Only for seeing it: the record of the run must still begin within START_WINDOW.
+SEEN_WINDOW: Final = timedelta(minutes=3)
 # Device time is rounded to seconds and can be slightly ahead of Home Assistant.
 OBSERVATION_SLACK: Final = timedelta(seconds=2)
 # Robot idle without a finished record of this run this long → completion unknown.
@@ -94,6 +97,7 @@ REASONS: Final = (
     "user",
     "stop",
     "new_start",
+    "new_start_failed",
     "ended_early",
     "started_elsewhere",
     "robot_error",
@@ -234,7 +238,7 @@ def decide(
         return CANCEL, "completion_unknown"
     if active is not None and pending.get("idle_since") and running:
         return CANCEL, "started_elsewhere"
-    if active is None and running and sent <= now <= sent + START_WINDOW:
+    if active is None and running and sent <= now <= sent + SEEN_WINDOW:
         active = now
         pending["active_at"] = _iso(active)
     record = obs.get("record")
@@ -524,6 +528,17 @@ class TwoPhaseRunner:
         await self._finish_interrupt(slot, pending)
         return True
 
+    async def async_new_start_failed(self, slot: int, replaced: Mapping[str, Any]) -> None:
+        """The start that replaced a waiting mop phase did not start: say that nothing mops."""
+        async with self._lock:
+            robot = self._robot(await self.async_data(), slot)
+            if robot["pending"] is not None:
+                return
+            robot["cancelled"] = {"reason": "new_start_failed", "at": _iso(dt_util.utcnow())}
+            await self._save()
+            await self._ended(replaced, "new_start_failed")
+        self._push(slot)
+
     async def _finish_interrupt(self, slot: int, pending: dict[str, Any]) -> None:
         async with self._lock:
             if self.pending(slot) is pending:
@@ -643,14 +658,24 @@ class TwoPhaseRunner:
                         self._record_interruption(slot, pending, "started_elsewhere")
                     elif (
                         not pending.get("active_at")
-                        and sent <= event.time_fired <= sent + START_WINDOW
+                        and sent <= event.time_fired <= sent + SEEN_WINDOW
                     ):
+                        # A check between the command and this state saw the robot still at
+                        # rest: that was the wait for phase 1, not its end.
                         pending["active_at"] = _iso(event.time_fired)
+                        pending["idle_since"] = None
+                        self.hass.async_create_task(self._save_seen(slot, pending))
             elif value not in NO_ERROR and value not in UNKNOWN:
                 if entity == bindings.get(f"robot{slot}_error"):
                     self._record_interruption(slot, pending, "robot_error")
                 elif entity == bindings.get(f"robot{slot}_dock_error"):
                     self._record_interruption(slot, pending, "dock_error")
+
+    async def _save_seen(self, slot: int, pending: dict[str, Any]) -> None:
+        """Persist the observed start: after an HA restart the mop phase depends on it."""
+        async with self._lock:
+            if self.pending(slot) is pending:
+                await self._save()
 
     def _selected_map(self, bindings: Mapping[str, str], slot: int) -> str | None:
         entity = bindings.get(f"robot{slot}_selected_map")

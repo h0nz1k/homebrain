@@ -145,6 +145,7 @@ const MOP_REASON_LABELS: Record<string, string> = {
   user: 'zrušeno',
   stop: 'poslán do doku',
   new_start: 'spuštěn jiný úklid',
+  new_start_failed: 'jiný úklid se nespustil',
   ended_early: 'vysávání skončilo dřív',
   started_elsewhere: 'jiný úklid mimo plán',
   robot_error: 'chyba robota',
