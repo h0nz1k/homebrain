@@ -132,11 +132,16 @@ test('štítek plánu se zalomí, přepínač zůstane celý v kartě', async ({
         }
       }
       expect(new Set(geometry.map((row) => row.toggleRight)).size, `${where}: sloupec`).toBe(1);
-      if (width === 360)
+      if (width === 360) {
         expect(
           geometry.some((row) => row.wrapped),
           where,
         ).toBe(true);
+        const plain = card.locator('.rb-sched-item').filter({ hasNot: page.locator('.hb-pill') });
+        const text = (await plain.first().locator('.rb-sched-main').boundingBox())!;
+        const toggle = (await plain.first().getByTestId('robots-schedule-toggle').boundingBox())!;
+        expect(toggle.y, `${where}: přepínač vedle textu`).toBeLessThan(text.y + text.height);
+      }
     }
   }
 });

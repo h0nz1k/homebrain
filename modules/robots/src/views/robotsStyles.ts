@@ -981,6 +981,8 @@ export const robotsStyles = `
   .rb-sched-item { flex-wrap: wrap; }
   .rb-sched-side { width: 100%; justify-content: flex-start; padding-left: 76px; }
   .rb-sched-side > .hb-switch { margin-left: auto; }
+  /* No last-run label: the switch stays beside the text instead of taking its own line. */
+  .rb-sched-side:not(:has(> .hb-pill)) { width: auto; padding-left: 0; }
 }
 .rb-hint { margin: -6px 0 0; color: var(--hb-warn-ink, var(--hb-t2)); }
 

@@ -141,7 +141,8 @@ export function SchedulesCard({
                   <span className="rb-sched-text">
                     <span className="rb-sched-name">{schedule.name}</span>
                     <span className="rb-sched-meta">
-                      {describeDays(schedule.days)} · {scheduleWhat(schedule, presets)}
+                      {describeDays(schedule.days)} · {/* „2×“ never alone on a line */}
+                      {scheduleWhat(schedule, presets).replace(/ (\d+×)/g, '\u00a0$1')}
                     </span>
                     <span className="rb-sched-meta" data-testid="robots-schedule-next">
                       {schedule.pending
