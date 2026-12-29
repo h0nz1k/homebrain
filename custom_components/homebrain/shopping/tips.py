@@ -78,7 +78,8 @@ def _dedupe(offers: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """One row per offer seen by several sources (same shop, name, price and validity).
 
     The chain's own leaflet wins over the Kupi search. Labels are the union of both rows,
-    unless either wording is mixed: then no label, only the ``mixed`` note.
+    unless either wording is mixed (then no label, only the ``mixed`` note) or negated
+    („není bez lepku“: no label, and no ``mixed`` note).
     """
     kept: dict[tuple[Any, ...], dict[str, Any]] = {}
     ordered = sorted(offers, key=lambda o: (o["source"] == KUPI_SOURCE, o["id"]))
@@ -96,6 +97,9 @@ def _dedupe(offers: list[dict[str, Any]]) -> list[dict[str, Any]]:
             continue
         if diet.MIXED in (first["diet_note"], offer["diet_note"]):
             first["diet"], first["diet_note"] = [], diet.MIXED
+        elif any(diet.is_negated(o["name"], o["detail"]) for o in (first, offer)):
+            first["diet"] = []
+            first["diet_note"] = diet.note([], first["name"], first["detail"])
         else:
             found = set(first["diet"]) | set(offer["diet"])
             first["diet"] = [d for d in diet.DIETS if d in found]

@@ -220,6 +220,18 @@ def test_same_offer_from_two_sources_is_shown_once(store):
     assert result["counts"]["shops"] == {"albert": 5}
 
 
+@pytest.mark.parametrize("negated_in", ["letaky-albert", "letaky-kupi"])
+def test_negated_wording_in_either_source_blocks_the_merged_labels(store, negated_in):
+    for source in ("letaky-albert", "letaky-kupi"):
+        if source == negated_in:
+            item = _offer("Chléb", price=39.9, detail="není bez lepku")
+        else:
+            item = _offer("Chléb", price=39.9, diet=["gluten_free"])
+        _import(store, offers=_offers([item], source=source))
+    rows = store.offers(None, TODAY, view="all")["rows"]
+    assert [(r["source"], r["diet"], r["diet_note"]) for r in rows] == [("letaky-albert", [], None)]
+
+
 def test_k_free_gets_a_note_and_no_symbol():
     assert diet.labels(None, "K-Free mléko", None) == []
     assert diet.note([], "K-Free mléko", None) == diet.K_FREE
