@@ -33,8 +33,10 @@ async def setup(hass):
     return entry
 
 
-async def request(client, command="get", **data):
-    await client.send_json({"id": 1, "type": f"homebrain/energy/settings/{command}", **data})
+async def request(client, command="get", *, request_id=1, **data):
+    await client.send_json(
+        {"id": request_id, "type": f"homebrain/energy/settings/{command}", **data}
+    )
     return await client.receive_json()
 
 
@@ -68,10 +70,47 @@ async def test_options_update_preserves_other_options(hass, setup, hass_ws_clien
     assert setup.options["bindings"]
 
 
+async def test_laundry_settings_and_read_only_snapshot(hass, setup, hass_ws_client):
+    client = await hass_ws_client(hass)
+    result = await request(client)
+    rows = {r["key"]: r for r in result["result"]["rows"]}
+    assert rows["washer_threshold_w"]["value"] == rows["dryer_threshold_w"]["value"] == 10
+    assert rows["washer_quiet_minutes"]["value"] == 8
+    assert rows["dryer_quiet_minutes"]["value"] == 10
+    assert rows["appliance_notify_recipient"]["value"] == ""
+
+    result = await request(
+        client, "set", request_id=2, key="appliance_notify_recipient", value=" demo "
+    )
+    assert result["success"]
+    assert setup.options["energy_pv"]["appliance_notify_recipient"] == "demo"
+    result = await request(client, "set", request_id=3, key="washer_threshold_w", value=15)
+    assert result["success"]
+    assert setup.options["energy_pv"]["washer_threshold_w"] == 15
+
+    hass.states.async_set("sensor.demo_washer_power", "0.02", {"unit_of_measurement": "kW"})
+    bindings = dict(setup.options["bindings"]["energy"])
+    bindings["energy_appliance_washer_power"] = "sensor.demo_washer_power"
+    hass.config_entries.async_update_entry(
+        setup, options={**setup.options, "bindings": {"energy": bindings}}
+    )
+    await hass.async_block_till_done()
+    await client.send_json({"id": 4, "type": "homebrain/energy/appliances"})
+    result = (await client.receive_json())["result"]
+    assert set(result) == {"washer"}
+    assert result["washer"]["state"] == "running"
+    assert result["washer"]["threshold_w"] == 15
+    assert result["washer"]["energy_kwh"] is None
+    assert "entity_id" not in result["washer"]
+
+
 @pytest.mark.parametrize(
     "key,value,code",
     [
         ("pv_tilt", 91, "invalid_value"),
+        ("washer_threshold_w", 0, "invalid_value"),
+        ("dryer_quiet_minutes", 31, "invalid_value"),
+        ("appliance_notify_recipient", "demo\nother", "invalid_value"),
         ("energy_battery_dod_ongrid", 9, "invalid_value"),
         ("energy_battery_dod_ongrid", 12, "invalid_value"),
         ("energy_fast_charge", 1, "not_allowed"),

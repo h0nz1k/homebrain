@@ -30,6 +30,7 @@ PAYLOADS: dict[str, dict] = {
     "homebrain/weather/history": {},
     "homebrain/energy/pv_forecast": {},
     "homebrain/energy/pv_watch": {},
+    "homebrain/energy/appliances": {},
     "homebrain/energy/compare": {},
     "homebrain/energy/settings/get": {},
     "homebrain/energy/settings/set": {"key": "pv_tilt", "value": 35},

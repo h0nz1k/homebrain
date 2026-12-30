@@ -11,6 +11,15 @@ from homeassistant.core import Context, HomeAssistant
 from ..bindings import get_bindings
 from ..const import DOMAIN
 from ..roles import require_access, user_access
+from .appliance_watch import (
+    APPLIANCES,
+    QUIET_RANGE,
+    THRESHOLD_DEFAULT,
+    THRESHOLD_RANGE,
+)
+from .appliance_watch import (
+    RECIPIENT_KEY as APPLIANCE_RECIPIENT_KEY,
+)
 from .pv_forecast import DEFAULT_AZIMUTH, DEFAULT_PERFORMANCE_RATIO, DEFAULT_TILT, OPTION_KEY
 from .ws import _require_energy
 
@@ -464,7 +473,43 @@ WATCH_DEFAULTS = {
     "pv_watch_stale_minutes": 15,
     "pv_watch_nodata_minutes": 30,
 }
-NOTIFY_RECIPIENT_KEY = "pv_watch_notify_recipient"
+APPLIANCE_SECTION = "Pračka a sušička"
+for slot, (label, _, quiet_minutes) in APPLIANCES.items():
+    OPTIONS[f"{slot}_threshold_w"] = (
+        APPLIANCE_SECTION,
+        f"{label} – hranice příkonu",
+        "W",
+        (
+            "Při vyšším příkonu spotřebič běží.",
+            "Výchozí hranice je předběžná. Nastavte ji nad příkon zapnutého spotřebiče v klidu.",
+        ),
+        *THRESHOLD_RANGE,
+        1,
+    )
+    OPTIONS[f"{slot}_quiet_minutes"] = (
+        APPLIANCE_SECTION,
+        f"{label} – doba klidu",
+        "min",
+        (
+            "Jak dlouho musí být příkon nízký, aby se program označil za hotový.",
+            "Výchozí doba je předběžná. Zvyšte ji, pokud se konec hlásí při pauze v programu.",
+        ),
+        *QUIET_RANGE,
+        1,
+    )
+    WATCH_DEFAULTS[f"{slot}_threshold_w"] = THRESHOLD_DEFAULT
+    WATCH_DEFAULTS[f"{slot}_quiet_minutes"] = quiet_minutes
+
+NOTIFY_RECIPIENTS = {
+    "pv_watch_notify_recipient": (
+        "Hlídání výroby",
+        "Příjemce upozornění, když elektrárna přestane vyrábět.",
+    ),
+    APPLIANCE_RECIPIENT_KEY: (
+        APPLIANCE_SECTION,
+        "Příjemce upozornění, když dopere pračka nebo dosuší sušička.",
+    ),
+}
 HELPERS = frozenset(
     {
         "energy_main_breaker",
@@ -540,27 +585,27 @@ def snapshot(hass: HomeAssistant, entry: Any, admin: bool) -> dict[str, Any]:
                 **_where(admin, True, "HomeBrain"),
             )
         )
-    recipient = str(options.get(NOTIFY_RECIPIENT_KEY) or "").strip()
-    rows.append(
-        dict(
-            key=NOTIFY_RECIPIENT_KEY,
-            kind="text",
-            section="Hlídání výroby",
-            label="Kam poslat upozornění",
-            unit="",
-            summary="Příjemce upozornění, když elektrárna přestane vyrábět.",
-            explanation=(
-                "Prázdné pole nechá hlášku jen v aplikaci. Vyplňte příjemce, kterého "
-                "zná služba upozornění HomeBrain. Na střídač se nic nezapisuje."
-            ),
-            value=recipient,
-            editable=admin,
-            min=None,
-            max=None,
-            step=None,
-            **_where(admin, True, "HomeBrain"),
+    for key, (section, summary) in NOTIFY_RECIPIENTS.items():
+        rows.append(
+            dict(
+                key=key,
+                kind="text",
+                section=section,
+                label="Kam poslat upozornění",
+                unit="",
+                summary=summary,
+                explanation=(
+                    "Prázdné pole nechá hlášku jen v aplikaci. Vyplňte příjemce, kterého "
+                    "zná služba upozornění HomeBrain."
+                ),
+                value=str(options.get(key) or "").strip(),
+                editable=admin,
+                min=None,
+                max=None,
+                step=None,
+                **_where(admin, True, "HomeBrain"),
+            )
         )
-    )
     rows.append(
         dict(
             key="performance_ratio",
@@ -709,7 +754,7 @@ async def websocket_settings_set(hass, connection, msg):
     if row is None or not row["editable"]:
         connection.send_error(msg["id"], "not_allowed", "Toto nastavení zde nelze měnit.")
         return
-    if msg["key"] == NOTIFY_RECIPIENT_KEY:
+    if msg["key"] in NOTIFY_RECIPIENTS:
         raw = msg["value"]
         if not isinstance(raw, str) or any(ch in raw for ch in "\n\r\t") or len(raw.strip()) > 80:
             connection.send_error(msg["id"], "invalid_value", "Příjemce má nejvýše 80 znaků.")
@@ -719,7 +764,7 @@ async def websocket_settings_set(hass, connection, msg):
             entry,
             options={
                 **entry.options,
-                OPTION_KEY: {**entry.options.get(OPTION_KEY, {}), NOTIFY_RECIPIENT_KEY: value},
+                OPTION_KEY: {**entry.options.get(OPTION_KEY, {}), msg["key"]: value},
             },
         )
         connection.send_result(msg["id"], snapshot(hass, entry, True))

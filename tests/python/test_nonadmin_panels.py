@@ -66,6 +66,7 @@ MATRIX: dict[str, tuple[dict, set[str]]] = {
     "homebrain/weather/history": ({}, MAPPED),
     "homebrain/energy/pv_forecast": ({}, MAPPED),
     "homebrain/energy/pv_watch": ({}, MAPPED),
+    "homebrain/energy/appliances": ({}, MAPPED),
     # Energie details are adult+admin; child has no Energie, kiosk the summary only.
     "homebrain/energy/compare": ({}, {"admin", "adult"}),
     # Energie „Faktury“: adults read; upload/edit/delete stay admin-only.

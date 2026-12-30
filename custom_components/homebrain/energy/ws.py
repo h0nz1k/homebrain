@@ -40,6 +40,17 @@ def websocket_pv_watch(
     connection.send_result(msg["id"], watcher.snapshot())
 
 
+@websocket_api.websocket_command({vol.Required("type"): "homebrain/energy/appliances"})
+@require_dnes_access
+@callback
+def websocket_appliances(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Read confirmed laundry program states without exposing entity IDs."""
+    watcher = hass.data.get(DOMAIN, {}).get("appliance_watch")
+    connection.send_result(msg["id"], watcher.snapshot() if watcher else {})
+
+
 @websocket_api.websocket_command({vol.Required("type"): "homebrain/energy/pv_forecast"})
 @require_dnes_access
 @websocket_api.async_response
