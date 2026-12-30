@@ -148,6 +148,26 @@ def test_second_program_with_ordinary_pauses(on, off, pause_starts, pause):
     assert 0 <= finished[0].started_at - start <= 5 * 60
 
 
+@pytest.mark.parametrize("on,period", [(10, 300), (15, 180), (60, 360)])
+@pytest.mark.parametrize("restart", [False, True])
+def test_anti_crease_bursts_after_the_notice_expires_are_not_a_program(on, period, restart):
+    cycle = Cycle()
+    step(cycle, 0, 300)
+    step(cycle, 60, 3)
+    assert step(cycle, 68, 3) is not None
+    bursts_end = 71 * 60 + 180 * 60
+    for timestamp in range(71 * 60, bursts_end + WASH_QUIET + 61, 5):
+        if restart and timestamp == 200 * 60:
+            cycle = Cycle.from_dict(asdict(cycle))
+        high = timestamp < bursts_end and (timestamp - 71 * 60) % period < on
+        assert cycle.advance(timestamp, 300 if high else 3, 0.1, 10, WASH_QUIET) is None
+        assert cycle.snapshot(10)["state"] != "running"
+    # Once the bursts stop, the next program is recognized immediately again.
+    start = bursts_end + WASH_QUIET + 120
+    cycle.advance(start, 300, 0.1, 10, WASH_QUIET)
+    assert cycle.snapshot(10)["state"] == "running"
+
+
 @pytest.mark.parametrize("offset", [0, 60])
 def test_sparse_bursts_do_not_delay_or_backdate_the_next_program(offset):
     cycle = Cycle()
@@ -169,7 +189,7 @@ def test_sparse_bursts_do_not_delay_or_backdate_the_next_program(offset):
     assert abs(finished[0].started_at - start) <= 5 * 60
 
 
-def test_unconfirmed_candidate_expires_with_the_previous_finish():
+def test_unconfirmed_candidate_keeps_its_start_when_the_previous_finish_expires():
     cycle = Cycle()
     step(cycle, 0, 300)
     step(cycle, 60, 3)
@@ -177,8 +197,11 @@ def test_unconfirmed_candidate_expires_with_the_previous_finish():
     step(cycle, 179, 300)
     assert cycle.candidate is not None
     step(cycle, 180, 300)
-    assert cycle.candidate is None
+    assert cycle.finish is None
+    assert cycle.snapshot(10)["state"] == "idle"
+    step(cycle, 189, 300)
     assert cycle.snapshot(10)["state"] == "running"
+    assert cycle.run.started_at == 179 * 60
 
 
 @pytest.mark.parametrize(

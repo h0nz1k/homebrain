@@ -138,6 +138,7 @@ class Cycle:
     run: Run | None = None
     finish: Finish | None = None
     candidate: Candidate | None = None
+    last_burst: float | None = None
     missing_since: float | None = None
     awaiting_idle: bool = False
     restored: bool = False
@@ -151,6 +152,7 @@ class Cycle:
         return cls(
             run=run,
             finish=Finish(**raw["finish"]) if raw.get("finish") else None,
+            last_burst=raw.get("last_burst"),
             missing_since=raw.get("missing_since"),
             awaiting_idle=bool(raw.get("awaiting_idle")),
             restored=run is not None,
@@ -161,7 +163,7 @@ class Cycle:
     ) -> Finish | None:
         """Advance one sample and return a finish only on its first confirmation."""
         if self.finish and now >= self.finish.expires_at:
-            self.finish = self.candidate = None
+            self.finish = None  # Continuing bursts still need the duty check below.
         if watts is None:
             if self.missing_since is None:
                 self.missing_since = now
@@ -199,7 +201,8 @@ class Cycle:
                 self.run.last_high = now
                 self.run.quiet_since = None
                 self.run.track_energy(energy)
-            elif self.finish:
+            elif self._bursts_expected(now, quiet):
+                self.last_burst = now
                 candidate = self.candidate
                 if candidate:
                     candidate.observe(now, True, energy)
@@ -212,12 +215,14 @@ class Cycle:
                         candidate.initial_kwh,
                         candidate.latest_kwh,
                     )
-                    self.candidate = self.finish = None
+                    self.candidate = self.finish = self.last_burst = None
             else:
                 self.run = Run(now, now, energy, energy)
             return confirmed
 
         if self.candidate:
+            if self.candidate.quiet_since is None:
+                self.last_burst = now
             self.candidate.observe(now, False, energy)
         run = self.run
         if run is None:
@@ -228,6 +233,14 @@ class Cycle:
                 run.last_high = now
             run.quiet_since = now
         return self._complete(now, quiet)
+
+    def _bursts_expected(self, now: float, quiet: float) -> bool:
+        """Keep the anti-crease check until the drum has really stayed quiet."""
+        return (
+            self.finish is not None
+            or self.candidate is not None
+            or (self.last_burst is not None and now - self.last_burst < quiet)
+        )
 
     def _drop_interrupted_run(self) -> None:
         self.run = None
