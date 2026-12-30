@@ -27,7 +27,7 @@ from pathlib import Path
 from typing import Any, Final
 from uuid import uuid4
 
-from . import diet, receipt_schema, rules, sizes, tips
+from . import diet, receipt_input, receipt_schema, rules, sizes, tips
 from .matching import (
     LEVEL_RANK,
     SURE,
@@ -265,6 +265,7 @@ class ShoppingStore:
         conn = sqlite3.connect(self._path, check_same_thread=False, isolation_level=None)
         conn.row_factory = sqlite3.Row
         conn.create_function("fold", 1, fold, deterministic=True)
+        conn.create_function("round_halere", 1, _round_halere, deterministic=True)
         conn.execute("PRAGMA foreign_keys = ON")
         conn.execute("PRAGMA journal_mode = WAL")
         try:
@@ -533,7 +534,7 @@ class ShoppingStore:
         for op, value in ((">=", price_from_h), ("<=", price_to_h)):
             if value is not None:
                 if words:
-                    line_filters.append(f"l.paid_h {op} ?")
+                    line_filters.append(f"round_halere(l.paid_h) {op} ?")
                     line_params.append(value)
                 else:
                     filters.append(f"r.total_h {op} ?")
@@ -594,7 +595,9 @@ class ShoppingStore:
                     {
                         **{key: row[key] for key in row.keys() if key != "header"},
                         "items_count": counts[0],
-                        "matched": [dict(m) for m in matches],
+                        "matched": [
+                            {**dict(m), "paid_h": _round_halere(m["paid_h"])} for m in matches
+                        ],
                         "has_warranty": bool(counts[1]),
                         "has_photo": bool(counts[2]),
                     }
@@ -625,7 +628,9 @@ class ShoppingStore:
             )
             return {
                 **dict(row),
-                "items": [dict(item) for item in items],
+                "items": [
+                    {**dict(item), "paid_h": _round_halere(item["paid_h"])} for item in items
+                ],
                 "photos": self._photo_ids("receipt_id", receipt_id),
                 "warranties": self.warranties(receipt_id=receipt_id),
             }
@@ -641,7 +646,11 @@ class ShoppingStore:
         return row[0] if row else None
 
     def save_receipt(self, receipt, uploader, request_id, photo_ids, *, editing=False):
-        """Save a manual receipt and claim photos atomically, recording request retries."""
+        """Save a manual receipt and claim photos atomically, recording request retries.
+
+        On edit, omitted ``shop``, ``store`` and ``items`` keep the stored values.
+        Explicit clears still replace those fields. Imported receipts stay rejected.
+        """
         with self._transaction():
             prior = self.conn.execute(
                 "SELECT receipt_id FROM receipt_requests WHERE uploader=? AND request_id=?",
@@ -652,11 +661,29 @@ class ShoppingStore:
                     raise ShoppingError(NOT_FOUND)
                 return {"receipt_id": prior[0]}
             rid = receipt["id"]
-            if (
-                editing
-                and not self.conn.execute("SELECT 1 FROM receipts WHERE id=?", (rid,)).fetchone()
-            ):
-                raise ShoppingError(NOT_FOUND)
+            omitted = tuple(receipt.get("omitted") or ())
+            if editing:
+                existing = self.conn.execute(
+                    "SELECT shop, store FROM receipts WHERE id=?", (rid,)
+                ).fetchone()
+                if existing is None:
+                    raise ShoppingError(NOT_FOUND)
+                if omitted:
+                    lines = self.conn.execute(
+                        "SELECT name, name_fold, code, qty, unit, unit_price_h, total_h,"
+                        " discount_h FROM lines WHERE receipt_id=? ORDER BY position",
+                        (rid,),
+                    ).fetchall()
+                    receipt = receipt_input.restore_omitted_manual_fields(
+                        receipt,
+                        {
+                            "shop": existing["shop"],
+                            "store": existing["store"],
+                            "items": [dict(line) for line in lines],
+                        },
+                        omitted,
+                    )
+            receipt = {key: value for key, value in receipt.items() if key != "omitted"}
             self._put_receipt(receipt, _now(), origin="manual")
             self._claim_photos("receipt_id", rid, uploader, photo_ids)
             self.conn.execute(
@@ -1412,6 +1439,16 @@ def _compute_overview(
         "suggestions": suggestions[:SUGGESTIONS_LIMIT],
         "totals": rules.shop_totals(total_items, shops),
     }
+
+
+def _round_halere(value: float | None) -> int | None:
+    """Round a stored unit price to whole haléře with the Shopping API convention.
+
+    ``None`` stays ``None`` for returns and unpriced lines. Internal ``lines.paid_h``
+    is left fractional for offer comparison; this only shapes public receipt reads
+    and the text price filter.
+    """
+    return None if value is None else round(value)
 
 
 def _public_line(line: dict[str, Any]) -> dict[str, Any]:

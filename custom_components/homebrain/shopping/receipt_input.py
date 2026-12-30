@@ -45,8 +45,36 @@ def line_difference(items, total_h):
     )
 
 
+OPTIONAL_MANUAL_FIELDS = ("shop", "store", "items")
+
+
+def omitted_manual_fields(raw):
+    """Return optional manual fields that the caller left out of this payload."""
+    return tuple(key for key in OPTIONAL_MANUAL_FIELDS if key not in raw)
+
+
+def restore_omitted_manual_fields(receipt, existing, omitted):
+    """Fill omitted shop, store and items from a stored manual receipt.
+
+    Explicit ``null`` or ``items: []`` stay cleared. ``unexplained_h`` and the
+    content hash are recomputed from the resulting snapshot. This does not write.
+    """
+    restored = {key: value for key, value in receipt.items() if key != "omitted"}
+    if "shop" in omitted:
+        restored["shop"] = existing["shop"]
+    if "store" in omitted:
+        restored["store"] = existing["store"]
+    if "items" in omitted:
+        restored["items"] = [dict(item) for item in existing["items"]]
+    if omitted:
+        restored["unexplained_h"] = line_difference(restored["items"], restored["total_h"])
+        restored["hash"] = v.receipt_content_hash(restored)
+    return restored
+
+
 def manual_receipt(raw):
     """Convert a confirmed manual receipt to the existing store/import representation."""
+    omitted = omitted_manual_fields(raw)
     items = v._list(raw.get("items", []), "items", v.MAX_ITEMS)
     total = halere(raw["total_h"], "total_h", required=True)
     converted = []
@@ -67,6 +95,7 @@ def manual_receipt(raw):
     receipt = v.receipt(data, "receipt", manual=True)
     receipt["unexplained_h"] = line_difference(receipt["items"], total)
     # The discrepancy is completely derived from the already-hashed input.
+    receipt["omitted"] = omitted
     return receipt
 
 

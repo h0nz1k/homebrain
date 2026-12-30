@@ -192,10 +192,33 @@ def receipt(raw: Any, field: str, *, manual: bool = False) -> dict[str, Any]:
         "unexplained_h": _money(raw.get("unexplained") or 0, f"{field}.unexplained"),
         "items": items,
     }
-    out["hash"] = hashlib.sha256(
-        json.dumps(out, sort_keys=True, ensure_ascii=False).encode()
-    ).hexdigest()
+    out["hash"] = receipt_content_hash(out)
     return {**out, **receipt_identifiers(raw, field)}
+
+
+def receipt_content_hash(receipt: dict[str, Any]) -> str:
+    """Hash the stored receipt body used to detect unchanged content.
+
+    Identifiers stay outside the hash so a later import can enrich them. Callers
+    must pass the same stored keys that ``receipt`` hashed; this does not persist.
+    """
+    payload = {
+        key: receipt[key]
+        for key in (
+            "id",
+            "shop",
+            "store",
+            "at",
+            "day",
+            "total_h",
+            "currency",
+            "unexplained_h",
+            "items",
+        )
+    }
+    return hashlib.sha256(
+        json.dumps(payload, sort_keys=True, ensure_ascii=False).encode()
+    ).hexdigest()
 
 
 def offer(raw: Any, field: str) -> dict[str, Any]:

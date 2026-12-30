@@ -231,6 +231,124 @@ def test_photo_ownership_expiry_and_transaction_rollback(store):
     assert len(list(store._photo_dir.glob("*.webp"))) == 1
 
 
+def _manual(**fields):
+    """Validate a synthetic manual receipt used by store edit tests."""
+    payload = {
+        "at": "2026-01-15T10:00:00Z",
+        "total_h": 3500,
+        "shop": "Testovací obchod",
+        "store": "Ukázková prodejna",
+        "items": [
+            {"name": "Mléko", "qty": 2, "unit": "ks", "total_h": 2000},
+            {"name": "Chléb", "qty": 1, "unit": "ks", "total_h": 1500},
+        ],
+        **fields,
+    }
+    return receipt_input.manual_receipt(payload)
+
+
+def test_manual_edit_keeps_omitted_optional_fields(store):
+    created = _manual(number="A-1")
+    photo = store.stage_photo(b"synthetic", "u")
+    store.save_receipt(created, "u", "create", [photo])
+    store.save_warranty(
+        snapshot("Konvice", DAY, receipt_id=created["id"], line_name="Mléko"), "u", []
+    )
+    edited = receipt_input.manual_receipt(
+        {
+            "receipt_id": created["id"],
+            "at": "2026-01-15T10:00:00Z",
+            "total_h": 3500,
+            "number": "A-2",
+        }
+    )
+    store.save_receipt(edited, "u", "edit-number", [], editing=True)
+    detail = store.get_receipt(created["id"])
+    assert detail["shop"] == "Testovací obchod"
+    assert detail["store"] == "Ukázková prodejna"
+    assert detail["number"] == "A-2"
+    assert [item["name"] for item in detail["items"]] == ["Mléko", "Chléb"]
+    assert detail["photos"] == [photo]
+    assert detail["warranties"][0]["line_name"] == "Mléko"
+    assert detail["unexplained_h"] == 0
+    found = store.receipts(text="mleko obchod")
+    assert found["total"] == 1 and found["rows"][0]["items_count"] == 2
+    cheaper = receipt_input.manual_receipt(
+        {
+            "receipt_id": created["id"],
+            "at": "2026-01-15T10:00:00Z",
+            "total_h": 4000,
+            "number": "A-2",
+        }
+    )
+    store.save_receipt(cheaper, "u", "edit-total", [], editing=True)
+    changed = store.get_receipt(created["id"])
+    assert [item["name"] for item in changed["items"]] == ["Mléko", "Chléb"]
+    assert changed["total_h"] == 4000 and changed["unexplained_h"] == -500
+    cleared = receipt_input.manual_receipt(
+        {
+            "receipt_id": created["id"],
+            "at": "2026-01-15T10:00:00Z",
+            "total_h": 4000,
+            "shop": None,
+            "store": None,
+            "items": [],
+        }
+    )
+    store.save_receipt(cleared, "u", "edit-clear", [], editing=True)
+    empty = store.get_receipt(created["id"])
+    assert empty["shop"] == "" and empty["store"] is None and empty["items"] == []
+    assert empty["unexplained_h"] == -4000
+    assert store.receipts(text="mleko")["total"] == 0
+    blank = receipt_input.manual_receipt({"at": "2026-01-16T10:00:00Z", "total_h": 1200})
+    store.save_receipt(blank, "u", "create-blank", [])
+    created_blank = store.get_receipt(blank["id"])
+    assert created_blank["shop"] == "" and created_blank["store"] is None
+    assert created_blank["items"] == []
+    retry = store.save_receipt(edited, "u", "edit-number", [], editing=True)
+    assert retry["receipt_id"] == created["id"]
+    imported = receipt()
+    put(store, imported)
+    with pytest.raises(validate.ShoppingError, match="imported_receipt"):
+        store.save_receipt({**edited, "id": "test:1"}, "u", "edit-import", [], editing=True)
+
+
+def test_paid_h_rounds_like_shopping_api(store):
+    put(
+        store,
+        receipt(
+            "test:share",
+            items=[
+                {"name": "Mouka", "qty": 3, "unit": "ks", "total": 14.99},
+                {"name": "Sůl", "qty": 2, "unit": "ks", "total": 0.05},
+                {"name": "Vratka", "qty": -1, "unit": "ks", "total": -5},
+                {"name": "Dárek", "qty": 1, "unit": "ks"},
+            ],
+            total=10.04,
+        ),
+    )
+    detail = store.get_receipt("test:share")
+    paid = {item["name"]: item["paid_h"] for item in detail["items"]}
+    assert paid["Mouka"] == 500 and type(paid["Mouka"]) is int
+    assert paid["Sůl"] == 2 and type(paid["Sůl"]) is int
+    assert paid["Vratka"] is None and paid["Dárek"] is None
+    share = store.receipts(text="mouka", price_from_h=500, price_to_h=500)
+    assert share["total"] == 1
+    assert share["rows"][0]["matched"][0]["paid_h"] == 500
+    assert type(share["rows"][0]["matched"][0]["paid_h"]) is int
+    assert store.receipts(text="mouka", price_from_h=499, price_to_h=499)["total"] == 0
+    half = store.receipts(text="sul", price_from_h=2, price_to_h=2)
+    assert half["total"] == 1 and half["rows"][0]["matched"][0]["paid_h"] == 2
+    assert store.receipts(text="sul", price_from_h=3, price_to_h=3)["total"] == 0
+    returned = store.receipts(text="vratka")
+    assert returned["rows"][0]["matched"][0]["paid_h"] is None
+    unpriced = store.receipts(text="darek")
+    assert unpriced["rows"][0]["matched"][0]["paid_h"] is None
+    assert store.receipts(text="vratka", price_from_h=0)["total"] == 0
+    stored = store.conn.execute("SELECT paid_h FROM lines WHERE name='Mouka'").fetchone()[0]
+    assert stored == 14.99 * 100 / 3
+
+
 def test_search_at_scale(store, capsys):
     items = [
         {"name": f"Ukázkový výrobek {i}", "code": f"Č{i}", "qty": 1, "unit": "ks", "total": 1}

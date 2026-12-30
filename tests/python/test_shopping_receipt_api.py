@@ -134,6 +134,107 @@ async def test_http_and_save_round_trip(hass, entry, hass_client, hass_ws_client
     assert (await hass.async_add_executor_job(store.receipts))["total"] == 0
 
 
+async def test_manual_edit_and_paid_h_round_trip(hass, entry, hass_client, hass_ws_client):
+    http = await hass_client()
+    client = await hass_ws_client(hass)
+    uploaded = await _upload(http, await hass.async_add_executor_job(_photo))
+    pid = (await uploaded.json())["photo_id"]
+    saved = await _send(
+        client,
+        "receipt/save",
+        at=PAST,
+        total_h=3500,
+        shop="Testovací obchod",
+        store="Ukázková prodejna",
+        number="B-1",
+        client_request_id="manual-create",
+        photo_ids=[pid],
+        items=[
+            {"name": "Mléko", "qty": 2, "unit": "ks", "total_h": 2000},
+            {"name": "Mouka", "qty": 3, "unit": "ks", "total_h": 1499},
+        ],
+    )
+    assert saved["success"], saved
+    rid = saved["result"]["receipt_id"]
+    warranty = await _send(
+        client,
+        "warranty/save",
+        name="Konvice",
+        until="2040-01-15",
+        receipt_id=rid,
+        line_name="Mléko",
+    )
+    assert warranty["success"], warranty
+    edited = await _send(
+        client,
+        "receipt/save",
+        receipt_id=rid,
+        at=PAST,
+        total_h=3500,
+        number="B-2",
+        client_request_id="manual-edit",
+    )
+    assert edited["success"], edited
+    retry = await _send(
+        client,
+        "receipt/save",
+        receipt_id=rid,
+        at=PAST,
+        total_h=3500,
+        number="B-2",
+        client_request_id="manual-edit",
+    )
+    assert retry["result"]["receipt_id"] == rid
+    detail = (await _send(client, "receipt/get", receipt_id=rid))["result"]
+    assert detail["shop"] == "Testovací obchod" and detail["store"] == "Ukázková prodejna"
+    assert detail["number"] == "B-2"
+    assert [item["name"] for item in detail["items"]] == ["Mléko", "Mouka"]
+    assert detail["items"][1]["paid_h"] == 500 and type(detail["items"][1]["paid_h"]) is int
+    assert detail["photos"][0]["id"] == pid
+    assert detail["warranties"][0]["id"] == warranty["result"]["warranty_id"]
+    found = (await _send(client, "receipts", text="mouka obchod"))["result"]
+    assert found["total"] == 1
+    assert found["rows"][0]["matched"][0]["paid_h"] == 500
+    ranged = (await _send(client, "receipts", text="mouka", price_from_h=500, price_to_h=500))[
+        "result"
+    ]
+    assert ranged["total"] == 1
+    total_edit = await _send(
+        client,
+        "receipt/save",
+        receipt_id=rid,
+        at=PAST,
+        total_h=4000,
+        client_request_id="manual-total",
+    )
+    assert total_edit["success"], total_edit
+    changed = (await _send(client, "receipt/get", receipt_id=rid))["result"]
+    assert [item["name"] for item in changed["items"]] == ["Mléko", "Mouka"]
+    assert changed["unexplained_h"] == 3500 - 1 - 4000
+    cleared = await _send(
+        client,
+        "receipt/save",
+        receipt_id=rid,
+        at=PAST,
+        total_h=4000,
+        shop=None,
+        store=None,
+        items=[],
+        client_request_id="manual-clear",
+    )
+    assert cleared["success"], cleared
+    empty = (await _send(client, "receipt/get", receipt_id=rid))["result"]
+    assert empty["shop"] == "" and empty["store"] is None and empty["items"] == []
+    blank = await _send(
+        client, "receipt/save", at=PAST, total_h=1200, client_request_id="manual-blank"
+    )
+    assert blank["success"], blank
+    created = (await _send(client, "receipt/get", receipt_id=blank["result"]["receipt_id"]))[
+        "result"
+    ]
+    assert created["shop"] == "" and created["items"] == []
+
+
 @pytest.mark.parametrize("role", ["child", "guest", "kiosk", "custom", "unmapped"])
 async def test_http_rejects_restricted_roles(hass, entry, hass_client, hass_admin_user, role):
     http = await hass_client()
