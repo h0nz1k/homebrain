@@ -180,7 +180,12 @@ export function PricedRow({ item, onOpen }: { item: OverviewItem; onOpen(): void
             </>
           )}
         </span>
-        {note.tail && <span className="fam-sp-tail">{` · ${note.tail}`}</span>}
+        {note.tail && (
+          <span className="fam-sp-tail">
+            <span className="fam-sp-dot">{' · '}</span>
+            {note.tail}
+          </span>
+        )}
       </span>
     </button>
   );
@@ -748,17 +753,21 @@ export const shoppingStyles = `
 /* Priced row (SHP-016): exactly two lines, 60 px; checkbox, name, price and chevron on line 1. */
 .fam-item[data-priced] { align-items: flex-start; }
 .fam-item[data-priced] > .fam-box { margin-top: 8px; }
-.fam-sp-row { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) 16px; grid-template-rows: 22px 20px; column-gap: 6px; align-items: center; min-height: 60px; margin: 0; padding: 9px 0; border: 0; border-radius: 10px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.fam-sp-row { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) 16px; grid-template-rows: 22px minmax(20px, auto); column-gap: 6px; align-items: center; min-height: 60px; margin: 0; padding: 9px 0; border: 0; border-radius: 10px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .fam-sp-row:focus-visible { outline: 2px solid var(--hb-ac); outline-offset: 2px; }
 .fam-item .fam-sp-l1, .fam-item .fam-sp-l2 { grid-column: 1; flex: none; display: flex; align-items: baseline; min-width: 0; overflow-wrap: normal; }
 .fam-item .fam-sp-l1 { grid-row: 1; gap: 8px; line-height: 22px; }
-.fam-item .fam-sp-l2 { grid-row: 2; line-height: 20px; color: var(--hb-t2); font-size: var(--hb-font-body); }
+/* The shop never gets cut: when it does not fit after the price it moves to its own line, where
+   the clip hides its leading dot (the 14px start edge). */
+.fam-item .fam-sp-l2 { grid-row: 2; flex-wrap: wrap; margin-left: -14px; clip-path: inset(-4px -4px -4px 14px); line-height: 20px; color: var(--hb-t2); font-size: var(--hb-font-body); }
 /* Ellipsis only on text (name, shop); prices and the offer lead never shrink. */
 .fam-item .fam-sp-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .fam-item .fam-sp-last { flex: none; white-space: nowrap; color: var(--hb-t2); font-weight: 400; font-variant-numeric: tabular-nums; }
 .fam-item .fam-sp-lead { flex: none; white-space: nowrap; }
 .fam-item .fam-sp-lead b { font-size: var(--hb-type-body); font-weight: 700; font-variant-numeric: tabular-nums; }
-.fam-item .fam-sp-tail { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: pre; }
+.fam-item .fam-sp-l2 > :first-child { margin-left: 14px; }
+.fam-item .fam-sp-tail { flex: 0 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.fam-item .fam-sp-dot { display: inline-block; width: 14px; text-align: center; white-space: pre; }
 .fam-sp-chev { grid-column: 2; grid-row: 1; color: var(--hb-t2); opacity: .7; }
 .fam-sp-l2[data-tone='offer'] { color: var(--hb-ok); }
 /* Not started yet: amber, never the green of a live deal. Uncertain: accent, never green. */
