@@ -116,6 +116,38 @@ def test_second_program_at_sixty_percent_duty(delay):
     assert finished[0].started_at == start
 
 
+@pytest.mark.parametrize(
+    "on,off,pause_starts,pause",
+    [
+        (30, 5, range(560, 3600, 600), 40),
+        (90, 10, range(360, 3600, 480), 120),
+        (60, 10, range(390, 3600, 480), 90),
+        (30, 10, [720], 90),
+        (30, 10, [120], 90),
+    ],
+    ids=["short-pauses", "two-minute-soaks", "ninety-second-soaks", "one-pause", "early-pause"],
+)
+def test_second_program_with_ordinary_pauses(on, off, pause_starts, pause):
+    cycle = Cycle()
+    step(cycle, 0, 300)
+    step(cycle, 60, 3)
+    assert step(cycle, 68, 3) is not None
+    start = 80 * 60
+    running_at = []
+    finished = []
+    for elapsed in range(0, 60 * 60 + WASH_QUIET + 61, 5):
+        paused = any(at <= elapsed < at + pause for at in pause_starts)
+        high = elapsed < 60 * 60 and not paused and elapsed % (on + off) < on
+        timestamp = start + elapsed
+        if event := cycle.advance(timestamp, 300 if high else 3, 0.1, 10, WASH_QUIET):
+            finished.append(event)
+        if cycle.snapshot(10)["state"] == "running":
+            running_at.append(elapsed)
+    assert running_at and running_at[0] <= 20 * 60
+    assert len(finished) == 1
+    assert 0 <= finished[0].started_at - start <= 5 * 60
+
+
 @pytest.mark.parametrize("offset", [0, 60])
 def test_sparse_bursts_do_not_delay_or_backdate_the_next_program(offset):
     cycle = Cycle()

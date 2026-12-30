@@ -26,6 +26,10 @@ THRESHOLD_RANGE = (1, 100)
 QUIET_RANGE = (2, 30)
 MIN_RUN = 10 * 60
 CANDIDATE_MAX_PAUSE = 3 * 60
+# Between a wash heating 60 % of the time and half-duty anti-crease bursts.
+CANDIDATE_DUTY = 0.55
+# One ordinary pause must not move the start; repeated sparse bursts must.
+CANDIDATE_MAX_SHORTFALL = 60
 MAX_RESTORED_AGE = 30 * 60
 NOTICE_LIFETIME = 2 * 60 * 60
 
@@ -69,35 +73,25 @@ class Run:
 
 @dataclass
 class Candidate(Run):
-    """Track powered time and recent burst periods while a finish is visible."""
+    """Measure powered time against pauses while the previous finish is visible."""
 
     powered_seconds: float = 0
-    period_start: tuple[float, float] | None = None
-    previous_period_start: tuple[float, float] | None = None
 
-    def observe(self, now: float, high: bool, energy: float | None) -> bool:
-        """Return whether the latest two complete periods still support a program."""
+    def observe(self, now: float, high: bool, energy: float | None) -> None:
+        """Accumulate the previous high interval and remember the start of any pause."""
         if self.quiet_since is None:
             self.powered_seconds += now - self.last_high
             self.last_high = now
         if high:
-            if self.quiet_since is not None:
-                previous = self.previous_period_start
-                self.previous_period_start = self.period_start or (self.started_at, 0)
-                self.period_start = (now, self.powered_seconds)
-                # Use two complete periods so a single soak does not reset the start.
-                if previous:
-                    started_at, powered_at_start = previous
-                    powered = self.powered_seconds - powered_at_start
-                    # The 55% floor separates a 60% wash from half-duty anti-crease bursts.
-                    if 20 * powered < 11 * (now - started_at):
-                        return False
             self.last_high = now
             self.quiet_since = None
         elif self.quiet_since is None:
             self.quiet_since = now
         self.track_energy(energy)
-        return True
+
+    def shortfall(self, now: float) -> float:
+        """Return powered seconds missing to the program duty since the start."""
+        return CANDIDATE_DUTY * (now - self.started_at) - self.powered_seconds
 
 
 @dataclass
@@ -207,9 +201,11 @@ class Cycle:
                 self.run.track_energy(energy)
             elif self.finish:
                 candidate = self.candidate
-                if candidate is None or not candidate.observe(now, True, energy):
+                if candidate:
+                    candidate.observe(now, True, energy)
+                if candidate is None or candidate.shortfall(now) > CANDIDATE_MAX_SHORTFALL:
                     self.candidate = Candidate(now, now, energy, energy)
-                elif candidate.powered_seconds >= MIN_RUN:
+                elif candidate.powered_seconds >= MIN_RUN and candidate.shortfall(now) <= 0:
                     self.run = Run(
                         candidate.started_at,
                         candidate.last_high,
