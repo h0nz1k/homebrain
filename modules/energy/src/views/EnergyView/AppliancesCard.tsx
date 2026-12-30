@@ -1,7 +1,12 @@
 import { DeviceIcon } from '@homebrain/ui';
 import { localParts } from '../../adapter.js';
 import { applianceIcon } from '../../applianceIcon.js';
-import { isLaundrySlot, type ApplianceReading, type ApplianceState } from '../../appliances.js';
+import {
+  isLaundrySlot,
+  timeWithPreposition,
+  type ApplianceReading,
+  type ApplianceState,
+} from '../../appliances.js';
 import type { EnergyModel } from '../../contract.js';
 import { fmt } from './format.js';
 
@@ -16,11 +21,6 @@ const APPLIANCE_CHIP: Record<ApplianceState, { label: string; tone: string }> = 
 function watts(w: number | null): [string, string] {
   return [w === null ? '–' : fmt(w / 1000, 2), 'kW'];
 }
-const clock = (ms: number, tz: string) => {
-  const p = localParts(ms, tz);
-  return `${p.hour}:${String(p.minute).padStart(2, '0')}`;
-};
-
 /** Summarize read-only meters and any confirmed program end without exposing plug controls. */
 export function AppliancesCard({
   items,
@@ -38,10 +38,9 @@ export function AppliancesCard({
         {items.map((a) => {
           const chip = APPLIANCE_CHIP[a.state];
           const laundry = isLaundrySlot(a.slot);
-          const [v, unit] =
-            laundry && a.power.value !== null && Math.abs(a.power.value) < 1000
-              ? [fmt(a.power.value, 1), 'W']
-              : watts(a.power.value);
+          const [v, unit] = watts(a.power.value);
+          const end =
+            a.state === 'finished' && a.cycle ? localParts(a.cycle.endedAt, model.timeZone) : null;
           const icon = applianceIcon(a.slot, a.state);
           return (
             <li
@@ -101,10 +100,10 @@ export function AppliancesCard({
                   }}
                 />
               </div>
-              {a.state === 'finished' && a.cycle && (
+              {end && a.cycle && (
                 <span className="en-appl-note">
-                  {laundry ? 'Dokončeno v' : 'Program doběhl v'}{' '}
-                  {clock(a.cycle.endedAt, model.timeZone)}
+                  {laundry ? 'Dokončeno' : 'Program doběhl'}{' '}
+                  {timeWithPreposition(end.hour, end.minute)}
                   {a.cycle.energyKwh !== null ? ` · cyklus ${fmt(a.cycle.energyKwh)} kWh` : ''}
                 </span>
               )}

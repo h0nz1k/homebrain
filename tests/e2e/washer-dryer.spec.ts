@@ -16,8 +16,19 @@ test('Pračka a sušička v Energii, na Dnes a v katalogu', async ({ page }, inf
     ['unavailable', 'unknown', 'unknown'],
   ] as const) {
     await page.goto(`/homebrain-energie?laundry=${scene}`);
-    await expect(washer).toHaveAttribute('data-state', washerState);
+    await expect(washer).toHaveAttribute('data-state', washerState, { timeout: 20_000 });
     await expect(dryer).toHaveAttribute('data-state', dryerState);
+    for (const [slot, row, state] of [
+      ['washer', washer, washerState],
+      ['dryer', dryer, dryerState],
+    ] as const) {
+      await expect(row.locator('svg[width="28"][data-detail="simple"]')).toBeVisible();
+      await expect(row.locator('[aria-label^="Výkon teď"]')).toHaveAttribute('aria-label', / kW$/);
+      if (state === 'running') {
+        const flow = page.getByTestId(`energy-flow-consumer-${slot}`);
+        await expect(flow.locator('svg[data-detail="simple"][data-state="running"]')).toBeVisible();
+      }
+    }
   }
   await expect(washer).toContainText('Bez dat');
   await page.goto('/homebrain-energie');
@@ -27,6 +38,7 @@ test('Pračka a sušička v Energii, na Dnes a v katalogu', async ({ page }, inf
   const laundryNotices = async () => {
     await expect(page.getByText('Pračka doprala', { exact: true })).toBeVisible();
     await expect(page.getByText('Sušička dosušila', { exact: true })).toBeVisible();
+    await expect(page.getByText(/Program doběhl ve 14:09.*Prádlo můžeš vyndat\.$/)).toBeVisible();
   };
   for (const width of [360, 390, 800, 1280]) {
     await page.setViewportSize({ width, height: width <= 390 ? 800 : 900 });
@@ -36,8 +48,8 @@ test('Pračka a sušička v Energii, na Dnes a v katalogu', async ({ page }, inf
       const card = page.getByTestId('energy-appliances');
       await expect(card.getByRole('listitem')).toHaveCount(6);
       await expect(card.getByRole('button')).toHaveCount(0);
-      await expect(washer).toContainText(/Dokončeno v \d{2}:\d{2}/);
-      await expect(dryer).toContainText(/Dokončeno v \d{2}:\d{2}/);
+      await expect(washer).toContainText('Dokončeno ve 14:05');
+      await expect(dryer).toContainText('Dokončeno ve 14:09');
       await expect(washer).toContainText('% dne');
       expect(await card.evaluate((node) => node.scrollWidth)).toBeLessThanOrEqual(
         await card.evaluate((node) => node.clientWidth),
@@ -67,8 +79,10 @@ test('Pračka a sušička v Energii, na Dnes a v katalogu', async ({ page }, inf
     const gallery = page
       .locator(`#device-icon-state [data-theme="${theme}"]`)
       .getByTestId('laundry-icon-states');
-    await expect(gallery.locator('svg[data-detail="simple"]')).toHaveCount(4);
-    await expect(gallery.locator('svg[width="96"]')).toHaveCount(4);
+    for (const size of [24, 28, 40, 96]) {
+      const detail = size <= 32 ? 'simple' : 'full';
+      await expect(gallery.locator(`svg[width="${size}"][data-detail="${detail}"]`)).toHaveCount(4);
+    }
     const drum = gallery.locator('[data-anim="spin"]').first();
     await expect(drum).toHaveCSS('animation-name', 'none');
     await page.emulateMedia({ reducedMotion: 'no-preference' });

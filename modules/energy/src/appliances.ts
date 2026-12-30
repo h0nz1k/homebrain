@@ -333,17 +333,18 @@ export async function fetchLaundryStatus(connection: ConnectionLike): Promise<La
   return result;
 }
 
-const hhmm = (ms: number, timeZone: string) => {
-  const p = localParts(ms, timeZone);
-  return `${String(p.hour).padStart(2, '0')}:${String(p.minute).padStart(2, '0')}`;
-};
+/** Format a local Czech clock time for cycle completion notices and the appliance card. */
+export function timeWithPreposition(hour: number, minute: number): string {
+  const preposition = [2, 3, 4, 12, 13, 14, 20, 21, 22, 23, 24].includes(hour) ? 've' : 'v';
+  return `${preposition} ${hour}:${String(minute).padStart(2, '0')}`;
+}
 const kwhFmt = (v: number) =>
   new Intl.NumberFormat('cs-CZ', { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(v);
 
 const FINISH_NOTICE: Partial<Record<ApplianceSlot, { title: string; nextStep: string }>> = {
   dishwasher: { title: 'Myčka dokončila', nextStep: 'Nádobí lze vyndat.' },
   washer: { title: 'Pračka doprala', nextStep: 'Prádlo můžeš vyndat.' },
-  dryer: { title: 'Sušička dosušila', nextStep: '' },
+  dryer: { title: 'Sušička dosušila', nextStep: 'Prádlo můžeš vyndat.' },
 };
 
 const cycleEnergy = new Intl.NumberFormat('cs-CZ', {
@@ -352,7 +353,7 @@ const cycleEnergy = new Intl.NumberFormat('cs-CZ', {
 });
 
 /** Czech completion text matching the integration notification for laundry programs. */
-function laundryMessage(cycle: CycleFinish, timeZone: string) {
+function laundryMessage(cycle: CycleFinish, end: string) {
   const minutes = Math.floor((cycle.endedAt - cycle.startedAt) / MIN);
   const duration = [
     minutes >= 60 ? `${Math.floor(minutes / 60)} h` : '',
@@ -360,7 +361,7 @@ function laundryMessage(cycle: CycleFinish, timeZone: string) {
   ]
     .filter(Boolean)
     .join(' ');
-  return `Program doběhl v ${hhmm(cycle.endedAt, timeZone)}, běžel ${duration}${
+  return `Program doběhl ${end}, běžel ${duration}${
     cycle.energyKwh !== null ? ` a spotřeboval ${cycleEnergy.format(cycle.energyKwh)} kWh` : ''
   }.`;
 }
@@ -378,10 +379,12 @@ export function applianceSignals(
     const minutes = Math.round((cycle.endedAt - cycle.startedAt) / MIN);
     const duration =
       minutes >= 60 ? `${Math.floor(minutes / 60)} h ${minutes % 60} min` : `${minutes} min`;
+    const { hour, minute } = localParts(cycle.endedAt, timeZone);
+    const end = timeWithPreposition(hour, minute);
     const program =
       slot === 'dishwasher'
-        ? `Program doběhl v ${hhmm(cycle.endedAt, timeZone)} (běžel ${duration}).`
-        : laundryMessage(cycle, timeZone);
+        ? `Program doběhl ${end} (běžel ${duration}).`
+        : laundryMessage(cycle, end);
     return [
       {
         id: `energy.appliance.${slot}.finished.${Math.round(cycle.endedAt / MIN)}`,

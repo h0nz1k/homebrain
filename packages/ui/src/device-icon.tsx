@@ -998,6 +998,94 @@ function WhiteGoodsBody({ simple, gradId }: DeviceProps): ReactElement {
   );
 }
 
+/** Running mark inside a laundry door, with a heavier silhouette at small sizes. */
+function LaundryMotion({ dryer, simple }: { dryer: boolean; simple: boolean }): ReactElement {
+  if (dryer) {
+    return (
+      <path
+        data-anim="air"
+        className="hb-dev-air"
+        d={
+          simple
+            ? 'M25 31q3-2 7 0t7 0M25 38q3-2 7 0t7 0'
+            : 'M26 30q3-1.6 6 0t6 0M27 34q2.5-1.6 5 0t5 0'
+        }
+        fill="none"
+        stroke={simple ? C.heat : C.glow}
+        strokeWidth={simple ? 3.2 : 1.65}
+        strokeLinecap="round"
+      />
+    );
+  }
+  return (
+    <g data-anim="water" className="hb-dev-water" style={{ transformOrigin: '32px 40px' }}>
+      <path
+        d={simple ? 'M17 37q7-5 15 0t15 0v15H17Z' : 'M18 39q6-3 14 0t14 0v12H18Z'}
+        fill={C.accent}
+      />
+      {!simple && (
+        <g fill={C.face}>
+          <circle cx="27" cy="39" r="1.15" />
+          <circle cx="32" cy="41.4" r=".75" />
+          <circle cx="38" cy="39.7" r=".95" />
+        </g>
+      )}
+    </g>
+  );
+}
+
+/** Cabinet and oversized porthole for the icon shown at 24–32 px. */
+function SimpleLaundry({
+  gradId,
+  active,
+  dryer = false,
+}: {
+  gradId: string;
+  active: boolean;
+  dryer?: boolean;
+}): ReactElement {
+  const clip = `${gradId}-drum`;
+  return (
+    <>
+      <defs>
+        <clipPath id={clip}>
+          <circle cx="32" cy="36" r="13" />
+        </clipPath>
+      </defs>
+      <rect
+        x="10"
+        y="5"
+        width="44"
+        height="54"
+        rx="4"
+        fill={C.body}
+        stroke={C.edge}
+        strokeWidth="2.4"
+      />
+      <path d="M11 16h42" stroke={C.port} strokeWidth="2.4" />
+      <circle
+        cx="32"
+        cy="36"
+        r="15"
+        fill={C.darkPort}
+        stroke={dryer ? C.port : C.face}
+        strokeWidth="4"
+      />
+      {active && (
+        <g clipPath={`url(#${clip})`}>
+          <LaundryMotion dryer={dryer} simple />
+        </g>
+      )}
+      <path
+        d="M46 33v6"
+        stroke={dryer ? C.face : C.darkPort}
+        strokeWidth="3"
+        strokeLinecap="round"
+      />
+    </>
+  );
+}
+
 /** Shared porthole glass with independent laundry, water and air layers. */
 function LaundryGlass({
   gradId,
@@ -1037,51 +1125,26 @@ function LaundryGlass({
             strokeWidth="1.5"
             strokeLinecap="round"
           />
-          {active && (
+          {active && !dryer && (
             <>
               <path d="M24 36q2-2 4 0l2 2 3-1 1 4q-5 4-10-1Z" fill={C.led} />
-              <path
-                d="M32 29q3-4 7 0l-.5 3-2 2-3-1Z"
-                fill={dryer ? C.darkBay : C.accent}
-                fillOpacity=".85"
-              />
-              <path d="M34 38q3-4 7-2v3l-3 3-3-1Z" fill={dryer ? C.glow : C.darkBay} />
+              <path d="M32 29q3-4 7 0l-.5 3-2 2-3-1Z" fill={C.accent} fillOpacity=".85" />
+              <path d="M34 38q3-4 7-2v3l-3 3-3-1Z" fill={C.darkBay} />
             </>
           )}
         </g>
-        {dryer ? (
-          active && (
+        {active && dryer && (
+          <>
+            <path d="M24 39.5q2-2 5-1.6l3 .7 3-.8 4 2.2-1.8 4.2-7.5.3-3.1-1.4Z" fill={C.led} />
             <path
-              data-anim="air"
-              className="hb-dev-air"
-              d="M27 37q-2-2 0-4t0-4m5 7q-2-2 0-4t0-4m5 8q-2-2 0-4t0-4"
+              d="M26.5 40.2l4.3 1.8 6.5-1.4m-6.5 1.4.4 2.1"
               fill="none"
-              stroke={C.heat}
-              strokeOpacity=".76"
-              strokeWidth="1.45"
+              stroke={C.darkBody}
               strokeLinecap="round"
             />
-          )
-        ) : (
-          <g
-            data-anim={active ? 'water' : undefined}
-            className={active ? 'hb-dev-water' : undefined}
-            style={{ transformOrigin: '32px 40px' }}
-          >
-            <path
-              d={active ? 'M18 39q6-3 14 0t14 0v12H18Z' : 'M19 42q13-2 26 0v8H19Z'}
-              fill={C.accent}
-              fillOpacity={active ? '.82' : '.58'}
-            />
-            {active && (
-              <g fill={C.face}>
-                <circle cx="27" cy="39" r="1.15" />
-                <circle cx="32" cy="41.4" r=".75" />
-                <circle cx="38" cy="39.7" r=".95" />
-              </g>
-            )}
-          </g>
+          </>
         )}
+        {active && <LaundryMotion dryer={dryer} simple={false} />}
         <path
           d="M23 33q1-6 7-7"
           stroke={C.face}
@@ -1104,24 +1167,23 @@ function LaundryGlass({
 
 /** Front loader with a bright metal bezel, drawer and right-hand door recess. */
 function Washer({ simple, gradId, active = false }: DeviceProps): ReactElement {
+  if (simple) return <SimpleLaundry gradId={gradId} active={active} />;
   return (
     <>
-      <WhiteGoodsBody simple={simple} gradId={gradId} />
-      <path d="M11 16h42" stroke={C.detail} strokeWidth={simple ? 1.6 : 1} />
+      <WhiteGoodsBody simple={false} gradId={gradId} />
+      <path d="M11 16h42" stroke={C.detail} />
       <rect x="13" y="7" width="13" height="6.5" rx="1.1" fill={C.face} stroke={C.detail} />
       <path d="M15 11.5h8" stroke={C.detail} strokeWidth="1.2" strokeLinecap="round" />
       <circle cx="34" cy="10.1" r="3.6" fill={C.face} stroke={C.port} strokeWidth="1.2" />
       <path d="M34 8v1.5" stroke={C.port} strokeLinecap="round" />
-      <rect x="40" y="7" width="11" height={simple ? 6.5 : 4.3} rx="1" fill={C.darkPort} />
+      <rect x="40" y="7" width="11" height="4.3" rx="1" fill={C.darkPort} />
       {active && <path d="M42 9.2h7" stroke={C.accent} strokeWidth="1.6" strokeLinecap="round" />}
-      {!simple && (
-        <path
-          d="M41.5 13.4h.8m2 0h.8m2 0h.8m2 0h.8"
-          stroke={C.port}
-          strokeWidth="1.1"
-          strokeLinecap="round"
-        />
-      )}
+      <path
+        d="M41.5 13.4h.8m2 0h.8m2 0h.8m2 0h.8"
+        stroke={C.port}
+        strokeWidth="1.1"
+        strokeLinecap="round"
+      />
       <circle cx="32" cy="35" r="16.3" fill={C.face} stroke={C.detail} strokeWidth="1.5" />
       <circle cx="32" cy="35" r="13.2" fill={C.detail} />
       <LaundryGlass gradId={gradId} active={active} />
@@ -1134,22 +1196,22 @@ function Washer({ simple, gradId, active = false }: DeviceProps): ReactElement {
 
 /** Tumble dryer with a dark bezel and a vent in the plinth. */
 function Dryer({ simple, gradId, active = false }: DeviceProps): ReactElement {
+  if (simple) return <SimpleLaundry gradId={gradId} active={active} dryer />;
   return (
     <>
-      <WhiteGoodsBody simple={simple} gradId={gradId} />
-      <path d="M11 16h42" stroke={C.detail} strokeWidth={simple ? 1.6 : 1} />
+      <WhiteGoodsBody simple={false} gradId={gradId} />
+      <path d="M11 16h42" stroke={C.detail} />
       <circle cx="18" cy="10.1" r="3.6" fill={C.port} />
       <path d="M18 8v1.6" stroke={C.face} strokeLinecap="round" />
-      <rect x="26" y="7.5" width={simple ? 24 : 17} height="5.6" rx="1" fill={C.darkPort} />
+      <rect x="26" y="7.5" width="17" height="5.6" rx="1" fill={C.darkPort} />
       {active && <path d="M29 10.3h9" stroke={C.heat} strokeWidth="1.6" strokeLinecap="round" />}
-      {!simple && (
-        <path d="M46.5 10h.1m3.3 0h.1" stroke={C.port} strokeWidth="2" strokeLinecap="round" />
-      )}
+      <path d="M46.5 10h.1m3.3 0h.1" stroke={C.port} strokeWidth="2" strokeLinecap="round" />
       <circle cx="32" cy="35" r="16.3" fill={C.darkPort} stroke={C.darkStroke} strokeWidth="1.5" />
       <circle cx="32" cy="35" r="13.2" fill={C.darkBody} />
       <LaundryGlass gradId={gradId} active={active} dryer />
+      <path d="M46 32q2 3 0 6h-2v-6Z" fill={C.face} />
       <rect x="16" y="52" width="32" height="3.3" rx="1.6" fill={C.port} />
-      {!simple && <path d="M20 53.6h24" stroke={C.detail} strokeLinecap="round" />}
+      <path d="M20 53.6h24" stroke={C.detail} strokeLinecap="round" />
     </>
   );
 }

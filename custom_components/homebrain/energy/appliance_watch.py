@@ -25,6 +25,7 @@ THRESHOLD_DEFAULT = 10
 THRESHOLD_RANGE = (1, 100)
 QUIET_RANGE = (2, 30)
 MIN_RUN = 10 * 60
+CANDIDATE_MAX_PAUSE = 3 * 60
 MAX_RESTORED_AGE = 30 * 60
 NOTICE_LIFETIME = 2 * 60 * 60
 
@@ -40,6 +41,12 @@ def _number(raw: Any) -> float | None:
     except (ValueError, TypeError):
         return None
     return value if isfinite(value) and not isinstance(raw, bool) else None
+
+
+def _time_with_preposition(hour: int, minute: int) -> str:
+    """Format a local Czech clock time in a completion message."""
+    preposition = "ve" if hour in (2, 3, 4, 12, 13, 14, 20, 21, 22, 23, 24) else "v"
+    return f"{preposition} {hour}:{minute:02d}"
 
 
 @dataclass
@@ -61,6 +68,25 @@ class Run:
 
 
 @dataclass
+class Candidate(Run):
+    """Measure powered time separately from short pauses after a recorded finish."""
+
+    powered_seconds: float = 0
+
+    def observe(self, now: float, high: bool, energy: float | None) -> None:
+        """Accumulate the previous high interval and remember the start of any pause."""
+        if self.quiet_since is None:
+            self.powered_seconds += now - self.last_high
+            self.last_high = now
+        if high:
+            self.last_high = now
+            self.quiet_since = None
+        elif self.quiet_since is None:
+            self.quiet_since = now
+        self.track_energy(energy)
+
+
+@dataclass
 class Finish:
     """The confirmed program end, shared by the phone and the WebSocket view."""
 
@@ -76,14 +102,14 @@ class Finish:
 
     def notification(self, slot: str, tz: tzinfo) -> dict[str, Any]:
         """Build the Czech payload for the single allowed HA service."""
-        end = datetime.fromtimestamp(self.ended_at, tz).strftime("%H:%M")
+        end = datetime.fromtimestamp(self.ended_at, tz)
         hours, minutes = divmod(int(self.ended_at - self.started_at) // 60, 60)
         duration = " ".join(
             part
             for part in (f"{hours} h" if hours else "", f"{minutes} min" if minutes else "")
             if part
         )
-        message = f"Program doběhl v {end}, běžel {duration}"
+        message = f"Program doběhl {_time_with_preposition(end.hour, end.minute)}, běžel {duration}"
         if self.energy_kwh is not None:
             energy = f"{self.energy_kwh:.3f}".rstrip("0").rstrip(".").replace(".", ",")
             message += f" a spotřeboval {energy} kWh"
@@ -103,7 +129,7 @@ class Cycle:
 
     run: Run | None = None
     finish: Finish | None = None
-    candidate: Run | None = None
+    candidate: Candidate | None = None
     missing_since: float | None = None
     awaiting_idle: bool = False
     restored: bool = False
@@ -149,6 +175,14 @@ class Cycle:
             self.awaiting_idle = watts > threshold
             return None
 
+        candidate = self.candidate
+        if (
+            candidate
+            and candidate.quiet_since is not None
+            and now - candidate.quiet_since > CANDIDATE_MAX_PAUSE
+        ):
+            self.candidate = None
+
         if watts > threshold:
             # The next high reading can arrive before the quiet-period poll.
             confirmed = self._complete(now, quiet)
@@ -158,19 +192,30 @@ class Cycle:
                 self.run.quiet_since = None
                 self.run.track_energy(energy)
             elif self.finish or self.candidate:
-                # A fresh run after a finish needs sustained power. A short
-                # anti-crease tumble leaves the earlier finish visible.
-                if self.candidate is None:
-                    self.candidate = Run(now, now, energy, energy)
-                self.candidate.last_high = now
-                self.candidate.track_energy(energy)
-                if now - self.candidate.started_at >= MIN_RUN:
-                    self.run, self.candidate, self.finish = self.candidate, None, None
+                candidate = self.candidate
+                if candidate is None:
+                    self.candidate = Candidate(now, now, energy, energy)
+                else:
+                    candidate.observe(now, True, energy)
+                    # Ten powered minutes and at least two-thirds duty distinguish
+                    # a program with short dips from periodic anti-crease bursts.
+                    if (
+                        candidate.powered_seconds >= MIN_RUN
+                        and 3 * candidate.powered_seconds >= 2 * (now - candidate.started_at)
+                    ):
+                        self.run = Run(
+                            candidate.started_at,
+                            candidate.last_high,
+                            candidate.initial_kwh,
+                            candidate.latest_kwh,
+                        )
+                        self.candidate = self.finish = None
             else:
                 self.run = Run(now, now, energy, energy)
             return confirmed
 
-        self.candidate = None
+        if self.candidate:
+            self.candidate.observe(now, False, energy)
         run = self.run
         if run is None:
             return None

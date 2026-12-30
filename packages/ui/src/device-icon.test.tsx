@@ -377,9 +377,15 @@ describe('DeviceIcon — state prop', () => {
           const svg = container.querySelector('svg')!;
           expect(svg.getAttribute('data-state')).toBe(state);
           expect(svg.getAttribute('data-animated')).toBe('true');
-          const marked = svg.querySelectorAll(`[data-anim="${anim}"]`);
+          const animation =
+            size === 24 && kind === 'washer'
+              ? 'water'
+              : size === 24 && kind === 'dryer'
+                ? 'air'
+                : anim;
+          const marked = svg.querySelectorAll(`[data-anim="${animation}"]`);
           expect(marked.length).toBeGreaterThan(0);
-          for (const el of marked) expect(el.getAttribute('class')).toBe(`hb-dev-${anim}`);
+          for (const el of marked) expect(el.getAttribute('class')).toBe(`hb-dev-${animation}`);
           cleanup();
         }
         for (const state of ['idle', 'error'] as const) {
@@ -404,12 +410,24 @@ describe('DeviceIcon — state prop', () => {
       </>,
     );
     const defs = Array.from(container.querySelectorAll('defs [id]'));
-    expect(defs).toHaveLength(12);
+    expect(defs).toHaveLength(10);
     expect(new Set(defs.map((el) => el.id)).size).toBe(defs.length);
     for (const icon of container.querySelectorAll('svg')) {
       const clipId = icon.querySelector('clipPath')!.id;
       expect(icon.querySelector(`g[clip-path="url(#${clipId})"]`)).toBeTruthy();
       expect(icon.querySelector('[data-anim]') !== null).toBe(icon.dataset.state === 'running');
+    }
+  });
+
+  it.each([24, 28, 40, 96])('only shows water in an active washer at %i px', (size) => {
+    const { container, rerender } = render(<DeviceIcon kind="washer" size={size} state="idle" />);
+    expect(container.innerHTML).toContain('--hb-dev-dark-port');
+    expect(container.innerHTML).not.toContain('--hb-dev-accent');
+    rerender(<DeviceIcon kind="washer" size={size} state="running" />);
+    expect(container.querySelector('[data-anim="water"]')).toBeTruthy();
+    if (size <= 32) {
+      expect(container.querySelector('svg')?.dataset.detail).toBe('simple');
+      expect(container.querySelectorAll('rect')).toHaveLength(1);
     }
   });
 

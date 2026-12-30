@@ -313,11 +313,6 @@ export function createEnergyDemo(
   const hour = (now - dayStart) / HOUR;
   const night = scenario === 'night';
   const pvKw = night ? 0 : demoPvKw(hour) * 0.82;
-  const houseKw = scenario === 'anomaly' ? 6.4 : night ? 0.55 : demoHouseKw(hour) + 0.1;
-  // Day SoC follows the sun: ~58 % before noon, full by early afternoon.
-  const soc = night ? 9 : Math.round(Math.min(100, Math.max(58, 58 + (hour - 11) * 42)));
-  const batteryKw = night ? 0.25 : pvKw > houseKw && soc < 100 ? -Math.min(1.1, pvKw - houseKw) : 0; // + discharge
-  const gridKw = houseKw - pvKw - batteryKw; // + import
   const W = { unit_of_measurement: 'W', device_class: 'power', state_class: 'measurement' };
   const kWh = {
     unit_of_measurement: 'kWh',
@@ -379,13 +374,29 @@ export function createEnergyDemo(
             [now - 2 * 60_000, 1860],
           ];
   const dishwasherW = dishwasherSteps[dishwasherSteps.length - 1]![1];
+  const baseHouseKw = scenario === 'anomaly' ? 6.4 : night ? 0.55 : demoHouseKw(hour) + 0.1;
   const applianceW = {
     // Part of the house load (keeps the demo consistent with energy_house_power).
-    heat_pump: Math.round(houseKw * (night ? 0.6 : 0.45) * 1000),
+    heat_pump: Math.round(baseHouseKw * (night ? 0.6 : 0.45) * 1000),
     dishwasher: night ? 0.4 : dishwasherW,
     coffee_maker: night ? 0 : 2.1,
-    dehumidifier: night ? 0 : Math.round(houseKw * 0.2 * 1000),
+    dehumidifier: night ? 0 : Math.round(baseHouseKw * 0.2 * 1000),
   };
+  const laundryW = laundryMeters.reduce(
+    (total, { power }) => total + (typeof power === 'number' ? power : 0),
+    0,
+  );
+  const houseKw =
+    laundry === 'washer-running' || laundry === 'dryer-running'
+      ? Math.max(
+          baseHouseKw,
+          Math.ceil(Object.values(applianceW).reduce((a, b) => a + b, 0) + laundryW) / 1000,
+        )
+      : baseHouseKw;
+  // Day SoC follows the sun: ~58 % before noon, full by early afternoon.
+  const soc = night ? 9 : Math.round(Math.min(100, Math.max(58, 58 + (hour - 11) * 42)));
+  const batteryKw = night ? 0.25 : pvKw > houseKw && soc < 100 ? -Math.min(1.1, pvKw - houseKw) : 0; // + discharge
+  const gridKw = houseKw - pvKw - batteryKw; // + import
   /** Today's kWh as a share of the house counter (keeps the demo consistent). */
   const applianceShare = {
     heat_pump: 0.38,

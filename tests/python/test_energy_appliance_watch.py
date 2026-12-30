@@ -8,13 +8,25 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 from homeassistant.core import is_callback
 
-from custom_components.homebrain.energy.appliance_watch import ApplianceWatch, Cycle
+from custom_components.homebrain.energy.appliance_watch import (
+    ApplianceWatch,
+    Cycle,
+    _time_with_preposition,
+)
 
 WASH_QUIET = 8 * 60
 
 
 def step(cycle, minute, power, energy=0.1, quiet=WASH_QUIET):
     return cycle.advance(minute * 60, power, energy, 10, quiet)
+
+
+@pytest.mark.parametrize(
+    "hour,preposition",
+    enumerate("v v ve ve ve v v v v v v v ve ve ve v v v v v ve ve ve ve ve".split()),
+)
+def test_czech_completion_time(hour, preposition):
+    assert _time_with_preposition(hour, 5) == f"{preposition} {hour}:05"
 
 
 def test_wash_with_soak_and_czech_notification():
@@ -32,7 +44,7 @@ def test_wash_with_soak_and_czech_notification():
     assert finish.expires_at == 232 * 60
     assert finish.energy_kwh == pytest.approx(0.9)
     assert finish.notification("washer", UTC)["message"] == (
-        "Program doběhl v 01:52, běžel 1 h 52 min a spotřeboval 0,9 kWh."
+        "Program doběhl v 1:52, běžel 1 h 52 min a spotřeboval 0,9 kWh."
     )
     assert step(cycle, 121, 3, 4.9) is None
 
@@ -54,6 +66,53 @@ def test_dryer_anti_crease_and_next_program():
     assert cycle.finish is None
     step(cycle, 110, 0, quiet=600)
     assert step(cycle, 120, 0, quiet=600)
+
+
+@pytest.mark.parametrize(
+    "dip_minutes",
+    [range(5, 60, 6), range(8, 60, 9), range(3, 6)],
+    ids=["six-minute-dips", "nine-minute-dips", "three-minute-soak"],
+)
+def test_second_program_is_recognized_despite_short_pauses(dip_minutes):
+    cycle = Cycle()
+    step(cycle, 0, 300)
+    step(cycle, 60, 1)
+    first = step(cycle, 68, 1)
+    assert first is not None
+    finished = []
+    running_at = []
+    for minute in range(60):
+        event = step(cycle, 80 + minute, 1 if minute in dip_minutes else 300)
+        if event:
+            finished.append(event)
+        if cycle.snapshot(10)["state"] == "running":
+            running_at.append(minute)
+    for minute in range(140, 171):
+        if event := step(cycle, minute, 1):
+            finished.append(event)
+    assert running_at and running_at[0] <= 15
+    assert len(finished) == 1
+    assert finished[0].started_at == 80 * 60
+
+
+@pytest.mark.parametrize("seconds,period", [(60, 120), (40, 180), (10, 300)])
+def test_anti_crease_bursts_for_thirty_minutes_do_not_create_a_program(seconds, period):
+    cycle = Cycle()
+    step(cycle, 0, 300, quiet=600)
+    step(cycle, 60, 1, quiet=600)
+    first = step(cycle, 70, 1, quiet=600)
+    assert first is not None
+    # Feed the exact power changes as well as the watcher's 30-second heartbeat.
+    start = 71 * 60
+    end = start + 30 * 60
+    edges = {
+        timestamp for burst in range(start, end, period) for timestamp in (burst, burst + seconds)
+    }
+    for timestamp in sorted(edges | set(range(start, end + 601, 30))):
+        high = timestamp < end and (timestamp - start) % period < seconds
+        assert cycle.advance(timestamp, 80 if high else 1, 0.1, 10, 600) is None
+        assert cycle.run is None
+        assert cycle.finish is first
 
 
 def test_under_ten_minutes():
@@ -227,7 +286,7 @@ async def test_watcher_reads_kw_and_switch_sends_only_one_allowed_service(
         assert payload == {
             "recipient": "demo",
             "title": "Pračka doprala",
-            "message": "Program doběhl v 14:13, běžel 13 min a spotřeboval 0,9 kWh.",
+            "message": "Program doběhl ve 14:13, běžel 13 min a spotřeboval 0,9 kWh.",
             "priority": "normal",
             "channel": "push",
             "module": "energy",

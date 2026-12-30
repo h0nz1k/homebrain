@@ -201,7 +201,7 @@ export const deviceSpecs: Spec[] = [
           data-testid="laundry-icon-states"
           style={{ display: 'flex', flexDirection: 'column', gap: 12 }}
         >
-          {([24, 40, 64, 96] as const).map((size) => (
+          {([24, 28, 40, 96] as const).map((size) => (
             <div key={size}>
               <div style={{ ...LABEL_STYLE, textAlign: 'left', marginBottom: 6 }}>{size} px</div>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>

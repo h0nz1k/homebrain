@@ -9,6 +9,7 @@ import {
   fetchApplianceToday,
   fetchLaundryStatus,
   parsePowerHistory,
+  timeWithPreposition,
   type PowerPoint,
 } from './appliances';
 import { createEnergyDemo } from './fixtures';
@@ -16,6 +17,14 @@ import { createEnergyDemo } from './fixtures';
 const NOW = Date.parse('2026-10-31T10:40:00+01:00');
 const MIN = 60_000;
 const at = (minutesAgo: number, w: number | null): PowerPoint => ({ t: NOW - minutesAgo * MIN, w });
+
+it.each(
+  'v v ve ve ve v v v v v v v ve ve ve v v v v v ve ve ve ve ve'
+    .split(' ')
+    .map((preposition, hour) => [hour, preposition] as const),
+)('formats Czech completion time for hour %i', (hour, preposition) => {
+  expect(timeWithPreposition(hour, 5)).toBe(`${preposition} ${hour}:05`);
+});
 
 describe('adaptAppliances', () => {
   it('derives running/standby/off per slot threshold and hides unbound slots', () => {
@@ -297,6 +306,40 @@ describe('Laundry watcher', () => {
     },
   );
 
+  it.each(['washer-running', 'dryer-running'] as const)(
+    'includes all metered loads in the house total for %s',
+    (scene) => {
+      const demo = createEnergyDemo(NOW, 'day', 'Europe/Prague', 'running', 'full', scene);
+      const items = adaptAppliances({
+        bindings: demo.bindings,
+        getState: (id) => demo.states[id],
+        now: NOW,
+        houseTodayKwh: 10,
+      });
+      const meteredW = items.reduce((total, item) => total + (item.power.value ?? 0), 0);
+      expect(Number(demo.states[demo.bindings.energy_house_power!]?.state)).toBeGreaterThanOrEqual(
+        meteredW,
+      );
+    },
+  );
+
+  it('uses the same unpadded clock time for all appliance notices', () => {
+    const endedAt = Date.parse('2026-10-31T09:05:00+01:00');
+    const cycle = {
+      startedAt: endedAt - 30 * MIN,
+      endedAt,
+      finishedAt: endedAt + 10 * MIN,
+      expiresAt: endedAt + 120 * MIN,
+      energyKwh: null,
+    };
+    const notices = applianceSignals(
+      { dishwasher: cycle, washer: cycle, dryer: cycle },
+      endedAt + 15 * MIN,
+    );
+    expect(notices).toHaveLength(3);
+    for (const { context } of notices) expect(context).toMatch(/^Program doběhl v 9:05/);
+  });
+
   it('shows both finish notices on Dnes and kiosk and clears them after a new run', async () => {
     const { connection } = demoConnection('finished');
     const feed = energyAppliancesTodaySignalSource(
@@ -309,6 +352,9 @@ describe('Laundry watcher', () => {
     expect(notices.map(({ title }) => title)).toEqual(['Pračka doprala', 'Sušička dosušila']);
     expect(notices[0]?.context).toBe(
       'Program doběhl v 10:23, běžel 1 h 52 min a spotřeboval 0,9 kWh. Prádlo můžeš vyndat.',
+    );
+    expect(notices[1]?.context).toBe(
+      'Program doběhl v 10:27, běžel 1 h 23 min a spotřeboval 1,65 kWh. Prádlo můžeš vyndat.',
     );
     expect(new Set(notices.map(({ group }) => group)).size).toBe(2);
     const running = await fetchLaundryStatus(demoConnection('washer-running').connection);
