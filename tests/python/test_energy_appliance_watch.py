@@ -95,12 +95,68 @@ def test_second_program_is_recognized_despite_short_pauses(dip_minutes):
     assert finished[0].started_at == 80 * 60
 
 
-@pytest.mark.parametrize("seconds,period", [(60, 120), (40, 180), (10, 300)])
-def test_anti_crease_bursts_for_thirty_minutes_do_not_create_a_program(seconds, period):
+@pytest.mark.parametrize("delay", [20, 100])
+def test_second_program_at_sixty_percent_duty(delay):
     cycle = Cycle()
-    step(cycle, 0, 300, quiet=600)
-    step(cycle, 60, 1, quiet=600)
-    first = step(cycle, 70, 1, quiet=600)
+    step(cycle, 0, 300)
+    step(cycle, 60, 3)
+    assert step(cycle, 68, 3) is not None
+    start = (60 + delay) * 60
+    end = start + 60 * 60
+    running_at = []
+    finished = []
+    for timestamp in range(start, end + WASH_QUIET + 61, 5):
+        watts = 300 if timestamp < end and (timestamp - start) % 25 < 15 else 3
+        if event := cycle.advance(timestamp, watts, 0.1, 10, WASH_QUIET):
+            finished.append(event)
+        if cycle.snapshot(10)["state"] == "running":
+            running_at.append(timestamp)
+    assert running_at and running_at[0] - start <= 20 * 60
+    assert len(finished) == 1
+    assert finished[0].started_at == start
+
+
+@pytest.mark.parametrize("offset", [0, 60])
+def test_sparse_bursts_do_not_delay_or_backdate_the_next_program(offset):
+    cycle = Cycle()
+    step(cycle, 0, 300)
+    step(cycle, 60, 3)
+    assert step(cycle, 68, 3) is not None
+    start = 100 * 60 + offset
+    end = start + 60 * 60
+    running_at = []
+    finished = []
+    for timestamp in range(80 * 60, end + WASH_QUIET + 31, 30):
+        high = (timestamp < start and timestamp % 150 < 30) or start <= timestamp < end
+        if event := cycle.advance(timestamp, 300 if high else 3, 0.1, 10, WASH_QUIET):
+            finished.append(event)
+        if cycle.snapshot(10)["state"] == "running":
+            running_at.append(timestamp)
+    assert running_at and 0 <= running_at[0] - start <= 15 * 60
+    assert len(finished) == 1
+    assert abs(finished[0].started_at - start) <= 5 * 60
+
+
+def test_unconfirmed_candidate_expires_with_the_previous_finish():
+    cycle = Cycle()
+    step(cycle, 0, 300)
+    step(cycle, 60, 3)
+    assert step(cycle, 68, 3) is not None
+    step(cycle, 179, 300)
+    assert cycle.candidate is not None
+    step(cycle, 180, 300)
+    assert cycle.candidate is None
+    assert cycle.snapshot(10)["state"] == "running"
+
+
+@pytest.mark.parametrize(
+    "seconds,period,quiet", [(60, 120, WASH_QUIET), (60, 120, 600), (40, 180, 600), (10, 300, 600)]
+)
+def test_anti_crease_bursts_for_thirty_minutes_do_not_create_a_program(seconds, period, quiet):
+    cycle = Cycle()
+    step(cycle, 0, 300, quiet=quiet)
+    step(cycle, 60, 3, quiet=quiet)
+    first = step(cycle, 70, 3, quiet=quiet)
     assert first is not None
     # Feed the exact power changes as well as the watcher's 30-second heartbeat.
     start = 71 * 60
@@ -110,7 +166,7 @@ def test_anti_crease_bursts_for_thirty_minutes_do_not_create_a_program(seconds, 
     }
     for timestamp in sorted(edges | set(range(start, end + 601, 30))):
         high = timestamp < end and (timestamp - start) % period < seconds
-        assert cycle.advance(timestamp, 80 if high else 1, 0.1, 10, 600) is None
+        assert cycle.advance(timestamp, 80 if high else 3, 0.1, 10, quiet) is None
         assert cycle.run is None
         assert cycle.finish is first
 

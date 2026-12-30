@@ -69,21 +69,35 @@ class Run:
 
 @dataclass
 class Candidate(Run):
-    """Measure powered time separately from short pauses after a recorded finish."""
+    """Track powered time and recent burst periods while a finish is visible."""
 
     powered_seconds: float = 0
+    period_start: tuple[float, float] | None = None
+    previous_period_start: tuple[float, float] | None = None
 
-    def observe(self, now: float, high: bool, energy: float | None) -> None:
-        """Accumulate the previous high interval and remember the start of any pause."""
+    def observe(self, now: float, high: bool, energy: float | None) -> bool:
+        """Return whether the latest two complete periods still support a program."""
         if self.quiet_since is None:
             self.powered_seconds += now - self.last_high
             self.last_high = now
         if high:
+            if self.quiet_since is not None:
+                previous = self.previous_period_start
+                self.previous_period_start = self.period_start or (self.started_at, 0)
+                self.period_start = (now, self.powered_seconds)
+                # Use two complete periods so a single soak does not reset the start.
+                if previous:
+                    started_at, powered_at_start = previous
+                    powered = self.powered_seconds - powered_at_start
+                    # The 55% floor separates a 60% wash from half-duty anti-crease bursts.
+                    if 20 * powered < 11 * (now - started_at):
+                        return False
             self.last_high = now
             self.quiet_since = None
         elif self.quiet_since is None:
             self.quiet_since = now
         self.track_energy(energy)
+        return True
 
 
 @dataclass
@@ -153,7 +167,7 @@ class Cycle:
     ) -> Finish | None:
         """Advance one sample and return a finish only on its first confirmation."""
         if self.finish and now >= self.finish.expires_at:
-            self.finish = None
+            self.finish = self.candidate = None
         if watts is None:
             if self.missing_since is None:
                 self.missing_since = now
@@ -191,25 +205,18 @@ class Cycle:
                 self.run.last_high = now
                 self.run.quiet_since = None
                 self.run.track_energy(energy)
-            elif self.finish or self.candidate:
+            elif self.finish:
                 candidate = self.candidate
-                if candidate is None:
+                if candidate is None or not candidate.observe(now, True, energy):
                     self.candidate = Candidate(now, now, energy, energy)
-                else:
-                    candidate.observe(now, True, energy)
-                    # Ten powered minutes and at least two-thirds duty distinguish
-                    # a program with short dips from periodic anti-crease bursts.
-                    if (
-                        candidate.powered_seconds >= MIN_RUN
-                        and 3 * candidate.powered_seconds >= 2 * (now - candidate.started_at)
-                    ):
-                        self.run = Run(
-                            candidate.started_at,
-                            candidate.last_high,
-                            candidate.initial_kwh,
-                            candidate.latest_kwh,
-                        )
-                        self.candidate = self.finish = None
+                elif candidate.powered_seconds >= MIN_RUN:
+                    self.run = Run(
+                        candidate.started_at,
+                        candidate.last_high,
+                        candidate.initial_kwh,
+                        candidate.latest_kwh,
+                    )
+                    self.candidate = self.finish = None
             else:
                 self.run = Run(now, now, energy, energy)
             return confirmed
