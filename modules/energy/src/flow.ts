@@ -1,4 +1,4 @@
-import type { ApplianceReading, ApplianceSlot } from './appliances.js';
+import type { ApplianceReading, ApplianceSlot, ApplianceState } from './appliances.js';
 import type { EnergyModel } from './contract.js';
 
 /*
@@ -491,6 +491,8 @@ export const CONSUMER_RULES: Record<ApplianceSlot, ConsumerRule> = {
   // Owner: dishwasher from 5 W – the program starts with ~8–17 W (fill, pump); idle plug reads
   // 0–1.5 W. Pauses between heating phases (~40 W) and dips are covered by offDelay.
   dishwasher: { onW: 5, offW: 3, onDelayMs: 10_000, offDelayMs: 180_000 },
+  washer: { onW: 10, offW: 5, onDelayMs: 10_000, offDelayMs: 300_000 },
+  dryer: { onW: 10, offW: 5, onDelayMs: 10_000, offDelayMs: 300_000 },
   coffee_maker: { onW: 30, offW: 15, onDelayMs: 0, offDelayMs: 45_000 },
   dehumidifier: { onW: 30, offW: 15, onDelayMs: 20_000, offDelayMs: 60_000 },
 };
@@ -506,6 +508,7 @@ export type ConsumerTracks = Partial<Record<ApplianceSlot, ConsumerTrack>>;
 export interface RunningConsumer {
   slot: ApplianceSlot;
   label: string;
+  state: ApplianceState;
   /** Current power (W); null when the sensor went unknown while the item is still shown. */
   watts: number | null;
   todayKwh: number | null;
@@ -568,6 +571,7 @@ export function stepConsumers(
       shown.push({
         slot: r.slot,
         label: r.label,
+        state: r.state,
         watts: w,
         todayKwh: r.todayKwh,
         sharePercent: r.sharePercent,
@@ -617,7 +621,9 @@ export function createConsumerTracker(exitMs = CONSUMER_EXIT_MS) {
       next.items.length === snapshot.items.length &&
       next.items.every((c, i) => {
         const o = snapshot.items[i]!;
-        return c.slot === o.slot && c.watts === o.watts && c.leaving === o.leaving;
+        return (
+          c.slot === o.slot && c.watts === o.watts && c.state === o.state && c.leaving === o.leaving
+        );
       });
     if (!same) snapshot = next;
     return !same;

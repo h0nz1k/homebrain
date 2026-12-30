@@ -36,13 +36,14 @@ const sections: [string, IconName, string][] = [
   ['Tarif a ceny', 'tariff', 'var(--hb-ok)'],
   ['Střídač', 'inverter', 'var(--hb-energy-home)'],
   ['Hlídání výroby', 'sun', 'var(--hb-energy-pv)'],
+  ['Pračka a sušička', 'inverter', 'var(--hb-energy-home)'],
 ];
 /**
  * Wide screens: two columns. Cards at the same position share grid rows (header / lead block /
  * rows), so the forecast strip and the warning take the same height and first rows line up.
  */
 const COLUMNS = [
-  ['Fotovoltaika', 'Baterie'],
+  ['Fotovoltaika', 'Baterie', 'Pračka a sušička'],
   ['Síť', 'Tarif a ceny', 'Střídač', 'Hlídání výroby'],
 ];
 /** Stable heading id. Two sections share the sun icon, so the icon name is not unique. */

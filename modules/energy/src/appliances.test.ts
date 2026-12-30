@@ -7,6 +7,7 @@ import {
   energyAppliancesTodaySignalSource,
   fetchApplianceCycles,
   fetchApplianceToday,
+  fetchLaundryStatus,
   parsePowerHistory,
   type PowerPoint,
 } from './appliances';
@@ -241,5 +242,78 @@ describe('Dnes signal „Myčka dokončila“', () => {
       { pollMs: 0 },
     )!;
     expect(await new Promise((resolve) => broken.subscribe(resolve))).toEqual([]);
+  });
+});
+
+describe('Laundry watcher', () => {
+  function demoConnection(
+    scene: 'idle' | 'finished' | 'washer-running' | 'dryer-running' | 'unavailable',
+  ) {
+    const demo = createEnergyDemo(NOW, 'day', 'Europe/Prague', 'idle', 'full', scene);
+    const send = vi.fn(async (m: { type: string }) => {
+      if (m.type === 'homebrain/energy/appliances') return demo.appliances;
+      if (m.type === 'homebrain/bindings/get') return { energy: demo.bindings };
+      return demo.history(m as never);
+    });
+    return { demo, send, connection: { sendMessagePromise: send as never } };
+  }
+
+  it.each([
+    ['idle', 'idle', 'idle'],
+    ['washer-running', 'running', 'idle'],
+    ['dryer-running', 'idle', 'running'],
+    ['finished', 'finished', 'finished'],
+    ['unavailable', 'unknown', 'unknown'],
+  ] as const)(
+    'adapts the %s scenario using only the watcher for laundry finishes',
+    async (scene, washer, dryer) => {
+      const { demo, connection, send } = demoConnection(scene);
+      const laundry = await fetchLaundryStatus(connection);
+      const cycles = await fetchApplianceCycles(connection, demo.bindings, NOW);
+      expect(cycles).not.toHaveProperty('washer');
+      expect(send.mock.calls[1]?.[0]).toMatchObject({
+        type: 'history/history_during_period',
+        entity_ids: [demo.bindings.energy_appliance_dishwasher_power],
+      });
+      const adapt = (extras: Parameters<typeof adaptAppliances>[0]['extras']) =>
+        adaptAppliances({
+          bindings: demo.bindings,
+          getState: (id) => demo.states[id],
+          now: NOW,
+          houseTodayKwh: 10,
+          extras,
+        });
+      const list = adapt({ cycles, laundry, todayKwh: { washer: 0.9 } });
+      expect(list).toHaveLength(6);
+      expect(list.find((a) => a.slot === 'washer')).toMatchObject({
+        state: washer,
+        runningW: 10,
+        todayKwh: 0.9,
+        sharePercent: 9,
+      });
+      expect(list.find((a) => a.slot === 'dryer')?.state).toBe(dryer);
+      const noWatcher = adapt({ cycles: { washer: laundry.washer?.cycle ?? null } });
+      expect(noWatcher.find((a) => a.slot === 'washer')?.cycle).toBeNull();
+    },
+  );
+
+  it('shows both finish notices on Dnes and kiosk and clears them after a new run', async () => {
+    const { connection } = demoConnection('finished');
+    const feed = energyAppliancesTodaySignalSource(
+      { connection },
+      { pollMs: 0, clock: () => NOW },
+    )!;
+    const notices = await new Promise<ReturnType<typeof applianceSignals>>((resolve) =>
+      feed.subscribe(resolve),
+    );
+    expect(notices.map(({ title }) => title)).toEqual(['Pračka doprala', 'Sušička dosušila']);
+    expect(notices[0]?.context).toBe(
+      'Program doběhl v 10:23, běžel 1 h 52 min a spotřeboval 0,9 kWh. Prádlo můžeš vyndat.',
+    );
+    expect(new Set(notices.map(({ group }) => group)).size).toBe(2);
+    const running = await fetchLaundryStatus(demoConnection('washer-running').connection);
+    expect(applianceSignals({ washer: running.washer?.cycle }, NOW)).toEqual([]);
+    const finished = await fetchLaundryStatus(connection);
+    expect(applianceSignals({ washer: finished.washer?.cycle }, NOW + 103 * MIN)).toEqual([]);
   });
 });

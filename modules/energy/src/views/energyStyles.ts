@@ -89,10 +89,10 @@ export const energyStyles = `
 .en-stack .en-stack-gap,.en-legend i.en-stack-gap{background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--hb-t1) 40%,transparent) 0 2px,transparent 2px 6px);border:1px dashed var(--hb-t2)}
 .en-balance .en-lbl{margin-top:2px}
 .en-appl{grid-column:span 12}
-.en-appl-list{display:flex;flex-direction:column;gap:0;margin:0;padding:0;list-style:none}
-.en-appl-item{display:flex;flex-direction:column;gap:6px;padding:12px 0;border-bottom:1px solid var(--hb-b1);min-width:0}
-.en-appl-item:last-child{border-bottom:0}
-.en-appl-running{display:inline-flex;align-items:center;color:var(--hb-ok)}
+.en-appl-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));column-gap:var(--hb-sp-5);row-gap:0;margin:0;padding:0;list-style:none}
+.en-appl-item{display:flex;flex-direction:column;gap:6px;padding:12px 0;border-top:1px solid var(--hb-b1);min-width:0}
+.en-appl-item:nth-child(-n+3){border-top:0}
+.en-appl-running{display:inline-flex;align-items:center;gap:var(--hb-sp-2);color:var(--hb-ok);font-size:13px}
 .en-appl-top{display:flex;justify-content:space-between;align-items:center;gap:8px;min-width:0}
 .en-appl-id{display:flex;align-items:center;gap:8px;min-width:0}
 .en-appl-id .hb-device-icon{flex:none}
@@ -155,6 +155,7 @@ export const energyStyles = `
   .en-price,.en-now,.en-day{grid-column:span 12}
   .en-week,.en-balance{grid-column:span 6}
   .en-appl-list{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .en-appl-item:nth-child(3){border-top:1px solid var(--hb-b1)}
 }
 @media (max-width:760px){
   .en-grid{gap:10px}
@@ -167,6 +168,7 @@ export const energyStyles = `
   .en-kpi-v{font-size:20px}
   .en-legend-note{margin-left:0}
   .en-appl-list{grid-template-columns:minmax(0,1fr)}
+  .en-appl-item:nth-child(2){border-top:1px solid var(--hb-b1)}
   .en-appl-name,.en-appl-today,.en-appl-note{font-size:13px}
   .en-appl-v{font-size:20px}
   .en-appl-mid{flex-direction:row;justify-content:space-between;align-items:baseline;gap:12px}
