@@ -23,6 +23,7 @@ import { registerWeatherMocks, weatherHandlers } from '../dev/mocks/weather.js';
 import { addWineStates, registerWineMocks } from '../dev/mocks/wine.js';
 import { createMockCoffeeApi, setCoffeeApiFactory } from '@homebrain/module-coffee';
 import { createMockShoppingApi, setShoppingApiFactory } from '@homebrain/module-shopping';
+import { createMockReceiptsApi, setReceiptsApiFactory } from '@homebrain/module-receipts';
 import { defineHomebrainPanel, HomebrainPanel } from './host';
 import { kitchenMock } from './kitchen/mock';
 
@@ -35,6 +36,9 @@ setCoffeeApiFactory(() => coffeeApi);
 // Nákupy (#291): `?shopping=full|start|nolist|listfail|error|loading|stale|noaccess`.
 const shoppingApi = createMockShoppingApi(new URLSearchParams(location.search).get('shopping'));
 setShoppingApiFactory(() => shoppingApi);
+// Účtenky (#296): `?uctenky=full|empty|loading|error|noaccess|noai|readfail|longnames`.
+const receiptsApi = createMockReceiptsApi(new URLSearchParams(location.search).get('uctenky'));
+setReceiptsApiFactory(() => receiptsApi);
 registerPeopleMocks();
 registerRecipesMocks();
 registerNetworkMocks();

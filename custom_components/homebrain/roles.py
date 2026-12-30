@@ -59,6 +59,7 @@ MODULE_VISIBILITY: Final[dict[str, frozenset[str]]] = {
             "coffee",
             "family",
             "shopping",
+            "receipts",
             "kitchen",
             "robots",
             "recipes",
@@ -84,6 +85,7 @@ MODULE_VISIBILITY: Final[dict[str, frozenset[str]]] = {
             "coffee",
             "family",
             "shopping",
+            "receipts",
             "kitchen",
             "recipes",
             "network",
@@ -257,8 +259,10 @@ _TABLE: Final[dict[str, tuple[str, str, frozenset[str]]]] = {
     # ``family/shopping/add`` in Rodina; overrides cannot open these to them (role-bound).
     **_rows("shopping", "read", _A, "shopping/", "offers"),
     **_rows("shopping", "write", _A, "shopping/", "list/add", "list/undo"),
+    # Účtenky (#296): same owner + adult rows as the receipt commands, classified on the
+    # receipts panel so an adult override can hide Účtenky without hiding Nákupy.
     **_rows(
-        "shopping",
+        "receipts",
         "read",
         _A,
         "shopping/",
@@ -268,7 +272,7 @@ _TABLE: Final[dict[str, tuple[str, str, frozenset[str]]]] = {
         "photo/capability",
     ),
     **_rows(
-        "shopping",
+        "receipts",
         "write",
         _A,
         "shopping/",

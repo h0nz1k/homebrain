@@ -13,6 +13,7 @@ export const PANEL_PATHS_BY_MODULE: Readonly<Record<string, string>> = {
   robots: 'homebrain-roboti',
   family: 'homebrain-rodina',
   shopping: 'homebrain-nakupy',
+  receipts: 'homebrain-uctenky',
   access: 'homebrain-pristup',
   recipes: 'homebrain-recepty',
   network: 'homebrain-sit',
