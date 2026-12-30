@@ -79,6 +79,16 @@ async def async_get_store(hass: HomeAssistant) -> ShoppingStore:
     return store
 
 
+async def async_cleanup_photos(hass: HomeAssistant) -> None:
+    """Prune staging on setup when a shopping database already exists."""
+    if await hass.async_add_executor_job(shopping_db_path(hass).is_file):
+        try:
+            store = await async_get_store(hass)
+            await hass.async_add_executor_job(store.cleanup_photos)
+        except Exception:  # noqa: BLE001 - unrelated HA modules can still start
+            _LOGGER.warning("photo_cleanup_failed")
+
+
 async def async_close_store(hass: HomeAssistant) -> None:
     """Close the DB on unload (the next command reopens it)."""
     if (store := hass.data.get(DOMAIN, {}).pop(_STORE_KEY, None)) is not None:

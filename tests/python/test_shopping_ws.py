@@ -31,7 +31,22 @@ PAYLOADS = {
     "homebrain/shopping/match": {"action": "rename", "product_id": 1, "name": "Test"},
     "homebrain/shopping/receipt/delete": {"receipt_id": "lidl:0"},
 }
-ADULT = {f"homebrain/shopping/{c}" for c in (*READ, "match")}
+RECEIPT_PAYLOADS = {
+    "receipts": {},
+    "receipt/get": {"receipt_id": "test:missing"},
+    "receipt/read": {"photo_ids": ["0" * 32]},
+    "receipt/save": {"at": "2026-01-02", "total_h": 1200, "client_request_id": "demo"},
+    "receipt/remove": {"receipt_id": "test:missing"},
+    "warranties": {},
+    "warranty/read": {"photo_ids": ["0" * 32]},
+    "warranty/save": {"name": "Zkouška", "until": "2026-12-29"},
+    "warranty/delete": {"warranty_id": "test:missing"},
+    "photo/capability": {},
+}
+PAYLOADS.update(
+    {f"homebrain/shopping/{name}": payload for name, payload in RECEIPT_PAYLOADS.items()}
+)
+ADULT = {f"homebrain/shopping/{c}" for c in (*READ, "match", *RECEIPT_PAYLOADS)}
 EXPECTED = {
     "admin": set(PAYLOADS),
     "adult": ADULT,
@@ -39,6 +54,7 @@ EXPECTED = {
     "kiosk": set(),
     "custom": set(),
     "unmapped": set(),
+    "guest": set(),
 }
 
 
@@ -129,6 +145,8 @@ async def test_every_command_for_every_role(
         reply = await _call(client, type=command, **payload)
         code = None if reply["success"] else reply["error"]["code"]
         assert (code != "unauthorized") == (command in EXPECTED[role]), (role, command, code)
+        if command.removeprefix("homebrain/shopping/") in RECEIPT_PAYLOADS:
+            assert code not in {"unknown_command", "unknown_error", "invalid_format"}, reply
 
 
 @pytest.mark.parametrize(

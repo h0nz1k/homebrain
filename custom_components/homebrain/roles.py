@@ -257,6 +257,28 @@ _TABLE: Final[dict[str, tuple[str, str, frozenset[str]]]] = {
     # ``family/shopping/add`` in Rodina; overrides cannot open these to them (role-bound).
     **_rows("shopping", "read", _A, "shopping/", "offers"),
     **_rows("shopping", "write", _A, "shopping/", "list/add", "list/undo"),
+    **_rows(
+        "shopping",
+        "read",
+        _A,
+        "shopping/",
+        "receipts",
+        "receipt/get",
+        "warranties",
+        "photo/capability",
+    ),
+    **_rows(
+        "shopping",
+        "write",
+        _A,
+        "shopping/",
+        "receipt/read",
+        "receipt/save",
+        "receipt/remove",
+        "warranty/read",
+        "warranty/save",
+        "warranty/delete",
+    ),
     # Recepty: read + cook; recipe edits, URL import and settings stay admin-only.
     **_rows(
         "recipes", "read", _MAPPED, "recipes/", "list", "get", "tags", "config", "timers/subscribe"
