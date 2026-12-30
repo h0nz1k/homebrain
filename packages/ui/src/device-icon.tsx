@@ -52,9 +52,17 @@ const C = {
   wineRed: 'var(--hb-dev-wine-red)',
   wineWhite: 'var(--hb-dev-wine-white)',
   /** Washer running display: muted cool-blue fill of the existing screen glass. */
-  washerDisplay: 'color-mix(in srgb, var(--hb-dev-accent) 58%, var(--hb-dev-led))',
+  washerDisplay: 'color-mix(in srgb, var(--hb-dev-accent) 62%, var(--hb-dev-led))',
   /** Dryer running display: muted white/cool fill inside the glossy black bezel. */
-  dryerDisplay: 'color-mix(in srgb, var(--hb-dev-led) 38%, var(--hb-dev-face))',
+  dryerDisplay: 'color-mix(in srgb, var(--hb-dev-led) 42%, var(--hb-dev-face))',
+  /** Washer running drum: blue-gray inner surface visible through the existing glass. */
+  washerDrum: 'color-mix(in srgb, var(--hb-dev-accent) 44%, var(--hb-dev-dark-bay))',
+  /** Washer running drum lift: lighter blue-gray crescent of the same inner surface. */
+  washerDrumLift: 'color-mix(in srgb, var(--hb-dev-accent) 26%, var(--hb-dev-led))',
+  /** Dryer running drum: metallic interior under the existing door glass. */
+  dryerDrum: 'var(--hb-dev-dark-fin)',
+  /** Dryer running crescent: pale lower drum / lifter, not a status colour. */
+  dryerCrescent: 'color-mix(in srgb, var(--hb-dev-face) 72%, var(--hb-dev-led))',
 };
 
 // ─── shared props for each device renderer ───────────────────────────────────
@@ -1005,15 +1013,78 @@ function WhiteGoodsBody({ simple, gradId }: DeviceProps): ReactElement {
 /**
  * Front-load laundry geometry in the 64-unit box. The same numbers are used at 24 px and
  * 96 px so the washer's modest silver porthole and the dryer's larger black rim stay
- * distinguishable; only drum lifters and intake louvers simplify at small sizes.
+ * distinguishable. At size ≤ 32 the drawing drops hub dots, extra rings and trim that
+ * collapse into antialias noise; 40/96 keep the fuller product morphology.
  */
 const WASHER_DOOR = { cx: 32, cy: 36.2, rimR: 12.6, glassR: 8.4 } as const;
 const DRYER_DOOR = { cx: 32, cy: 32.4, rimR: 16.4, glassR: 11.2 } as const;
 const DRYER_INTAKE = { cx: 45.2, cy: 53.7, r: 4.3 } as const;
 
 /**
+ * Visible running drum inside the existing door glass. Idle stays dark; running shows
+ * the inner drum surface so the state still reads when spin is disabled. Does not add
+ * water, clothing, a lamp badge or anything outside the porthole.
+ */
+function LaundryDrumRun({
+  cx,
+  cy,
+  glassR,
+  metallicDrum,
+  compact,
+}: {
+  cx: number;
+  cy: number;
+  glassR: number;
+  metallicDrum: boolean;
+  compact: boolean;
+}): ReactElement {
+  if (metallicDrum) {
+    return (
+      <g data-drum-run>
+        {compact && <circle cx={cx} cy={cy} r={glassR - 0.35} fill={C.dryerDrum} />}
+        <ellipse
+          cx={cx}
+          cy={cy + glassR * 0.28}
+          rx={glassR * 0.72}
+          ry={glassR * (compact ? 0.38 : 0.3)}
+          fill={C.dryerCrescent}
+          fillOpacity={compact ? 1 : 0.88}
+        />
+        <path
+          d={`M${cx - glassR * 0.62} ${cy + glassR * 0.18}q${glassR * 0.62} ${glassR * 0.52} ${glassR * 1.24} 0`}
+          fill="none"
+          stroke={C.face}
+          strokeWidth={Math.max(1.6, glassR * 0.16)}
+          strokeLinecap="round"
+        />
+      </g>
+    );
+  }
+  return (
+    <g data-drum-run>
+      <ellipse
+        cx={cx}
+        cy={cy + glassR * 0.16}
+        rx={glassR * (compact ? 0.78 : 0.7)}
+        ry={glassR * (compact ? 0.64 : 0.52)}
+        fill={C.washerDrum}
+        fillOpacity={compact ? 1 : 0.82}
+      />
+      <path
+        d={`M${cx - glassR * 0.62} ${cy + glassR * 0.22}q${glassR * 0.62} ${glassR * 0.5} ${glassR * 1.24} 0`}
+        fill="none"
+        stroke={C.washerDrumLift}
+        strokeWidth={Math.max(1.7, glassR * 0.2)}
+        strokeLinecap="round"
+      />
+    </g>
+  );
+}
+
+/**
  * Round porthole with independent clip and glass gradient. The drum is always drawn;
- * it turns only while `active`. Does not paint water, clothing or a square window.
+ * it turns only while `active`. Simple sizes keep one rim and a dark idle glass; full
+ * sizes keep hub and lifters. Does not paint water, clothing or a square window.
  */
 function LaundryPorthole({
   gradId,
@@ -1037,14 +1108,20 @@ function LaundryPorthole({
   const { cx, cy, rimR, glassR } = door;
   const clip = `${gradId}-drum`;
   const glass = `${gradId}-glass`;
-  const hubR = simple ? glassR * 0.3 : glassR * 0.24;
-  const lifter = glassR * (simple ? 0.42 : 0.48);
+  const hubR = glassR * 0.24;
+  const lifter = glassR * 0.48;
   // Full washer glass: a short upper-left specular. The longer idle arc plus the drum
   // hub reads as a mechanical centre at 96 px.
-  const washerFull = !simple && !metallicDrum;
+  const washerFull = !metallicDrum;
   const glare = washerFull
     ? `M${cx - glassR * 0.38} ${cy - glassR * 0.34}q${glassR * 0.14} ${-glassR * 0.2} ${glassR * 0.34} ${-glassR * 0.16}`
     : `M${cx - glassR * 0.55} ${cy - glassR * 0.12}q${glassR * 0.18} ${-glassR * 0.42} ${glassR * 0.62} ${-glassR * 0.38}`;
+  const drumSpin = {
+    'data-drum': true,
+    'data-anim': active ? 'spin' : undefined,
+    className: active ? 'hb-dev-spin' : undefined,
+    style: { transformOrigin: `${cx}px ${cy}px` },
+  } as const;
   return (
     <>
       <defs>
@@ -1065,93 +1142,87 @@ function LaundryPorthole({
         stroke={rimStroke}
         strokeWidth={rimWidth}
       />
-      {/* thin reflective lip between rim and glass */}
+      {!simple && (
+        /* thin reflective lip between rim and glass — omitted at ≤32 px where it
+           becomes a second antialiased ring */
+        <circle
+          cx={cx}
+          cy={cy}
+          r={glassR + 0.8}
+          fill="none"
+          stroke={metallicDrum ? C.led : C.face}
+          strokeWidth="0.75"
+          strokeOpacity={metallicDrum ? 0.9 : 0.8}
+        />
+      )}
       <circle
         cx={cx}
         cy={cy}
-        r={glassR + (simple ? 1.2 : 0.8)}
-        fill="none"
-        stroke={metallicDrum ? C.led : C.face}
-        strokeWidth={simple ? 1.35 : 0.75}
-        strokeOpacity={metallicDrum ? 0.9 : 0.8}
+        r={glassR}
+        fill={simple ? (metallicDrum ? C.darkPort : C.darkFace) : `url(#${glass})`}
       />
-      <circle cx={cx} cy={cy} r={glassR} fill={`url(#${glass})`} />
       <g clipPath={`url(#${clip})`}>
-        <g
-          data-drum
-          data-anim={active ? 'spin' : undefined}
-          className={active ? 'hb-dev-spin' : undefined}
-          style={{ transformOrigin: `${cx}px ${cy}px` }}
-        >
-          <circle
-            cx={cx}
-            cy={cy}
-            r={glassR - (simple ? 1.5 : 1.2)}
-            fill={metallicDrum ? C.darkFin : C.darkBody}
-            fillOpacity={metallicDrum ? 0.62 : 0.4}
-          />
-          <circle
-            cx={cx}
-            cy={cy}
-            r={glassR - (simple ? 3.1 : 2.6)}
-            fill="none"
-            stroke={metallicDrum ? C.darkBay : C.darkFin}
-            strokeOpacity="0.45"
-            strokeWidth={simple ? 1.1 : 0.8}
-          />
-          {/* three drum lifters — readable motion, not a speaker grille */}
-          {[0, 120, 240].map((deg) => (
+        {simple ? (
+          <g {...drumSpin}>
+            {active ? (
+              <LaundryDrumRun cx={cx} cy={cy} glassR={glassR} metallicDrum={metallicDrum} compact />
+            ) : (
+              <circle cx={cx} cy={cy} r={glassR - 0.4} fill={C.darkPort} />
+            )}
+          </g>
+        ) : (
+          <>
+            <g {...drumSpin}>
+              <circle
+                cx={cx}
+                cy={cy}
+                r={glassR - 1.2}
+                fill={metallicDrum ? C.darkFin : C.darkBody}
+                fillOpacity={metallicDrum ? 0.62 : 0.4}
+              />
+              <circle
+                cx={cx}
+                cy={cy}
+                r={glassR - 2.6}
+                fill="none"
+                stroke={metallicDrum ? C.darkBay : C.darkFin}
+                strokeOpacity="0.45"
+                strokeWidth="0.8"
+              />
+              {/* three drum lifters — readable motion, not a speaker grille */}
+              {[0, 120, 240].map((deg) => (
+                <path
+                  key={deg}
+                  d={`M${cx} ${cy - hubR - 0.4}q${lifter * 0.35} ${lifter * 0.15} ${lifter * 0.15} ${lifter}`}
+                  fill="none"
+                  stroke={metallicDrum ? C.darkBay : C.darkFin}
+                  strokeOpacity="0.7"
+                  strokeWidth="1.15"
+                  strokeLinecap="round"
+                  transform={`rotate(${deg} ${cx} ${cy})`}
+                />
+              ))}
+              <circle cx={cx} cy={cy} r={hubR} fill={metallicDrum ? C.darkBay : C.darkFin} />
+              <circle cx={cx} cy={cy} r={hubR * 0.38} fill={C.darkPort} />
+              {active && (
+                <LaundryDrumRun
+                  cx={cx}
+                  cy={cy}
+                  glassR={glassR}
+                  metallicDrum={metallicDrum}
+                  compact={false}
+                />
+              )}
+            </g>
             <path
-              key={deg}
-              d={`M${cx} ${cy - hubR - 0.4}q${lifter * 0.35} ${lifter * 0.15} ${lifter * 0.15} ${lifter}`}
-              fill="none"
-              stroke={metallicDrum ? C.darkBay : C.darkFin}
-              strokeOpacity="0.7"
-              strokeWidth={simple ? 1.5 : 1.15}
-              strokeLinecap="round"
-              transform={`rotate(${deg} ${cx} ${cy})`}
-            />
-          ))}
-          <circle cx={cx} cy={cy} r={hubR} fill={metallicDrum ? C.darkBay : C.darkFin} />
-          <circle cx={cx} cy={cy} r={hubR * 0.38} fill={C.darkPort} />
-        </g>
-        <path
-          d={glare}
-          fill="none"
-          stroke={C.face}
-          strokeOpacity={washerFull ? 0.32 : 0.45}
-          strokeWidth={simple ? 1.4 : washerFull ? 0.9 : 1.1}
-          strokeLinecap="round"
-        />
-        {active && (
-          /* Static running cue inside the existing glass: a muted wash plus a lower
-             specular. Complements drum motion and stays visible at 24 px when
-             prefers-reduced-motion is set. Not a lamp, water, fabric or outer glow. */
-          <g data-glass-run>
-            <circle
-              cx={cx}
-              cy={cy}
-              r={glassR - (simple ? 0.3 : 0.2)}
-              fill={metallicDrum ? C.led : C.accent}
-              fillOpacity={simple ? 0.22 : 0.13}
-            />
-            <ellipse
-              cx={cx + glassR * 0.1}
-              cy={cy + glassR * 0.16}
-              rx={glassR * (simple ? 0.5 : 0.42)}
-              ry={glassR * (simple ? 0.32 : 0.26)}
-              fill={metallicDrum ? C.face : C.led}
-              fillOpacity={simple ? 0.2 : 0.14}
-            />
-            <path
-              d={`M${cx - glassR * 0.08} ${cy + glassR * 0.38}q${glassR * 0.28} ${glassR * 0.12} ${glassR * 0.52} ${-glassR * 0.08}`}
+              d={glare}
               fill="none"
               stroke={C.face}
-              strokeOpacity={simple ? 0.62 : 0.42}
-              strokeWidth={simple ? 1.55 : 1.15}
+              strokeOpacity={washerFull ? 0.32 : 0.45}
+              strokeWidth={washerFull ? 0.9 : 1.1}
               strokeLinecap="round"
             />
-          </g>
+          </>
         )}
       </g>
     </>
@@ -1160,8 +1231,8 @@ function LaundryPorthole({
 
 /**
  * Left detergent drawer, round knob and right-hand display. Idle keeps a dark glass
- * bezel; running fills the inner screen so the lit area stays about one CSS pixel tall
- * at 24 px. Does not change panel location or size.
+ * bezel; running fills the screen so the lit block stays coherent at 24 px. Simple
+ * sizes drop the knob tick. Does not change panel location.
  */
 function LaundryControls({
   simple,
@@ -1181,9 +1252,9 @@ function LaundryControls({
   display: { x: number; y: number; w: number; h: number };
 }): ReactElement {
   const sw = simple ? 1.6 : 1;
-  // Inset leaves a dark bezel; remaining glass height is ≥ 1 CSS px at 24 px (viewBox 64).
-  const insetX = simple ? 0.65 : 0.8;
-  const insetY = simple ? 0.48 : 0.52;
+  // Simple sizes fill the existing glass; full sizes keep a thin dark bezel.
+  const insetX = simple ? 0.2 : 0.8;
+  const insetY = simple ? 0.18 : 0.52;
   return (
     <>
       <rect
@@ -1205,6 +1276,19 @@ function LaundryControls({
           strokeLinecap="round"
         />
       )}
+      {!paleKnob && simple && (
+        /* Broad dark control panel behind the dryer display so the right-hand
+           cluster stays distinct from the white cabinet at 24/28 px. */
+        <rect
+          data-control-panel
+          x={display.x - 1.1}
+          y={display.y - 0.7}
+          width={display.w + 2.2}
+          height={display.h + 1.5}
+          rx="1"
+          fill={C.darkFace}
+        />
+      )}
       <circle
         data-knob
         cx={knob.cx}
@@ -1214,12 +1298,14 @@ function LaundryControls({
         stroke={paleKnob ? C.port : C.darkStroke}
         strokeWidth={sw}
       />
-      <path
-        d={`M${knob.cx} ${knob.cy - knob.r + 0.7}v${simple ? 1.6 : 1.3}`}
-        stroke={paleKnob ? C.port : C.face}
-        strokeWidth={simple ? 1.4 : 1}
-        strokeLinecap="round"
-      />
+      {!simple && (
+        <path
+          d={`M${knob.cx} ${knob.cy - knob.r + 0.7}v1.3`}
+          stroke={paleKnob ? C.port : C.face}
+          strokeWidth="1"
+          strokeLinecap="round"
+        />
+      )}
       <rect
         data-display
         data-panel={active ? 'lit' : 'dark'}
@@ -1246,46 +1332,37 @@ function LaundryControls({
 }
 
 /**
- * Round louvered intake on the dryer's lower-right panel. Concentric rings keep the
- * marker readable at 24 px; radial slots appear only in the full variant.
+ * Round intake on the dryer's lower-right panel. At ≤32 px it is one dark disk so the
+ * silhouette survives rasterisation; full sizes keep the louvered rings.
  */
 function DryerIntake({ simple }: { simple: boolean }): ReactElement {
   const { cx, cy, r } = DRYER_INTAKE;
+  if (simple) {
+    return (
+      <g data-intake>
+        <circle cx={cx} cy={cy} r={r} fill={C.darkPort} />
+      </g>
+    );
+  }
   return (
     <g data-intake>
-      <circle
-        cx={cx}
-        cy={cy}
-        r={r}
-        fill={C.body}
-        stroke={C.port}
-        strokeWidth={simple ? 1.7 : 0.95}
+      <circle cx={cx} cy={cy} r={r} fill={C.body} stroke={C.port} strokeWidth="0.95" />
+      <circle cx={cx} cy={cy} r={r * 0.62} fill="none" stroke={C.port} strokeWidth="0.75" />
+      <path
+        d={`M${cx} ${cy - r + 0.7}v${2 * r - 1.4}M${cx - r + 0.7} ${cy}h${2 * r - 1.4}M${cx - 2.4} ${cy - 2.4}l4.8 4.8M${cx + 2.4} ${cy - 2.4}l-4.8 4.8`}
+        stroke={C.detail}
+        strokeWidth="0.7"
+        strokeLinecap="round"
       />
-      <circle
-        cx={cx}
-        cy={cy}
-        r={r * 0.62}
-        fill="none"
-        stroke={C.port}
-        strokeWidth={simple ? 1.2 : 0.75}
-      />
-      {!simple && (
-        <path
-          d={`M${cx} ${cy - r + 0.7}v${2 * r - 1.4}M${cx - r + 0.7} ${cy}h${2 * r - 1.4}M${cx - 2.4} ${cy - 2.4}l4.8 4.8M${cx + 2.4} ${cy - 2.4}l-4.8 4.8`}
-          stroke={C.detail}
-          strokeWidth="0.7"
-          strokeLinecap="round"
-        />
-      )}
-      <circle cx={cx} cy={cy} r={simple ? 1.15 : 0.85} fill={C.port} />
+      <circle cx={cx} cy={cy} r="0.85" fill={C.port} />
     </g>
   );
 }
 
 /**
  * Front-loading washer: modest silver porthole, pale centre knob, left drawer, short
- * right display and a restrained plinth. Running fills the display cool-blue, adds a
- * subdued glass highlight and turns the drum.
+ * right display and a restrained plinth. Running fills the display cool-blue, shows a
+ * blue-gray drum surface inside the glass and turns the drum.
  */
 function Washer({ simple, gradId, active = false }: DeviceProps): ReactElement {
   return (
@@ -1313,40 +1390,44 @@ function Washer({ simple, gradId, active = false }: DeviceProps): ReactElement {
         door={WASHER_DOOR}
         rimFill={C.face}
         rimStroke={C.port}
-        rimWidth={simple ? 2.3 : 1.35}
+        rimWidth={simple ? 1.7 : 1.35}
         metallicDrum={false}
       />
-      <path
-        d={`M${WASHER_DOOR.cx + WASHER_DOOR.rimR - 0.4} ${WASHER_DOOR.cy - 2.4}q2.1 2.4 0 4.8`}
-        fill="none"
-        stroke={C.port}
-        strokeWidth={simple ? 1.8 : 1.2}
-        strokeLinecap="round"
-      />
+      {!simple && (
+        <path
+          d={`M${WASHER_DOOR.cx + WASHER_DOOR.rimR - 0.4} ${WASHER_DOOR.cy - 2.4}q2.1 2.4 0 4.8`}
+          fill="none"
+          stroke={C.port}
+          strokeWidth="1.2"
+          strokeLinecap="round"
+        />
+      )}
       <path
         d="M11.2 52.6h41.6"
         stroke={C.detail}
         strokeWidth={simple ? 1.4 : 0.9}
         strokeOpacity="0.65"
       />
-      <rect
-        x="42.4"
-        y="53.5"
-        width="8.2"
-        height="2.7"
-        rx="0.6"
-        fill={C.face}
-        stroke={C.detail}
-        strokeWidth={simple ? 1.2 : 0.8}
-      />
+      {!simple && (
+        <rect
+          x="42.4"
+          y="53.5"
+          width="8.2"
+          height="2.7"
+          rx="0.6"
+          fill={C.face}
+          stroke={C.detail}
+          strokeWidth="0.8"
+        />
+      )}
     </>
   );
 }
 
 /**
  * Heat-pump dryer: larger black-rim door, black knob, long glossy display, left drawer
- * and a round louvered intake at the lower right. Running fills the display cool-white
- * inside the black bezel, adds a subdued glass highlight and turns the drum.
+ * and a round intake at the lower right. Running fills the display cool-white, shows a
+ * metallic drum with a pale lower crescent and turns the drum.
  */
 function Dryer({ simple, gradId, active = false }: DeviceProps): ReactElement {
   return (
@@ -1384,16 +1465,18 @@ function Dryer({ simple, gradId, active = false }: DeviceProps): ReactElement {
         door={DRYER_DOOR}
         rimFill={C.darkPort}
         rimStroke={C.darkStroke}
-        rimWidth={simple ? 2.4 : 1.55}
+        rimWidth={simple ? 1.8 : 1.55}
         metallicDrum
       />
-      <path
-        d={`M${DRYER_DOOR.cx + DRYER_DOOR.rimR - 0.2} ${DRYER_DOOR.cy - 2.2}q1.8 2.2 0 4.4`}
-        fill="none"
-        stroke={C.darkFin}
-        strokeWidth={simple ? 1.6 : 1.1}
-        strokeLinecap="round"
-      />
+      {!simple && (
+        <path
+          d={`M${DRYER_DOOR.cx + DRYER_DOOR.rimR - 0.2} ${DRYER_DOOR.cy - 2.2}q1.8 2.2 0 4.4`}
+          fill="none"
+          stroke={C.darkFin}
+          strokeWidth="1.1"
+          strokeLinecap="round"
+        />
+      )}
       <DryerIntake simple={simple} />
     </>
   );

@@ -385,14 +385,14 @@ describe('DeviceIcon — appliance kinds', () => {
   });
 
   it.each([24, 28, 40, 96])(
-    'laundry running fills the existing screen glass and door highlight at %i px',
+    'laundry running lights the existing screen and shows the drum at %i px',
     (size) => {
       for (const kind of ['washer', 'dryer'] as const) {
         const idle = render(<DeviceIcon kind={kind} size={size} state="idle" />).container;
         const idleDisplay = idle.querySelector('[data-display]')!;
         expect(idleDisplay.getAttribute('fill')).toContain('--hb-dev-dark-port');
         expect(idle.querySelector('[data-display-lit]')).toBeNull();
-        expect(idle.querySelector('[data-glass-run]')).toBeNull();
+        expect(idle.querySelector('[data-drum-run]')).toBeNull();
         const idleBox = {
           x: idleDisplay.getAttribute('x'),
           y: idleDisplay.getAttribute('y'),
@@ -404,25 +404,31 @@ describe('DeviceIcon — appliance kinds', () => {
         const running = render(<DeviceIcon kind={kind} size={size} state="running" />).container;
         const display = running.querySelector('[data-display]')!;
         const lit = running.querySelector('[data-display-lit]')!;
-        const glassRun = running.querySelector('[data-glass-run]')!;
+        const drumRun = running.querySelector('[data-drum-run]')!;
         expect(display.getAttribute('fill')).toContain('--hb-dev-dark-port');
         expect(display.getAttribute('x')).toBe(idleBox.x);
         expect(display.getAttribute('y')).toBe(idleBox.y);
         expect(display.getAttribute('width')).toBe(idleBox.w);
         expect(display.getAttribute('height')).toBe(idleBox.h);
         expect(lit).toBeTruthy();
-        // Lit glass stays inside the dark bezel and is at least ~1 CSS px tall at 24/28.
-        expect(Number(lit.getAttribute('x'))).toBeGreaterThan(Number(display.getAttribute('x')));
-        expect(Number(lit.getAttribute('y'))).toBeGreaterThan(Number(display.getAttribute('y')));
-        expect(Number(lit.getAttribute('x')) + Number(lit.getAttribute('width'))).toBeLessThan(
+        expect(Number(lit.getAttribute('x'))).toBeGreaterThanOrEqual(
+          Number(display.getAttribute('x')),
+        );
+        expect(Number(lit.getAttribute('y'))).toBeGreaterThanOrEqual(
+          Number(display.getAttribute('y')),
+        );
+        expect(
+          Number(lit.getAttribute('x')) + Number(lit.getAttribute('width')),
+        ).toBeLessThanOrEqual(
           Number(display.getAttribute('x')) + Number(display.getAttribute('width')),
         );
-        expect(Number(lit.getAttribute('y')) + Number(lit.getAttribute('height'))).toBeLessThan(
+        expect(
+          Number(lit.getAttribute('y')) + Number(lit.getAttribute('height')),
+        ).toBeLessThanOrEqual(
           Number(display.getAttribute('y')) + Number(display.getAttribute('height')),
         );
         const litCssPx = (Number(lit.getAttribute('height')) * size) / 64;
-        if (size <= 28) expect(litCssPx).toBeGreaterThanOrEqual(1);
-        else expect(litCssPx).toBeGreaterThan(1);
+        expect(litCssPx).toBeGreaterThanOrEqual(1);
         const litFill = lit.getAttribute('fill') ?? '';
         if (kind === 'washer') {
           expect(litFill).toContain('--hb-dev-accent');
@@ -432,21 +438,20 @@ describe('DeviceIcon — appliance kinds', () => {
           expect(litFill).toContain('--hb-dev-face');
           expect(litFill).not.toContain('--hb-dev-accent');
         }
-        expect(glassRun).toBeTruthy();
-        const wash = glassRun.querySelector('circle')!;
-        const sheen = glassRun.querySelector('ellipse')!;
-        expect(Number(wash.getAttribute('fill-opacity'))).toBeLessThanOrEqual(0.24);
-        expect(Number(wash.getAttribute('r'))).toBeLessThan(
-          Number(running.querySelector('[data-door]')!.getAttribute('r')),
-        );
-        expect(wash.getAttribute('fill')).toContain(
-          kind === 'washer' ? '--hb-dev-accent' : '--hb-dev-led',
-        );
-        expect(Number(sheen.getAttribute('fill-opacity'))).toBeLessThanOrEqual(0.22);
-        expect(glassRun.querySelector('path')).toBeTruthy();
+        expect(drumRun).toBeTruthy();
+        expect(drumRun.querySelector('ellipse')).toBeTruthy();
+        expect(drumRun.querySelector('path')).toBeTruthy();
+        const drumFill = drumRun.innerHTML;
+        if (kind === 'washer') {
+          expect(drumFill).toContain('--hb-dev-accent');
+          expect(drumFill).toContain('--hb-dev-dark-bay');
+        } else {
+          expect(drumFill).toContain('--hb-dev-face');
+          if (size <= 32) expect(drumFill).toContain('--hb-dev-dark-fin');
+        }
         const clipId = running.querySelector('clipPath')!.id;
         expect(
-          running.querySelector(`g[clip-path="url(#${clipId})"] [data-glass-run]`),
+          running.querySelector(`g[clip-path="url(#${clipId})"] [data-drum-run]`),
         ).toBeTruthy();
         expect(running.querySelector('[data-anim="spin"]')).toBeTruthy();
         expect(running.innerHTML).not.toContain('--hb-dev-heat');
@@ -454,6 +459,27 @@ describe('DeviceIcon — appliance kinds', () => {
         expect(running.innerHTML).not.toContain('--hb-dev-err');
         cleanup();
       }
+    },
+  );
+
+  it.each([24, 28])(
+    'laundry simple artwork drops hub noise and keeps product markers at %i px',
+    (size) => {
+      const washer = render(<DeviceIcon kind="washer" size={size} state="idle" />).container;
+      expect(washer.querySelector('svg')?.getAttribute('data-detail')).toBe('simple');
+      const washerDrum = washer.querySelector('[data-drum]')!;
+      expect(washerDrum.querySelectorAll('circle').length).toBe(1);
+      expect(washer.querySelector('[data-door]')!.getAttribute('fill')).toContain('--hb-dev-face');
+      cleanup();
+
+      const dryer = render(<DeviceIcon kind="dryer" size={size} state="idle" />).container;
+      expect(dryer.querySelector('[data-drum]')!.querySelectorAll('circle').length).toBe(1);
+      expect(dryer.querySelector('[data-intake]')!.querySelectorAll('circle').length).toBe(1);
+      expect(dryer.querySelector('[data-control-panel]')).toBeTruthy();
+      expect(dryer.querySelector('[data-door]')!.getAttribute('fill')).toContain(
+        '--hb-dev-dark-port',
+      );
+      cleanup();
     },
   );
 
@@ -550,7 +576,7 @@ describe('DeviceIcon — state prop', () => {
     expect(container.querySelector('[data-anim="spin"]')).toBeTruthy();
     expect(container.querySelector('[data-panel="lit"]')).toBeTruthy();
     expect(container.querySelector('[data-display-lit]')).toBeTruthy();
-    expect(container.querySelector('[data-glass-run]')).toBeTruthy();
+    expect(container.querySelector('[data-drum-run]')).toBeTruthy();
     if (size <= 32) {
       expect(container.querySelector('svg')?.dataset.detail).toBe('simple');
     }
