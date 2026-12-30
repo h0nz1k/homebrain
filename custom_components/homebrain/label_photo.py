@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import secrets
 import time
 from pathlib import Path
@@ -47,11 +48,29 @@ def write_label(
     folder = Path(config_dir) / "homebrain" / "tmp"
     if catalogue is not None:
         folder = folder / catalogue
-    folder.mkdir(parents=True, exist_ok=True)
+    return _write_attachment(folder, photo, mime)
+
+
+def write_receipt_attachment(config_dir: str, photo: bytes, mime: str) -> tuple[str, Path]:
+    """Stage private AI media alongside saved shopping photos."""
+    root = Path(config_dir) / "homebrain" / "receipts"
+    root.mkdir(mode=0o700, parents=True, exist_ok=True)
+    root.chmod(0o700)
+    return _write_attachment(root / "tmp", photo, mime)
+
+
+def _write_attachment(folder: Path, photo: bytes, mime: str) -> tuple[str, Path]:
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
     ext = {"image/png": ".png", "image/webp": ".webp"}.get(mime, ".jpg")
     token = secrets.token_hex(16)
     path = folder / f"label-{token}{ext}"
-    path.write_bytes(photo)
+    fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+    try:
+        with os.fdopen(fd, "wb") as stream:
+            stream.write(photo)
+    except BaseException:
+        path.unlink(missing_ok=True)
+        raise
     return token, path
 
 

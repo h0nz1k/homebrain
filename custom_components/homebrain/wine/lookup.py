@@ -12,19 +12,17 @@ import asyncio
 import html as html_lib
 import logging
 import re
-import time
 import unicodedata
 from dataclasses import dataclass, field
 from typing import Any
 from urllib.parse import quote, urljoin, urlsplit
 
-from homeassistant.exceptions import HomeAssistantError
-
 from ..label_photo import LABEL_TTL_S as LABEL_TTL_S
 from ..label_photo import ai_entities as ai_entities
-from ..label_photo import ai_entity, label_photos
+from ..label_photo import ai_entity
 from ..label_photo import cleanup_label_photos as cleanup_label_photos
 from ..label_photo import write_label as _write_label
+from ..photo_ai import PhotoAIError, photo_task, service_task
 from ..product_lookup import decode_photo as _decode_photo
 from ..product_lookup import ld_products as _ld_products
 from ..product_lookup import off_product
@@ -725,47 +723,18 @@ class AiTaskProvider(Provider):
             + (f"\nText from the owner: {query.text}" if query.text else ""),
             "structure": AI_STRUCTURE,
         }
-        token = None
-        if query.photo:
-            token = await hass.async_add_executor_job(
-                _write_label, hass.config.config_dir, query.photo, query.photo_type or ""
-            )
-            path, mime = token[1], query.photo_type or "image/jpeg"
-            label_photos(hass)[token[0]] = (path, mime, time.monotonic())
-            data["attachments"] = [
-                {
-                    "media_content_id": f"media-source://homebrain/label/{token[0]}",
-                    "media_content_type": mime,
-                }
-            ]
         try:
-            async with asyncio.timeout(AI_TIMEOUT_S):
-                try:
-                    # No entity_id: ai_task uses the owner's preferred entity (public API).
-                    response = await hass.services.async_call(
-                        "ai_task", "generate_data", data, blocking=True, return_response=True
-                    )
-                except HomeAssistantError as err:
-                    # No preferred entity set, or it cannot take the photo: use one that can.
-                    _LOGGER.debug("ai_task: no usable preferred entity (%s)", err)
-                    response = await hass.services.async_call(
-                        "ai_task",
-                        "generate_data",
-                        {**data, "entity_id": entity_id},
-                        blocking=True,
-                        return_response=True,
-                    )
-        except TimeoutError as err:
-            raise WineError("LOOKUP_AI_TIMEOUT") from err
-        except WineError:
-            raise
-        except Exception as err:  # noqa: BLE001 - provider errors surface as one code
-            _LOGGER.warning("ai_task wine lookup failed: %s", err)
-            raise WineError("LOOKUP_AI_FAILED") from err
-        finally:
-            if token is not None:
-                label_photos(hass).pop(token[0], None)
-                await hass.async_add_executor_job(token[1].unlink, True)
+            photos = [(query.photo, query.photo_type or "")] if query.photo else []
+            response = await photo_task(
+                hass,
+                photos,
+                service_task(hass, entity_id, data, prefer_default=True),
+                timeout_s=AI_TIMEOUT_S,
+                writer=_write_label,
+            )
+        except PhotoAIError as err:
+            code = "LOOKUP_AI_TIMEOUT" if str(err) == "ai_timeout" else "LOOKUP_AI_FAILED"
+            raise WineError(code) from err
         raw = (response or {}).get("data")
         if not isinstance(raw, dict):
             raise WineError("LOOKUP_AI_FAILED")
