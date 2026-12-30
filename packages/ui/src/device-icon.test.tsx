@@ -330,12 +330,17 @@ describe('DeviceIcon — appliance kinds', () => {
 
   it('washer shows water (accent) in the door, dryer does not', () => {
     for (const size of [24, 64]) {
-      const washer = render(<DeviceIcon kind="washer" size={size} />).container.innerHTML;
+      const washer = render(<DeviceIcon kind="washer" size={size} state="running" />).container
+        .innerHTML;
       cleanup();
-      const dryer = render(<DeviceIcon kind="dryer" size={size} />).container.innerHTML;
+      const dryer = render(<DeviceIcon kind="dryer" size={size} state="running" />).container
+        .innerHTML;
       cleanup();
       expect(washer).toContain('--hb-dev-accent');
+      expect(washer).toContain('data-anim="water"');
       expect(dryer).not.toContain('--hb-dev-accent');
+      expect(dryer).not.toContain('data-anim="water"');
+      expect(dryer).toContain('data-anim="air"');
     }
   });
 
@@ -365,7 +370,9 @@ describe('DeviceIcon — state prop', () => {
   for (const [kind, anim] of ANIMATED) {
     for (const size of [24, 64]) {
       it(`${kind} @${size}: "${anim}" animation only while running/heating`, () => {
-        for (const state of ['running', 'heating'] as const) {
+        for (const state of kind === 'washer' || kind === 'dryer'
+          ? (['running'] as const)
+          : (['running', 'heating'] as const)) {
           const { container } = render(<DeviceIcon kind={kind} size={size} state={state} />);
           const svg = container.querySelector('svg')!;
           expect(svg.getAttribute('data-state')).toBe(state);
@@ -386,6 +393,25 @@ describe('DeviceIcon — state prop', () => {
       });
     }
   }
+
+  it('only running laundry animates and every porthole has its own clip and gradients', () => {
+    const { container } = render(
+      <>
+        <DeviceIcon kind="washer" size={24} state="running" />
+        <DeviceIcon kind="washer" size={96} state="heating" />
+        <DeviceIcon kind="dryer" size={24} state="running" />
+        <DeviceIcon kind="dryer" size={96} state="idle" />
+      </>,
+    );
+    const defs = Array.from(container.querySelectorAll('defs [id]'));
+    expect(defs).toHaveLength(12);
+    expect(new Set(defs.map((el) => el.id)).size).toBe(defs.length);
+    for (const icon of container.querySelectorAll('svg')) {
+      const clipId = icon.querySelector('clipPath')!.id;
+      expect(icon.querySelector(`g[clip-path="url(#${clipId})"]`)).toBeTruthy();
+      expect(icon.querySelector('[data-anim]') !== null).toBe(icon.dataset.state === 'running');
+    }
+  });
 
   it('drum stays drawn when idle (only the animation mark is removed)', () => {
     for (const kind of ['washer', 'dryer'] as const) {
@@ -529,7 +555,7 @@ describe('DeviceIcon — animation CSS respects prefers-reduced-motion', () => {
       /@media \(prefers-reduced-motion: no-preference\) \{([\s\S]*?)\n\}/,
     );
     expect(media).toBeTruthy();
-    for (const anim of ['spin', 'drip', 'wave', 'paper', 'coffee-steam']) {
+    for (const anim of ['spin', 'drip', 'wave', 'paper', 'coffee-steam', 'water', 'air']) {
       expect(media![1]).toMatch(new RegExp(`\\.hb-dev-${anim} \\{\\s*animation: hb-dev-${anim} `));
       expect(section).toContain(`@keyframes hb-dev-${anim} {`);
     }

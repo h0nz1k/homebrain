@@ -3143,6 +3143,15 @@ button.hb-cell-main:focus-visible {
   .hb-device-icon .hb-dev-spin {
     animation: hb-dev-spin 2.8s linear infinite;
   }
+  .hb-device-icon:is([data-kind='washer'], [data-kind='dryer']) .hb-dev-spin {
+    animation: hb-dev-tumble 60s linear infinite;
+  }
+  .hb-device-icon .hb-dev-water {
+    animation: hb-dev-water 60s ease-in-out infinite;
+  }
+  .hb-device-icon .hb-dev-air {
+    animation: hb-dev-air 60s ease-in-out infinite;
+  }
   .hb-device-icon .hb-dev-coffee-steam {
     animation: hb-dev-coffee-steam 1.6s ease-out infinite;
   }
@@ -3163,6 +3172,43 @@ button.hb-cell-main:focus-visible {
 @keyframes hb-dev-spin {
   to {
     transform: rotate(360deg);
+  }
+}
+@keyframes hb-dev-tumble {
+  to {
+    transform: rotate(1440deg);
+  }
+}
+@keyframes hb-dev-water {
+  0%,
+  25%,
+  50%,
+  75%,
+  100% {
+    transform: rotate(-6deg);
+  }
+  12.5%,
+  37.5%,
+  62.5%,
+  87.5% {
+    transform: rotate(6deg);
+  }
+}
+@keyframes hb-dev-air {
+  0%,
+  25%,
+  50%,
+  75%,
+  100% {
+    transform: translateY(1px);
+    opacity: 0.62;
+  }
+  12.5%,
+  37.5%,
+  62.5%,
+  87.5% {
+    transform: translateY(-2px);
+    opacity: 1;
   }
 }
 @keyframes hb-dev-coffee-steam {

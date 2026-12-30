@@ -197,6 +197,39 @@ export const deviceSpecs: Spec[] = [
             </div>
           ))}
         </div>
+        <div
+          data-testid="laundry-icon-states"
+          style={{ display: 'flex', flexDirection: 'column', gap: 12 }}
+        >
+          {([24, 40, 64, 96] as const).map((size) => (
+            <div key={size}>
+              <div style={{ ...LABEL_STYLE, textAlign: 'left', marginBottom: 6 }}>{size} px</div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                {(['washer', 'dryer'] as const).map((kind) => (
+                  <div key={kind} style={{ display: 'flex', gap: 8 }}>
+                    {(['idle', 'running'] as const).map((state) => {
+                      const name = kind === 'washer' ? 'Pračka' : 'Sušička';
+                      const label = state === 'running' ? 'V chodu' : 'V klidu';
+                      return (
+                        <div key={state} style={CELL_STYLE}>
+                          <DeviceIcon
+                            kind={kind}
+                            size={size}
+                            state={state}
+                            title={`${name} · ${label}`}
+                          />
+                          <span style={LABEL_STYLE}>
+                            {name} · {label}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
         <div data-testid="printer-icon-states">
           <div style={{ ...LABEL_STYLE, textAlign: 'left', marginBottom: 10 }}>Tiskárna</div>
           {SIZES.map((size) => (
