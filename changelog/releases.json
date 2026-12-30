@@ -2396,6 +2396,36 @@
           "issues": [288]
         }
       ]
+    },
+    {
+      "version": "2026.12.0-rc.16",
+      "tag": "v2026.12.0-rc.16",
+      "date": "2026-12-30",
+      "prerelease": true,
+      "summary": "Nová stránka Nákupy: akce z letáků s hledáním a filtry, symboly bez lepku a bez laktózy a nákupní seznam hned vedle. Úklid robotů „Vysát, potom vytřít“ pro další modely počká na další verzi.",
+      "entries": [
+        {
+          "type": "new",
+          "module": "shopping",
+          "text": "Nová stránka Nákupy: akce z letáků s hledáním, filtry a přidáním na nákupní seznam.",
+          "pr": 293,
+          "issues": [291]
+        },
+        {
+          "type": "new",
+          "module": "shopping",
+          "text": "Symbol bez lepku/laktózy se nezobrazí u výjimek, účelů a výčtů v názvu.",
+          "pr": 293,
+          "issues": [291]
+        },
+        {
+          "type": "improved",
+          "module": "shopping",
+          "text": "Rozsah velikostí (90 nebo 150 g) nemá jednotkovou cenu.",
+          "pr": 293,
+          "issues": [291]
+        }
+      ]
     }
   ],
   "unreleased": { "entries": [] }

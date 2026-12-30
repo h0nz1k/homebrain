@@ -4,6 +4,19 @@
 
 ## Nevydáno
 
+## 2026.12.0-rc.16 · 2026-12-30
+
+Nová stránka Nákupy: akce z letáků s hledáním a filtry, symboly bez lepku a bez laktózy a nákupní seznam hned vedle. Úklid robotů „Vysát, potom vytřít“ pro další modely počká na další verzi.
+
+### Nové
+
+- Nákupy: Nová stránka Nákupy: akce z letáků s hledáním, filtry a přidáním na nákupní seznam. ([#293](https://github.com/h0nz1k/homebrain/pull/293), [#291](https://github.com/h0nz1k/homebrain/issues/291))
+- Nákupy: Symbol bez lepku/laktózy se nezobrazí u výjimek, účelů a výčtů v názvu. ([#293](https://github.com/h0nz1k/homebrain/pull/293), [#291](https://github.com/h0nz1k/homebrain/issues/291))
+
+### Vylepšené
+
+- Nákupy: Rozsah velikostí (90 nebo 150 g) nemá jednotkovou cenu. ([#293](https://github.com/h0nz1k/homebrain/pull/293), [#291](https://github.com/h0nz1k/homebrain/issues/291))
+
 ## 2026.12.0-rc.15 · 2026-12-28
 
 Oprava nového nákupního seznamu: spolehlivé první otevření, přesnější rozlišení výrobků podle procent a datum u nejistých akcí, které ještě nezačaly. Ostatní novinky pro roboty, kávu, víno a topení počkají na další verzi.
