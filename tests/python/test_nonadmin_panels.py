@@ -29,6 +29,7 @@ NON_ADMIN_MODULES = {
     "heating",
     "anomaly",
     "coffee",
+    "shopping",
     # Open since per-module access (#249); no role gets Roboti without an override.
     "robots",
 }
@@ -97,6 +98,10 @@ MATRIX: dict[str, tuple[dict, set[str]]] = {
     ),
     "homebrain/shopping/import": ({"receipts": []}, ADMIN),
     "homebrain/shopping/receipt/delete": ({"receipt_id": "lidl:0"}, ADMIN),
+    # Nákupy page (#291): adults only; child and kiosk keep family/shopping/add in Rodina.
+    "homebrain/shopping/offers": ({}, {"admin", "adult"}),
+    "homebrain/shopping/list/add": ({"summary": "Mléko"}, {"admin", "adult"}),
+    "homebrain/shopping/list/undo": ({"uid": "u1"}, {"admin", "adult"}),
     # Settings, bindings and role mapping stay admin-only.
     "homebrain/family/settings/get": ({}, ADMIN),
     "homebrain/family/settings/set": ({}, ADMIN),

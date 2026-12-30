@@ -7,7 +7,17 @@
  */
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useBackClosable } from '@homebrain/ha-client';
-import { Button, Icon, NBSP, Sheet, Skeleton, czCount } from '@homebrain/ui';
+import {
+  Button,
+  DIET_TEXT,
+  DietSymbols,
+  Icon,
+  NBSP,
+  Sheet,
+  Skeleton,
+  czCount,
+  dietLabels,
+} from '@homebrain/ui';
 import type { FamilyApi } from '../api.js';
 import {
   bestOffer,
@@ -118,6 +128,7 @@ function rowLabel(item: OverviewItem, offer: ShoppingOffer | null): string {
         `${offer.match === 'maybe' ? maybeLead(offer) : 'Akce'} ${czk(offer.price_h)}`,
         shopName(offer.shop),
         offer.needs_card && 's kartou',
+        ...dietLabels(offer.diet).map((label) => DIET_TEXT[label]),
         offerDates(offer, offer.match !== 'maybe'),
       ]
         .filter(Boolean)
@@ -157,6 +168,9 @@ export function PricedRow({ item, onOpen }: { item: OverviewItem; onOpen(): void
       </span>
       <Icon name="chevron" size={16} className="fam-sp-chev" />
       <span className="fam-sp-l2" data-tone={note.tone} data-testid="family-shop-offer">
+        {offer && offer.diet && offer.diet.length > 0 && (
+          <DietSymbols diet={offer.diet} className="fam-sp-diet" />
+        )}
         <span className="fam-sp-lead">
           {note.lead}
           {note.price && (
@@ -245,10 +259,13 @@ function PriceBlock({
   price,
   product,
   meta,
+  diet,
   testId,
   children,
 }: {
   kind: 'offer' | 'last';
+  /** Diet labels of an offer (#291): symbols in front of the product name. */
+  diet?: readonly string[];
   small?: boolean;
   label: string;
   tone?: string;
@@ -273,7 +290,10 @@ function PriceBlock({
           {price}
         </span>
       </p>
-      <p className="fam-sd-product">{product}</p>
+      <p className="fam-sd-product">
+        {diet && diet.length > 0 && <DietSymbols diet={diet} className="fam-sd-diet" />}
+        {product}
+      </p>
       {meta && <p className="fam-sd-meta">{meta}</p>}
       {children}
     </section>
@@ -301,6 +321,7 @@ function offerBlock(offer: ShoppingOffer) {
     tone: maybe ? 'maybe' : offer.from ? 'upcoming' : 'offer',
     price: czk(offer.price_h),
     product: [offer.name, offer.detail].filter(Boolean).join(' '),
+    diet: offer.diet,
     meta: [shopName(offer.shop), offer.needs_card && 's kartou', metaDates]
       .filter(Boolean)
       .join(' · '),
@@ -762,6 +783,9 @@ export const shoppingStyles = `
 .fam-sd-label[data-tone='upcoming'], .fam-sd-price[data-tone='upcoming'] { color: var(--hb-warn); }
 .fam-sd-label[data-tone='maybe'] { color: var(--hb-ac); }
 .fam-sd-product { margin-top: 2px; font-weight: 600; overflow-wrap: anywhere; }
+/* Diet symbols (#291): same look as the Nákupy page, before the offer text. */
+.fam-sp-diet { align-self: center; margin-right: 6px; }
+.fam-sd-diet { margin-right: 6px; vertical-align: -6px; }
 .fam-sd-meta { color: var(--hb-t2); font-size: var(--hb-type-caption); overflow-wrap: anywhere; }
 .fam-sd-ask { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
 .fam-sd-ask-q { margin-right: auto; font-weight: 600; }

@@ -136,14 +136,16 @@ async def test_every_command_for_every_role(
     [("child", {"family": "full"}), ("kiosk", {"family": "full"}), ("custom", {"family": "full"})],
 )
 def test_overrides_never_open_purchases_to_other_roles(role, overrides):
-    allowed = role_ws_commands(role, overrides)
+    # Not even a „full“ override of the Nákupy page opens a command to them (#291).
+    allowed = role_ws_commands(role, {**overrides, "shopping": "full"})
     assert not {c for c in allowed if c.startswith("homebrain/shopping/")}
     # The plain list stays exactly as before.
     assert "homebrain/family/shopping/add" in allowed
 
 
 def test_adult_override_can_take_purchases_away():
-    assert not {c for c in role_ws_commands("adult", {"family": "none"}) if "/shopping/" in c}
+    without = role_ws_commands("adult", {"family": "none", "shopping": "none"})
+    assert not {c for c in without if "/shopping/" in c}
     assert "homebrain/shopping/match" not in role_ws_commands("adult", {"family": "read"})
 
 

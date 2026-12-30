@@ -293,6 +293,27 @@ describe('PricedRow: two lines for every case', () => {
   });
 });
 
+describe('diet symbols on offers (#291)', () => {
+  it('row and sheet show the named symbols and the row label says them', () => {
+    const item = priced('sure', 'sure');
+    item.offers[0]!.diet = ['lactose_free'];
+    render(<PricedRow item={item} onOpen={vi.fn()} />);
+    const row = screen.getByTestId('family-shop-price');
+    const symbol = row.querySelector('[role=img][aria-label]');
+    expect(symbol?.getAttribute('aria-label')).toBe('bez laktózy');
+    expect(row.getAttribute('aria-label')).toContain('Kaufland, bez laktózy');
+    cleanup();
+    render(<ShoppingItemSheet item={item} busy={false} onMatch={vi.fn()} onClose={vi.fn()} />);
+    const offer = screen.getByTestId('family-shop-detail-offer');
+    expect(within(offer).getByRole('img', { name: 'bez laktózy' })).toBeTruthy();
+  });
+
+  it('an offer without labels has no symbol', () => {
+    render(<PricedRow item={priced('sure', 'sure')} onOpen={vi.fn()} />);
+    expect(screen.getByTestId('family-shop-price').querySelector('.hb-diet')).toBeNull();
+  });
+});
+
 function sheet(item: OverviewItem) {
   const onMatch = vi.fn();
   render(<ShoppingItemSheet item={item} busy={false} onMatch={onMatch} onClose={vi.fn()} />);

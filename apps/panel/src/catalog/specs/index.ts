@@ -2,6 +2,7 @@ import type { Spec } from '../types';
 import { controlSpecs } from './controls';
 import { disclosureStripSpecs } from './disclosure-strip';
 import { deviceSpecs } from './devices';
+import { dietSpecs } from './diet';
 import { feedbackSpecs } from './feedback';
 import { liveSpecs } from './live';
 import { ratingSpecs } from './rating';
@@ -22,6 +23,7 @@ export const specs: Spec[] = [
   ...feedbackSpecs,
   ...controlSpecs,
   ...ratingSpecs,
+  ...dietSpecs,
   ...liveSpecs,
   ...deviceSpecs,
 ];

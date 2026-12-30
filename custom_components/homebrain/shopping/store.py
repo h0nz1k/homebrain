@@ -22,7 +22,7 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any, Final
 
-from . import rules, sizes
+from . import diet, rules, sizes, tips
 from .matching import (
     LEVEL_RANK,
     SURE,
@@ -128,14 +128,23 @@ CREATE INDEX receipts_shop ON receipts(shop, at);
 CREATE INDEX offers_source ON offers(source);
 CREATE INDEX offers_valid ON offers(valid_to);
 """
-MIGRATIONS: Final = {1: MIGRATION_V1_SQL}
+# v2 (#291): diet labels (union of the import and the wording) and the price without card.
+MIGRATION_V2_SQL: Final = """
+ALTER TABLE offers ADD COLUMN diet TEXT NOT NULL DEFAULT '';
+ALTER TABLE offers ADD COLUMN price_without_card_h INTEGER NULL;
+"""
+MIGRATIONS: Final = {1: MIGRATION_V1_SQL, 2: MIGRATION_V2_SQL}
 DOWNGRADES: Final = {
     1: """
 DROP TABLE offer_sources; DROP TABLE offers; DROP TABLE decisions; DROP TABLE lines;
 DROP TABLE receipts; DROP TABLE product_keys; DROP TABLE products;
 """,
+    2: """
+ALTER TABLE offers DROP COLUMN price_without_card_h;
+ALTER TABLE offers DROP COLUMN diet;
+""",
 }
-CURRENT_SCHEMA_VERSION: Final = 1
+CURRENT_SCHEMA_VERSION: Final = 2
 
 
 def _now() -> str:
@@ -151,8 +160,27 @@ def schema_version(conn: sqlite3.Connection) -> int:
     return conn.execute("SELECT COALESCE(MAX(version), 0) FROM schema_migrations").fetchone()[0]
 
 
+def _backfill_v2(conn: sqlite3.Connection) -> None:
+    """Existing offers get their labels from the wording (old imports carried no ``diet``)."""
+    rows = conn.execute("SELECT id, name, detail FROM offers").fetchall()
+    conn.executemany(
+        "UPDATE offers SET diet = ? WHERE id = ?",
+        [(diet.encode(diet.labels(None, r[1], r[2])), r[0]) for r in rows],
+    )
+
+
+BACKFILLS: Final[dict[int, Callable[[sqlite3.Connection], None]]] = {2: _backfill_v2}
+
+
+def _statements(script: str) -> list[str]:
+    return [part.strip() for part in script.split(";") if part.strip()]
+
+
 def migrate(conn: sqlite3.Connection, target: int = CURRENT_SCHEMA_VERSION) -> int:
-    """Apply pending migrations; one version newer is tolerated (forward compatible)."""
+    """Apply pending migrations; one version newer is tolerated (forward compatible).
+
+    Each step (schema change, backfill, version row) is one transaction.
+    """
     version = schema_version(conn)
     if version > target + 1:
         raise ShoppingError(SCHEMA_TOO_NEW)
@@ -160,12 +188,19 @@ def migrate(conn: sqlite3.Connection, target: int = CURRENT_SCHEMA_VERSION) -> i
         _LOGGER.warning("Shopping DB schema v%s is newer than supported v%s", version, target)
         return version
     for step in range(version + 1, target + 1):
-        conn.executescript(
-            "BEGIN;"
-            + MIGRATIONS[step]
-            + f"INSERT INTO schema_migrations(version, applied_at) VALUES ({step}, '{_now()}');"
-            + "COMMIT;"
-        )
+        conn.execute("BEGIN")
+        try:
+            for statement in _statements(MIGRATIONS[step]):
+                conn.execute(statement)
+            if (backfill := BACKFILLS.get(step)) is not None:
+                backfill(conn)
+            conn.execute(
+                "INSERT INTO schema_migrations(version, applied_at) VALUES (?, ?)", (step, _now())
+            )
+            conn.execute("COMMIT")
+        except BaseException:
+            conn.execute("ROLLBACK")
+            raise
     return target
 
 
@@ -178,7 +213,14 @@ def downgrade(conn: sqlite3.Connection, target: int) -> int:
             if step == 1
             else f"DELETE FROM schema_migrations WHERE version = {step};"
         )
-        conn.executescript("BEGIN;" + DOWNGRADES[step] + tail + "COMMIT;")
+        conn.execute("BEGIN")
+        try:
+            for statement in _statements(DOWNGRADES[step] + tail):
+                conn.execute(statement)
+            conn.execute("COMMIT")
+        except BaseException:
+            conn.execute("ROLLBACK")
+            raise
     return min(version, target)
 
 
@@ -358,8 +400,8 @@ class ShoppingStore:
         conn.execute("DELETE FROM offers WHERE source = ?", (offers["source"],))
         conn.executemany(
             "INSERT INTO offers(source, shop, name, name_fold, detail, price_h, valid_from,"
-            " valid_to, needs_card, max_qty, kind, url)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            " valid_to, needs_card, max_qty, kind, url, diet, price_without_card_h)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             [
                 (
                     offers["source"],
@@ -374,6 +416,8 @@ class ShoppingStore:
                     o["max_qty"],
                     o["kind"],
                     o["url"],
+                    diet.encode(o["diet"]),
+                    o["price_without_card_h"],
                 )
                 for o in offers["items"]
             ],
@@ -614,6 +658,100 @@ class ShoppingStore:
             meta = self.meta()
         return {**_compute_overview(data, items, today), **meta}
 
+    def offers(
+        self, items: list[dict[str, Any]] | None, today: date, **query: Any
+    ) -> dict[str, Any]:
+        """One page of the Nákupy page listing (``tips.compute``), one executor job.
+
+        ``items``: open todo items; ``None`` = list unavailable, the offers still work.
+        """
+        with self._lock:
+            data = self._load_tips(today)
+        return tips.compute(data, items, today, **query)
+
+    def _load_tips(self, today: date) -> dict[str, Any]:
+        conn = self.conn
+        day = today.isoformat()
+        offers = conn.execute(
+            "SELECT * FROM offers WHERE valid_to IS NULL OR valid_to >= ? ORDER BY id", (day,)
+        ).fetchall()
+        sources = []
+        for src in conn.execute("SELECT source, fetched_at FROM offer_sources ORDER BY source"):
+            stats = conn.execute(
+                "SELECT MAX(valid_to),"
+                " SUM(CASE WHEN (valid_to IS NULL OR valid_to >= ?)"
+                "  AND (valid_from IS NULL OR valid_from <= ?) THEN 1 ELSE 0 END),"
+                " SUM(CASE WHEN valid_from > ? AND (valid_to IS NULL OR valid_to >= ?)"
+                "  THEN 1 ELSE 0 END)"
+                " FROM offers WHERE source = ?",
+                (day, day, day, day, src["source"]),
+            ).fetchone()
+            shops = [
+                r[0]
+                for r in conn.execute(
+                    "SELECT DISTINCT shop FROM offers WHERE source = ?", (src["source"],)
+                )
+            ]
+            sources.append(
+                {
+                    "source": src["source"],
+                    "fetched_at": src["fetched_at"],
+                    "valid_to": stats[0],
+                    "valid": stats[1] or 0,
+                    "upcoming": stats[2] or 0,
+                    "shops": shops or [src["source"]],
+                }
+            )
+        decisions: dict[str, dict[str, str]] = defaultdict(dict)
+        for r in conn.execute("SELECT subject, target, decision FROM decisions"):
+            decisions[r["subject"]][r["target"]] = r["decision"]
+        has_receipts = conn.execute("SELECT 1 FROM receipts LIMIT 1").fetchone() is not None
+        products: dict[int, dict[str, Any]] = {}
+        if has_receipts and offers:
+            products = self._usual_products(tips.window_start(today), today)
+        return {
+            "offers": offers,
+            "sources": sources,
+            "decisions": decisions,
+            "has_receipts": has_receipts,
+            "products": products,
+        }
+
+    def _usual_products(self, since: date, today: date) -> dict[int, dict[str, Any]]:
+        """Products bought in the window: names, purchase days and paid unit prices."""
+        conn = self.conn
+        own = {
+            r["id"]: (r["own_name"], r["size_text"])
+            for r in conn.execute(
+                "SELECT id, own_name, size_text FROM products WHERE merged_into IS NULL"
+            )
+        }
+        rows = conn.execute(
+            "SELECT product_id, day, name, qty, unit, paid_h FROM lines"
+            " WHERE day >= ? AND day <= ?",
+            (since.isoformat(), today.isoformat()),
+        ).fetchall()
+        grouped: dict[int, list[Any]] = defaultdict(list)
+        for row in rows:
+            if row["product_id"] in own:
+                grouped[row["product_id"]].append(row)
+        products = {}
+        for pid, lines in grouped.items():
+            days = rules.purchase_days((ln["day"], ln["qty"]) for ln in lines)
+            if len(days) < tips.USUAL_MIN_DAYS:
+                continue
+            own_name, size_text = own[pid]
+            override = sizes.parse_size(size_text) if size_text else None
+            prices = []
+            for ln in lines:
+                if ln["qty"] > 0 and ln["paid_h"] is not None:
+                    price = _line_unit_price(ln, override)
+                    if price["value_h"] is not None:
+                        prices.append((price["per"], price["value_h"]))
+            names = sorted({ln["name"] for ln in lines} | ({own_name} if own_name else set()))
+            products[pid] = {"names": names, "days": len(days), "unit_prices": prices}
+        return products
+
     def _load_overview(self, today: date) -> dict[str, Any]:
         conn = self.conn
         products = {
@@ -692,6 +830,7 @@ def _offer_view(row: Any) -> dict[str, Any]:
         "max_qty": row["max_qty"],
         "kind": row["kind"],
         "url": row["url"],
+        "diet": diet.decode(row["diet"]),
         "unit_price": sizes.unit_price(row["price_h"], package),
         "package": package,
         "target": _offer_target(row["shop"], row["name_fold"]),
@@ -879,4 +1018,5 @@ def _public_offer(offer: dict[str, Any]) -> dict[str, Any]:
         "max_qty": offer["max_qty"],
         "match": offer["match"],
         "url": offer["url"],
+        "diet": offer["diet"],
     }

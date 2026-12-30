@@ -45,6 +45,7 @@ Běhy na `main` se proto už navzájem neruší (`cancel-in-progress` jen pro PR
 | `ci.yml`, `scripts/ci/**` | ✓ | ✓ | vše |
 | `custom_components/homebrain/panels.json` (kontrakt panelů → `ha-client`, `routing.spec.ts`) | ✓ | ✓ | vše |
 | `custom_components/homebrain/coffee/**` | – | ✓ | `coffee*.spec.ts` + `shell` + `back-navigation` |
+| `modules/family/**` (Nákupy sdílí formátování z Rodiny) | ✓ | – | `family*.spec.ts` + `shopping*.spec.ts` + `shell` |
 | `*.py`, `custom_components/**`, `tests/python/**`, `requirements-test.txt`, `pyproject.toml` | – | ✓ | – |
 | `.githooks/**`, `scripts/install-hooks.sh`, `scripts/codemap*` (testy: `test_githooks.py`, `test_codemap.py`) | – | ✓ | – |
 | `*.test.ts(x)`, `__tests__/`, `vitest*.ts` | ✓ | – | – |

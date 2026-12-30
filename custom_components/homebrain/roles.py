@@ -58,6 +58,7 @@ MODULE_VISIBILITY: Final[dict[str, frozenset[str]]] = {
             "wine",
             "coffee",
             "family",
+            "shopping",
             "kitchen",
             "robots",
             "recipes",
@@ -82,6 +83,7 @@ MODULE_VISIBILITY: Final[dict[str, frozenset[str]]] = {
             "wine",
             "coffee",
             "family",
+            "shopping",
             "kitchen",
             "recipes",
             "network",
@@ -90,6 +92,7 @@ MODULE_VISIBILITY: Final[dict[str, frozenset[str]]] = {
             "about",
         }
     ),
+    # Nákupy (#291) is adults only: child, kiosk and guest see no change.
     "child": frozenset({"today", "weather", "waste", "family", "recipes"}),
     # Kiosk: energy as a summary only, family without details, never health/wine/settings.
     "kiosk": frozenset({"today", "weather", "energy", "waste", "family", "recipes", "kitchen"}),
@@ -249,6 +252,10 @@ _TABLE: Final[dict[str, tuple[str, str, frozenset[str]]]] = {
     **_rows("family", "read", _A, "shopping/", "overview", "history", "product", "recipe"),
     **_rows("family", "write", _A, "shopping/", "match"),
     **_rows("family", "admin", _NOBODY, "shopping/", "import", "receipt/delete"),
+    # Nákupy page (#291): adults only, like the purchase reads. Child and kiosk keep only
+    # ``family/shopping/add`` in Rodina; overrides cannot open these to them (role-bound).
+    **_rows("shopping", "read", _A, "shopping/", "offers"),
+    **_rows("shopping", "write", _A, "shopping/", "list/add", "list/undo"),
     # Recepty: read + cook; recipe edits, URL import and settings stay admin-only.
     **_rows(
         "recipes", "read", _MAPPED, "recipes/", "list", "get", "tags", "config", "timers/subscribe"
@@ -395,7 +402,7 @@ SIGNED_IN_WS_COMMANDS: Final = frozenset(
 ROLE_BOUND_COMMANDS: Final = frozenset(
     command
     for command, (module, _level, roles) in _TABLE.items()
-    if module == "coffee" or (module == "family" and roles not in (_MAPPED, _NOBODY))
+    if module == "coffee" or (module in ("family", "shopping") and roles not in (_MAPPED, _NOBODY))
 )
 
 
