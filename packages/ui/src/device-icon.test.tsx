@@ -384,6 +384,93 @@ describe('DeviceIcon — appliance kinds', () => {
     }
   });
 
+  it.each([24, 28, 40, 96])(
+    'laundry running fills the existing screen glass and door highlight at %i px',
+    (size) => {
+      for (const kind of ['washer', 'dryer'] as const) {
+        const idle = render(<DeviceIcon kind={kind} size={size} state="idle" />).container;
+        const idleDisplay = idle.querySelector('[data-display]')!;
+        expect(idleDisplay.getAttribute('fill')).toContain('--hb-dev-dark-port');
+        expect(idle.querySelector('[data-display-lit]')).toBeNull();
+        expect(idle.querySelector('[data-glass-run]')).toBeNull();
+        const idleBox = {
+          x: idleDisplay.getAttribute('x'),
+          y: idleDisplay.getAttribute('y'),
+          w: idleDisplay.getAttribute('width'),
+          h: idleDisplay.getAttribute('height'),
+        };
+        cleanup();
+
+        const running = render(<DeviceIcon kind={kind} size={size} state="running" />).container;
+        const display = running.querySelector('[data-display]')!;
+        const lit = running.querySelector('[data-display-lit]')!;
+        const glassRun = running.querySelector('[data-glass-run]')!;
+        expect(display.getAttribute('fill')).toContain('--hb-dev-dark-port');
+        expect(display.getAttribute('x')).toBe(idleBox.x);
+        expect(display.getAttribute('y')).toBe(idleBox.y);
+        expect(display.getAttribute('width')).toBe(idleBox.w);
+        expect(display.getAttribute('height')).toBe(idleBox.h);
+        expect(lit).toBeTruthy();
+        // Lit glass stays inside the dark bezel and is at least ~1 CSS px tall at 24/28.
+        expect(Number(lit.getAttribute('x'))).toBeGreaterThan(Number(display.getAttribute('x')));
+        expect(Number(lit.getAttribute('y'))).toBeGreaterThan(Number(display.getAttribute('y')));
+        expect(Number(lit.getAttribute('x')) + Number(lit.getAttribute('width'))).toBeLessThan(
+          Number(display.getAttribute('x')) + Number(display.getAttribute('width')),
+        );
+        expect(Number(lit.getAttribute('y')) + Number(lit.getAttribute('height'))).toBeLessThan(
+          Number(display.getAttribute('y')) + Number(display.getAttribute('height')),
+        );
+        const litCssPx = (Number(lit.getAttribute('height')) * size) / 64;
+        if (size <= 28) expect(litCssPx).toBeGreaterThanOrEqual(1);
+        else expect(litCssPx).toBeGreaterThan(1);
+        const litFill = lit.getAttribute('fill') ?? '';
+        if (kind === 'washer') {
+          expect(litFill).toContain('--hb-dev-accent');
+          expect(litFill).toContain('--hb-dev-led');
+        } else {
+          expect(litFill).toContain('--hb-dev-led');
+          expect(litFill).toContain('--hb-dev-face');
+          expect(litFill).not.toContain('--hb-dev-accent');
+        }
+        expect(glassRun).toBeTruthy();
+        const wash = glassRun.querySelector('circle')!;
+        const sheen = glassRun.querySelector('ellipse')!;
+        expect(Number(wash.getAttribute('fill-opacity'))).toBeLessThanOrEqual(0.24);
+        expect(Number(wash.getAttribute('r'))).toBeLessThan(
+          Number(running.querySelector('[data-door]')!.getAttribute('r')),
+        );
+        expect(wash.getAttribute('fill')).toContain(
+          kind === 'washer' ? '--hb-dev-accent' : '--hb-dev-led',
+        );
+        expect(Number(sheen.getAttribute('fill-opacity'))).toBeLessThanOrEqual(0.22);
+        expect(glassRun.querySelector('path')).toBeTruthy();
+        const clipId = running.querySelector('clipPath')!.id;
+        expect(
+          running.querySelector(`g[clip-path="url(#${clipId})"] [data-glass-run]`),
+        ).toBeTruthy();
+        expect(running.querySelector('[data-anim="spin"]')).toBeTruthy();
+        expect(running.innerHTML).not.toContain('--hb-dev-heat');
+        expect(running.innerHTML).not.toContain('--hb-ok');
+        expect(running.innerHTML).not.toContain('--hb-dev-err');
+        cleanup();
+      }
+    },
+  );
+
+  it('full washer glass glare stays a short specular, not a hub-length arc', () => {
+    const { container } = render(<DeviceIcon kind="washer" size={96} state="idle" />);
+    const clipId = container.querySelector('clipPath')!.id;
+    const glare = [...container.querySelectorAll(`g[clip-path="url(#${clipId})"] > path`)].find(
+      (path) => path.getAttribute('stroke')?.includes('--hb-dev-face'),
+    );
+    expect(glare).toBeTruthy();
+    expect(Number(glare!.getAttribute('stroke-width'))).toBeLessThanOrEqual(0.9);
+    expect(Number(glare!.getAttribute('stroke-opacity'))).toBeLessThanOrEqual(0.32);
+    const d = glare!.getAttribute('d') ?? '';
+    const startX = Number(d.slice(1).split(' ')[0]);
+    expect(startX).toBeGreaterThan(32 - 8.4 * 0.5);
+  });
+
   it('dishwasher has no round door (no circle larger than a knob)', () => {
     const { container } = render(<DeviceIcon kind="dishwasher" size={24} />);
     const big = Array.from(container.querySelectorAll('circle')).filter(
@@ -462,6 +549,8 @@ describe('DeviceIcon — state prop', () => {
     rerender(<DeviceIcon kind="washer" size={size} state="running" />);
     expect(container.querySelector('[data-anim="spin"]')).toBeTruthy();
     expect(container.querySelector('[data-panel="lit"]')).toBeTruthy();
+    expect(container.querySelector('[data-display-lit]')).toBeTruthy();
+    expect(container.querySelector('[data-glass-run]')).toBeTruthy();
     if (size <= 32) {
       expect(container.querySelector('svg')?.dataset.detail).toBe('simple');
     }

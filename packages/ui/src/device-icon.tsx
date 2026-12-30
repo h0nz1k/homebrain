@@ -51,6 +51,10 @@ const C = {
   wood: 'var(--hb-dev-wood)',
   wineRed: 'var(--hb-dev-wine-red)',
   wineWhite: 'var(--hb-dev-wine-white)',
+  /** Washer running display: muted cool-blue fill of the existing screen glass. */
+  washerDisplay: 'color-mix(in srgb, var(--hb-dev-accent) 58%, var(--hb-dev-led))',
+  /** Dryer running display: muted white/cool fill inside the glossy black bezel. */
+  dryerDisplay: 'color-mix(in srgb, var(--hb-dev-led) 38%, var(--hb-dev-face))',
 };
 
 // ─── shared props for each device renderer ───────────────────────────────────
@@ -1035,6 +1039,12 @@ function LaundryPorthole({
   const glass = `${gradId}-glass`;
   const hubR = simple ? glassR * 0.3 : glassR * 0.24;
   const lifter = glassR * (simple ? 0.42 : 0.48);
+  // Full washer glass: a short upper-left specular. The longer idle arc plus the drum
+  // hub reads as a mechanical centre at 96 px.
+  const washerFull = !simple && !metallicDrum;
+  const glare = washerFull
+    ? `M${cx - glassR * 0.38} ${cy - glassR * 0.34}q${glassR * 0.14} ${-glassR * 0.2} ${glassR * 0.34} ${-glassR * 0.16}`
+    : `M${cx - glassR * 0.55} ${cy - glassR * 0.12}q${glassR * 0.18} ${-glassR * 0.42} ${glassR * 0.62} ${-glassR * 0.38}`;
   return (
     <>
       <defs>
@@ -1106,23 +1116,58 @@ function LaundryPorthole({
           <circle cx={cx} cy={cy} r={hubR * 0.38} fill={C.darkPort} />
         </g>
         <path
-          d={`M${cx - glassR * 0.55} ${cy - glassR * 0.12}q${glassR * 0.18} ${-glassR * 0.42} ${glassR * 0.62} ${-glassR * 0.38}`}
+          d={glare}
           fill="none"
           stroke={C.face}
-          strokeOpacity="0.45"
-          strokeWidth={simple ? 1.4 : 1.1}
+          strokeOpacity={washerFull ? 0.32 : 0.45}
+          strokeWidth={simple ? 1.4 : washerFull ? 0.9 : 1.1}
           strokeLinecap="round"
         />
+        {active && (
+          /* Static running cue inside the existing glass: a muted wash plus a lower
+             specular. Complements drum motion and stays visible at 24 px when
+             prefers-reduced-motion is set. Not a lamp, water, fabric or outer glow. */
+          <g data-glass-run>
+            <circle
+              cx={cx}
+              cy={cy}
+              r={glassR - (simple ? 0.3 : 0.2)}
+              fill={metallicDrum ? C.led : C.accent}
+              fillOpacity={simple ? 0.22 : 0.13}
+            />
+            <ellipse
+              cx={cx + glassR * 0.1}
+              cy={cy + glassR * 0.16}
+              rx={glassR * (simple ? 0.5 : 0.42)}
+              ry={glassR * (simple ? 0.32 : 0.26)}
+              fill={metallicDrum ? C.face : C.led}
+              fillOpacity={simple ? 0.2 : 0.14}
+            />
+            <path
+              d={`M${cx - glassR * 0.08} ${cy + glassR * 0.38}q${glassR * 0.28} ${glassR * 0.12} ${glassR * 0.52} ${-glassR * 0.08}`}
+              fill="none"
+              stroke={C.face}
+              strokeOpacity={simple ? 0.62 : 0.42}
+              strokeWidth={simple ? 1.55 : 1.15}
+              strokeLinecap="round"
+            />
+          </g>
+        )}
       </g>
     </>
   );
 }
 
-/** Left detergent drawer, round knob and right-hand display. Running lights the panel. */
+/**
+ * Left detergent drawer, round knob and right-hand display. Idle keeps a dark glass
+ * bezel; running fills the inner screen so the lit area stays about one CSS pixel tall
+ * at 24 px. Does not change panel location or size.
+ */
 function LaundryControls({
   simple,
   active,
   paleKnob,
+  coolBlueDisplay,
   drawer,
   knob,
   display,
@@ -1130,11 +1175,15 @@ function LaundryControls({
   simple: boolean;
   active: boolean;
   paleKnob: boolean;
+  coolBlueDisplay: boolean;
   drawer: { x: number; y: number; w: number; h: number };
   knob: { cx: number; cy: number; r: number };
   display: { x: number; y: number; w: number; h: number };
 }): ReactElement {
   const sw = simple ? 1.6 : 1;
+  // Inset leaves a dark bezel; remaining glass height is ≥ 1 CSS px at 24 px (viewBox 64).
+  const insetX = simple ? 0.65 : 0.8;
+  const insetY = simple ? 0.48 : 0.52;
   return (
     <>
       <rect
@@ -1183,12 +1232,13 @@ function LaundryControls({
       />
       {active && (
         <rect
-          x={display.x + 1.1}
-          y={display.y + display.h * 0.32}
-          width={display.w - 2.2}
-          height={Math.max(1.2, display.h * 0.28)}
-          rx="0.5"
-          fill={C.led}
+          data-display-lit
+          x={display.x + insetX}
+          y={display.y + insetY}
+          width={display.w - insetX * 2}
+          height={display.h - insetY * 2}
+          rx="0.55"
+          fill={coolBlueDisplay ? C.washerDisplay : C.dryerDisplay}
         />
       )}
     </>
@@ -1234,7 +1284,8 @@ function DryerIntake({ simple }: { simple: boolean }): ReactElement {
 
 /**
  * Front-loading washer: modest silver porthole, pale centre knob, left drawer, short
- * right display and a restrained plinth. Running lights the display and turns the drum.
+ * right display and a restrained plinth. Running fills the display cool-blue, adds a
+ * subdued glass highlight and turns the drum.
  */
 function Washer({ simple, gradId, active = false }: DeviceProps): ReactElement {
   return (
@@ -1250,6 +1301,7 @@ function Washer({ simple, gradId, active = false }: DeviceProps): ReactElement {
         simple={simple}
         active={active}
         paleKnob
+        coolBlueDisplay
         drawer={{ x: 12.4, y: 6.4, w: 12.6, h: simple ? 7.2 : 6.9 }}
         knob={{ cx: 32, cy: 10, r: simple ? 3.5 : 3.25 }}
         display={{ x: 40.6, y: 8.1, w: 10.2, h: simple ? 4.2 : 3.8 }}
@@ -1293,7 +1345,8 @@ function Washer({ simple, gradId, active = false }: DeviceProps): ReactElement {
 
 /**
  * Heat-pump dryer: larger black-rim door, black knob, long glossy display, left drawer
- * and a round louvered intake at the lower right. Running lights the display and drum.
+ * and a round louvered intake at the lower right. Running fills the display cool-white
+ * inside the black bezel, adds a subdued glass highlight and turns the drum.
  */
 function Dryer({ simple, gradId, active = false }: DeviceProps): ReactElement {
   return (
@@ -1309,6 +1362,7 @@ function Dryer({ simple, gradId, active = false }: DeviceProps): ReactElement {
         simple={simple}
         active={active}
         paleKnob={false}
+        coolBlueDisplay={false}
         drawer={{ x: 12.3, y: 6.2, w: 11.1, h: simple ? 6.8 : 6.5 }}
         knob={{ cx: 27.7, cy: 9.9, r: simple ? 3.55 : 3.3 }}
         display={{ x: 34.5, y: 7.0, w: 16.6, h: simple ? 5.6 : 5.3 }}
