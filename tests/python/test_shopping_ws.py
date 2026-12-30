@@ -14,6 +14,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import MockConfigEntry
+from test_kiosk_panel import RECEIPT_PAYLOADS
 
 import custom_components.homebrain.recipes.websocket as rws
 import custom_components.homebrain.shopping.ws as sws
@@ -30,18 +31,6 @@ PAYLOADS = {
     "homebrain/shopping/recipe": {"recipe_id": "0" * 32, "servings": 2},
     "homebrain/shopping/match": {"action": "rename", "product_id": 1, "name": "Test"},
     "homebrain/shopping/receipt/delete": {"receipt_id": "lidl:0"},
-}
-RECEIPT_PAYLOADS = {
-    "receipts": {},
-    "receipt/get": {"receipt_id": "test:missing"},
-    "receipt/read": {"photo_ids": ["0" * 32]},
-    "receipt/save": {"at": "2026-01-02", "total_h": 1200, "client_request_id": "demo"},
-    "receipt/remove": {"receipt_id": "test:missing"},
-    "warranties": {},
-    "warranty/read": {"photo_ids": ["0" * 32]},
-    "warranty/save": {"name": "Zkouška", "until": "2026-12-29"},
-    "warranty/delete": {"warranty_id": "test:missing"},
-    "photo/capability": {},
 }
 PAYLOADS.update(
     {f"homebrain/shopping/{name}": payload for name, payload in RECEIPT_PAYLOADS.items()}

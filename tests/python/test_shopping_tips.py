@@ -512,7 +512,7 @@ def test_migration_v2_backfills_and_downgrades(tmp_path):
     conn.execute(insert, ("Mléko se sníženým obsahem laktózy", "mleko", None))
     assert "diet" not in _columns(conn)
 
-    assert store_mod.migrate(conn) == 2
+    assert store_mod.migrate(conn, 2) == 2
     assert {"diet", "price_without_card_h"} <= _columns(conn)
     rows = conn.execute("SELECT name, diet, price_without_card_h FROM offers ORDER BY id")
     assert list(rows) == [
@@ -525,7 +525,7 @@ def test_migration_v2_backfills_and_downgrades(tmp_path):
     assert "diet" not in _columns(conn) and "price_without_card_h" not in _columns(conn)
     assert conn.execute("SELECT COUNT(*) FROM offers").fetchone()[0] == 3  # rows survive
     assert store_mod.schema_version(conn) == 1
-    assert store_mod.migrate(conn) == 2  # and up again, backfilled again
+    assert store_mod.migrate(conn, 2) == 2  # and up again, backfilled again
     assert conn.execute("SELECT diet FROM offers WHERE id = 1").fetchone()[0] == "gluten_free"
     conn.close()
 
