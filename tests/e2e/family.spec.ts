@@ -222,6 +222,46 @@ test.describe('Rodina', () => {
     await noSidewaysScroll(page);
   });
 
+  test('mobil: název obchodu u akce je vždy čitelný celý', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 800 });
+    await open(page);
+    const row = page.getByTestId('family-shop-offer').filter({ has: page.locator('.fam-sp-tail') });
+    await expect(row.first()).toBeVisible();
+    // The layout has to hold for the longest texts, whatever the mock offers today.
+    for (const [lead, price, tail] of [
+      ['Akce', '24,90', 'Kaufland'],
+      ['Možná akce', '24,90', 'Kaufland'],
+      ['Možná od 29. 12.', '24,90', 'Kaufland'],
+      ['Možná od 29. 12.', '149,90', 'Kaufland s kartou'],
+    ]) {
+      const r = await row.first().evaluate(
+        (el, [lead, price, tail]) => {
+          el.querySelector('.fam-sp-lead')!.firstChild!.textContent = lead!;
+          el.querySelector('.fam-sp-lead b')!.textContent = `${price}\u00a0Kč`;
+          const shop = el.querySelector<HTMLElement>('.fam-sp-tail')!;
+          shop.lastChild!.textContent = shop.childNodes.length > 1 ? tail! : ` · ${tail}`;
+          const button = el.closest('button')!;
+          const box = shop.getBoundingClientRect();
+          const outer = button.getBoundingClientRect();
+          return {
+            cut: shop.scrollWidth - shop.clientWidth,
+            right: box.right - outer.right,
+            bottom: box.bottom - outer.bottom,
+            line: el.clientWidth,
+            height: outer.height,
+          };
+        },
+        [lead, price, tail],
+      );
+      const what = `${lead} ${price} · ${tail} ${JSON.stringify(r)}`;
+      console.log(what);
+      expect.soft(r.cut, what).toBeLessThanOrEqual(0);
+      expect.soft(r.right, what).toBeLessThanOrEqual(0);
+      expect.soft(r.bottom, what).toBeLessThanOrEqual(0);
+    }
+    await noSidewaysScroll(page);
+  });
+
   test('mobil: nákup hned pod dneškem, před povinnostmi', async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 800 });
     await open(page);
