@@ -328,19 +328,59 @@ describe('DeviceIcon — appliance kinds', () => {
     }
   });
 
-  it('washer shows water (accent) in the door, dryer does not', () => {
-    for (const size of [24, 64]) {
-      const washer = render(<DeviceIcon kind="washer" size={size} state="running" />).container
-        .innerHTML;
+  it('washer and dryer keep round doors and reference hardware at every size', () => {
+    for (const size of [24, 28, 40, 96]) {
+      const washer = render(<DeviceIcon kind="washer" size={size} />).container;
+      const washerDoor = washer.querySelector('[data-door]')!;
+      const washerKnob = washer.querySelector('[data-knob]')!;
+      expect(washerDoor.tagName.toLowerCase()).toBe('circle');
+      expect(washer.querySelector('[data-drawer]')).toBeTruthy();
+      expect(washer.querySelector('[data-display]')).toBeTruthy();
+      expect(washer.querySelector('[data-intake]')).toBeNull();
+      expect(washer.querySelector('rect[data-door]')).toBeNull();
+      const washerDoorR = Number(washerDoor.getAttribute('r'));
+      expect(washerDoorR).toBeGreaterThan(11);
+      expect(washerDoorR).toBeLessThan(14);
+      expect(washerDoor.getAttribute('fill')).toContain('--hb-dev-face');
+      expect(washerKnob.getAttribute('fill')).toContain('--hb-dev-face');
       cleanup();
-      const dryer = render(<DeviceIcon kind="dryer" size={size} state="running" />).container
-        .innerHTML;
+
+      const dryer = render(<DeviceIcon kind="dryer" size={size} />).container;
+      const dryerDoor = dryer.querySelector('[data-door]')!;
+      const dryerKnob = dryer.querySelector('[data-knob]')!;
+      const intake = dryer.querySelector('[data-intake] circle')!;
+      expect(dryerDoor.tagName.toLowerCase()).toBe('circle');
+      expect(dryer.querySelector('[data-drawer]')).toBeTruthy();
+      expect(dryer.querySelector('[data-display]')).toBeTruthy();
+      expect(dryer.querySelector('[data-plinth]')).toBeTruthy();
+      expect(intake).toBeTruthy();
+      expect(Number(intake.getAttribute('cx'))).toBeGreaterThan(40);
+      expect(Number(intake.getAttribute('cy'))).toBeGreaterThan(50);
+      const dryerDoorR = Number(dryerDoor.getAttribute('r'));
+      expect(dryerDoorR).toBeGreaterThan(washerDoorR + 3);
+      expect(dryerKnob.getAttribute('fill')).toContain('--hb-dev-dark-port');
+      expect(dryerDoor.getAttribute('fill')).toContain('--hb-dev-dark-port');
       cleanup();
-      expect(washer).toContain('--hb-dev-accent');
-      expect(washer).toContain('data-anim="water"');
-      expect(dryer).not.toContain('--hb-dev-accent');
-      expect(dryer).not.toContain('data-anim="water"');
-      expect(dryer).toContain('data-anim="air"');
+    }
+  });
+
+  it('laundry running lights the panel and turns the drum, without water or clothing', () => {
+    for (const kind of ['washer', 'dryer'] as const) {
+      for (const size of [24, 64]) {
+        const idle = render(<DeviceIcon kind={kind} size={size} state="idle" />).container;
+        expect(idle.querySelector('[data-panel="dark"]')).toBeTruthy();
+        expect(idle.querySelector('[data-anim]')).toBeNull();
+        cleanup();
+        const running = render(<DeviceIcon kind={kind} size={size} state="running" />).container;
+        const html = running.innerHTML;
+        expect(running.querySelector('[data-panel="lit"]')).toBeTruthy();
+        expect(running.querySelector('[data-anim="spin"]')).toBeTruthy();
+        expect(html).not.toContain('data-anim="water"');
+        expect(html).not.toContain('data-anim="air"');
+        expect(html).not.toContain('#d987a1');
+        expect(html).not.toContain('#a69bdd');
+        cleanup();
+      }
     }
   });
 
@@ -377,12 +417,7 @@ describe('DeviceIcon — state prop', () => {
           const svg = container.querySelector('svg')!;
           expect(svg.getAttribute('data-state')).toBe(state);
           expect(svg.getAttribute('data-animated')).toBe('true');
-          const animation =
-            size === 24 && kind === 'washer'
-              ? 'water'
-              : size === 24 && kind === 'dryer'
-                ? 'air'
-                : anim;
+          const animation = anim;
           const marked = svg.querySelectorAll(`[data-anim="${animation}"]`);
           expect(marked.length).toBeGreaterThan(0);
           for (const el of marked) expect(el.getAttribute('class')).toBe(`hb-dev-${animation}`);
@@ -410,7 +445,7 @@ describe('DeviceIcon — state prop', () => {
       </>,
     );
     const defs = Array.from(container.querySelectorAll('defs [id]'));
-    expect(defs).toHaveLength(10);
+    expect(defs).toHaveLength(12);
     expect(new Set(defs.map((el) => el.id)).size).toBe(defs.length);
     for (const icon of container.querySelectorAll('svg')) {
       const clipId = icon.querySelector('clipPath')!.id;
@@ -419,15 +454,16 @@ describe('DeviceIcon — state prop', () => {
     }
   });
 
-  it.each([24, 28, 40, 96])('only shows water in an active washer at %i px', (size) => {
+  it.each([24, 28, 40, 96])('washer drum turns only while running at %i px', (size) => {
     const { container, rerender } = render(<DeviceIcon kind="washer" size={size} state="idle" />);
-    expect(container.innerHTML).toContain('--hb-dev-dark-port');
-    expect(container.innerHTML).not.toContain('--hb-dev-accent');
+    expect(container.querySelector('[data-drum]')).toBeTruthy();
+    expect(container.querySelector('[data-anim="spin"]')).toBeNull();
+    expect(container.querySelector('[data-anim="water"]')).toBeNull();
     rerender(<DeviceIcon kind="washer" size={size} state="running" />);
-    expect(container.querySelector('[data-anim="water"]')).toBeTruthy();
+    expect(container.querySelector('[data-anim="spin"]')).toBeTruthy();
+    expect(container.querySelector('[data-panel="lit"]')).toBeTruthy();
     if (size <= 32) {
       expect(container.querySelector('svg')?.dataset.detail).toBe('simple');
-      expect(container.querySelectorAll('rect')).toHaveLength(1);
     }
   });
 
