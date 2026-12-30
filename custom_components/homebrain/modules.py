@@ -43,6 +43,7 @@ MODULES: Final = (
     "access",
     "network",
     "family",
+    "shopping",
     "kitchen",
     "server",
     "heating",

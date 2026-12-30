@@ -218,6 +218,32 @@ const PATHS = {
       <path d="M12 3.5l7.5 4.2v8.6L12 20.5l-7.5-4.2V7.7zM4.5 7.7 12 12l7.5-4.3M12 12v8.5" />
     </>
   ),
+  // Nákupy (#291): own drawings, not the registered Crossed Grain certification mark (no ring).
+  basket: (
+    <>
+      <path d="M3.5 9.5h17l-1.7 9.3a2 2 0 0 1-2 1.7H7.2a2 2 0 0 1-2-1.7zM8 9.5l3-5.5M16 9.5l-3-5.5M9.5 13v4M14.5 13v4" />
+    </>
+  ),
+  search: (
+    <>
+      <circle cx="10.5" cy="10.5" r="6" />
+      <path d="m15 15 5 5" />
+    </>
+  ),
+  // Ear of grain (stem + three pairs of kernels) crossed by one diagonal: „bez lepku“.
+  glutenFree: (
+    <>
+      <path d="M12 21V7.5M12 7.5c-1.3-1-1.3-3.2 0-4.5 1.3 1.3 1.3 3.5 0 4.5zM12 11c-2.4-.1-3.8-1.4-4-3.4 2.4.1 3.8 1.4 4 3.4zm0 0c2.4-.1 3.8-1.4 4-3.4-2.4.1-3.8 1.4-4 3.4zM12 15c-2.4-.1-3.8-1.4-4-3.4 2.4.1 3.8 1.4 4 3.4zm0 0c2.4-.1 3.8-1.4 4-3.4-2.4.1-3.8 1.4-4 3.4z" />
+      <path d="M4 4l16 16" />
+    </>
+  ),
+  // Milk bottle (cap, shoulders, label band) crossed by the same diagonal: „bez laktózy“.
+  lactoseFree: (
+    <>
+      <path d="M9.5 3h5M10 3v2.8L8 8.6c-.3.5-.5 1-.5 1.6V19a2 2 0 0 0 2 2h5a2 2 0 0 0 2-2v-8.8c0-.6-.2-1.1-.5-1.6L14 5.8V3M7.5 13h9" />
+      <path d="M4 4l16 16" />
+    </>
+  ),
 } satisfies Record<string, ReactElement>;
 
 export type IconName = keyof typeof PATHS;

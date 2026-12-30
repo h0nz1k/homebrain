@@ -62,3 +62,10 @@ def test_coffee_backend_runs_python_and_coffee_browser_specs() -> None:
     assert result["js"] == "false"
     assert result["e2e"] == "true"
     assert "tests/e2e/coffee.spec.ts" in result["e2e_specs"].split()
+
+
+def test_family_change_also_runs_the_shopping_page_spec() -> None:
+    result = jobs("modules/family/src/shopping.ts")
+    specs = result["e2e_specs"].split()
+    assert "tests/e2e/family.spec.ts" in specs
+    assert "tests/e2e/shopping.spec.ts" in specs

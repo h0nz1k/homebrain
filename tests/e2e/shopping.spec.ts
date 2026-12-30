@@ -1,0 +1,270 @@
+import { expect, test, type Page } from '@playwright/test';
+
+/**
+ * Nákupy page (#291) against the synthetic API (`?shopping=`): views, add + undo, the list
+ * bar never covering the last row, no horizontal overflow, 44 px targets; screenshots of the
+ * start and full state at 390 and 1280 px in both themes (desktop project only).
+ */
+
+async function noOverflow(page: Page) {
+  const width = await page.evaluate(() => ({
+    total: document.documentElement.scrollWidth,
+    visible: document.documentElement.clientWidth,
+  }));
+  expect(width.total).toBeLessThanOrEqual(width.visible + 1);
+}
+
+test('hledá, filtruje, přidá na seznam a vrátí', async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.goto('/homebrain-nakupy?shopping=full');
+  const rows = page.getByTestId('sp-row');
+  await expect(page.getByRole('heading', { name: 'Co kupujete' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Bez lepku nebo bez laktózy' })).toBeVisible();
+  await noOverflow(page);
+
+  // Touch targets are at least 44 px high. The add button is drawn lower, so tap its edges:
+  // 21 px above and below its middle must still hit it.
+  const chip = page.getByRole('group', { name: 'Výběr' }).getByRole('button').first();
+  expect((await chip.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  const hits = await page.getByRole('button', { name: 'Na seznam: Vejce M' }).evaluate((el) => {
+    el.scrollIntoView({ block: 'center' });
+    const box = el.getBoundingClientRect();
+    const root = el.getRootNode() as Document | ShadowRoot;
+    return [-21, 0, 21].map((dy) => {
+      const hit = root.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2 + dy);
+      return hit !== null && el.contains(hit);
+    });
+  });
+  expect(hits).toEqual([true, true, true]);
+
+  const dessert = rows.filter({ hasText: 'Čokoládový dezert bez laktózy a lepku' });
+  await expect(dessert.getByRole('img', { name: 'bez lepku' })).toBeVisible();
+  await expect(dessert.getByRole('img', { name: 'bez laktózy' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Na seznam: Vejce M' }).click();
+  const toast = page.getByTestId('hb-toast').filter({ hasText: 'Přidáno na seznam: Vejce M' });
+  await expect(toast).toBeVisible();
+  await expect(rows.filter({ hasText: 'Vejce M' })).toContainText('už na seznamu');
+  await toast.getByRole('button', { name: 'Vrátit' }).click();
+  await expect(page.getByRole('button', { name: 'Na seznam: Vejce M' })).toBeVisible();
+
+  await page.getByRole('searchbox', { name: 'Hledat v akcích' }).fill('maslo');
+  await page.getByRole('group', { name: 'Výběr' }).getByRole('button', { name: /^Vše/ }).click();
+  await expect(rows.filter({ hasText: 'Máslo' })).toHaveCount(1);
+
+  // The last row stays above the bottom bar (phone / tablet) once scrolled to the end.
+  await page.getByRole('searchbox', { name: 'Hledat v akcích' }).fill('');
+  await expect(page.getByTestId('sp-row')).toHaveCount(20);
+  // The shell scrolls an inner container: scroll every scrollable box to its end.
+  await page.evaluate(() => {
+    for (const el of [document.scrollingElement, ...Array.from(document.querySelectorAll('*'))]) {
+      if (el && el.scrollHeight > el.clientHeight + 1) el.scrollTop = el.scrollHeight;
+    }
+  });
+  const bar = page.getByTestId('sp-bar');
+  const more = page.getByRole('button', { name: /^Načíst/ });
+  await expect(more).toBeVisible();
+  if (await bar.isVisible()) {
+    const barBox = (await bar.boundingBox())!;
+    const moreBox = (await more.boundingBox())!;
+    expect(moreBox.y + moreBox.height).toBeLessThanOrEqual(barBox.y);
+    await bar.click();
+    await expect(page.getByRole('dialog', { name: 'Nákupní seznam' })).toBeVisible();
+  } else {
+    await expect(page.getByTestId('sp-panel')).toBeInViewport();
+  }
+});
+
+test('stavy: bez účtenek, bez seznamu, chyba', async ({ page }) => {
+  await page.goto('/homebrain-nakupy?shopping=start');
+  await page
+    .getByRole('group', { name: 'Výběr' })
+    .getByRole('button', { name: /^Co kupujete/ })
+    .click();
+  await expect(page.getByText(/Naplní se po importu účtenek/)).toBeVisible();
+  await page.goto('/homebrain-nakupy?shopping=nolist');
+  await expect(page.getByTestId('sp-row').first()).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Na seznam:/ })).toHaveCount(0);
+  await page.goto('/homebrain-nakupy?shopping=error');
+  await page.getByRole('button', { name: 'Zkusit znovu' }).click();
+  await expect(page.getByTestId('sp-row').first()).toBeVisible();
+  await noOverflow(page);
+});
+
+// Screenshots go outside the repo when HB_SHOTS is set (Playwright wipes test-results).
+const SHOTS = process.env.HB_SHOTS ?? 'test-results/shopping';
+
+test('řádky: symboly jako štítky, tlačítko u ceny, bez prázdného sloupce', async ({ page }) => {
+  await page.goto('/homebrain-nakupy?shopping=full');
+  const rows = page.getByTestId('sp-row');
+  const milk = rows.filter({ hasText: /^Mléko bez\slaktózy/ }).first();
+  const pill = milk.getByRole('img', { name: 'bez laktózy' });
+  await expect(pill).toBeVisible();
+  await expect(pill).toContainText('bez laktózy');
+  const icon = (await pill.locator('svg').boundingBox())!;
+  expect(icon.width).toBeGreaterThanOrEqual(20);
+  // The name starts at the row's left edge (no reserved symbol column) and the pill sits
+  // under the product info.
+  const rowBox = (await milk.boundingBox())!;
+  const name = (await milk.locator('.sp-row-name').boundingBox())!;
+  const detail = (await milk.locator('.sp-row-detail').boundingBox())!;
+  expect(name.x - rowBox.x).toBeLessThanOrEqual(1);
+  expect((await pill.boundingBox())!.y).toBeGreaterThan(detail.y);
+  // 6 px between the info above and the pill line (the row's 3 px gap + the tags' margin).
+  const tagsGap = await milk.locator('.sp-row-tags').evaluate((el) => {
+    const above = el.previousElementSibling!.getBoundingClientRect().bottom;
+    return el.getBoundingClientRect().top - above;
+  });
+  expect(Math.abs(tagsGap - 6)).toBeLessThanOrEqual(0.5);
+  // The button is right of the product, under the price; rows from 700 px have it beside the
+  // price. Its drawn part is lower than the 44 px it takes to touch it.
+  const wide = rowBox.width >= 700;
+  for (const name of [
+    'Vejce M',
+    'Toustový chléb celozrnný',
+    'Čokoládový dezert bez laktózy a lepku',
+  ]) {
+    const offer = rows.filter({ hasText: name }).first();
+    const row = (await offer.boundingBox())!;
+    const price = (await offer.locator('.sp-row-price strong').boundingBox())!;
+    const facts = (await offer.locator('.sp-row-facts').boundingBox())!;
+    const add = offer.getByRole('button', { name: `Na seznam: ${name}` });
+    const button = (await add.boundingBox())!;
+    expect(Math.abs(button.x + button.width - (row.x + row.width))).toBeLessThanOrEqual(1);
+    expect(button.x).toBeGreaterThanOrEqual(facts.x + facts.width - 1);
+    if (wide) {
+      expect(button.x).toBeGreaterThanOrEqual(price.x + price.width);
+      const middle = (box: { y: number; height: number }) => box.y + box.height / 2;
+      expect(Math.abs(middle(button) - middle(price))).toBeLessThanOrEqual(3);
+    } else {
+      expect(button.y).toBeGreaterThanOrEqual(price.y + price.height - 1);
+    }
+    const touch = await add.evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      const after = getComputedStyle(el, '::after');
+      return box.height - parseFloat(after.top) - parseFloat(after.bottom);
+    });
+    expect(touch).toBeGreaterThanOrEqual(44);
+  }
+  await expect(page.getByRole('searchbox', { name: 'Hledat v akcích' })).toHaveAttribute(
+    'placeholder',
+    /^Prohledat \d[\d\u00a0]*\s(akce|akcí|akci)$/,
+  );
+});
+
+for (const width of [360, 700, 768, 800, 1024, 1280]) {
+  test(`šířka ${width}: dlouhý název s poznámkou nezasahuje do obchodu`, async ({
+    page,
+  }, testInfo) => {
+    test.skip(testInfo.project.name !== 'desktop', 'fixed viewports');
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/homebrain-nakupy?shopping=full');
+    await page.getByRole('group', { name: 'Výběr' }).getByRole('button', { name: /^Vše/ }).click();
+    await page.getByRole('searchbox', { name: 'Hledat v akcích' }).fill('fusilli');
+    const row = page.getByTestId('sp-row').filter({ hasText: 'Těstoviny fusilli' });
+    await expect(row).toHaveCount(1);
+    const overlap = await row.evaluate((el) => {
+      el.querySelector('.sp-row-name')!.textContent = 'Kaše rýžová bez lepku Dr. Vzorek 50 g';
+      const facts = el.querySelector('.sp-row-facts')!.getBoundingClientRect();
+      return ['.sp-row-name', '.sp-row-tags', '.sp-tag'].filter((selector) => {
+        const range = document.createRange();
+        range.selectNodeContents(el.querySelector(selector)!);
+        return [
+          ...Array.from(range.getClientRects()),
+          el.querySelector(selector)!.getBoundingClientRect(),
+        ].some(
+          (box) =>
+            box.right > facts.left + 0.5 &&
+            box.left < facts.right - 0.5 &&
+            box.bottom > facts.top + 0.5 &&
+            box.top < facts.bottom - 0.5,
+        );
+      });
+    });
+    expect(overlap).toEqual([]);
+    await noOverflow(page);
+  });
+}
+
+test('počítač: nadpis seznamu zůstane po odrolování pod horní lištou', async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', 'fixed viewport');
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/homebrain-nakupy?shopping=full');
+  await expect(page.getByTestId('sp-row').first()).toBeVisible();
+  await page.evaluate(() => {
+    for (const el of [document.scrollingElement, ...Array.from(document.querySelectorAll('*'))]) {
+      if (el && el.scrollHeight > el.clientHeight + 1) el.scrollTop = el.scrollHeight;
+    }
+  });
+  const heading = page.getByTestId('sp-panel').getByRole('heading', { name: /Nákupní seznam/ });
+  await expect(heading).toBeInViewport({ ratio: 1 });
+  const visible = await heading.evaluate((el) => {
+    const box = el.getBoundingClientRect();
+    const root = el.getRootNode() as Document | ShadowRoot;
+    const hit = root.elementFromPoint(box.x + 8, box.y + 4);
+    return hit !== null && (el.contains(hit) || hit.contains(el));
+  });
+  expect(visible).toBe(true);
+});
+
+for (const width of [360, 390]) {
+  test(`telefon ${width}: čipy celé, první akce nad lištou`, async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'desktop', 'fixed phone viewports');
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 800 });
+    await page.goto('/homebrain-nakupy?shopping=full&theme=light');
+    const first = page.getByTestId('sp-row').first();
+    await expect(first).toBeVisible();
+    // Every view chip is whole: inside its group and the viewport, nothing to scroll.
+    const group = page.getByRole('group', { name: 'Výběr' });
+    const groupBox = (await group.boundingBox())!;
+    const chips = group.getByRole('button');
+    for (let i = 0; i < (await chips.count()); i++) {
+      const box = (await chips.nth(i).boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(groupBox.x - 0.5);
+      expect(box.x + box.width).toBeLessThanOrEqual(groupBox.x + groupBox.width + 0.5);
+      expect(box.x + box.width).toBeLessThanOrEqual(width);
+    }
+    expect(await group.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+    await expect(chips.filter({ hasText: 'Bez lepku' })).toBeInViewport({ ratio: 1 });
+    await expect(chips.filter({ hasText: 'Bez laktózy' })).toBeInViewport({ ratio: 1 });
+    // The leaflet warning is one line.
+    const summary = page.locator('.sp-leaflets summary > span');
+    const lines = await summary.evaluate(
+      (el) => el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight),
+    );
+    expect(lines).toBeLessThan(1.5);
+    await noOverflow(page);
+    if (width === 390) {
+      // The first offer is completely visible above the list bar.
+      const row = (await first.boundingBox())!;
+      const bar = (await page.getByTestId('sp-bar').boundingBox())!;
+      expect(row.y + row.height).toBeLessThanOrEqual(bar.y);
+    }
+    await page.screenshot({
+      path: `${SHOTS}/full-light-${width}-viewport.png`,
+      animations: 'disabled',
+    });
+  });
+}
+
+for (const theme of ['light', 'dark']) {
+  test(`snímky Nákupů – ${theme}`, async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'desktop', 'one set of screenshots is enough');
+    test.setTimeout(120_000);
+    for (const width of [390, 1280]) {
+      await page.setViewportSize({ width, height: width < 600 ? 844 : 900 });
+      for (const state of ['start', 'full']) {
+        await page.goto(`/homebrain-nakupy?shopping=${state}&theme=${theme}`);
+        await expect(page.getByTestId('sp-row').first()).toBeVisible();
+        await noOverflow(page);
+        await page.screenshot({
+          path: `${SHOTS}/${state}-${theme}-${width}.png`,
+          fullPage: true,
+          animations: 'disabled',
+        });
+      }
+    }
+  });
+}

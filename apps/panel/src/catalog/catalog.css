@@ -339,3 +339,22 @@ body {
     grid-template-rows: subgrid;
   }
 }
+/* DietSymbols demo (specs/diet.tsx): list rows with the symbol column before the name. */
+.cat-diet-host {
+  container: hb-diet-host / inline-size;
+  max-width: 100%;
+  overflow: hidden;
+}
+.cat-diet-list {
+  display: grid;
+  gap: 8px;
+  max-width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cat-diet-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}

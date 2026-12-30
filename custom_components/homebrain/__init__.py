@@ -187,6 +187,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
             "server": _commands(*server_ws.COMMANDS)(hass),
             "agents": _commands(*agents_ws.COMMANDS)(hass),
             "family": _commands(*family_ws.COMMANDS, *shopping_ws.COMMANDS)(hass),
+            "shopping": _commands(*shopping_ws.TIPS_COMMANDS)(hass),
             "kitchen": _commands(*kitchen_ws.COMMANDS)(hass),
             "heating": _commands(*heating_ws.COMMANDS)(hass),
             "communication": _commands(communication.websocket_recent)(hass),
@@ -462,6 +463,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             ("wine", _unload_wine),
             ("coffee", coffee_ws.async_close_store),
             ("recipes", recipes_ws.async_close_store),
+            # One DB for Rodina's purchases and the Nákupy page: closed if either was set up.
+            ("family", shopping_ws.async_close_store),
             ("shopping", shopping_ws.async_close_store),
             ("access", access_ws.async_stop),
             ("weather", _unload_weather),

@@ -252,6 +252,9 @@ PAYLOADS: dict[str, dict] = {
     "homebrain/shopping/match": {"action": "rename", "product_id": 1, "name": "Test"},
     "homebrain/shopping/receipt/delete": {"receipt_id": "lidl:0"},
     "homebrain/shopping/recipe": {"recipe_id": "0" * 32, "servings": 2},
+    "homebrain/shopping/offers": {},
+    "homebrain/shopping/list/add": {"summary": "Mléko"},
+    "homebrain/shopping/list/undo": {"uid": "u1"},
     "homebrain/family/swap/options": {"direction": "give"},
     "homebrain/family/swap/request": {
         "client_request_id": "testswap01",

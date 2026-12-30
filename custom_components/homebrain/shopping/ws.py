@@ -5,10 +5,18 @@
 * ``overview`` / ``history`` / ``product`` / ``recipe`` – owner + adult (read).
 * ``match`` – owner + adult: confirm / reject / reset / merge / rename / size.
 
+Nákupy page (#291, module ``shopping``, ``TIPS_COMMANDS``):
+
+* ``offers`` – owner + adult (like the reads above): paged offers, views, counts, leaflets.
+* ``list/add`` / ``list/undo`` – every mapped role (like ``family/shopping/add``): add one item
+  to the configured list and return its uid; undo removes only a uid this user added through
+  ``list/add`` in the last 10 minutes. Services: ``todo.add_item``, ``todo.remove_item`` and
+  ``todo.get_items`` (to learn the new uid), only on the configured entity.
+
 Why: purchases are private household data; child, kiosk, guest and the custom role get none
 of it (``roles.py``, role-bound like the other adult-only Rodina commands).
-Where it ends: HomeBrain makes no outgoing request here. The todo list is only read
-(``todo.get_items``, like ``family/get``); adding stays ``family/shopping/add``. A missing or
+Where it ends: HomeBrain makes no outgoing request here. Besides ``list/add`` / ``list/undo``
+the todo list is only read (``todo.get_items``, like ``family/get``). A missing or
 failing todo entity leaves history working and the overview says the list is unavailable.
 Logs carry counts only, never item names, stores, receipt ids or payloads.
 """
@@ -17,6 +25,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 from pathlib import Path
 from typing import Any, Final
 
@@ -33,7 +42,7 @@ from ..modules import STATE_DISABLED, module_states
 from ..recipes import websocket as recipes_ws
 from ..recipes.store import RecipeError
 from ..roles import require_access
-from . import rules
+from . import diet, rules, tips
 from .matching import CONFIRMED, REJECTED, fold, match_level
 from .sizes import parse_size
 from .store import NOT_FOUND, ShoppingStore
@@ -42,6 +51,8 @@ from .validate import INVALID_FIELD, ShoppingError, import_payload
 _LOGGER = logging.getLogger(__name__)
 _STORE_KEY: Final = "shopping_store"
 _STORE_LOCK_KEY: Final = "shopping_store_lock"
+_ADDED_KEY: Final = "shopping_list_added"
+UNDO_SECONDS: Final = 600
 _SHOP = vol.All(str, vol.Match(r"^[a-z0-9_-]{1,32}$"))
 _TEXT = vol.All(str, vol.Strip, vol.Length(min=1, max=160))
 
@@ -93,14 +104,21 @@ async def _run(hass: HomeAssistant, connection: Any, msg: dict[str, Any], job: A
     connection.send_result(msg["id"], result)
 
 
-async def _open_items(
-    hass: HomeAssistant, connection: Any, msg: dict[str, Any]
-) -> list[dict[str, Any]] | None:
-    """Open todo items, or ``None`` when the list is missing or fails (history still works)."""
+def _list_entity(hass: HomeAssistant) -> str | None:
+    """The configured shopping list entity (Rodina binding / option), if it exists."""
     eid = family_model.shopping_entity(
         hass.states.async_all(), _bindings(hass), family_options(hass)
     )
     if not eid or hass.states.get(eid) is None:
+        return None
+    return eid
+
+
+async def _open_items(
+    hass: HomeAssistant, connection: Any, msg: dict[str, Any]
+) -> list[dict[str, Any]] | None:
+    """Open todo items, or ``None`` when the list is missing or fails (history still works)."""
+    if (eid := _list_entity(hass)) is None:
         return None
     try:
         resp = await _service(
@@ -330,6 +348,143 @@ async def websocket_shopping_recipe(
     items = await _open_items(hass, connection, msg)
     connection.send_result(msg["id"], recipe_lines(recipe, msg["servings"], items))
 
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "homebrain/shopping/offers",
+        vol.Optional("text"): vol.Any(None, vol.All(str, vol.Length(max=80))),
+        vol.Optional("shops", default=list): vol.All([_SHOP], vol.Length(max=20)),
+        vol.Optional("view", default="for_you"): vol.In(tips.VIEWS),
+        vol.Optional("sort", default="ending"): vol.In(tips.SORTS),
+        vol.Optional("page", default=0): vol.All(int, vol.Range(min=0, max=10000)),
+        vol.Optional("page_size", default=tips.PAGE_SIZE): vol.All(
+            int, vol.Range(min=1, max=tips.PAGE_SIZE_MAX)
+        ),
+    }
+)
+@require_access
+@websocket_api.async_response
+async def websocket_shopping_offers(
+    hass: HomeAssistant, connection: Any, msg: dict[str, Any]
+) -> None:
+    items = await _open_items(hass, connection, msg)
+    today = dt_util.now().date()
+
+    def job(store: ShoppingStore) -> dict[str, Any]:
+        return store.offers(
+            items,
+            today,
+            text=(msg.get("text") or "").strip() or None,
+            shops=msg["shops"],
+            view=msg["view"],
+            sort=msg["sort"],
+            page=msg["page"],
+            page_size=msg["page_size"],
+        )
+
+    await _run(hass, connection, msg, job)
+
+
+def _added(hass: HomeAssistant) -> dict[str, tuple[str, float]]:
+    """``uid -> (user_id, monotonic time)`` of items added through ``list/add``."""
+    return hass.data.setdefault(DOMAIN, {}).setdefault(_ADDED_KEY, {})
+
+
+def _prune(added: dict[str, tuple[str, float]], now: float) -> None:
+    for uid in [uid for uid, (_user, at) in added.items() if now - at > UNDO_SECONDS]:
+        del added[uid]
+
+
+async def _uids(hass: HomeAssistant, connection: Any, msg: dict[str, Any], eid: str) -> dict:
+    resp = await _service(hass, connection, msg, "todo", "get_items", {}, {"entity_id": eid}, True)
+    return {
+        i["uid"]: i.get("summary") or ""
+        for i in (resp or {}).get(eid, {}).get("items", [])
+        if i.get("uid")
+    }
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "homebrain/shopping/list/add",
+        vol.Required("summary"): vol.All(str, vol.Strip, vol.Length(min=1, max=120)),
+        vol.Optional("diet", default=[]): vol.All([vol.In(diet.DIETS)], vol.Length(max=2)),
+    }
+)
+@require_access
+@websocket_api.async_response
+async def websocket_shopping_list_add(
+    hass: HomeAssistant, connection: Any, msg: dict[str, Any]
+) -> None:
+    """Add one item to the configured list; the uid is learnt by diffing ``get_items``.
+
+    ``diet`` (the offer's labels) is kept in the text when the name does not say it.
+    """
+    if (eid := _list_entity(hass)) is None:
+        connection.send_error(msg["id"], "not_configured", "Nákupní seznam není nastaven")
+        return
+    summary = diet.item_text(msg["summary"], msg["diet"])
+    try:
+        before = await _uids(hass, connection, msg, eid)
+        await _service(
+            hass, connection, msg, "todo", "add_item", {"item": summary}, {"entity_id": eid}
+        )
+        after = await _uids(hass, connection, msg, eid)
+    except (HomeAssistantError, vol.Invalid):
+        _LOGGER.debug("Shopping list add failed")
+        connection.send_error(msg["id"], "service_failed", "Nákupní seznam je nedostupný")
+        return
+    new = [uid for uid, text in after.items() if uid not in before and text == summary]
+    uid = new[-1] if len(new) >= 1 else None
+    if uid is not None:
+        added = _added(hass)
+        now = time.monotonic()
+        _prune(added, now)
+        added[uid] = (connection.user.id, now)
+    connection.send_result(
+        msg["id"], {"uid": uid, "summary": summary, "diet": diet.item_labels(summary)}
+    )
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "homebrain/shopping/list/undo",
+        vol.Required("uid"): vol.All(str, vol.Length(min=1, max=255)),
+    }
+)
+@require_access
+@websocket_api.async_response
+async def websocket_shopping_list_undo(
+    hass: HomeAssistant, connection: Any, msg: dict[str, Any]
+) -> None:
+    """Remove an item this user added through ``list/add`` within the last 10 minutes."""
+    added = _added(hass)
+    _prune(added, time.monotonic())
+    record = added.get(msg["uid"])
+    if record is None or record[0] != connection.user.id:
+        connection.send_error(msg["id"], "not_found", "Položku už nejde vrátit")
+        return
+    if (eid := _list_entity(hass)) is None:
+        connection.send_error(msg["id"], "not_configured", "Nákupní seznam není nastaven")
+        return
+    try:
+        await _service(
+            hass, connection, msg, "todo", "remove_item", {"item": [msg["uid"]]}, {"entity_id": eid}
+        )
+    except (HomeAssistantError, vol.Invalid):
+        _LOGGER.debug("Shopping list undo failed")
+        connection.send_error(msg["id"], "service_failed", "Nákupní seznam je nedostupný")
+        return
+    added.pop(msg["uid"], None)
+    connection.send_result(msg["id"], {"ok": True})
+
+
+# Registered under the module ``shopping`` (the Nákupy page), not ``family``.
+TIPS_COMMANDS: Final = (
+    websocket_shopping_offers,
+    websocket_shopping_list_add,
+    websocket_shopping_list_undo,
+)
 
 COMMANDS: Final = (
     websocket_shopping_import,

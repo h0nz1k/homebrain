@@ -1,0 +1,274 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { createEntityStore } from '@homebrain/ha-client';
+import { Toaster, toastStore } from '@homebrain/ui';
+import { afterEach, expect, it } from 'vitest';
+import { setShoppingApiFactory } from './api.js';
+import { createMockShoppingApi } from './mock.js';
+import ShoppingView from './ShoppingView.js';
+
+function setup(scenario?: string) {
+  const api = createMockShoppingApi(scenario);
+  setShoppingApiFactory(() => api);
+  render(
+    <div data-theme="light">
+      <ShoppingView store={createEntityStore()} bindings={{}} />
+      <Toaster />
+    </div>,
+  );
+  return api;
+}
+
+const text = (el: Element | null) => (el?.textContent ?? '').replace(/\s+/g, ' ');
+const label = (el: Element) => (el.getAttribute('aria-label') ?? '').replace(/\s+/g, ' ');
+const rows = () => screen.queryAllByTestId('sp-row');
+const row = (name: string) =>
+  rows().find((r) => r.textContent?.replace(/\u00a0/g, ' ').includes(name))!;
+const chip = (name: RegExp) =>
+  within(screen.getByRole('group', { name: 'Výběr' })).getByRole('button', { name });
+
+afterEach(() => {
+  cleanup();
+  toastStore.reset();
+  setShoppingApiFactory(null);
+});
+
+it('opens on „Pro vás“ with both groups, counts and the legend', async () => {
+  setup();
+  await waitFor(() => expect(rows().length).toBeGreaterThan(0));
+  expect(chip(/^Pro vás/).getAttribute('aria-pressed')).toBe('true');
+  expect(text(chip(/^Pro vás/))).toContain('15');
+  expect(text(chip(/^Co kupujete/))).toContain('6');
+  expect(screen.getByRole('heading', { name: 'Co kupujete' })).toBeTruthy();
+  expect(screen.getByRole('heading', { name: 'Bez lepku nebo bez laktózy' })).toBeTruthy();
+  expect(
+    screen.getByText(
+      'bez lepku / bez laktózy píše leták nebo název. Bez symbolu nevíme, rozhoduje obal.',
+    ),
+  ).toBeTruthy();
+  // The usual row: saving, and „s kartou“ with the price without the card at the price.
+  const bread = row('Toustový chléb celozrnný');
+  // Both parts whole; the „·“ comes from CSS and vanishes where the line breaks.
+  const usual = Array.from(bread.querySelectorAll('.sp-row-usual .sp-dots > span'));
+  // Screen readers hear „ušetříš …, obvykle …“ (a hidden comma instead of the dot).
+  expect(usual.map((el) => el.textContent?.replace(/\u00a0/g, ' '))).toEqual([
+    'ušetříš 10 Kč s kartou',
+    ', obvykle 39,90 Kč',
+  ]);
+  const coffee = row('Mletá káva').querySelector('.sp-row-when');
+  expect(coffee?.textContent).toMatch(/^od \d+\.\u00a0\d+\.(\u00a0\d{4})?, konec\u00a0neuveden$/);
+  const price = bread.querySelector('.sp-row-price')!;
+  expect(price.querySelector('.sp-row-card')?.textContent).toBe('s kartou');
+  expect(price.querySelector('.sp-row-nocard')?.textContent?.replace(/\u00a0/g, ' ')).toBe(
+    'bez karty 34,90 Kč',
+  );
+  // One place for a missing leaflet, without a reason.
+  expect(text(document.querySelector('.sp-leaflets summary'))).toBe(
+    'Letáky: 3 ze 4 platné · Lidl neplatný',
+  );
+  expect(screen.getAllByText(/Lidl neplatný/)).toHaveLength(1);
+  expect(screen.queryByText(/nenačetl|nenačten/)).toBeNull();
+});
+
+it('names diet symbols and never shows one for unlabelled products', async () => {
+  setup();
+  await waitFor(() => expect(rows().length).toBeGreaterThan(0));
+  const dessert = row('Čokoládový dezert bez laktózy a lepku');
+  const names = within(dessert)
+    .getAllByRole('img')
+    .map((el) => el.getAttribute('aria-label'));
+  expect(names).toEqual(['bez lepku', 'bez laktózy']);
+  expect(within(row('Mléko bez laktózy 1,5 %')).getAllByRole('img')).toHaveLength(1);
+  fireEvent.click(chip(/^Vše/));
+  fireEvent.change(screen.getByRole('searchbox', { name: 'Hledat v akcích' }), {
+    target: { value: 'MLÉ' },
+  });
+  await waitFor(() => expect(row('K-Free mléčný nápoj')).toBeTruthy());
+  expect(within(row('Mléko se sníženým obsahem laktózy')).queryAllByRole('img')).toHaveLength(0);
+  const kfree = row('K-Free mléčný nápoj');
+  expect(within(kfree).queryAllByRole('img')).toHaveLength(0);
+  expect(text(kfree)).toContain('řada K-Free, ověř na obalu');
+  fireEvent.change(screen.getByRole('searchbox', { name: 'Hledat v akcích' }), {
+    target: { value: 'fusilli' },
+  });
+  await waitFor(() => expect(row('Těstoviny fusilli')).toBeTruthy());
+  const mixed = row('Těstoviny fusilli');
+  expect(within(mixed).queryAllByRole('img')).toHaveLength(0);
+  expect(text(mixed)).toContain('možná jen některé druhy, ověř na obalu');
+});
+
+it('says „zdroj Kupi“ only on rows from the Kupi search', async () => {
+  setup();
+  await waitFor(() => expect(rows().length).toBeGreaterThan(0));
+  fireEvent.click(chip(/^Vše/));
+  fireEvent.change(screen.getByRole('searchbox', { name: 'Hledat v akcích' }), {
+    target: { value: 'sušenky' },
+  });
+  await waitFor(() => expect(row('Sušenky bez cukru')).toBeTruthy());
+  const meta = row('Sušenky bez cukru').querySelector('.sp-row-meta');
+  expect(meta?.querySelector('.sp-row-source')?.textContent).toBe('zdroj Kupi');
+  expect(rows().filter((r) => r.textContent?.includes('zdroj Kupi'))).toHaveLength(1);
+});
+
+it('filters by view, shop and accent-insensitive search, and loads more', async () => {
+  const api = setup();
+  await waitFor(() => expect(rows().length).toBeGreaterThan(0));
+  fireEvent.click(chip(/^Bez laktózy/));
+  await waitFor(() =>
+    expect(rows().every((r) => r.textContent?.includes('bez laktózy'))).toBe(true),
+  );
+  fireEvent.click(
+    within(screen.getByRole('group', { name: 'Obchody' })).getByRole('button', { name: /^Penny/ }),
+  );
+  await waitFor(() =>
+    expect(rows().map((r) => text(r.querySelector('.sp-row-name')))).toEqual([
+      'Eidam 30 % plátky bez laktózy',
+    ]),
+  );
+  expect(api.calls.at(-1)?.payload).toMatchObject({ view: 'lactose_free', shops: ['penny'] });
+
+  fireEvent.click(chip(/^Vše/));
+  fireEvent.click(
+    within(screen.getByRole('group', { name: 'Obchody' })).getByRole('button', { name: /^Penny/ }),
+  );
+  await waitFor(() => expect(rows()).toHaveLength(20));
+  fireEvent.click(screen.getByRole('button', { name: 'Načíst dalších 20' }));
+  await waitFor(() => expect(rows()).toHaveLength(40));
+
+  fireEvent.change(screen.getByRole('searchbox', { name: 'Hledat v akcích' }), {
+    target: { value: 'CUKR KRYSTAL' },
+  });
+  await waitFor(() =>
+    expect(rows().every((r) => r.textContent?.includes('Cukr krystal'))).toBe(true),
+  );
+  fireEvent.change(screen.getByRole('searchbox', { name: 'Hledat v akcích' }), {
+    target: { value: 'zzz' },
+  });
+  expect(await screen.findByText('Pro „zzz“ tu nic není')).toBeTruthy();
+});
+
+it('offers „Hledat ve všech akcích“ when a view has no result', async () => {
+  setup();
+  await waitFor(() => expect(rows().length).toBeGreaterThan(0));
+  fireEvent.change(screen.getByRole('searchbox', { name: 'Hledat v akcích' }), {
+    target: { value: 'rohlik' },
+  });
+  fireEvent.click(await screen.findByRole('button', { name: 'Hledat ve všech akcích' }));
+  await waitFor(() => expect(row('Rohlík')).toBeTruthy());
+  expect(chip(/^Vše/).getAttribute('aria-pressed')).toBe('true');
+});
+
+it('adds to the list, undoes it and marks rows already on the list', async () => {
+  const api = setup();
+  await waitFor(() => expect(rows().length).toBeGreaterThan(0));
+  expect(text(row('Banány'))).toContain('už na seznamu');
+  expect(within(row('Banány')).queryByRole('button', { name: /Na seznam/ })).toBeNull();
+  fireEvent.click(within(row('Vejce M')).getByRole('button', { name: 'Na seznam: Vejce M' }));
+  await waitFor(() => expect(text(row('Vejce M'))).toContain('už na seznamu'));
+  const panel = screen.getByTestId('sp-panel');
+  expect(within(panel).getByText('Vejce M')).toBeTruthy();
+  expect(label(screen.getByTestId('sp-bar'))).toBe('Nákupní seznam, 6 položek');
+  const toastEl = await screen.findByTestId('hb-toast');
+  expect(text(toastEl)).toContain('Přidáno na seznam: Vejce M');
+  fireEvent.click(within(toastEl).getByRole('button', { name: 'Vrátit' }));
+  await waitFor(() => expect(within(panel).queryByText('Vejce M')).toBeNull());
+  expect(api.calls.filter((c) => c.type !== 'offers')).toEqual([
+    { type: 'add', payload: 'Vejce M' },
+    { type: 'undo', payload: 'm10' },
+  ]);
+  expect(within(row('Vejce M')).getByRole('button', { name: 'Na seznam: Vejce M' })).toBeTruthy();
+});
+
+it('keeps the label in the item text, marks the row and undoes it', async () => {
+  const api = setup();
+  await waitFor(() => expect(rows().length).toBeGreaterThan(0));
+  fireEvent.click(chip(/^Bez lepku/));
+  const name = 'Kukuřičné chlebíčky';
+  await waitFor(() => expect(row(name)).toBeTruthy());
+  fireEvent.click(within(row(name)).getByRole('button', { name: `Na seznam: ${name}` }));
+  await waitFor(() => expect(text(row(name))).toContain('už na seznamu'));
+  const panel = screen.getByTestId('sp-panel');
+  const item = within(panel).getByText('Kukuřičné chlebíčky (bez lepku)');
+  const symbols = within(item.closest('li')!).getAllByRole('img', { hidden: true });
+  expect(symbols.map((el) => el.getAttribute('aria-label'))).toEqual(['bez lepku']);
+  const toastEl = await screen.findByTestId('hb-toast');
+  expect(text(toastEl)).toContain('Přidáno na seznam: Kukuřičné chlebíčky (bez lepku)');
+  fireEvent.click(within(toastEl).getByRole('button', { name: 'Vrátit' }));
+  await waitFor(() => expect(within(panel).queryByText(/Kukuřičné chlebíčky/)).toBeNull());
+  expect(api.calls.filter((c) => c.type === 'undo')).toHaveLength(1);
+  expect(within(row(name)).getByRole('button', { name: `Na seznam: ${name}` })).toBeTruthy();
+});
+
+it('shows list diet symbols from the item text and opens the list sheet', async () => {
+  setup();
+  const panel = await screen.findByTestId('sp-panel');
+  await waitFor(() => expect(within(panel).getByText('Chléb bez lepku')).toBeTruthy());
+  // The panel is the desktop layout (hidden in jsdom without container queries).
+  const symbols = within(panel).getAllByRole('img', { hidden: true });
+  expect(symbols.map((el) => el.getAttribute('aria-label'))).toEqual(['bez lepku']);
+  fireEvent.click(screen.getByTestId('sp-bar'));
+  const sheet = await screen.findByRole('dialog', { name: 'Nákupní seznam' });
+  expect(within(sheet).getByText('Dárek pro babičku')).toBeTruthy();
+});
+
+it('says when the list is unavailable and hides the add buttons', async () => {
+  setup('nolist');
+  await waitFor(() => expect(rows().length).toBeGreaterThan(0));
+  expect(screen.getAllByText(/Nákupní seznam teď není dostupný/).length).toBeGreaterThan(0);
+  expect(screen.queryAllByRole('button', { name: /^Na seznam/ })).toHaveLength(0);
+  expect(label(screen.getByTestId('sp-bar'))).toBe('Nákupní seznam, nedostupný');
+});
+
+it('reports a failed add without marking the row', async () => {
+  setup('listfail');
+  await waitFor(() => expect(rows().length).toBeGreaterThan(0));
+  fireEvent.click(within(row('Vejce M')).getByRole('button', { name: 'Na seznam: Vejce M' }));
+  expect(text(await screen.findByTestId('hb-toast'))).toContain('Nákupní seznam je nedostupný');
+  expect(text(row('Vejce M'))).not.toContain('už na seznamu');
+});
+
+it('without receipts „Pro vás“ has no empty section; „Co kupujete“ explains', async () => {
+  setup('start');
+  await waitFor(() => expect(rows().length).toBeGreaterThan(0));
+  expect(screen.queryByRole('heading', { name: 'Co kupujete' })).toBeNull();
+  expect(screen.queryByText(/po importu účtenek/)).toBeNull();
+  fireEvent.click(chip(/^Co kupujete/));
+  expect(await screen.findByText(/Naplní se po importu účtenek/)).toBeTruthy();
+  expect(
+    screen.getByText('Seznam je prázdný. Přidej něco z akcí.', { selector: '.sp-panel *' }),
+  ).toBeTruthy();
+});
+
+it('shows loading, then error with a working retry', async () => {
+  setup('error');
+  const alert = await screen.findByRole('alert');
+  expect(text(alert)).toContain('Akce se nepodařilo načíst');
+  fireEvent.click(within(alert).getByRole('button', { name: 'Zkusit znovu' }));
+  await waitFor(() => expect(rows().length).toBeGreaterThan(0));
+  cleanup();
+  setup('loading');
+  expect(await screen.findByText('Načítám akce…')).toBeTruthy();
+});
+
+it('a failed view loads again after switching away and back', async () => {
+  setup('error');
+  expect(await screen.findByRole('alert')).toBeTruthy();
+  fireEvent.click(chip(/^Vše/));
+  await waitFor(() => expect(rows().length).toBeGreaterThan(0));
+  fireEvent.click(chip(/^Pro vás/));
+  await waitFor(() => expect(screen.getByRole('heading', { name: 'Co kupujete' })).toBeTruthy());
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(rows().length).toBeGreaterThan(0);
+});
+
+it('stale leaflets: no offers, one warning line, no invented reason', async () => {
+  setup('stale');
+  expect(await screen.findByText('Teď tu nejsou žádné platné akce')).toBeTruthy();
+  expect(text(document.querySelector('.sp-leaflets summary'))).toContain('Letáky: 0 ze 4 platné');
+});
+
+it('child without access to offers gets an explanation', async () => {
+  setup('noaccess');
+  expect(await screen.findByText('Akce z letáků vidí jen dospělí')).toBeTruthy();
+  expect(screen.queryByTestId('sp-bar')).toBeNull();
+});
