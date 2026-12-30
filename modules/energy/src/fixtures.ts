@@ -386,12 +386,11 @@ export function createEnergyDemo(
     (total, { power }) => total + (typeof power === 'number' ? power : 0),
     0,
   );
+  const applianceTotalW = Object.values(applianceW).reduce((a, b) => a + b, laundryW);
+  // Use whole display units so reconciling PV and grid flows preserves the house total.
   const houseKw =
     laundry === 'washer-running' || laundry === 'dryer-running'
-      ? Math.max(
-          baseHouseKw,
-          Math.ceil(Object.values(applianceW).reduce((a, b) => a + b, 0) + laundryW) / 1000,
-        )
+      ? Math.ceil(Math.max(baseHouseKw * 1000, applianceTotalW) / 100) / 10
       : baseHouseKw;
   // Day SoC follows the sun: ~58 % before noon, full by early afternoon.
   const soc = night ? 9 : Math.round(Math.min(100, Math.max(58, 58 + (hour - 11) * 42)));

@@ -112,7 +112,7 @@ export const energyStyles = `
 .en-chip--ac{background:var(--hb-ac-s);color:var(--hb-ac)}
 .en-empty{flex:1;display:flex;align-items:center;justify-content:center;min-height:100px}
 .en-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--hb-t3)}
-.en-pill--ok .en-dot{background:var(--hb-ok)}
+.en-pill--ok .en-dot,.en-appl-running .en-dot{background:var(--hb-ok)}
 .en-pill--warn .en-dot{background:var(--hb-warn)}
 .en-pill--err{border-color:var(--hb-crit);color:var(--hb-crit)}
 .en-pill--err .en-dot{background:var(--hb-crit)}

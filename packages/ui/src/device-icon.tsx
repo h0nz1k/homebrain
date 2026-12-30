@@ -1011,7 +1011,7 @@ function LaundryMotion({ dryer, simple }: { dryer: boolean; simple: boolean }): 
             : 'M26 30q3-1.6 6 0t6 0M27 34q2.5-1.6 5 0t5 0'
         }
         fill="none"
-        stroke={simple ? C.heat : C.glow}
+        stroke={C.heat}
         strokeWidth={simple ? 3.2 : 1.65}
         strokeLinecap="round"
       />
@@ -1135,11 +1135,20 @@ function LaundryGlass({
         </g>
         {active && dryer && (
           <>
-            <path d="M24 39.5q2-2 5-1.6l3 .7 3-.8 4 2.2-1.8 4.2-7.5.3-3.1-1.4Z" fill={C.led} />
             <path
-              d="M26.5 40.2l4.3 1.8 6.5-1.4m-6.5 1.4.4 2.1"
+              d="M24 38.5c1.8-2.8 4-2.6 6.1-.6 1.4 1.5 3.2 1.4 4.3 2.7 1.7 2-1.3 4.8-4.1 4.6-3.6-.3-7.9-3.7-6.3-6.7Z"
+              fill="#d987a1"
+            />
+            <path
+              d="M28.7 43.1c.7-1.8 2.8-1.7 4.2-3.7 1.3-1.9 3.4-2.4 4.5-1.3 1 1 2.7.7 3.1 2 .7 2.1-3.3 5.3-6.2 5.7-2.2.3-6.5-.5-5.6-2.7Z"
+              fill="#a69bdd"
+            />
+            <path
+              d="M25.8 39.2q.9-.5 2.2.8M32 43.6q2.9.4 5.5-2.9"
               fill="none"
-              stroke={C.darkBody}
+              stroke="#fff0fa"
+              strokeOpacity=".8"
+              strokeWidth=".85"
               strokeLinecap="round"
             />
           </>

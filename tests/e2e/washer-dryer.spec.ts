@@ -7,6 +7,7 @@ test('Pračka a sušička v Energii, na Dnes a v katalogu', async ({ page }, inf
   await page.clock.setFixedTime(new Date('2026-10-31T14:22:00+01:00'));
   await page.emulateMedia({ reducedMotion: 'reduce' });
 
+  await page.setViewportSize({ width: 390, height: 800 });
   const washer = page.getByTestId('energy-appliance-washer');
   const dryer = page.getByTestId('energy-appliance-dryer');
   for (const [scene, washerState, dryerState] of [
@@ -31,6 +32,38 @@ test('Pračka a sušička v Energii, na Dnes a v katalogu', async ({ page }, inf
     }
   }
   await expect(washer).toContainText('Bez dat');
+
+  await page.setViewportSize({ width: 390, height: 1050 });
+  for (const scene of ['washer-running', 'dryer-running']) {
+    for (const theme of ['light', 'dark']) {
+      await page.goto(`/homebrain-energie?laundry=${scene}&dishwasher=idle&theme=${theme}`);
+      const flow = page.getByTestId('energy-flow');
+      const consumers = flow.getByTestId('energy-flow-consumers');
+      const summary = consumers.locator('.ef-cons-h').getByText(/z .* kW domu/);
+      const house = flow.getByTestId('energy-flow-house').locator('.ef-val');
+      const houseKw = (await summary.textContent())?.match(/z ([\d,]+) kW domu/)?.[1];
+      expect(houseKw).toBeDefined();
+      await expect(house).toHaveText(`${houseKw} kW`);
+      const toNumber = (value: string) => Number(value.replace(',', '.'));
+      const powers = await consumers.locator('[data-leaving="false"] .ef-cons-v').allTextContents();
+      expect(powers.length).toBeGreaterThan(0);
+      const shownW = powers.reduce((sum, power) => {
+        const [value, unit] = power.trim().split(/\s+/);
+        return sum + toNumber(value!) * (unit === 'kW' ? 1000 : 1);
+      }, 0);
+      expect(Math.round(toNumber(houseKw!) * 1000)).toBeGreaterThanOrEqual(shownW);
+
+      const card = page.getByTestId('energy-appliances');
+      const row = scene === 'washer-running' ? washer : dryer;
+      const label = row.locator('.en-appl-running');
+      await expect(label).toHaveText('Běží');
+      const labelColor = await label.evaluate((node) => getComputedStyle(node).color);
+      await expect(label.locator('.en-dot')).toHaveCSS('background-color', labelColor);
+      await flow.screenshot({ path: info.outputPath(`tok-${scene}-390-${theme}.png`) });
+      await card.screenshot({ path: info.outputPath(`karta-${scene}-390-${theme}.png`) });
+    }
+  }
+
   await page.goto('/homebrain-energie');
   await expect(page.getByTestId('energy-appliances')).toBeVisible();
   await expect(washer).toHaveCount(0);
