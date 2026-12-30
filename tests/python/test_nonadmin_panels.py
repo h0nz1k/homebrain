@@ -30,6 +30,7 @@ NON_ADMIN_MODULES = {
     "anomaly",
     "coffee",
     "shopping",
+    "receipts",
     # Open since per-module access (#249); no role gets Roboti without an override.
     "robots",
 }

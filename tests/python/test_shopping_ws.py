@@ -152,7 +152,31 @@ def test_overrides_never_open_purchases_to_other_roles(role, overrides):
 
 def test_adult_override_can_take_purchases_away():
     without = role_ws_commands("adult", {"family": "none", "shopping": "none"})
-    assert not {c for c in without if "/shopping/" in c}
+    shopping_page = {
+        c
+        for c in without
+        if c.startswith("homebrain/shopping/")
+        and c.removeprefix("homebrain/shopping/") in {"offers", "list/add", "list/undo"}
+    }
+    assert not shopping_page
+    receipts_gone = role_ws_commands("adult", {"receipts": "none"})
+    assert not {
+        c
+        for c in receipts_gone
+        if c.removeprefix("homebrain/shopping/")
+        in {
+            "receipts",
+            "receipt/get",
+            "receipt/read",
+            "receipt/save",
+            "receipt/remove",
+            "warranties",
+            "warranty/read",
+            "warranty/save",
+            "warranty/delete",
+            "photo/capability",
+        }
+    }
     assert "homebrain/shopping/match" not in role_ws_commands("adult", {"family": "read"})
 
 

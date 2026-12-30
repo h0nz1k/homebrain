@@ -1,6 +1,6 @@
 # Účtenky a záruky
 
-Backend pro [#296](https://github.com/h0nz1k/homebrain/issues/296). Všechny níže uvedené příkazy mají předponu `homebrain/shopping/` a vyžadují roli owner (HA admin) nebo adult. Oprávnění modulu Nákupy lze dospělým omezit. Příkazy `import` a původní `receipt/delete` zůstávají pouze pro HA admina.
+Backend a stránka pro [#296](https://github.com/h0nz1k/homebrain/issues/296). Všechny níže uvedené příkazy mají předponu `homebrain/shopping/` a vyžadují roli owner (HA admin) nebo adult. Oprávnění modulů Nákupy a Účtenky lze dospělým omezit. Příkazy `import` a původní `receipt/delete` zůstávají pouze pro HA admina.
 
 ## Data
 
@@ -50,3 +50,19 @@ Oba příkazy `read` vracejí návrh bez zápisu účtenky, záruky nebo změny 
 Čte se jen vytištěný obsah a text na fotce se bere jako data. Neplatné hodnoty se vypustí a návrh obsahuje kódy varování. Textová pole se maskují, pokud vypadají jako číslo platební karty, s výjimkou čísla účtenky a čárového kódu. `unexplained_h` je součet vytištěných částek řádků po slevách minus celková částka. Rozdíl přidá `sum_mismatch`. Částky se kvůli rozdílu nemění. `duplicate_of` je pouze upozornění na shodu obchodu, pražského dne a celkové částky. Konec záruky se čte z výslovného vytištěného data nebo se počítá z vytištěné délky ve dnech, týdnech, měsících nebo letech a data nákupu. Bez těchto údajů je `until: null`.
 
 HomeBrain do logů zapisuje jen počty a chybové kódy. Konfigurovaná AI služba v Home Assistantu zpracovává obsah předaných fotek.
+
+## Stránka Účtenky
+
+Vlastní panel `homebrain-uctenky` (modul `receipts`, ikona `mdi:receipt-text-outline`, `require_admin: false`), varianta B návrhu: na širší obrazovce seznam vlevo (asi 380 px) a detail vpravo, na telefonu seznam a po klepnutí detail na celou obrazovku se Zpět. UI `modules/receipts`, dev mock `?uctenky=full|empty|loading|error|noaccess|noai|readfail|longnames`. Součty měsíců bere z `months`, nikdy z načtené stránky. Čárový kód kreslí jen formáty `itf`, `code128` a `ean13`; bez formátu ukáže číslice a větu „Ukažte číslo nebo fotku účtenky.“ Přidání nic neuloží před tlačítkem Uložit.
+
+### Oprávnění stránky
+
+Stránka je jen pro rodiče (owner, adult), stejně jako příkazy účtenek. Příkazy zůstávají `homebrain/shopping/…`, v `COMMAND_ACCESS` patří k modulu `receipts`, aby šlo Účtenky dospělému odebrat zvlášť od Nákupů. Dítě, kiosk a host nevidí položku Účtenky v navigaci a přímá adresa ukáže stav bez přístupu.
+
+| ID | Požadavek | Úroveň | Ověření |
+| --- | --- | --- | --- |
+| RCT-001 | Seznam, hledání, filtry a detail | MVP | Souhrn měsíce z `months`, shodné řádky při hledání, stránkování (`ReceiptsView.test.tsx`, `receipts.spec.ts`). |
+| RCT-002 | Přidání a úprava | MVP | Fotka → nahrání → návrh → Uložit; ruční zadání; nic se neuloží před potvrzením. |
+| RCT-003 | Záruky | MVP | Druhý pohled, stavy textem i ikonou, konec záruky jen zadaný nebo vytištěný. |
+| RCT-004 | Čárový kód | MVP | Černé pruhy na bílé ploše, round-trip kódování (`barcode.test.ts`). |
+| RCT-005 | Oprávnění | MVP | Dítě, kiosk a host nemají navigaci ani stránku (`nonadmin.spec.ts`). |
