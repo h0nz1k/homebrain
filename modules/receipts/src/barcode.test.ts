@@ -27,3 +27,17 @@ it('rejects a value that does not fit the named format', () => {
   expect(encodeBarcode('ABC', 'ean13')).toBeNull();
   expect(encodeBarcode('123', 'itf')).toBeNull();
 });
+
+it('packs an even run of digits into code128 set C', () => {
+  const value = '9200001234567890123456789012';
+  const encoded = encodeBarcode(value, 'code128')!;
+  expect(decodeBarcode(encoded)).toBe(value);
+  // start + 14 pairs + check, 11 modules each, and a 13-module stop
+  expect(encoded.modules).toHaveLength(16 * 11 + 13);
+  expect(decodeBarcode(encodeBarcode('12345', 'code128')!)).toBe('12345');
+});
+
+it('draws one rect per bar', () => {
+  const encoded = encodeBarcode('8590000000282', 'ean13')!;
+  expect(barcodeSvg(encoded).match(/fill="#000"/g)).toHaveLength(30);
+});
