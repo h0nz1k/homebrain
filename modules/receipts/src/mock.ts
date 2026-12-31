@@ -118,9 +118,9 @@ function seed(longnames: boolean): { receipts: StoredReceipt[]; warranties: Stor
         item('Chléb žitný', 1, 'ks', 5500, 5500),
       ],
       {
-        barcode: '202612270012',
+        barcode: '2026122700120000345678',
         barcode_format: 'itf',
-        number: 'L-27001',
+        number: '09990012320261227012345',
         photos: ['p-lidl-1'],
       },
     ),
@@ -142,7 +142,7 @@ function seed(longnames: boolean): { receipts: StoredReceipt[]; warranties: Stor
       40400,
       'import',
       [item('Kuře', 1.25, 'kg', 19920, 24900), item('Brambory', 2, 'kg', 7750, 15500)],
-      { barcode: '8590000000244', barcode_format: 'ean13' },
+      { barcode: '9200001234567890123456789012', barcode_format: null, number: '10244' },
     ),
     rec(
       'r-albert-23',

@@ -350,6 +350,8 @@ it('hides edit and delete on an imported receipt', async () => {
   expect(within(detail).queryByRole('button', { name: 'Smazat' })).toBeNull();
   const digits = detail.querySelector('.rc-barcode-digits');
   expect(digits?.textContent).toBe('8590000000282');
+  expect(within(detail).getByTestId('rc-number').textContent).toBe('č. A-10028');
+  expect(detail.querySelector('.rc-ident')?.textContent).not.toContain('A-10028');
 });
 
 it('keeps Upravit/Smazat behind one more button and shows the photo button only with a photo', async () => {

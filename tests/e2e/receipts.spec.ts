@@ -318,8 +318,24 @@ for (const viewport of VIEWPORTS) {
       await page.setViewportSize(viewport);
       await openList(page, theme);
       await page.getByTestId('rc-row').nth(1).click();
-      await expect(page.getByTestId('rc-barcode')).toBeVisible();
-      await page.getByTestId('rc-barcode').click();
+      const code = page.getByTestId('rc-barcode');
+      await expect(code).toBeVisible();
+      expect(await code.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+      const number = page.getByTestId('rc-number');
+      await expect(number).toContainText('09990012320261227012345');
+      expect((await number.boundingBox())!.height, 'the number stays on one line').toBeLessThan(28);
+      // the page clips its overflow, so noOverflow() does not see a card that is too wide
+      const body = page.locator('.rc-dbody');
+      expect(
+        await body.evaluate((el) => {
+          const pane = el.closest('.rc-detail-pane')!.getBoundingClientRect();
+          return el.getBoundingClientRect().right - pane.right;
+        }),
+      ).toBeLessThanOrEqual(0.5);
+      expect(await body.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+      await settle(page);
+      await page.screenshot({ path: `${SHOTS}/number-${viewport.width}-${theme}.png` });
+      await code.click();
       await expect(page.getByTestId('rc-barcode-full')).toBeVisible();
       await expect(page.getByTestId('rc-barcode-full')).toContainText('Lidl');
       await overlayInside(page, 'rc-barcode-full');

@@ -53,7 +53,7 @@ HomeBrain do logů zapisuje jen počty a chybové kódy. Konfigurovaná AI služ
 
 ## Stránka Účtenky
 
-Vlastní panel `homebrain-uctenky` (modul `receipts`, ikona `mdi:receipt-text-outline`, `require_admin: false`), podle schváleného návrhu r5: na širší obrazovce seznam vlevo (asi 400 px, nad ním hledání a Filtry) a detail vpravo, na telefonu seznam a po klepnutí detail na celou obrazovku se Zpět. UI `modules/receipts`, dev mock `?uctenky=full|empty|loading|error|noaccess|noai|readfail|readwarn|longnames`. Součty měsíců bere z `months`, nikdy z načtené stránky. Čárový kód kreslí jen formáty `itf`, `code128` a `ean13`; bez formátu ukáže číslice a větu „Ukažte číslo nebo fotku účtenky.“ Přidání nic neuloží před tlačítkem Uložit.
+Vlastní panel `homebrain-uctenky` (modul `receipts`, ikona `mdi:receipt-text-outline`, `require_admin: false`), podle schváleného návrhu r5: na širší obrazovce seznam vlevo (asi 400 px, nad ním hledání a Filtry) a detail vpravo, na telefonu seznam a po klepnutí detail na celou obrazovku se Zpět. UI `modules/receipts`, dev mock `?uctenky=full|empty|loading|error|noaccess|noai|readfail|readwarn|longnames`. Součty měsíců bere z `months`, nikdy z načtené stránky. Čárový kód kreslí jen formáty `itf`, `code128` a `ean13`; sudý počet číslic v `code128` používá úspornou sadu C; bez formátu ukáže číslice a větu „Ukažte číslo nebo fotku účtenky.“ Přidání nic neuloží před tlačítkem Uložit.
 
 - **Značka obchodu:** zaoblený čtverec s počátečním písmenem v barvě obchodu (neznámý obchod neutrálně, prázdný obchod ikona účtenky). Jen ozdoba (`aria-hidden`), název obchodu je vždy i textem. Žádná loga.
 - **Kontrola účtenky:** nová účtenka začíná volbou Vyfotit / Vybrat z galerie (až 4 fotky) / Zadat ručně. Na počítači je fotka vlevo (přiblížení, posun tažením, přepínání a odebrání fotek, celá obrazovka) a údaje vpravo; na telefonu fotka nahoře. Bez fotky je formulář v jednom sloupci. Karta souhrnu otevře Obchod, Prodejnu, Datum, Čas a Celkem; Číslo účtenky, Čárový kód a Typ kódu jsou ve sbalené části. Položka je jeden řádek, klepnutí otevře její editor (Název, Množství, Jednotka, Cena za kus, Cena řádku, odebrat, Hotovo).
@@ -61,7 +61,7 @@ Vlastní panel `homebrain-uctenky` (modul `receipts`, ikona `mdi:receipt-text-ou
 - **Nabídka ceny:** „Použít X“ / „Nechat Y“ jen když množství × cena za kus nesedí s cenou řádku; částku mění až klepnutí. Změna množství nebo ceny za kus cenu řádku nikdy nepřepíše. Fotka nezvýrazňuje řádky (čtení nevrací jejich polohu).
 - **Uložení:** nedotčené množství a ceny se uloží přesně jako dřív; neplatná hodnota ve sbaleném řádku nebo v zavřeném souhrnu ten řádek otevře a zaměří pole. Jedno `client_request_id` na formulář.
 - **Záruky:** seznam s kroužkem zbývající doby (Brzy skončí, Platí, Skončily na konci). Dny se počítají podle pražského kalendářního dne včetně posledního („Končí dnes“). Bez data nákupu je kroužek neutrální a detail nemá časovou osu. Detail ukazuje vše uložené a odkaz na účtenku; Upravit a Smazat jsou jen v detailu, smazání se ptá.
-- **Detail účtenky:** Fotka účtenky (jen s fotkou) a Hlídat záruku v patičce; Upravit a Smazat pod tlačítkem Další akce jen u ručních účtenek.
+- **Detail účtenky:** číslo účtenky je v hlavičce vedle názvu obchodu (na úzké obrazovce pod ním), vpravo zůstává jen čárový kód. Fotka účtenky (jen s fotkou) a Hlídat záruku v patičce; Upravit a Smazat pod tlačítkem Další akce jen u ručních účtenek.
 
 ### Oprávnění stránky
 
