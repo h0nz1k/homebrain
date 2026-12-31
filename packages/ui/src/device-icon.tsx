@@ -13,7 +13,7 @@
  * and data-detail="simple" is set on the svg; otherwise data-detail="full".
  */
 
-import { useId } from 'react';
+import { type CSSProperties, useId } from 'react';
 import type { ReactElement } from 'react';
 export type { DeviceKind } from './device-kind.js';
 
@@ -53,16 +53,17 @@ const C = {
   wineWhite: 'var(--hb-dev-wine-white)',
   /** Washer running display: muted cool-blue fill of the existing screen glass. */
   washerDisplay: 'color-mix(in srgb, var(--hb-dev-accent) 62%, var(--hb-dev-led))',
-  /** Dryer running display: muted white/cool fill inside the glossy black bezel. */
-  dryerDisplay: 'color-mix(in srgb, var(--hb-dev-led) 42%, var(--hb-dev-face))',
-  /** Washer running drum: blue-gray inner surface visible through the existing glass. */
-  washerDrum: 'color-mix(in srgb, var(--hb-dev-accent) 44%, var(--hb-dev-dark-bay))',
-  /** Washer running drum lift: lighter blue-gray crescent of the same inner surface. */
-  washerDrumLift: 'color-mix(in srgb, var(--hb-dev-accent) 26%, var(--hb-dev-led))',
-  /** Dryer running drum: metallic interior under the existing door glass. */
-  dryerDrum: 'var(--hb-dev-dark-fin)',
-  /** Dryer running crescent: pale lower drum / lifter, not a status colour. */
-  dryerCrescent: 'color-mix(in srgb, var(--hb-dev-face) 72%, var(--hb-dev-led))',
+  /** Dryer running display: warm amber fill inside the glossy black bezel. */
+  dryerDisplay: 'color-mix(in srgb, var(--hb-dev-heat) 34%, var(--hb-dev-glow))',
+  /** Washer running: water in the lower half of the glass. */
+  washerWater: 'color-mix(in srgb, var(--hb-dev-accent) 78%, var(--hb-dev-face))',
+  /** Dryer running drum: interior lit by warm air. */
+  dryerDrum: 'color-mix(in srgb, var(--hb-dev-heat) 24%, var(--hb-dev-glow))',
+  /** Dryer idle at ≤32 px: grey glass, so the door is not a black hole. */
+  dryerGlass: 'color-mix(in srgb, var(--hb-dev-dark-fin) 62%, var(--hb-dev-dark-port))',
+  /** Laundry in the running drums, next to a plain white piece. */
+  clothBlue: 'color-mix(in srgb, var(--hb-dev-accent) 72%, var(--hb-dev-face))',
+  clothRose: 'color-mix(in srgb, var(--hb-dev-wine-red) 62%, var(--hb-dev-face))',
 };
 
 // ─── shared props for each device renderer ───────────────────────────────────
@@ -1016,14 +1017,20 @@ function WhiteGoodsBody({ simple, gradId }: DeviceProps): ReactElement {
  * distinguishable. At size ≤ 32 the drawing drops hub dots, extra rings and trim that
  * collapse into antialias noise; 40/96 keep the fuller product morphology.
  */
-const WASHER_DOOR = { cx: 32, cy: 36.2, rimR: 12.6, glassR: 8.4 } as const;
+const WASHER_DOOR = { cx: 32, cy: 36.2, rimR: 12.6, glassR: 9.6 } as const;
 const DRYER_DOOR = { cx: 32, cy: 32.4, rimR: 16.4, glassR: 11.2 } as const;
 const DRYER_INTAKE = { cx: 45.2, cy: 53.7, r: 4.3 } as const;
 
+/** Folded cloth drawn around 0,0, about 8 units wide. */
+const CLOTH =
+  'M-4 .6C-4.2-2.4-1.6-3.9 1-3.2 3.7-2.5 4.6-.4 3.8 1.5 3 3.4.8 2.5-1 3.2-2.9 3.9-3.9 2.5-4 .6Z';
+const CLOTH_FOLD = 'M-2.4 .9C-1.4-.8.6-1.4 2.4-.9';
+
 /**
- * Visible running drum inside the existing door glass. Idle stays dark; running shows
- * the inner drum surface so the state still reads when spin is disabled. Does not add
- * water, clothing, a lamp badge or anything outside the porthole.
+ * Visible load inside the door glass while running. Each cloth is carried up along the
+ * drum wall and falls back (`hb-dev-cloth`); the `transform` attribute is its resting
+ * place in the pile, so the state still reads with reduced motion. The washer adds
+ * water that stays down and sways over the cloths.
  */
 function LaundryDrumRun({
   cx,
@@ -1038,53 +1045,86 @@ function LaundryDrumRun({
   metallicDrum: boolean;
   compact: boolean;
 }): ReactElement {
-  if (metallicDrum) {
-    return (
-      <g data-drum-run>
-        {compact && <circle cx={cx} cy={cy} r={glassR - 0.35} fill={C.dryerDrum} />}
-        <ellipse
-          cx={cx}
-          cy={cy + glassR * 0.28}
-          rx={glassR * 0.72}
-          ry={glassR * (compact ? 0.38 : 0.3)}
-          fill={C.dryerCrescent}
-          fillOpacity={compact ? 1 : 0.88}
-        />
-        <path
-          d={`M${cx - glassR * 0.62} ${cy + glassR * 0.18}q${glassR * 0.62} ${glassR * 0.52} ${glassR * 1.24} 0`}
-          fill="none"
-          stroke={C.face}
-          strokeWidth={Math.max(1.6, glassR * 0.16)}
-          strokeLinecap="round"
-        />
-      </g>
-    );
-  }
+  const scale = (glassR / 9.4) * (compact ? 1.3 : 1);
+  // ≤32 px: one or two bold pieces; more of them blur into specks.
+  const cloths = metallicDrum
+    ? compact
+      ? [
+          { fill: C.clothBlue, at: [-0.38, 0.4], delay: 0 },
+          { fill: C.face, at: [0.34, 0.3], delay: -1.6 },
+        ]
+      : [
+          { fill: C.clothBlue, at: [-0.36, 0.42], delay: 0 },
+          { fill: C.clothRose, at: [0.4, 0.4], delay: -0.8 },
+          { fill: C.face, at: [0.02, 0.24], delay: -1.6 },
+        ]
+    : compact
+      ? [{ fill: C.face, at: [0.06, -0.06], delay: 0 }]
+      : [
+          { fill: C.clothRose, at: [-0.34, 0.08], delay: 0 },
+          { fill: C.face, at: [0.3, 0], delay: -1.2 },
+        ];
   return (
     <g data-drum-run>
-      <ellipse
-        cx={cx}
-        cy={cy + glassR * 0.16}
-        rx={glassR * (compact ? 0.78 : 0.7)}
-        ry={glassR * (compact ? 0.64 : 0.52)}
-        fill={C.washerDrum}
-        fillOpacity={compact ? 1 : 0.82}
-      />
-      <path
-        d={`M${cx - glassR * 0.62} ${cy + glassR * 0.22}q${glassR * 0.62} ${glassR * 0.5} ${glassR * 1.24} 0`}
-        fill="none"
-        stroke={C.washerDrumLift}
-        strokeWidth={Math.max(1.7, glassR * 0.2)}
-        strokeLinecap="round"
-      />
+      {metallicDrum && compact && <circle cx={cx} cy={cy} r={glassR - 0.35} fill={C.dryerDrum} />}
+      <g transform={`translate(${cx} ${cy})`}>
+        {cloths.map(({ fill, at, delay }) => (
+          <g
+            key={fill}
+            data-anim="cloth"
+            className="hb-dev-cloth"
+            transform={`translate(${at[0]! * glassR} ${at[1]! * glassR})`}
+            style={
+              {
+                '--hb-dev-orbit': `${glassR * 0.5}px`,
+                animationDelay: `${delay}s`,
+              } as CSSProperties
+            }
+          >
+            <g transform={`scale(${scale})`}>
+              <path d={CLOTH} fill={fill} />
+              {!compact && (
+                <path
+                  d={CLOTH_FOLD}
+                  fill="none"
+                  stroke={C.darkPort}
+                  strokeOpacity="0.28"
+                  strokeWidth="0.7"
+                  strokeLinecap="round"
+                />
+              )}
+            </g>
+          </g>
+        ))}
+      </g>
+      {!metallicDrum && (
+        <g
+          data-anim="water"
+          className="hb-dev-water"
+          style={{ transformOrigin: `${cx}px ${cy}px` }}
+        >
+          <path
+            d={`M${cx - 2 * glassR} ${cy + 0.12 * glassR}q${glassR / 2} ${-0.34 * glassR} ${glassR} 0t${glassR} 0t${glassR} 0t${glassR} 0v${2 * glassR}h${-4 * glassR}Z`}
+            fill={C.washerWater}
+            fillOpacity={compact ? 0.74 : 0.86}
+          />
+          {!compact && (
+            <g fill={C.face} fillOpacity="0.85">
+              <circle cx={cx - glassR * 0.42} cy={cy + glassR * 0.02} r={glassR * 0.13} />
+              <circle cx={cx - glassR * 0.16} cy={cy + glassR * 0.12} r={glassR * 0.09} />
+              <circle cx={cx + glassR * 0.44} cy={cy + glassR * 0.12} r={glassR * 0.11} />
+            </g>
+          )}
+        </g>
+      )}
     </g>
   );
 }
 
 /**
  * Round porthole with independent clip and glass gradient. The drum is always drawn;
- * it turns only while `active`. Simple sizes keep one rim and a dark idle glass; full
- * sizes keep hub and lifters. Does not paint water, clothing or a square window.
+ * it moves only while `active`, when the load is shown too. Simple sizes keep one rim
+ * and a dark idle glass; full sizes keep lifters and, when idle, the hub.
  */
 function LaundryPorthole({
   gradId,
@@ -1105,7 +1145,9 @@ function LaundryPorthole({
   rimWidth: number;
   metallicDrum: boolean;
 }): ReactElement {
-  const { cx, cy, rimR, glassR } = door;
+  const { cx, cy, rimR } = door;
+  // A thinner washer rim at ≤32 px leaves room for the load, the only part that shows a run.
+  const glassR = simple && !metallicDrum ? door.glassR + 1.2 : door.glassR;
   const clip = `${gradId}-drum`;
   const glass = `${gradId}-glass`;
   const hubR = glassR * 0.24;
@@ -1122,6 +1164,9 @@ function LaundryPorthole({
     className: active ? 'hb-dev-spin' : undefined,
     style: { transformOrigin: `${cx}px ${cy}px` },
   } as const;
+  const run = (
+    <LaundryDrumRun cx={cx} cy={cy} glassR={glassR} metallicDrum={metallicDrum} compact={simple} />
+  );
   return (
     <>
       <defs>
@@ -1163,13 +1208,27 @@ function LaundryPorthole({
       />
       <g clipPath={`url(#${clip})`}>
         {simple ? (
-          <g {...drumSpin}>
-            {active ? (
-              <LaundryDrumRun cx={cx} cy={cy} glassR={glassR} metallicDrum={metallicDrum} compact />
-            ) : (
-              <circle cx={cx} cy={cy} r={glassR - 0.4} fill={C.darkPort} />
+          <>
+            <g {...drumSpin}>
+              <circle
+                cx={cx}
+                cy={cy}
+                r={glassR - 0.4}
+                fill={metallicDrum ? C.dryerGlass : C.darkPort}
+              />
+            </g>
+            {active && run}
+            {!active && metallicDrum && (
+              <path
+                d={glare}
+                fill="none"
+                stroke={C.face}
+                strokeOpacity="0.6"
+                strokeWidth="2"
+                strokeLinecap="round"
+              />
             )}
-          </g>
+          </>
         ) : (
           <>
             <g {...drumSpin}>
@@ -1177,8 +1236,8 @@ function LaundryPorthole({
                 cx={cx}
                 cy={cy}
                 r={glassR - 1.2}
-                fill={metallicDrum ? C.darkFin : C.darkBody}
-                fillOpacity={metallicDrum ? 0.62 : 0.4}
+                fill={metallicDrum ? (active ? C.dryerDrum : C.darkFin) : C.darkBody}
+                fillOpacity={metallicDrum ? (active ? 1 : 0.62) : 0.4}
               />
               <circle
                 cx={cx}
@@ -1202,18 +1261,14 @@ function LaundryPorthole({
                   transform={`rotate(${deg} ${cx} ${cy})`}
                 />
               ))}
-              <circle cx={cx} cy={cy} r={hubR} fill={metallicDrum ? C.darkBay : C.darkFin} />
-              <circle cx={cx} cy={cy} r={hubR * 0.38} fill={C.darkPort} />
-              {active && (
-                <LaundryDrumRun
-                  cx={cx}
-                  cy={cy}
-                  glassR={glassR}
-                  metallicDrum={metallicDrum}
-                  compact={false}
-                />
+              {!active && (
+                <>
+                  <circle cx={cx} cy={cy} r={hubR} fill={metallicDrum ? C.darkBay : C.darkFin} />
+                  <circle cx={cx} cy={cy} r={hubR * 0.38} fill={C.darkPort} />
+                </>
               )}
             </g>
+            {active && run}
             <path
               d={glare}
               fill="none"
@@ -1362,7 +1417,7 @@ function DryerIntake({ simple }: { simple: boolean }): ReactElement {
 /**
  * Front-loading washer: modest silver porthole, pale centre knob, left drawer, short
  * right display and a restrained plinth. Running fills the display cool-blue, shows a
- * blue-gray drum surface inside the glass and turns the drum.
+ * laundry in swaying water and turns the drum back and forth.
  */
 function Washer({ simple, gradId, active = false }: DeviceProps): ReactElement {
   return (
@@ -1426,8 +1481,8 @@ function Washer({ simple, gradId, active = false }: DeviceProps): ReactElement {
 
 /**
  * Heat-pump dryer: larger black-rim door, black knob, long glossy display, left drawer
- * and a round intake at the lower right. Running fills the display cool-white, shows a
- * metallic drum with a pale lower crescent and turns the drum.
+ * and a round intake at the lower right. Running fills the display amber, shows a
+ * warmly lit drum with tumbling laundry.
  */
 function Dryer({ simple, gradId, active = false }: DeviceProps): ReactElement {
   return (

@@ -119,7 +119,7 @@ test('Pračka a sušička v Energii, na Dnes a v katalogu', async ({ page }, inf
     const drum = gallery.locator('[data-anim="spin"]').first();
     await expect(drum).toHaveCSS('animation-name', 'none');
     await page.emulateMedia({ reducedMotion: 'no-preference' });
-    await expect(drum).toHaveCSS('animation-name', 'hb-dev-tumble');
+    await expect(drum).toHaveCSS('animation-name', 'hb-dev-wash');
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await gallery.screenshot({ path: info.outputPath(`katalog-${theme}.png`) });
   }

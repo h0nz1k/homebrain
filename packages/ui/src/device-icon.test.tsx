@@ -364,7 +364,7 @@ describe('DeviceIcon — appliance kinds', () => {
     }
   });
 
-  it('laundry running lights the panel and turns the drum, without water or clothing', () => {
+  it('laundry running lights the panel and tumbles the load; only the washer has water', () => {
     for (const kind of ['washer', 'dryer'] as const) {
       for (const size of [24, 64]) {
         const idle = render(<DeviceIcon kind={kind} size={size} state="idle" />).container;
@@ -375,8 +375,12 @@ describe('DeviceIcon — appliance kinds', () => {
         const html = running.innerHTML;
         expect(running.querySelector('[data-panel="lit"]')).toBeTruthy();
         expect(running.querySelector('[data-anim="spin"]')).toBeTruthy();
-        expect(html).not.toContain('data-anim="water"');
-        expect(html).not.toContain('data-anim="air"');
+        // water and laundry move on their own next to the turning drum, never upside down
+        const water = running.querySelector('[data-anim="water"]');
+        expect(water !== null).toBe(kind === 'washer');
+        expect(running.querySelector('[data-drum-run]')!.closest('[data-anim]')).toBeNull();
+        const cloths = running.querySelectorAll('[data-anim="cloth"]').length;
+        expect(cloths).toBe(size > 32 ? (kind === 'dryer' ? 3 : 2) : kind === 'dryer' ? 2 : 1);
         expect(html).not.toContain('#d987a1');
         expect(html).not.toContain('#a69bdd');
         cleanup();
@@ -434,27 +438,27 @@ describe('DeviceIcon — appliance kinds', () => {
           expect(litFill).toContain('--hb-dev-accent');
           expect(litFill).toContain('--hb-dev-led');
         } else {
-          expect(litFill).toContain('--hb-dev-led');
-          expect(litFill).toContain('--hb-dev-face');
+          expect(litFill).toContain('--hb-dev-heat');
           expect(litFill).not.toContain('--hb-dev-accent');
         }
         expect(drumRun).toBeTruthy();
-        expect(drumRun.querySelector('ellipse')).toBeTruthy();
         expect(drumRun.querySelector('path')).toBeTruthy();
         const drumFill = drumRun.innerHTML;
         if (kind === 'washer') {
           expect(drumFill).toContain('--hb-dev-accent');
-          expect(drumFill).toContain('--hb-dev-dark-bay');
+          expect(drumFill).not.toContain('--hb-dev-heat');
         } else {
           expect(drumFill).toContain('--hb-dev-face');
-          if (size <= 32) expect(drumFill).toContain('--hb-dev-dark-fin');
         }
         const clipId = running.querySelector('clipPath')!.id;
         expect(
           running.querySelector(`g[clip-path="url(#${clipId})"] [data-drum-run]`),
         ).toBeTruthy();
         expect(running.querySelector('[data-anim="spin"]')).toBeTruthy();
-        expect(running.innerHTML).not.toContain('--hb-dev-heat');
+        // warm drum and display belong to the running dryer only
+        const porthole = running.querySelector(`g[clip-path="url(#${clipId})"]`)!.innerHTML;
+        expect(porthole.includes('--hb-dev-heat')).toBe(kind === 'dryer');
+        expect(running.innerHTML.includes('--hb-dev-heat')).toBe(kind === 'dryer');
         expect(running.innerHTML).not.toContain('--hb-ok');
         expect(running.innerHTML).not.toContain('--hb-dev-err');
         cleanup();
@@ -573,6 +577,7 @@ describe('DeviceIcon — state prop', () => {
     expect(container.querySelector('[data-anim="spin"]')).toBeNull();
     expect(container.querySelector('[data-anim="water"]')).toBeNull();
     rerender(<DeviceIcon kind="washer" size={size} state="running" />);
+    expect(container.querySelector('[data-anim="water"]')).toBeTruthy();
     expect(container.querySelector('[data-anim="spin"]')).toBeTruthy();
     expect(container.querySelector('[data-panel="lit"]')).toBeTruthy();
     expect(container.querySelector('[data-display-lit]')).toBeTruthy();
@@ -724,7 +729,7 @@ describe('DeviceIcon — animation CSS respects prefers-reduced-motion', () => {
       /@media \(prefers-reduced-motion: no-preference\) \{([\s\S]*?)\n\}/,
     );
     expect(media).toBeTruthy();
-    for (const anim of ['spin', 'drip', 'wave', 'paper', 'coffee-steam', 'water', 'air']) {
+    for (const anim of ['spin', 'drip', 'wave', 'paper', 'coffee-steam', 'water', 'cloth']) {
       expect(media![1]).toMatch(new RegExp(`\\.hb-dev-${anim} \\{\\s*animation: hb-dev-${anim} `));
       expect(section).toContain(`@keyframes hb-dev-${anim} {`);
     }
