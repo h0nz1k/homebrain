@@ -19,6 +19,14 @@ function setup(scenario?: string) {
   return api;
 }
 
+/** Open the add flow and choose manual entry (the receipt fields start open). */
+function startManual() {
+  fireEvent.click(screen.getByRole('button', { name: /Přidat účtenku/ }));
+  fireEvent.click(
+    within(screen.getByTestId('rc-start')).getByRole('button', { name: /Zadat ručně/ }),
+  );
+}
+
 afterEach(() => {
   cleanup();
   toastStore.reset();
@@ -71,12 +79,11 @@ it('shows empty, error and no-access states', async () => {
 it('does not save a receipt before Uložit', async () => {
   const api = setup();
   await waitFor(() => expect(screen.getAllByTestId('rc-row').length).toBeGreaterThan(0));
-  fireEvent.click(screen.getByRole('button', { name: /Přidat účtenku/ }));
+  startManual();
   await waitFor(() => expect(screen.getByTestId('rc-add')).toBeTruthy());
-  fireEvent.click(screen.getByRole('button', { name: 'Zadat ručně' }));
   fireEvent.change(screen.getByLabelText('Celkem (Kč)'), { target: { value: '12' } });
   expect(api.calls.some((c) => c.type === 'save')).toBe(false);
-  fireEvent.click(screen.getByRole('button', { name: 'Uložit' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Uložit účtenku' }));
   await waitFor(() => expect(api.calls.some((c) => c.type === 'save')).toBe(true));
 });
 
@@ -102,10 +109,10 @@ async function typeKeys(input: HTMLElement, keys: string) {
 it('keeps Czech decimals while typing amounts and quantities', async () => {
   const api = setup();
   await waitFor(() => expect(screen.getAllByTestId('rc-row').length).toBeGreaterThan(0));
-  fireEvent.click(screen.getByRole('button', { name: /Přidat účtenku/ }));
+  startManual();
   await waitFor(() => expect(screen.getByTestId('rc-add')).toBeTruthy());
-  fireEvent.click(screen.getByRole('button', { name: 'Zadat ručně' }));
   const total = screen.getByLabelText('Celkem (Kč)');
+  fireEvent.click(screen.getByRole('button', { name: /Nová položka/ }));
   await typeKeys(total, '12,50');
   expect((total as HTMLInputElement).value).toBe('12,50');
   const line = screen.getByLabelText('Cena řádku (Kč)');
@@ -116,7 +123,7 @@ it('keeps Czech decimals while typing amounts and quantities', async () => {
   await typeKeys(qty, '1,25');
   expect((qty as HTMLInputElement).value).toBe('1,25');
   fireEvent.change(screen.getByLabelText('Název'), { target: { value: 'Mouka' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Uložit' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Uložit účtenku' }));
   await waitFor(() => expect(api.calls.some((c) => c.type === 'save')).toBe(true));
   const saved = api.calls.find((c) => c.type === 'save')!.payload as {
     total_h: number;
@@ -126,6 +133,14 @@ it('keeps Czech decimals while typing amounts and quantities', async () => {
   expect(saved.items[0]!.qty).toBe(1.25);
   expect(saved.items[0]!.total_h).toBe(1250);
 });
+
+async function openEdit() {
+  const detail = await screen.findByTestId('rc-detail');
+  const more = within(detail).queryByRole('button', { name: 'Další akce' });
+  if (more) fireEvent.click(more);
+  fireEvent.click(await screen.findByRole(more ? 'menuitem' : 'button', { name: 'Upravit' }));
+  await screen.findByTestId('rc-add');
+}
 
 it.each([false, true])('preserves stored quantities when editing (photo: %s)', async (photo) => {
   const api = setup();
@@ -144,15 +159,20 @@ it.each([false, true])('preserves stored quantities when editing (photo: %s)', a
     };
   };
   fireEvent.click(await screen.findAllByTestId('rc-row').then((rows) => rows[0]!));
-  fireEvent.click(await screen.findByRole('button', { name: 'Upravit' }));
-  const [returned] = screen.getAllByLabelText('Množství');
-  const save = screen.getByRole('button', { name: 'Uložit' });
-  fireEvent.change(returned!, { target: { value: '0' } });
-  fireEvent.click(save);
+  await openEdit();
+  fireEvent.click(screen.getByRole('button', { name: /Vrácená láhev/ }));
+  fireEvent.change(screen.getByLabelText('Množství'), { target: { value: '0' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Hotovo' }));
+  expect(screen.queryByLabelText('Množství')).toBeNull();
+  const save = () => fireEvent.click(screen.getByRole('button', { name: /^Uložit/ }));
+  save();
   expect(screen.getByRole('alert').textContent).toBe('Zadejte platné množství');
   expect(api.calls.some((call) => call.type === 'save')).toBe(false);
-  fireEvent.change(returned!, { target: { value: '-1,23456' } });
-  fireEvent.click(save);
+  // the invalid value sat in a closed row: the row opens and its field gets focus
+  const returned = screen.getByLabelText('Množství');
+  expect(document.activeElement).toBe(returned);
+  fireEvent.change(returned, { target: { value: '-1,23456' } });
+  save();
   await waitFor(() =>
     expect(api.calls.find((call) => call.type === 'save')?.payload).toMatchObject({
       items: [{ qty: -1.23456 }, { qty: 1.2345678901234567 }, { qty: -2 }],
@@ -163,21 +183,20 @@ it.each([false, true])('preserves stored quantities when editing (photo: %s)', a
 it('rejects an impossible date or time and invalid amounts', async () => {
   const api = setup();
   await waitFor(() => expect(screen.getAllByTestId('rc-row').length).toBeGreaterThan(0));
-  fireEvent.click(screen.getByRole('button', { name: /Přidat účtenku/ }));
-  fireEvent.click(screen.getByRole('button', { name: 'Zadat ručně' }));
+  startManual();
   fireEvent.change(screen.getByLabelText('Celkem (Kč)'), { target: { value: '12,50' } });
   fireEvent.change(screen.getByLabelText('Datum'), { target: { value: '31. 2. 2026' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Uložit' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Uložit účtenku' }));
   expect(api.calls.some((c) => c.type === 'save')).toBe(false);
   expect(screen.getByRole('alert').textContent).toMatch(/datum/i);
   fireEvent.change(screen.getByLabelText('Datum'), { target: { value: '28. 2. 2026' } });
   fireEvent.change(screen.getByLabelText('Čas'), { target: { value: '25:99' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Uložit' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Uložit účtenku' }));
   expect(api.calls.some((c) => c.type === 'save')).toBe(false);
   expect(screen.getByRole('alert').textContent).toMatch(/čas/i);
   fireEvent.change(screen.getByLabelText('Čas'), { target: { value: '18:22' } });
   fireEvent.change(screen.getByLabelText('Celkem (Kč)'), { target: { value: 'abc' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Uložit' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Uložit účtenku' }));
   expect(api.calls.some((c) => c.type === 'save')).toBe(false);
   expect(screen.getByRole('alert').textContent).toMatch(/částk/i);
 });

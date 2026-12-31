@@ -5,7 +5,8 @@
  * the mock's own records, not from hardcoded totals. It is not the source of truth.
  *
  * Scenarios: `full` (default), `empty`, `loading` (never answers), `error` (first load fails),
- * `noaccess`, `noai` (reading unavailable), `readfail` (read times out), `longnames`.
+ * `noaccess`, `noai` (reading unavailable), `readfail` (read times out), `readwarn` (reader
+ * warnings and a duplicate), `longnames`.
  */
 import type {
   BarcodeFormat,
@@ -468,30 +469,42 @@ export function createMockReceiptsApi(
       calls.push({ type: 'read', payload: photoIds });
       if (kind === 'noai') throw { code: 'ai_unavailable', message: 'ai_unavailable' };
       if (kind === 'readfail') throw { code: 'ai_timeout', message: 'ai_timeout' };
+      const lines: Array<[string, number, string, number, number, number?]> = [
+        ['Mouka hladká', 1, 'ks', 2490, 2490],
+        ['Sůl jedlá', 1, 'ks', 990, 990],
+        ['Máslo', 2, 'ks', 4590, 9180],
+        ['Mléko polotučné', 4, 'ks', 2490, 9960],
+        ['Rajčata', 0.5, 'kg', 5980, 2990],
+        ['Jogurt bílý', 6, 'ks', 1490, 8940],
+        ['Kuřecí prsa', 0.8, 'kg', 17900, 14320, 2000],
+        ['Rohlík', 10, 'ks', 390, 3900],
+        ['Prací gel', 1, 'ks', 18990, 18990],
+      ];
+      const draftItems = lines.map(([name, qty, unit, unit_price_h, total_h, discount_h]) => ({
+        name,
+        qty,
+        unit,
+        unit_price_h,
+        total_h,
+        discount_h: discount_h ?? 0,
+      }));
+      const total_h = 69760;
       const draft: ReceiptDraft = {
         shop: 'Lidl',
-        store: 'Krátká 8, Testov',
+        store: 'Krátká 8',
         at: '2026-12-20T10:00:00Z',
-        total_h: 8750,
+        total_h,
         number: 'L-20001',
         barcode: '202612200018',
         barcode_format: 'itf',
-        items: [
-          {
-            name: 'Mouka',
-            qty: 1,
-            unit: 'kg',
-            unit_price_h: 2490,
-            total_h: 2490,
-            discount_h: 0,
-          },
-          { name: 'Sůl', qty: 1, unit: 'ks', unit_price_h: 1590, total_h: 1590, discount_h: 0 },
-        ],
-        unexplained_h: 4670,
-        warnings: ['sum_mismatch'],
-        duplicate_of: receipts.some((r) => r.shop === 'Lidl' && r.total_h === 8750)
-          ? 'r-dup'
-          : 'r-lidl-27',
+        items: draftItems,
+        unexplained_h:
+          draftItems.reduce((sum, line) => sum + line.total_h - line.discount_h, 0) - total_h,
+        warnings: kind === 'readwarn' ? ['invalid_item', 'sum_mismatch'] : [],
+        duplicate_of:
+          kind === 'readwarn' || receipts.some((r) => r.shop === 'Lidl' && r.total_h === total_h)
+            ? 'r-lidl-27'
+            : null,
       };
       return draft;
     },

@@ -290,3 +290,10 @@ export function unexplainedLabel(h: number): string {
 export function itemLineTotal(item: ReceiptItem): number | null {
   return lineTotalH(item);
 }
+
+/** Amount with two decimals and no currency, as printed on a receipt: „1 024,90“, „−3,00“. */
+export function amount2(h: number): string {
+  const abs = Math.abs(h);
+  const whole = numberFormat.format(Math.floor(abs / 100)).replace(/\s/g, NBSP);
+  return `${h < 0 ? '−' : ''}${whole},${String(abs % 100).padStart(2, '0')}`;
+}
