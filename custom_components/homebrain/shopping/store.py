@@ -259,6 +259,8 @@ class ShoppingStore:
         self._path = Path(path)
         self._lock = threading.RLock()
         self._conn: sqlite3.Connection | None = None
+        self._tips_lock = threading.Lock()
+        self._tips: tuple[Any, dict[str, Any], list[dict[str, Any]]] | None = None
 
     def open(self) -> ShoppingStore:
         self._path.parent.mkdir(parents=True, exist_ok=True)
@@ -284,6 +286,7 @@ class ShoppingStore:
             if self._conn is not None:
                 self._conn.close()
                 self._conn = None
+                self._tips = None
 
     @property
     def is_open(self) -> bool:
@@ -1116,9 +1119,29 @@ class ShoppingStore:
 
         ``items``: open todo items; ``None`` = list unavailable, the offers still work.
         """
-        with self._lock:
-            data = self._load_tips(today)
-        return tips.compute(data, items, today, **query)
+        data, offers = self._prepared_tips(today)
+        return tips.compute(data, items, today, offers=offers, **query)
+
+    def warm_offers(self, today: date) -> None:
+        """Prepare the listing ahead, so the first person to open the page does not wait."""
+        self._prepared_tips(today)
+
+    def _prepared_tips(self, today: date) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+        """Listing data and prepared offers, kept until the database or the day changes (#300).
+
+        ``total_changes`` counts writes of this connection, ``data_version`` those of others.
+        """
+        with self._tips_lock:
+            with self._lock:
+                conn = self.conn
+                version = conn.execute("PRAGMA data_version").fetchone()[0]
+                key = (id(conn), conn.total_changes, version, today)
+                if self._tips is not None and self._tips[0] == key:
+                    return self._tips[1], self._tips[2]
+                data = self._load_tips(today)
+            offers = tips.prepare(data, today)
+            self._tips = (key, data, offers)
+            return data, offers
 
     def _load_tips(self, today: date) -> dict[str, Any]:
         conn = self.conn

@@ -23,10 +23,11 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable
+from functools import lru_cache
 from typing import Final
 
 from . import sizes
-from .matching import fold
+from .matching import TEXT_CACHE, fold
 
 GLUTEN_FREE: Final = "gluten_free"
 LACTOSE_FREE: Final = "lactose_free"
@@ -110,6 +111,7 @@ _PET: Final = re.compile(
 )
 
 
+@lru_cache(maxsize=TEXT_CACHE)
 def is_pet_food(*texts: str | None) -> bool:
     """Whether the printed text names pet food (then it never carries a diet label)."""
     return bool(_PET.search(fold(" ".join(t for t in texts if t))))
@@ -120,17 +122,20 @@ def _marked(text: str) -> str:
     return _LACTOSE.sub("§", _GLUTEN.sub("§", _BOTH.sub("§", text)))
 
 
+@lru_cache(maxsize=TEXT_CACHE)
 def _rest(name: str | None, detail: str | None) -> str:
     """What the doubt words are looked up in: marked name and detail without store notes."""
     return " | ".join(_STORES.sub(" ", _marked(fold(t or ""))) for t in (name, detail))
 
 
+@lru_cache(maxsize=TEXT_CACHE)
 def is_negated(name: str | None, detail: str | None = None) -> bool:
     """Whether the wording says the product is NOT (surely) free: no symbol, no note."""
     rest = _rest(name, detail)
     return "§" in rest and bool(_NOT.search(rest))
 
 
+@lru_cache(maxsize=TEXT_CACHE)
 def is_mixed(name: str | None, detail: str | None = None) -> bool:
     """Whether a diet is named without being certain for the whole offer: only a note."""
     if is_pet_food(name, detail) or is_negated(name, detail):
@@ -138,6 +143,7 @@ def is_mixed(name: str | None, detail: str | None = None) -> bool:
     return bool(_all_named(name, detail) - from_wording(name, detail))
 
 
+@lru_cache(maxsize=TEXT_CACHE)
 def _blocked(name: str | None, detail: str | None = None) -> bool:
     rest = _rest(name, detail)
     return is_pet_food(name, detail) or any(
@@ -186,15 +192,20 @@ def _detail_states(detail: str) -> set[str]:
 
 def from_wording(name: str | None, detail: str | None = None) -> set[str]:
     """Diet labels stated explicitly in the text; nothing is inferred from ingredients."""
+    return set(_from_wording(name, detail))
+
+
+@lru_cache(maxsize=TEXT_CACHE)
+def _from_wording(name: str | None, detail: str | None) -> frozenset[str]:
     if _blocked(name, detail):
-        return set()
+        return frozenset()
     title, more = _fold_lines(name), _fold_lines(detail)
     by_name, by_detail = _name_states(title), _detail_states(more)
     # The name says what the product is: a detail cannot make an uncertain name certain.
     found = by_name | (by_detail - _named(title))
     if _GRAIN.search(_rest(name, detail)):
         found.discard(GLUTEN_FREE)
-    return found
+    return frozenset(found)
 
 
 def labels(imported: Iterable[str] | None, name: str | None, detail: str | None) -> list[str]:

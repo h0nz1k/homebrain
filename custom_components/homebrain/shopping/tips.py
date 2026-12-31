@@ -275,11 +275,23 @@ def leaflets(sources: Iterable[Mapping[str, Any]], today: date) -> list[dict[str
     return out
 
 
+def prepare(data: Mapping[str, Any], today: date) -> list[dict[str, Any]]:
+    """Every running offer with labels and ``usual``: the slow part, the same for each query.
+
+    The result depends only on ``data`` and ``today``, so the store keeps it until either
+    changes (#300). Nobody may change the rows afterwards.
+    """
+    offers = _dedupe([o for row in data["offers"] if (o := _offer(row, today)) is not None])
+    _usual(offers, data["products"], data["decisions"], today)
+    return offers
+
+
 def compute(
     data: Mapping[str, Any],
     items: list[dict[str, Any]] | None,
     today: date,
     *,
+    offers: list[dict[str, Any]] | None = None,
     text: str | None = None,
     shops: Iterable[str] | None = None,
     view: str = "for_you",
@@ -290,14 +302,12 @@ def compute(
     """One page of offers for ``view`` with counts per view and per shop.
 
     View counts honour the text and shop filters, shop counts the text and the view, so
-    every chip says what tapping it would show.
+    every chip says what tapping it would show. ``offers``: the kept result of ``prepare``.
     """
-    offers = _dedupe([o for row in data["offers"] if (o := _offer(row, today)) is not None])
-    _usual(offers, data["products"], data["decisions"], today)
+    if offers is None:
+        offers = prepare(data, today)
     open_items = items or []
     texts = list_texts(open_items)
-    for offer in offers:
-        offer["on_list"] = on_list(offer, texts)
 
     words = fold(text).split() if text else []
     wanted = set(shops or ())
@@ -313,6 +323,7 @@ def compute(
     rows = [
         {
             **{k: v for k, v in o.items() if not k.startswith("_")},
+            "on_list": on_list(o, texts),
             "group": None if view != "for_you" else ("usual" if o["usual"] else "diet"),
         }
         for o in selected[start : start + page_size]
