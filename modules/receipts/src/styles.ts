@@ -7,6 +7,7 @@
 export const receiptsStyles = `
 .rc-page{container:rc-page/inline-size;min-width:0;color:var(--hb-t1);font-size:14px;
  --rc-hair:color-mix(in srgb,var(--hb-t1) 8%,transparent);
+ --rc-danger-ink:color-mix(in srgb,var(--hb-crit) 75%,var(--hb-t1));
  --rc-warning-ink:color-mix(in srgb,var(--hb-warn) 82%,var(--hb-t1));
  --rc-field:color-mix(in srgb,var(--hb-t3) 80%,var(--hb-s1))}
 .rc-page h1,.rc-page h2,.rc-page h3,.rc-page p{margin:0}
@@ -139,17 +140,25 @@ export const receiptsStyles = `
 .rc-photo-pick figcaption{font-size:12px;color:var(--hb-t2);min-width:1.2em}
 .rc-photo-pick button{position:static;min-height:44px}
 .rc-warn{color:var(--rc-warning-ink);font-size:13px}
-.rc-error{color:var(--hb-crit, #ef4444);font-size:13px}
+.rc-error{color:var(--rc-danger-ink);font-size:13px}
+.rc-page .hb-btn[data-variant=danger]{color:var(--rc-danger-ink)}
 .rc-warr{display:grid;gap:8px}
-.rc-warr-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;
+.rc-warr-toolbar{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px}
+.rc-warr-toolbar .hb-btn,.rc-warr .rc-empty .hb-btn{min-height:48px}
+.rc-warr-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px 20px;align-items:center;
  padding:12px 14px;background:var(--hb-s1);border-radius:16px;min-height:64px}
-.rc-warr-main{display:grid;gap:4px;min-width:0;align-content:center}
-.rc-warr-row .rc-actions{align-items:center}
-.rc-warr-row .hb-btn{min-height:44px;height:44px;align-self:center}
+.rc-warr-info{display:flex;align-items:center;gap:10px;min-width:0}
+.rc-warr-main{display:grid;gap:4px;min-width:0;overflow-wrap:anywhere}
+.rc-warr-info .rc-photos{display:grid;grid-template-columns:repeat(2,44px);gap:4px;flex:none}
+.rc-warr-info .rc-photos:has(> button:only-child){grid-template-columns:44px}
+.rc-warr-info .rc-photos button{min-width:44px;min-height:44px}
+.rc-warr-info .rc-photos img{width:44px;height:44px}
+.rc-warr-row .rc-actions{grid-column:-2/-1;align-items:center;justify-self:end}
+.rc-warr-row .hb-btn{min-height:44px}
 .rc-state{display:inline-flex;align-items:center;gap:6px;font-weight:650}
 .rc-state[data-state=active]{color:var(--hb-ok)}
 .rc-state[data-state=ends_soon]{color:var(--rc-warning-ink)}
-.rc-state[data-state=ended]{color:var(--hb-crit,#ef4444)}
+.rc-state[data-state=ended]{color:var(--rc-danger-ink)}
 .rc-more{display:grid;gap:8px;justify-items:center}
 @container rc-page (min-width:720px){
  .rc-split{grid-template-columns:minmax(280px,380px) minmax(0,1fr);align-items:start}
@@ -171,7 +180,7 @@ export const receiptsStyles = `
  .rc-page[data-phone-detail=open] .rc-search,
  .rc-page[data-phone-detail=open] .rc-chips,
  .rc-page[data-phone-detail=open] .rc-filters{display:none}
- .rc-warr-row{grid-template-columns:1fr;align-items:start}
- .rc-warr-row .rc-actions{justify-content:flex-end}
+ .rc-warr-row{grid-template-columns:minmax(0,1fr) auto;gap:8px}
+ .rc-warr-row .rc-actions{grid-column:1/-1}
 }
 `;

@@ -321,7 +321,15 @@ for (const viewport of VIEWPORTS) {
       await settle(page);
       await noOverflow(page);
       await expect(page.getByText('Brzy skončí')).toBeVisible();
-      await textContrast(page.locator('.rc-state'));
+      await textContrast(page.locator('.rc-state, .rc-warr-row .hb-btn'));
+      if (viewport.width === 1280) {
+        const search = (await page
+          .getByRole('searchbox', { name: 'Hledat záruku' })
+          .boundingBox())!;
+        const add = (await page.getByRole('button', { name: 'Přidat záruku' }).boundingBox())!;
+        expect(add.height).toBe(search.height);
+        expect(add.y).toBe(search.y);
+      }
       await targetAtLeast(page, 'Upravit');
       const overlap = await page
         .locator('[data-testid="rc-warranty"]')
@@ -371,6 +379,10 @@ for (const viewport of VIEWPORTS) {
         path: `${SHOTS}/empty-${viewport.width}-${theme}.png`,
         fullPage: true,
       });
+      await page.getByRole('radio', { name: 'Záruky' }).click();
+      const empty = page.getByRole('status').filter({ hasText: 'Zatím žádné záruky' });
+      await empty.getByRole('button', { name: 'Přidat záruku' }).click();
+      await expect(page.getByTestId('rc-warranty-form')).toBeVisible();
     });
 
     test(`chyba ${viewport.width} ${theme}`, async ({ page }) => {

@@ -47,6 +47,7 @@ interface PhotoPick {
   photo_id?: string;
 }
 
+/** List warranties and open the shared form with an optional receipt or item seed. */
 export function WarrantyPane({
   api,
   seed,
@@ -84,19 +85,22 @@ export function WarrantyPane({
   }, [api, text, reload]);
 
   const refreshPhotos = () => setReload((n) => n + 1);
+  const empty = !error && rows?.length === 0 && !text.trim();
 
   return (
     <div className="rc-warr" data-testid="rc-warranties">
-      <div className="rc-head">
+      <div className="rc-warr-toolbar">
         <SearchField
           value={text}
           onChange={setText}
           label="Hledat záruku"
           placeholder="Hledat záruku…"
         />
-        <Button variant="primary" onClick={() => setEditing('new')}>
-          Přidat záruku
-        </Button>
+        {!empty && (
+          <Button variant="primary" onClick={() => setEditing('new')}>
+            Přidat záruku
+          </Button>
+        )}
       </div>
       {error && (
         <div className="rc-empty" role="alert">
@@ -107,20 +111,19 @@ export function WarrantyPane({
       {!error && rows && rows.length === 0 && (
         <div className="rc-empty" role="status">
           <h3>{text ? 'Žádná záruka neodpovídá hledání' : 'Zatím žádné záruky'}</h3>
-          <p>Přidejte záruku k účtence nebo bez ní.</p>
+          {empty && (
+            <>
+              <p>Přidejte záruku k účtence nebo bez ní.</p>
+              <Button variant="primary" onClick={() => setEditing('new')}>
+                Přidat záruku
+              </Button>
+            </>
+          )}
         </div>
       )}
       {rows?.map((row) => (
         <article className="rc-warr-row" key={row.id} data-testid="rc-warranty">
-          <div className="rc-warr-main">
-            <strong>{row.name}</strong>
-            <div className="rc-muted">
-              {row.shop ? `${row.shop} · ` : ''}do {calendarDate(row.until)}
-            </div>
-            <div className="rc-state" data-state={row.state}>
-              <Icon name={STATE_ICON[row.state]} size={16} />
-              {WARRANTY_STATE[row.state]}
-            </div>
+          <div className="rc-warr-info">
             {row.photos.length > 0 && (
               <div className="rc-photos">
                 {row.photos.map((entry, index) => (
@@ -135,11 +138,21 @@ export function WarrantyPane({
                 ))}
               </div>
             )}
+            <div className="rc-warr-main">
+              <strong>{row.name}</strong>
+              <div className="rc-muted">
+                {row.shop ? `${row.shop} · ` : ''}do {calendarDate(row.until)}
+              </div>
+              <div className="rc-state" data-state={row.state}>
+                <Icon name={STATE_ICON[row.state]} size={16} />
+                {WARRANTY_STATE[row.state]}
+              </div>
+            </div>
           </div>
+          {row.price_h != null && <span className="rc-price">{czk(row.price_h)}</span>}
           <div className="rc-actions">
-            {row.price_h != null && <span className="rc-price">{czk(row.price_h)}</span>}
             <Button onClick={() => setEditing(row)}>Upravit</Button>
-            <Button variant="ghost" onClick={() => setRemoving(row)}>
+            <Button variant="danger" onClick={() => setRemoving(row)}>
               Smazat
             </Button>
           </div>
