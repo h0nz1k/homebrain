@@ -89,6 +89,17 @@ async def async_cleanup_photos(hass: HomeAssistant) -> None:
             _LOGGER.warning("photo_cleanup_failed")
 
 
+async def async_warm_offers(hass: HomeAssistant) -> None:
+    """Prepare the offers listing after start or import (#300); a failure only costs speed."""
+    if not await hass.async_add_executor_job(shopping_db_path(hass).is_file):
+        return
+    try:
+        store = await async_get_store(hass)
+        await hass.async_add_executor_job(store.warm_offers, dt_util.now().date())
+    except Exception:  # noqa: BLE001 - the page prepares the listing itself
+        _LOGGER.warning("offers_warm_failed")
+
+
 async def async_close_store(hass: HomeAssistant) -> None:
     """Close the DB on unload (the next command reopens it)."""
     if (store := hass.data.get(DOMAIN, {}).pop(_STORE_KEY, None)) is not None:
@@ -165,6 +176,7 @@ async def websocket_shopping_import(
         _error(connection, msg, err)
         return
     await _run(hass, connection, msg, lambda store: store.import_data(data))
+    hass.async_create_background_task(async_warm_offers(hass), "homebrain_shopping_warm")
 
 
 @websocket_api.websocket_command({vol.Required("type"): "homebrain/shopping/overview"})
