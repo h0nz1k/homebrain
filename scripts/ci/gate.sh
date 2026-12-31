@@ -22,13 +22,14 @@ skip_all() {
   emit e2e_shards '[1]'
 }
 
-# Whole suite (~16 min on one runner) -> 4 shards; a larger scoped list -> 2; otherwise 1.
+# Whole suite -> 8 shards; a larger scoped list -> 2; otherwise 1. Shards split by test count in file
+# order and the slow screenshot specs (server…wine) come last: with 4 the last one hit the 15 min limit.
 shards_for() { # $1 = e2e, $2 = e2e_specs
   local n
   if [ "$1" != true ]; then
     echo '[1]'
   elif [ -z "$2" ]; then
-    echo '[1,2,3,4]'
+    echo '[1,2,3,4,5,6,7,8]'
   else
     n=$(wc -w <<<"$2")
     if [ "$n" -ge 6 ]; then echo '[1,2]'; else echo '[1]'; fi
