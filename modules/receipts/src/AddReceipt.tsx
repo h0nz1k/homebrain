@@ -351,13 +351,13 @@ export function AddReceipt({
             </Button>
           </div>
         )}
-        {!editing && mode === 'photo' && (
-          <>
-            {picking && (
-              <p className="rc-muted" role="status">
-                Načítám fotky…
-              </p>
-            )}
+        {picking && (
+          <p className="rc-muted" role="status">
+            Načítám fotky…
+          </p>
+        )}
+        {!editing && (mode === 'photo' || photos.length > 0) && (
+          <div className="rc-photo-controls">
             {photos.length > 0 && (
               <div className="rc-photo-pick">
                 {photos.map((photo, index) => (
@@ -376,20 +376,19 @@ export function AddReceipt({
                 ))}
               </div>
             )}
-            {capability && !capability.available && <p className="rc-warn">{capability.hint}</p>}
-            <div className="rc-actions">
+            {mode === 'photo' && (
               <Button
                 onClick={() => void readPhotos()}
-                disabled={!canRead || reading}
+                disabled={!canRead || reading || picking}
                 loading={reading}
               >
                 Přečíst fotky
               </Button>
-            </div>
-            {!canRead && readHint && capability?.available && (
-              <p className="rc-muted">{readHint}</p>
             )}
-          </>
+          </div>
+        )}
+        {!editing && mode === 'photo' && !canRead && readHint && (
+          <p className={capability?.available ? 'rc-muted' : 'rc-warn'}>{readHint}</p>
         )}
         {draft && (
           <>
@@ -540,8 +539,9 @@ export function AddReceipt({
                   />
                 </label>
                 <label className="rc-field">
-                  Cena řádku (Kč)
+                  Cena řádku
                   <input
+                    aria-label="Cena řádku (Kč)"
                     inputMode="decimal"
                     value={itemTexts[index]?.price ?? ''}
                     onChange={(e) => {

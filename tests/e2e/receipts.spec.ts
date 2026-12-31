@@ -7,8 +7,6 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
  * targets. Screenshots go to HB_SHOTS when set.
  */
 
-test.describe.configure({ mode: 'serial' });
-
 const PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAPAAAAFACAIAAAANimYEAAADF0lEQVR42u3bMRHFIBRFQbRgAesRQBkltGkiIAYoUt7H7J1VwD/Vh7RhdtCaIzBBmwnaTNBmgjZBmwnarEzQ77MglqARNAgaBA2CRtCCRtAgaBA0CBpBCxpBg6BB0CBoBC1oBA2CBkFDRtDddlOhoAWNoAUtaEELWtCCFrSgBY2gBY2gBS1oQQta0IIWtKAFjaAFjaAFLWiv7RA0CBoEDYJG0CBoEDQIGkELGkGDoEHQIGgELWgEDYIGQYOgEbSgETQIGgQNIUHf8wJBI2hBI2hBI2hBI2gELWgELWgE7WIFFysgaBA0CBpBCxpBg6BB0CBoBC1oBA2CBkGDoBG0oBG0B/74YgVBCxpBCxpBCxpBCxpBI2hBI2gXK7hYAUGDoEHQCFrQCBoEDYIGQSNoQSNoEDQIGgSNoAWNoD3wxxcrCFrQCFrQCFrQCFrQCBpBCxpBu1jBxYqgETQIGgQNgkbQgkbQIGgQNAgaQTs1BA2CBkEjaEEjaA/88cWKnxNBI2hBI2hBI2hBI2gELWgE7WIFFyuCRtAgaBA0CBpBCxpBg6BB0CBoBC1oBA2CBkGDoBG0oBE0CBoEDYJG0IJG0CBoiA96mP2boE3QgjZBC9oEDf7lAEEjaEEjaBA0CBoEjaAFjaBB0CBoEDSCFjSCBkFD8aB75WlF0IJG0IJG0IJG0IIWtKARtKARtKARtKAFLWhBC1rQCFrQCFrQeG2HoAWNoEHQIGgQNIIWNIIGQYOgQdAIWtAIGgQNggZBI2hBI2gQNAgaBI2gBY2gQdAgaBA0ghY0ggZBg6BB0AjaqSFoEDQIGkELGkGDoEHQIGgELWgEDYIGQYOgEbSgETQIGgQNgkbQgkbQIGgQNAgaQQsaQYOgQdAgaAQtaAQNggZBg6ARtKARNAgaBA2CRtAgaBA0CBpBCxpBg6BB0CBoBC1oBA2CBkGDoBG0oBE0CBoEDYJG0IJG0CBoEDQIGkELGkGDoEHQIGgELWgEDYIGQYOgEbQjQ9AgaBA0ghY0ggZBQ1zQZhUnaBO0maDNBG0maBO0maDN4vYBNSoySUW47uwAAAAASUVORK5CYII=',
   'base64',
@@ -97,6 +95,36 @@ async function fieldFullyAboveFooter(page: Page, testId: string, label: string) 
   expect(box!.y + box!.height).toBeLessThanOrEqual(footer!.y + 1);
 }
 
+/** Verify the title and close button share an inset and the body starts below them. */
+async function sheetHeader(page: Page, testId: string) {
+  const sheet = page.getByTestId(testId);
+  const title = (await sheet.getByRole('heading', { level: 2 }).boundingBox())!;
+  const close = (await sheet.getByRole('button', { name: 'Zavřít' }).boundingBox())!;
+  const body = (await sheet.locator('.hb-sheet-body').boundingBox())!;
+  expect(title.x).toBe(body.x);
+  expect(close.x + close.width).toBeCloseTo(body.x + body.width, 0);
+  expect(close.y + close.height).toBeLessThanOrEqual(body.y);
+  if (page.viewportSize()!.width === 1280) {
+    const box = (await sheet.boundingBox())!;
+    expect(box.y).toBeCloseTo(page.viewportSize()!.height - box.y - box.height, 0);
+  }
+}
+
+/** Check the item fields form one full-width name row and one three-column row. */
+async function itemFields(page: Page) {
+  const name = (await page.getByLabel('Název').first().boundingBox())!;
+  const [qty, unit, price] = await Promise.all(
+    ['Množství', 'Jednotka', 'Cena řádku (Kč)'].map(
+      async (label) => (await page.getByLabel(label).first().boundingBox())!,
+    ),
+  );
+  expect(qty!.y).toBeGreaterThan(name.y + name.height);
+  expect(qty!.y).toBe(unit!.y);
+  expect(unit!.y).toBe(price!.y);
+  expect(qty!.x).toBeLessThan(unit!.x);
+  expect(unit!.x).toBeLessThan(price!.x);
+}
+
 /** Measure computed foregrounds over the painted stack, including translucent row fills. */
 async function textContrast(elements: Locator) {
   const samples = await elements.evaluateAll((nodes) => {
@@ -136,9 +164,9 @@ async function textContrast(elements: Locator) {
 const SHOTS = process.env.HB_SHOTS ?? 'test-results/receipts';
 mkdirSync(SHOTS, { recursive: true });
 
-test.beforeEach(({ browser }, testInfo) => {
-  void browser;
+test.beforeEach(async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop', 'one project, viewport per test');
+  await page.clock.setFixedTime(new Date('2026-12-31T12:00:00Z'));
 });
 
 const VIEWPORTS = [
@@ -243,6 +271,8 @@ for (const viewport of VIEWPORTS) {
       await settle(page);
       await textContrast(page.getByTestId('rc-add').locator('.rc-warn'));
       await noOverflow(page);
+      await sheetHeader(page, 'rc-add');
+      await itemFields(page);
       await formClearsFooter(page, 'rc-add');
       await noClippedFormControls(page, 'rc-add');
       if (viewport.width === 360) {
@@ -283,7 +313,15 @@ for (const viewport of VIEWPORTS) {
       await page.getByRole('button', { name: /Přidat účtenku/ }).click();
       await expect(page.getByTestId('rc-add')).toBeVisible();
       await expect(page.getByText('Nejdřív vyberte fotku účtenky.')).toBeVisible();
-      await page.getByRole('button', { name: 'Zadat ručně' }).click();
+      const photoMode = page.getByRole('button', { name: 'Vyfotit', exact: true });
+      const manualMode = page.getByRole('button', { name: 'Zadat ručně' });
+      await expect(photoMode).toHaveAttribute('aria-pressed', 'true');
+      await manualMode.click();
+      await expect(manualMode).toHaveAttribute('aria-pressed', 'true');
+      await expect(photoMode).toHaveAttribute('aria-pressed', 'false');
+      expect((await manualMode.boundingBox())!.width).toBe((await photoMode.boundingBox())!.width);
+      await expect(page.getByRole('button', { name: 'Přečíst fotky' })).toHaveCount(0);
+      await expect(page.getByText('Nejdřív vyberte fotku účtenky.')).toHaveCount(0);
       await expect(page.getByLabel('Celkem (Kč)')).toBeVisible();
       await page.getByLabel('Cena řádku (Kč)').scrollIntoViewIfNeeded();
       await settle(page);
@@ -294,6 +332,8 @@ for (const viewport of VIEWPORTS) {
       await page.locator('[data-testid="rc-add"] .hb-sheet-body').evaluate((body) => {
         body.scrollTop = 0;
       });
+      await sheetHeader(page, 'rc-add');
+      await itemFields(page);
       await formClearsFooter(page, 'rc-add');
       await noClippedFormControls(page, 'rc-add');
       if (viewport.width === 360) {
@@ -361,6 +401,7 @@ for (const viewport of VIEWPORTS) {
       await expect(page.getByTestId('rc-warranty-form')).toBeVisible();
       await settle(page);
       await noOverflow(page);
+      await sheetHeader(page, 'rc-warranty-form');
       await formClearsFooter(page, 'rc-warranty-form');
       await noClippedFormControls(page, 'rc-warranty-form');
       await targetAtLeast(page, 'Uložit');

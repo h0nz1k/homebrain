@@ -134,11 +134,12 @@ export const receiptsStyles = `
  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;min-width:0}
 .rc-item-fields .rc-span{grid-column:1/-1}
 .rc-item-fields legend{padding:0 6px;font-weight:650;color:var(--hb-t1)}
+.rc-photo-controls{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .rc-photo-pick{display:flex;flex-wrap:wrap;gap:8px}
 .rc-photo-pick figure{margin:0;display:flex;align-items:center;gap:8px;width:auto}
 .rc-photo-pick img{width:40px;height:40px;object-fit:cover;border-radius:12px;display:block}
 .rc-photo-pick figcaption{font-size:12px;color:var(--hb-t2);min-width:1.2em}
-.rc-photo-pick button{position:static;min-height:44px}
+.rc-photo-pick button,.rc-photo-controls>.hb-btn{min-height:44px}
 .rc-warn{color:var(--rc-warning-ink);font-size:13px}
 .rc-error{color:var(--rc-danger-ink);font-size:13px}
 .rc-page .hb-btn[data-variant=danger]{color:var(--rc-danger-ink)}
