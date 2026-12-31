@@ -6,7 +6,7 @@ Kontrakt backendu pro [#288](https://github.com/h0nz1k/homebrain/issues/288), ko
 
 - Jediný seznam zůstává entita `todo` modulu Rodina (`family_todo_shared`). Přidávání a odškrtávání dál jen `homebrain/family/shopping/add` / `update` (`todo.add_item` / `todo.update_item`), oprávnění beze změny.
 - Nákupy seznam jen čtou přes `todo.get_items` (stejně jako `family/get`). Chybí-li entita nebo selže, historie funguje dál a přehled hlásí `list.available: false`.
-- HomeBrain pro Nákupy **nedělá žádné odchozí požadavky**. Účtenky a nabídky přicházejí jen importem (`homebrain/shopping/import`) z vnějšího nástroje.
+- HomeBrain pro Nákupy **nedělá žádné vlastní odchozí požadavky**. Nabídky přicházejí importem z vnějšího nástroje. U účtenek je dostupné také ruční uložení a volitelný návrh z fotky přes Home Assistant. Podrobnosti jsou v [kontraktu Účtenky a záruky](receipts.md).
 - Data: SQLite `/config/homebrain/shopping.db` (verzované vratné migrace, jen executor, zámek, zavření při unloadu).
 - Logy obsahují jen počty, nikdy názvy položek, prodejny, ID účtenek ani payload.
 - Peníze se ukládají a vracejí v celých haléřích (pole s příponou `_h`). Import přijímá Kč (`35.0`).

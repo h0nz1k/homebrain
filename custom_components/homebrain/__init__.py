@@ -37,12 +37,18 @@ from .const import (
     WEB_COMPONENT,
 )
 from .cooking import ws as cooking_ws
+from .energy.appliance_watch import ApplianceWatch
 from .energy.invoices import api as invoices_api
 from .energy.offers import ws as offers_ws
 from .energy.pv_forecast import PvForecastManager
 from .energy.pv_watch import PvWatch
 from .energy.settings import websocket_settings_get, websocket_settings_set
-from .energy.ws import websocket_compare, websocket_pv_forecast, websocket_pv_watch
+from .energy.ws import (
+    websocket_appliances,
+    websocket_compare,
+    websocket_pv_forecast,
+    websocket_pv_watch,
+)
 from .family import async_setup_family
 from .family import ws as family_ws
 from .heating import setup as heating_setup
@@ -78,6 +84,8 @@ from .robots.ws import (
 )
 from .roles import access_gated
 from .server import ws as server_ws
+from .shopping import photo_http as shopping_photo_http
+from .shopping import receipts_ws
 from .shopping import ws as shopping_ws
 from .today import coffee
 from .waste.history import WasteHistoryManager
@@ -163,6 +171,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         _commands(
             websocket_pv_forecast,
             websocket_pv_watch,
+            websocket_appliances,
             websocket_compare,
             websocket_settings_get,
             websocket_settings_set,
@@ -170,6 +179,11 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
             *offers_ws.COMMANDS,
         )(hass)(reg)
         for view in invoices_api.VIEWS:
+            _http_view(hass, view())
+
+    def shopping_reg(reg: Registrar) -> None:
+        _commands(*shopping_ws.TIPS_COMMANDS, *receipts_ws.COMMANDS)(hass)(reg)
+        for view in shopping_photo_http.VIEWS:
             _http_view(hass, view())
 
     register_modules(
@@ -187,7 +201,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
             "server": _commands(*server_ws.COMMANDS)(hass),
             "agents": _commands(*agents_ws.COMMANDS)(hass),
             "family": _commands(*family_ws.COMMANDS, *shopping_ws.COMMANDS)(hass),
-            "shopping": _commands(*shopping_ws.TIPS_COMMANDS)(hass),
+            "shopping": shopping_reg,
             "kitchen": _commands(*kitchen_ws.COMMANDS)(hass),
             "heating": _commands(*heating_ws.COMMANDS)(hass),
             "communication": _commands(communication.websocket_recent)(hass),
@@ -202,6 +216,8 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
             await wine_sentences.async_install_sentences(hass)
         except Exception as err:  # noqa: BLE001 - isolate the module, keep HA running
             record_failure(hass, "wine", err, registration=True)
+    if module_states(hass).get("shopping") is None:
+        await shopping_ws.async_cleanup_photos(hass)
     return True
 
 
@@ -311,6 +327,19 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 await watcher.async_start()
 
             entry.async_on_unload(async_at_started(hass, _start_pv_watch))
+
+        if "appliance_watch" not in hass.data[DOMAIN]:
+            appliances = ApplianceWatch(hass, entry)
+            hass.data[DOMAIN]["appliance_watch"] = appliances
+
+            async def _start_appliances(_hass: HomeAssistant) -> None:
+                await appliances.async_start()
+
+            async def _refresh_appliances(_hass: HomeAssistant, _entry: ConfigEntry) -> None:
+                await appliances.async_refresh()
+
+            entry.async_on_unload(async_at_started(hass, _start_appliances))
+            entry.async_on_unload(entry.add_update_listener(_refresh_appliances))
 
     async def _setup_wine(hass: HomeAssistant, entry: ConfigEntry) -> None:
         if weather.AUTOSTART:
@@ -429,6 +458,8 @@ async def _unload_energy(hass: HomeAssistant) -> None:
     hass.data.get(DOMAIN, {}).pop("pv_forecast", None)
     if (watcher := hass.data.get(DOMAIN, {}).pop("pv_watch", None)) is not None:
         await watcher.async_stop()
+    if (appliances := hass.data.get(DOMAIN, {}).pop("appliance_watch", None)) is not None:
+        await appliances.async_stop()
 
 
 async def _unload_robots(hass: HomeAssistant) -> None:

@@ -98,6 +98,18 @@ for (const role of ['child', 'kiosk', 'guest']) {
   });
 }
 
+for (const role of ['child', 'kiosk', 'guest']) {
+  test(`${role}: Účtenky nejsou v navigaci a stránka je zavřená`, async ({ page }) => {
+    await page.goto(`/homebrain-uctenky?session=${role}&role=${role}`);
+    await expect(page.getByTestId(role === 'kiosk' ? 'today' : 'hb-no-access')).toBeVisible({
+      timeout: 20_000,
+    });
+    await expect(page.getByTestId('rc-row')).toHaveCount(0);
+    await expect(page.getByTestId('hb-module-nav-receipts')).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'Účtenky' })).toHaveCount(0);
+  });
+}
+
 const DEDA: Array<[path: string, ready: (page: Page) => Promise<void>]> = [
   ...OPENED.filter(([path]) =>
     ['/homebrain-odpady', '/homebrain-pocasi', '/homebrain-energie'].includes(path),

@@ -4,13 +4,13 @@ from __future__ import annotations
 
 import asyncio
 import re
-import time
 from base64 import b64encode
 from html.parser import HTMLParser
 from typing import Any
 from urllib.parse import urljoin, urlsplit
 
-from ..label_photo import ai_entity, label_photos, write_label
+from ..label_photo import ai_entity
+from ..photo_ai import PhotoAIError, photo_task
 from ..product_image import image_dimensions, to_webp, to_webp_full
 from ..product_lookup import LookupError, decode_photo, ld_products, off_product
 from ..safe_fetch import SafeFetcher
@@ -314,32 +314,30 @@ async def _photo(hass: Any, encoded: str) -> dict:
     from homeassistant.components.ai_task import async_generate_data  # noqa: PLC0415
 
     raw, mime = await hass.async_add_executor_job(decode_photo, encoded)
-    token, path = await hass.async_add_executor_job(
-        write_label, hass.config.config_dir, raw, mime, "coffee"
-    )
-    label_photos(hass)[token] = (path, mime, time.monotonic())
+
+    async def call(attachments):
+        return await async_generate_data(
+            hass,
+            entity_id=entity,
+            task_name="HomeBrain – etiketa kávy",
+            instructions=_PHOTO_PROMPT,
+            structure=Schema({Optional(field): TextSelector() for field in _AI_FIELDS}),
+            attachments=attachments,
+        )
+
     try:
-        async with asyncio.timeout(90):
-            result = await async_generate_data(
-                hass,
-                entity_id=entity,
-                task_name="HomeBrain – etiketa kávy",
-                instructions=_PHOTO_PROMPT,
-                structure=Schema({Optional(field): TextSelector() for field in _AI_FIELDS}),
-                attachments=[
-                    {
-                        "media_content_id": f"media-source://homebrain/label/{token}",
-                        "media_content_type": mime,
-                    }
-                ],
-            )
-            data = result.as_dict().get("data")
-            return _label_fields(data) if isinstance(data, dict) else {}
-    except (TimeoutError, HomeAssistantError) as err:
+        result = await photo_task(
+            hass,
+            [(raw, mime)],
+            call,
+            timeout_s=90,
+            catalogue="coffee",
+            mapped_errors=(HomeAssistantError,),
+        )
+    except PhotoAIError as err:
         raise CoffeeError("LOOKUP_AI_FAILED") from err
-    finally:
-        label_photos(hass).pop(token, None)
-        await hass.async_add_executor_job(path.unlink, True)
+    data = result.as_dict().get("data")
+    return _label_fields(data) if isinstance(data, dict) else {}
 
 
 async def run_lookup(hass: Any, fetch: SafeFetcher | None, inputs: dict) -> dict:

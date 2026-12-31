@@ -59,6 +59,7 @@ MODULE_VISIBILITY: Final[dict[str, frozenset[str]]] = {
             "coffee",
             "family",
             "shopping",
+            "receipts",
             "kitchen",
             "robots",
             "recipes",
@@ -84,6 +85,7 @@ MODULE_VISIBILITY: Final[dict[str, frozenset[str]]] = {
             "coffee",
             "family",
             "shopping",
+            "receipts",
             "kitchen",
             "recipes",
             "network",
@@ -154,8 +156,8 @@ _TABLE: Final[dict[str, tuple[str, str, frozenset[str]]]] = {
     **_rows("today", "read", _MAPPED, "", "today/meals", "people/get", "people/subscribe"),
     **_rows("today", "read", _MAPPED, "", "cooking/subscribe"),
     **_rows("weather", "read", _MAPPED, "weather/", "get", "alerts", "history"),
-    # Energie: the PV feeds serve Dnes for every mapped role; details are for adults.
-    **_rows("energy", "read", _MAPPED, "energy/", "pv_forecast", "pv_watch"),
+    # Energie: the PV and laundry feeds serve Dnes for every mapped role.
+    **_rows("energy", "read", _MAPPED, "energy/", "pv_forecast", "pv_watch", "appliances"),
     **_rows(
         "energy",
         "read",
@@ -257,6 +259,30 @@ _TABLE: Final[dict[str, tuple[str, str, frozenset[str]]]] = {
     # ``family/shopping/add`` in Rodina; overrides cannot open these to them (role-bound).
     **_rows("shopping", "read", _A, "shopping/", "offers"),
     **_rows("shopping", "write", _A, "shopping/", "list/add", "list/undo"),
+    # Účtenky (#296): same owner + adult rows as the receipt commands, classified on the
+    # receipts panel so an adult override can hide Účtenky without hiding Nákupy.
+    **_rows(
+        "receipts",
+        "read",
+        _A,
+        "shopping/",
+        "receipts",
+        "receipt/get",
+        "warranties",
+        "photo/capability",
+    ),
+    **_rows(
+        "receipts",
+        "write",
+        _A,
+        "shopping/",
+        "receipt/read",
+        "receipt/save",
+        "receipt/remove",
+        "warranty/read",
+        "warranty/save",
+        "warranty/delete",
+    ),
     # Recepty: read + cook; recipe edits, URL import and settings stay admin-only.
     **_rows(
         "recipes", "read", _MAPPED, "recipes/", "list", "get", "tags", "config", "timers/subscribe"

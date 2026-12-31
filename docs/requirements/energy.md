@@ -77,22 +77,38 @@ Klíče `pv_power`, `phase_l1_power` atd. z donor kontraktu mapují na prefix `e
 | `energy_export_limit` | number | W | skutečný limit střídače, pouze čtení |
 | `energy_inverter_mode`, `energy_ems_mode` | select | text | provozní a EMS režim, pouze čtení |
 
-## Spotřebiče (issue #56)
+## Spotřebiče (#56, #294)
 
-Pevné volitelné sloty: `heat_pump` (tepelné čerpadlo, třífázový elektroměr), `dishwasher` (myčka, chytrá zásuvka), `coffee_maker` (kávovar, chytrá zásuvka), `dehumidifier` (odvlhčovač, venkovní chytrá zásuvka). Fáze L1–L3 modulu zůstávají spotřebou domu po fázích (střídač), nejsou to fáze elektroměru čerpadla.
+Spotřebiče mají volitelné sloty. Fáze L1–L3 zůstávají fázemi spotřeby domu ze střídače.
 
-| klíč | doména | jednotka | poznámka |
+| Slot | Spotřebič | Měření | Hranice příkonu |
 | --- | --- | --- | --- |
-| `energy_appliance_<slot>_power` | sensor | W/kW | okamžitý výkon |
-| `energy_appliance_<slot>_energy` | sensor | kWh, `total_increasing` | celkové počítadlo (statistiky recorderu) |
-| `energy_appliance_<slot>_switch` | switch | on/off | volitelné, **jen pro čtení** – HomeBrain spínače nikdy neovládá |
+| `heat_pump` | Tepelné čerpadlo | Třífázový elektroměr | 100 W |
+| `dishwasher` | Myčka | Chytrá zásuvka | 5 W |
+| `washer` | Pračka | Chytrá zásuvka | 10 W, předběžně |
+| `dryer` | Sušička | Chytrá zásuvka | 10 W, předběžně |
+| `coffee_maker` | Kávovar | Chytrá zásuvka | 15 W |
+| `dehumidifier` | Odvlhčovač | Chytrá zásuvka | 30 W |
 
-- **Ikona kávovaru:** slot `coffee_maker` používá sdílený `DeviceIcon` druhu `coffee-maker` stejně jako stránka Káva.
-- **Bez vazby** (ani výkon, ani energie) je spotřebič v kartě skrytý – žádné nuly.
-- **Dnes kWh:** WS `recorder/statistic_during_period` s `fixed_period` od místní půlnoci do teď, `types: ['change']`. HA spojuje dlouhodobé (hodinové) a krátkodobé (5min) statistiky, takže hodnota je nejvýš ~5 min stará a přežije reset počítadla (výměna elektroměru, restart zásuvky). Rozdíl „stav teď − stav o půlnoci“ v panelu jsme odmítli: při resetu počítadla dává záporná/nesmyslná čísla a vyžaduje historii stavu. Selhání dotazu = `–`, ne 0.
-- **Podíl na spotřebě domu:** dnes kWh spotřebiče / `energy_house_energy_today` × 100 (bez vazby domu se podíl neukazuje).
-- **Stav:** `Běží` nad prahem slotu (čerpadlo 100 W, myčka 10 W, kávovar 15 W, odvlhčovač 30 W), `Pohotovost` 1 W až práh, `Vypnuto` pod 1 W nebo vypnutý spínač, `Dokončeno` (myčka), `Bez dat` při nedostupném/neplatném výkonu. Výkon zásuvky se mění jen při změně, proto je limit stáří 48 h.
-- **Myčka dokončila (Dnes, notice):** WS `history/history_during_period` výkonu myčky za 6 h. Cyklus = výkon nad prahem alespoň 10 min (pauzy kratší než 5 min patří do cyklu); dokončení = 5 min pod prahem. Signál platí do 2 h od konce programu, zmizí dřív, když začne další cyklus (výkon nad prahem) nebo je výkon neznámý. Obsahuje jen domácí informaci bez osobních údajů → vhodný i pro kiosk. Akce jen navigace na Energie. Feed se obnovuje každou minutu; chyba = žádný signál.
+| Klíč | Doména | Jednotka nebo stav | Použití |
+| --- | --- | --- | --- |
+| `energy_appliance_<slot>_power` | sensor | W/kW | Okamžitý příkon |
+| `energy_appliance_<slot>_energy` | sensor | kWh, `total_increasing` | Celoživotní počítadlo energie |
+| `energy_appliance_<slot>_switch` | switch | on/off | Volitelný stav spínače pouze ke čtení |
+
+- Karta **Spotřebiče** ukazuje stav, příkon, spotřebu od místní půlnoci a podíl na spotřebě domu. Slot bez vazby příkonu i energie se skryje. Denní spotřeba pochází ze statistiky `change` z recorderu a přežije reset počítadla. Při chybě nebo bez dat se zobrazí pomlčka. Podíl se počítá z `energy_house_energy_today`, pokud je známé a kladné.
+- Myčka dál vyhodnocuje posledních šest hodin příkonu z `history/history_during_period`. Běh musí trvat alespoň 10 minut. Pauzy kratší než pět minut patří do programu. Po pěti minutách při příkonu nejvýše 5 W se na Dnes a v kiosku ukáže „Myčka dokončila“. Hláška platí dvě hodiny od konce, případně do dalšího běhu nebo ztráty dat.
+- V toku energie se pračka a sušička objeví od 10 W. Schovají se po pěti minutách pod 5 W. Krátká pauza čip neschová.
+
+### Pračka a sušička
+
+- Integrace sleduje příkon a průběh ukládá kvůli restartu Home Assistantu. Program musí trvat alespoň 10 minut. Poslední okamžik s příkonem nad hranicí je čas konce. Konec se potvrdí až po celé době klidu na hranici nebo pod ní, výchozí je 8 minut pro pračku a 10 pro sušičku. Kratší pauzy patří do téhož programu.
+- Krátké otočení bubnu po dokončení, například při ochraně proti pomačkání, dřívější konec nepřepíše. Dokud je konec zobrazený, další běh se potvrdí po deseti souvislých minutách nad hranicí příkonu.
+- Vypnutá zásuvka nebo nedostupný příkon značí výpadek měření. Po výpadku kratším než doba klidu sledování pokračuje a doba klidu se počítá znovu. Při delším výpadku se rozpracovaný cyklus zahodí a další sledování začne až po návratu příkonu do klidu. Po restartu se nehlásí konec starší než 30 minut.
+- Spotřeba programu vychází z rozdílu počítadla kWh. Při nedostupném nebo resetovaném počítadle spotřeba programu chybí.
+- `homebrain/energy/appliances` poskytuje potvrzený stav spotřebičů s měřeným příkonem. Z tohoto stavu vychází karta „Dokončeno ve 14:05“, hlášky „Pračka doprala“ a „Sušička dosušila“ na Dnes i v kiosku a stejné dokončení v telefonu. Hlášky platí dvě hodiny od konce nebo do potvrzení dalšího běhu.
+- V nastavení **Pračka a sušička** se pro každý spotřebič nastavuje hranice příkonu 1–100 W a doba klidu 2–30 minut. Výchozí hranice a doby jsou předběžné a vyžadují doladění podle změřených programů.
+- Příjemce `appliance_notify_recipient` je volitelný. Prázdné pole ponechá oznámení v aplikaci. Je-li příjemce nastavený, potvrzený konec vyvolá jedno volání `homebrain.notify` s kanálem `push`, prioritou `normal` a značkou spotřebiče. Text obsahuje místní čas konce, dobu běhu a známou spotřebu v kWh. Tato služba nemění stav zásuvky.
 
 ## Požadavky
 
@@ -259,11 +275,12 @@ výchozí 25 A), tečkovaná značka na 80 %. Zdroj: `energy_grid_l1…l3_power`
 
 ### ENE-017 – Konfigurační záložka
 
-- **Popis:** Přehled | Nastavení zachovává původní přehled. Pět sekcí: Fotovoltaika
+- **Popis:** Přehled | Nastavení zachovává původní přehled. Sekce zahrnují Fotovoltaiku
   (výkon, sklon, orientace, účinnost systému, AC limit, zítřejší předpověď), Baterie
   (kapacita, rezervy, hlídání rezervy, rychlé nabíjení a ekonomický režim), Síť
   (řízení a fyzický limit přetoku, modelový limit, jistič), Tarif a ceny (VT/NT,
-  stálé platby, HDO a další změna, spotové přirážky/distribuce/platby), Střídač (režim, EMS, stav).
+  stálé platby, HDO a další změna, spotové přirážky/distribuce/platby), Střídač (režim, EMS, stav),
+  Hlídání výroby a Pračka a sušička (hranice příkonu, doba klidu, příjemce oznámení).
 - **Nápověda a úpravy:** Každý řádek je celý klepatelný (`ListCell`) a jednořádkový: popisek
   (+ odznak), hodnota s jednotkou a pevný koncový slot – šipka u upravitelných řádků, zámek
   u řádků jen pro čtení (u popisku krátký zdroj „ze střídače“ / „z Home Assistantu“ / „jen

@@ -13,6 +13,19 @@ from custom_components.homebrain.const import DOMAIN
 from custom_components.homebrain.kitchen.model import defaults
 from custom_components.homebrain.roles import COMMAND_ACCESS, role_ws_commands
 
+RECEIPT_PAYLOADS = {
+    "receipts": {},
+    "receipt/get": {"receipt_id": "test:missing"},
+    "receipt/read": {"photo_ids": ["0" * 32]},
+    "receipt/save": {"at": "2026-01-02", "total_h": 1200, "client_request_id": "demo"},
+    "receipt/remove": {"receipt_id": "test:missing"},
+    "warranties": {},
+    "warranty/read": {"photo_ids": ["0" * 32]},
+    "warranty/save": {"name": "Zkouška", "until": "2026-12-29"},
+    "warranty/delete": {"warranty_id": "test:missing"},
+    "photo/capability": {},
+}
+
 PAYLOADS: dict[str, dict] = {
     "homebrain/kitchen/get": {},
     "homebrain/kitchen/search_radios": {"query": "Demo"},
@@ -30,6 +43,7 @@ PAYLOADS: dict[str, dict] = {
     "homebrain/weather/history": {},
     "homebrain/energy/pv_forecast": {},
     "homebrain/energy/pv_watch": {},
+    "homebrain/energy/appliances": {},
     "homebrain/energy/compare": {},
     "homebrain/energy/settings/get": {},
     "homebrain/energy/settings/set": {"key": "pv_tilt", "value": 35},
@@ -255,6 +269,7 @@ PAYLOADS: dict[str, dict] = {
     "homebrain/shopping/offers": {},
     "homebrain/shopping/list/add": {"summary": "Mléko"},
     "homebrain/shopping/list/undo": {"uid": "u1"},
+    **{f"homebrain/shopping/{name}": payload for name, payload in RECEIPT_PAYLOADS.items()},
     "homebrain/family/swap/options": {"direction": "give"},
     "homebrain/family/swap/request": {
         "client_request_id": "testswap01",

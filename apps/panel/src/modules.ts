@@ -8,6 +8,7 @@ import * as wine from '@homebrain/module-wine';
 import * as coffee from '@homebrain/module-coffee';
 import * as family from '@homebrain/module-family';
 import * as shopping from '@homebrain/module-shopping';
+import * as receipts from '@homebrain/module-receipts';
 import * as robots from '@homebrain/module-robots';
 import * as recipes from '@homebrain/module-recipes';
 import * as access from '@homebrain/module-access';
@@ -48,6 +49,7 @@ const standardModules = [
   recipes,
   family,
   shopping,
+  receipts,
   access,
   network,
   server,

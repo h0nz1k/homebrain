@@ -2248,5 +2248,8 @@
       ]
     }
   ],
-  "unreleased": { "entries": [] }
+  "unreleased": {
+    "summary": "Energie měří spotřebu pračky a sušičky a po skončení programu upozorní v aplikaci i na volitelně nastaveném telefonu.",
+    "entries": []
+  }
 }

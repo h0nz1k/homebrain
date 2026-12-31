@@ -25,9 +25,18 @@ export interface ApplianceSlotConfig {
   cyclic: boolean;
 }
 
+/** Laundry programs are confirmed by the integration and shared with phone notifications. */
+export const LAUNDRY_SLOTS = ['washer', 'dryer'] as const;
+export type LaundrySlot = (typeof LAUNDRY_SLOTS)[number];
+/** Identify programs tracked by the server-side laundry watcher. */
+export const isLaundrySlot = (slot: ApplianceSlot): slot is LaundrySlot =>
+  slot === 'washer' || slot === 'dryer';
+
 export const APPLIANCE_SLOTS = [
   { slot: 'heat_pump', label: 'Tepelné čerpadlo', runningW: 100, cyclic: false },
   { slot: 'dishwasher', label: 'Myčka', runningW: 5, cyclic: true },
+  { slot: 'washer', label: 'Pračka', runningW: 10, cyclic: true },
+  { slot: 'dryer', label: 'Sušička', runningW: 10, cyclic: true },
   { slot: 'coffee_maker', label: 'Kávovar', runningW: COFFEE_MAKER_RUNNING_W, cyclic: false },
   { slot: 'dehumidifier', label: 'Odvlhčovač', runningW: 30, cyclic: false },
 ] as const satisfies readonly { slot: string; label: string; runningW: number; cyclic: boolean }[];
@@ -36,7 +45,7 @@ export type ApplianceSlot = (typeof APPLIANCE_SLOTS)[number]['slot'];
 export const applianceKey = (slot: ApplianceSlot, kind: 'power' | 'energy' | 'switch') =>
   `energy_appliance_${slot}_${kind}` as EnergyBindingKey;
 
-export type ApplianceState = 'running' | 'standby' | 'off' | 'finished' | 'unknown';
+export type ApplianceState = 'running' | 'standby' | 'idle' | 'off' | 'finished' | 'unknown';
 
 export interface CycleFinish {
   startedAt: number;
@@ -45,7 +54,7 @@ export interface CycleFinish {
   /** endedAt + quiet period – the signal becomes valid. */
   finishedAt: number;
   expiresAt: number;
-  /** Energy of the cycle integrated from the power history (kWh), null without data. */
+  /** Measured cycle energy in kWh, null without data. */
   energyKwh: number | null;
 }
 
@@ -65,9 +74,19 @@ export interface ApplianceReading {
   cycle: CycleFinish | null;
 }
 
+interface LaundryStatus {
+  state: 'unknown' | 'idle' | 'running' | 'finished';
+  thresholdW: number;
+  cycle: CycleFinish | null;
+}
+
+type ApplianceCycles = Partial<Record<ApplianceSlot, CycleFinish | null>>;
+type LaundryStatuses = Partial<Record<LaundrySlot, LaundryStatus>>;
+
 export interface ApplianceExtras {
   todayKwh?: Partial<Record<ApplianceSlot, number | null>>;
-  cycles?: Partial<Record<ApplianceSlot, CycleFinish | null>>;
+  cycles?: ApplianceCycles;
+  laundry?: LaundryStatuses;
 }
 
 const bound = (bindings: Record<string, string>, key: EnergyBindingKey) =>
@@ -82,6 +101,7 @@ export function boundApplianceSlots(bindings: Record<string, string>) {
   );
 }
 
+/** Join bound live meters, recorder totals and confirmed cycle status for the read-only card. */
 export function adaptAppliances(input: {
   bindings: Record<string, string>;
   getState: (entityId: string) => EntityStateLike | undefined;
@@ -103,14 +123,20 @@ export function adaptAppliances(input: {
     };
     const sw = switchId ? getState(switchId)?.state : undefined;
     const switchOn = sw === 'on' ? true : sw === 'off' ? false : null;
-    const cycle = config.cyclic ? (extras.cycles?.[config.slot] ?? null) : null;
+    const laundry = isLaundrySlot(config.slot) ? extras.laundry?.[config.slot] : undefined;
+    const runningW = laundry?.thresholdW ?? config.runningW;
+    const reported = isLaundrySlot(config.slot) ? laundry?.cycle : extras.cycles?.[config.slot];
+    const cycle =
+      reported && now >= reported.finishedAt && now < reported.expiresAt ? reported : null;
     let state: ApplianceState = 'unknown';
     if (switchOn === false) state = 'off';
+    else if (laundry && laundry.state !== 'finished') state = laundry.state;
+    else if (laundry) state = cycle ? 'finished' : 'idle';
     else if (power.value !== null)
       state =
-        power.value > config.runningW
+        power.value > runningW
           ? 'running'
-          : cycle && now >= cycle.finishedAt && now < cycle.expiresAt
+          : cycle
             ? 'finished'
             : power.value < OFF_BELOW_W
               ? 'off'
@@ -123,13 +149,13 @@ export function adaptAppliances(input: {
     return {
       slot: config.slot,
       label: config.label,
-      runningW: config.runningW,
+      runningW,
       power,
       switchOn,
       state,
       todayKwh,
       sharePercent,
-      cycle,
+      cycle: state === 'finished' ? cycle : null,
     };
   });
 }
@@ -241,13 +267,13 @@ export function detectCycleFinish(
   };
 }
 
-/** Power history of the cyclic appliances (WS `history/history_during_period`, read-only). */
+/** Read dishwasher history. Laundry cycle status always comes from the integration. */
 export async function fetchApplianceCycles(
   connection: ConnectionLike,
   bindings: Record<string, string>,
   now: number,
-): Promise<Partial<Record<ApplianceSlot, CycleFinish | null>>> {
-  const cyclic = APPLIANCE_SLOTS.filter((c) => c.cyclic)
+): Promise<ApplianceCycles> {
+  const cyclic = APPLIANCE_SLOTS.filter((c) => c.cyclic && !isLaundrySlot(c.slot))
     .map((c) => ({ ...c, id: bound(bindings, applianceKey(c.slot, 'power')) }))
     .filter((c): c is typeof c & { id: string } => !!c.id);
   if (!cyclic.length) return {};
@@ -268,51 +294,122 @@ export async function fetchApplianceCycles(
   );
 }
 
-const hhmm = (ms: number, timeZone: string) => {
-  const p = localParts(ms, timeZone);
-  return `${p.hour}:${String(p.minute).padStart(2, '0')}`;
-};
+/** Read and validate laundry status published by the HA watcher. */
+export async function fetchLaundryStatus(connection: ConnectionLike): Promise<LaundryStatuses> {
+  const payload = await connection.sendMessagePromise<Partial<Record<LaundrySlot, unknown>> | null>(
+    {
+      type: 'homebrain/energy/appliances',
+    },
+  );
+  const result: LaundryStatuses = {};
+  for (const slot of LAUNDRY_SLOTS) {
+    const row = payload?.[slot];
+    if (!row || typeof row !== 'object' || !('state' in row) || !('threshold_w' in row)) continue;
+    const { state, threshold_w } = row;
+    if (state !== 'unknown' && state !== 'idle' && state !== 'running' && state !== 'finished')
+      continue;
+    if (typeof threshold_w !== 'number' || !Number.isFinite(threshold_w)) continue;
+    const date = (key: string) => {
+      const value = (row as Record<string, unknown>)[key];
+      return typeof value === 'string' ? Date.parse(value) : NaN;
+    };
+    const startedAt = date('started_at');
+    const endedAt = date('ended_at');
+    const finishedAt = date('finished_at');
+    const expiresAt = date('expires_at');
+    const energy = 'energy_kwh' in row ? row.energy_kwh : null;
+    const energyKwh =
+      typeof energy === 'number' && Number.isFinite(energy) && energy >= 0 ? energy : null;
+    const valid = startedAt <= endedAt && endedAt <= finishedAt && finishedAt < expiresAt;
+    result[slot] = {
+      state: state === 'finished' && !valid ? 'unknown' : state,
+      thresholdW: threshold_w,
+      cycle:
+        state === 'finished' && valid
+          ? { startedAt, endedAt, finishedAt, expiresAt, energyKwh }
+          : null,
+    };
+  }
+  return result;
+}
+
+/** Format a local Czech clock time for cycle completion notices and the appliance card. */
+export function timeWithPreposition(hour: number, minute: number): string {
+  const preposition = [2, 3, 4, 12, 13, 14, 20, 21, 22, 23, 24].includes(hour) ? 've' : 'v';
+  return `${preposition} ${hour}:${String(minute).padStart(2, '0')}`;
+}
 const kwhFmt = (v: number) =>
   new Intl.NumberFormat('cs-CZ', { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(v);
 
-/**
- * Dnes notice „Myčka dokončila“. Household information without personal data, therefore
- * suitable for the shared kiosk. Read-only: navigates to Energie, never switches the plug.
- */
+const FINISH_NOTICE: Partial<Record<ApplianceSlot, { title: string; nextStep: string }>> = {
+  dishwasher: { title: 'Myčka dokončila', nextStep: 'Nádobí lze vyndat.' },
+  washer: { title: 'Pračka doprala', nextStep: 'Prádlo můžeš vyndat.' },
+  dryer: { title: 'Sušička dosušila', nextStep: 'Prádlo můžeš vyndat.' },
+};
+
+const cycleEnergy = new Intl.NumberFormat('cs-CZ', {
+  maximumFractionDigits: 3,
+  useGrouping: false,
+});
+
+/** Czech completion text matching the integration notification for laundry programs. */
+function laundryMessage(cycle: CycleFinish, end: string) {
+  const minutes = Math.floor((cycle.endedAt - cycle.startedAt) / MIN);
+  const duration = [
+    minutes >= 60 ? `${Math.floor(minutes / 60)} h` : '',
+    minutes % 60 ? `${minutes % 60} min` : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+  return `Program doběhl ${end}, běžel ${duration}${
+    cycle.energyKwh !== null ? ` a spotřeboval ${cycleEnergy.format(cycle.energyKwh)} kWh` : ''
+  }.`;
+}
+
+/** Dnes and kitchen notices from confirmed cycles, linking to the read-only Energie card. */
 export function applianceSignals(
-  cycles: Partial<Record<ApplianceSlot, CycleFinish | null>>,
+  cycles: ApplianceCycles,
   now: number,
   timeZone = 'Europe/Prague',
 ): Signal[] {
-  const cycle = cycles.dishwasher;
-  if (!cycle || now < cycle.finishedAt || now >= cycle.expiresAt) return [];
-  const minutes = Math.round((cycle.endedAt - cycle.startedAt) / MIN);
-  const duration =
-    minutes >= 60 ? `${Math.floor(minutes / 60)} h ${minutes % 60} min` : `${minutes} min`;
-  return [
-    {
-      id: `energy.appliance.dishwasher.finished.${Math.round(cycle.endedAt / MIN)}`,
-      module: 'energy',
-      group: 'energy.appliances',
-      kind: 'event',
-      severity: 'notice',
-      tone: 'neutral',
-      relevance: 0.5,
-      valid_from: new Date(cycle.finishedAt).toISOString(),
-      valid_to: new Date(cycle.expiresAt).toISOString(),
-      title: 'Myčka dokončila',
-      context: `Program doběhl v ${hhmm(cycle.endedAt, timeZone)} (běžel ${duration}). Nádobí lze vyndat.`,
-      ...(cycle.energyKwh !== null && cycle.energyKwh >= 0.05
-        ? { value: { v: kwhFmt(cycle.energyKwh), unit: 'kWh', label: 'cyklus' } }
-        : {}),
-      action: { type: 'navigate', label: 'Energie', href: '/energy' },
-      source: {
-        name: 'Myčka · zásuvka',
-        updated_at: new Date(now).toISOString(),
-        stale_after_s: 600,
+  return APPLIANCE_SLOTS.flatMap(({ slot, label }): Signal[] => {
+    const notice = FINISH_NOTICE[slot];
+    const cycle = cycles[slot];
+    if (!notice || !cycle || now < cycle.finishedAt || now >= cycle.expiresAt) return [];
+    const minutes = Math.round((cycle.endedAt - cycle.startedAt) / MIN);
+    const duration =
+      minutes >= 60 ? `${Math.floor(minutes / 60)} h ${minutes % 60} min` : `${minutes} min`;
+    const { hour, minute } = localParts(cycle.endedAt, timeZone);
+    const end = timeWithPreposition(hour, minute);
+    const program =
+      slot === 'dishwasher'
+        ? `Program doběhl ${end} (běžel ${duration}).`
+        : laundryMessage(cycle, end);
+    return [
+      {
+        id: `energy.appliance.${slot}.finished.${Math.round(cycle.endedAt / MIN)}`,
+        module: 'energy',
+        group: isLaundrySlot(slot) ? `energy.appliances.${slot}` : 'energy.appliances',
+        kind: 'event',
+        severity: 'notice',
+        tone: 'neutral',
+        relevance: 0.5,
+        valid_from: new Date(cycle.finishedAt).toISOString(),
+        valid_to: new Date(cycle.expiresAt).toISOString(),
+        title: notice.title,
+        context: [program, notice.nextStep].filter(Boolean).join(' '),
+        ...(cycle.energyKwh !== null && cycle.energyKwh >= 0.05 && slot === 'dishwasher'
+          ? { value: { v: kwhFmt(cycle.energyKwh), unit: 'kWh', label: 'cyklus' } }
+          : {}),
+        action: { type: 'navigate', label: 'Energie', href: '/energy' },
+        source: {
+          name: `${label} · zásuvka`,
+          updated_at: new Date(now).toISOString(),
+          stale_after_s: 600,
+        },
       },
-    },
-  ];
+    ];
+  });
 }
 
 /** Structurally matches TodaySignalFeed in @homebrain/module-today (no import cycle). */
@@ -321,8 +418,8 @@ export interface ApplianceSignalFeed {
 }
 
 /**
- * Dnes signal source for appliance notices. Reads the bindings and the dishwasher power
- * history over WS once a minute; on any error emits [] (no fixture substitution).
+ * Poll the dishwasher history and integration-confirmed laundry finishes independently
+ * so each source stays available when the other fails.
  */
 export function energyAppliancesTodaySignalSource(
   context?: { connection?: ConnectionLike },
@@ -336,15 +433,19 @@ export function energyAppliancesTodaySignalSource(
       let active = true;
       let timer: ReturnType<typeof setTimeout> | undefined;
       const tick = async () => {
-        try {
-          const all = await connection.sendMessagePromise<Record<string, Record<string, string>>>({
-            type: 'homebrain/bindings/get',
-          });
-          const now = clock();
-          const cycles = await fetchApplianceCycles(connection, all?.energy ?? {}, now);
-          if (active) cb(applianceSignals(cycles, now));
-        } catch {
-          if (active) cb([]);
+        const now = clock();
+        const [cycles, laundry] = await Promise.all([
+          connection
+            .sendMessagePromise<Record<string, Record<string, string>>>({
+              type: 'homebrain/bindings/get',
+            })
+            .then((all) => fetchApplianceCycles(connection, all?.energy ?? {}, now))
+            .catch(() => ({}) as ApplianceCycles),
+          fetchLaundryStatus(connection).catch(() => ({}) as LaundryStatuses),
+        ]);
+        if (active) {
+          for (const slot of LAUNDRY_SLOTS) cycles[slot] = laundry[slot]?.cycle ?? null;
+          cb(applianceSignals(cycles, now));
         }
         if (active && pollMs > 0) timer = setTimeout(() => void tick(), pollMs);
       };

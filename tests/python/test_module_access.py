@@ -199,23 +199,39 @@ COFFEE_COMMANDS = {
 }
 
 
-# Nákupy (#288): purchase history, prices and usual goods are for adults only.
+# Nákupy (#288, #291, #292, #296): history, prices, usual goods, receipts and warranties
+# are adult-only.
 SHOPPING_ADULT_COMMANDS = {
     f"homebrain/shopping/{command}"
-    for command in ("overview", "history", "product", "recipe", "match")
+    for command in (
+        "overview",
+        "history",
+        "product",
+        "recipe",
+        "match",
+        "offers",
+        "list/add",
+        "list/undo",
+        "receipts",
+        "receipt/get",
+        "receipt/read",
+        "receipt/save",
+        "receipt/remove",
+        "warranties",
+        "warranty/read",
+        "warranty/save",
+        "warranty/delete",
+        "photo/capability",
+    )
 }
 
 
 @pytest.mark.parametrize("role", ["adult", "child", "kiosk", "guest"])
 def test_role_defaults_equal_the_old_allowlist(role):
-    # Nákupy page (#291): adults only; child, kiosk and guest keep exactly the old allowlist.
-    nakupy = {
-        "homebrain/shopping/offers",
-        "homebrain/shopping/list/add",
-        "homebrain/shopping/list/undo",
-    }
-    adult_only = COFFEE_COMMANDS | SHOPPING_ADULT_COMMANDS | nakupy
+    adult_only = COFFEE_COMMANDS | SHOPPING_ADULT_COMMANDS
     expected = old_role_ws_commands(role) | (adult_only if role == "adult" else set())
+    if role in {"adult", "child", "kiosk"}:
+        expected |= {"homebrain/energy/appliances"}
     assert role_ws_commands(role) == expected
 
 

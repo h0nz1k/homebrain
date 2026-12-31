@@ -9,6 +9,8 @@ describe('applianceIcon', () => {
     ).toEqual({
       heat_pump: 'heat-pump',
       dishwasher: 'dishwasher',
+      washer: 'washer',
+      dryer: 'dryer',
       coffee_maker: 'coffee-maker',
       dehumidifier: 'dehumidifier',
     });

@@ -73,7 +73,7 @@ async def client(hass: HomeAssistant, hass_ws_client):
         ("energy", "energy_appliance_dishwasher_energy", True),
         ("energy", "energy_appliance_coffee_maker_switch", True),
         ("energy", "energy_appliance_dehumidifier_power", True),
-        ("energy", "energy_appliance_washer_power", False),
+        ("energy", "energy_appliance_toaster_power", False),
         ("energy", "waste_next", False),
         ("waste", "energy_pv_power", False),
     ],

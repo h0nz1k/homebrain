@@ -3143,6 +3143,23 @@ button.hb-cell-main:focus-visible {
   .hb-device-icon .hb-dev-spin {
     animation: hb-dev-spin 2.8s linear infinite;
   }
+  .hb-device-icon[data-kind='dryer'] .hb-dev-spin {
+    animation-duration: 4.8s;
+  }
+  /* washing rhythm: one way, rest, back */
+  .hb-device-icon[data-kind='washer'] .hb-dev-spin {
+    animation: hb-dev-wash 9.6s ease-in-out infinite;
+  }
+  .hb-device-icon .hb-dev-water {
+    animation: hb-dev-water 1.6s ease-in-out infinite alternate;
+  }
+  .hb-device-icon .hb-dev-cloth {
+    animation: hb-dev-cloth 4.8s linear infinite;
+  }
+  /* a wider sway, or it stays under one pixel at 24–32 px */
+  .hb-device-icon[data-detail='simple'] .hb-dev-water {
+    --hb-dev-sway: 24deg;
+  }
   .hb-device-icon .hb-dev-coffee-steam {
     animation: hb-dev-coffee-steam 1.6s ease-out infinite;
   }
@@ -3163,6 +3180,46 @@ button.hb-cell-main:focus-visible {
 @keyframes hb-dev-spin {
   to {
     transform: rotate(360deg);
+  }
+}
+@keyframes hb-dev-wash {
+  0%,
+  4% {
+    transform: rotate(0deg);
+  }
+  46%,
+  54% {
+    transform: rotate(480deg);
+  }
+  96%,
+  100% {
+    transform: rotate(0deg);
+  }
+}
+/* up along the drum wall, then a fall through the middle; twice per loop, so it never jumps */
+@keyframes hb-dev-cloth {
+  0% {
+    transform: rotate(0deg) translateY(var(--hb-dev-orbit));
+  }
+  34% {
+    transform: rotate(140deg) translateY(var(--hb-dev-orbit));
+  }
+  50% {
+    transform: rotate(180deg) translateY(calc(-1 * var(--hb-dev-orbit)));
+  }
+  84% {
+    transform: rotate(320deg) translateY(calc(-1 * var(--hb-dev-orbit)));
+  }
+  100% {
+    transform: rotate(360deg) translateY(var(--hb-dev-orbit));
+  }
+}
+@keyframes hb-dev-water {
+  from {
+    transform: rotate(calc(-1 * var(--hb-dev-sway, 16deg)));
+  }
+  to {
+    transform: rotate(var(--hb-dev-sway, 16deg));
   }
 }
 @keyframes hb-dev-coffee-steam {

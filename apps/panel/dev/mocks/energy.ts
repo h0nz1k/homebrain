@@ -3,10 +3,12 @@ import {
   applyFlowScenario,
   createCompareDemo,
   createEnergyDemo,
+  energyAppliancesTodaySignalSource,
   createInvoicesDemo,
   createOffersDemo,
   createPvForecastDemo,
   FLOW_SCENARIOS,
+  LAUNDRY_SCENARIOS,
   pvWatchDemo,
   settingsDemo,
   type CompareScenario,
@@ -16,15 +18,19 @@ import {
   type FlowScenario,
   type PvForecastScenario,
 } from '@homebrain/module-energy';
+import { registerTodaySignalSource } from '@homebrain/module-today';
 import { devQuery, type DevHass, type WsHandlers } from './shared.js';
 
 /**
  * Energie: synthetic meters, PV forecast, invoices, offers and settings.
  * `?energy=<scenario>`, `?dishwasher=<scenario>`, `?flow=<scenario>`, `?pv=<scenario>`,
  * `?coffeeMaker=off|idle|running|unknown|unbound`,
+ * `?laundry=idle|washer-running|dryer-running|finished|unavailable`,
  * `?naklady=full|partial|history` (statistics history behind the cost card).
  */
 export function addEnergyDemo({ hass, now }: DevHass) {
+  const laundry = LAUNDRY_SCENARIOS.find((s) => s === devQuery.get('laundry'));
+  if (laundry) registerTodaySignalSource('energy.appliances', energyAppliancesTodaySignalSource);
   const energyDemo = createEnergyDemo(
     now.getTime(),
     (new URLSearchParams(location.search).get('energy') as EnergyScenario | null) ?? 'day',
@@ -33,6 +39,7 @@ export function addEnergyDemo({ hass, now }: DevHass) {
       'running',
     (['partial', 'history'] as const).find((s) => s === devQuery.get('naklady')) ??
       ('full' satisfies CostHistoryScenario),
+    laundry,
   );
   const flowScenario = new URLSearchParams(location.search).get('flow') as FlowScenario | null;
   if (flowScenario && flowScenario in FLOW_SCENARIOS)
@@ -85,6 +92,7 @@ export function addEnergyDemo({ hass, now }: DevHass) {
   };
   const handlers: WsHandlers = {
     'energy/solar_forecast': pvDemo.ha,
+    'homebrain/energy/appliances': () => energyDemo.appliances,
     'homebrain/energy/invoices/list': () => {
       invoiceGate();
       return invoicesDemo.list(invoiceRole === 'owner');
@@ -116,7 +124,7 @@ export function addEnergyDemo({ hass, now }: DevHass) {
           : row,
       ),
     }),
-    'homebrain/energy/settings/set': (message: { key: string; value: number }) => {
+    'homebrain/energy/settings/set': (message: { key: string; value: number | string }) => {
       const row = settingsDemo.rows.find((item) => item.key === message.key);
       if (!row?.editable || new URLSearchParams(location.search).get('role') === 'adult')
         throw new Error('Nepovoleno');

@@ -14,6 +14,9 @@ import {
   boundApplianceSlots,
   fetchApplianceCycles,
   fetchApplianceToday,
+  fetchLaundryStatus,
+  LAUNDRY_SLOTS,
+  applianceKey,
   type ApplianceExtras,
 } from '../../appliances.js';
 import { fetchComparison, type Comparison } from '../../compare.js';
@@ -103,7 +106,12 @@ export function useEnergyData({
     void Promise.all([
       fetchApplianceToday(connection, parsed, at).catch(() => ({})),
       fetchApplianceCycles(connection, parsed, at).catch(() => ({})),
-    ]).then(([todayKwh, cycles]) => !cancelled && setExtras({ todayKwh, cycles }));
+      LAUNDRY_SLOTS.some((slot) => parsed[applianceKey(slot, 'power')])
+        ? fetchLaundryStatus(connection).catch(() => ({}))
+        : {},
+    ]).then(
+      ([todayKwh, cycles, laundry]) => !cancelled && setExtras({ todayKwh, cycles, laundry }),
+    );
     return () => {
       cancelled = true;
     };
