@@ -160,11 +160,13 @@ ${shopColorCss('.rc-page')}
 .rc-zoom::-webkit-scrollbar{display:none}
 .rc-zoom:active{cursor:grabbing}
 .rc-zoom img{display:block;max-width:none;height:auto;margin:16px auto;user-select:none;-webkit-user-drag:none}
-.rc-zoom-tools{position:absolute;right:8px;bottom:12px;display:flex;flex-direction:column-reverse;padding:2px;
+.rc-photo>.rc-zoom{bottom:76px}
+.rc-viewer>.rc-zoom{bottom:96px}
+.rc-zoom-tools{position:absolute;right:10px;bottom:14px;display:flex;padding:2px;
  border-radius:999px;background:rgb(18 20 24/82%);color:#fff}
 .rc-zoom-tools button{display:grid;place-items:center;width:44px;height:44px;border:0;border-radius:50%;background:none;color:#fff;cursor:pointer}
 .rc-zoom-tools button:disabled{opacity:.45;cursor:default}
-.rc-pages{position:absolute;left:10px;bottom:12px;display:flex;gap:10px;align-items:center;padding:6px;border-radius:14px;background:rgb(18 20 24/78%)}
+.rc-pages{position:absolute;left:10px;bottom:10px;display:flex;gap:10px;align-items:center;padding:6px;border-radius:14px;background:rgb(18 20 24/78%)}
 .rc-page-pick{position:relative;display:block}
 .rc-thumb{display:block;width:44px;height:44px;padding:0;border:2px solid transparent;border-radius:10px;overflow:hidden;background:#000;cursor:pointer}
 .rc-thumb[aria-pressed=true]{border-color:#fff}
@@ -179,7 +181,7 @@ ${shopColorCss('.rc-page')}
 .rc-overlay:has(.rc-viewer) .rc-icon-btn{background:rgb(255 255 255/14%);color:#fff}
 .rc-overlay-body:has(.rc-viewer){display:block;padding:0;overflow:hidden;position:relative}
 .rc-viewer{position:absolute;inset:0}
-.rc-viewer .rc-zoom-tools{flex-direction:row;right:16px;bottom:24px}
+.rc-viewer .rc-zoom-tools{right:16px;bottom:24px}
 .rc-viewer .rc-pages{bottom:24px;left:16px}
 .rc-f{display:block;min-width:0;padding:6px 12px 7px;border:1px solid var(--rc-field);border-radius:12px;background:var(--hb-s1);cursor:text}
 .rc-f>span{display:block;font-size:12px;color:var(--hb-t2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -262,7 +264,7 @@ ${shopColorCss('.rc-page')}
  .rc-review[data-photo] .rc-review-data{overflow:visible}
  .rc-review-data{padding:14px 16px 16px!important}
  .rc-photo{display:flex;flex-direction:column;height:auto;border-radius:0}
- .rc-photo .rc-zoom{position:relative;inset:auto;height:250px;flex:none}
+ .rc-photo>.rc-zoom{position:relative;inset:auto;height:250px;flex:none}
  .rc-photo .rc-pages{position:static;align-self:flex-start;margin:0 0 0 8px;padding:10px 6px 12px;background:none}
  .rc-photo .rc-zoom-tools{display:none}
  .rc-fg{grid-template-columns:repeat(20,minmax(0,1fr));gap:8px}

@@ -216,6 +216,9 @@ async function openList(page: Page, theme: string, scenario = 'full') {
   await expect(page.getByTestId('rc-row').first()).toBeVisible({ timeout: 20_000 });
 }
 
+// Long walks with many measurements on a dev server: only the total budget is larger.
+test.describe.configure({ timeout: 90_000 });
+
 /** Start → camera → read proposal; resolves when the sum check is shown. */
 async function openReview(page: Page, theme: string) {
   await openList(page, theme);
@@ -364,6 +367,12 @@ for (const viewport of VIEWPORTS) {
         const photo = (await sheet.getByTestId('rc-photo').boundingBox())!;
         const data = (await sheet.locator('.rc-review-data').boundingBox())!;
         expect(photo.x + photo.width).toBeLessThan(data.x);
+        // the controls sit below the picture, never over the printed total
+        const view = (await sheet.locator('.rc-zoom').boundingBox())!;
+        for (const part of ['.rc-zoom-tools', '.rc-pages']) {
+          const box = (await sheet.locator(part).boundingBox())!;
+          expect(view.y + view.height, part).toBeLessThanOrEqual(box.y);
+        }
         const img = sheet.getByTestId('rc-photo').locator('.rc-zoom img');
         const before = (await img.boundingBox())!.width;
         await sheet.getByRole('button', { name: 'Přiblížit' }).click();
