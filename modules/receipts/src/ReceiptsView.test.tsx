@@ -87,15 +87,18 @@ it('does not save a receipt before Uložit', async () => {
   await waitFor(() => expect(api.calls.some((c) => c.type === 'save')).toBe(true));
 });
 
-it('lists warranties with state text and icon', async () => {
+it('lists warranties in groups and opens the photo from the detail', async () => {
   setup();
   await waitFor(() => expect(screen.getAllByTestId('rc-row').length).toBeGreaterThan(0));
   fireEvent.click(screen.getByRole('radio', { name: 'Záruky' }));
   await waitFor(() => expect(screen.getAllByTestId('rc-warranty').length).toBeGreaterThan(0));
-  expect(screen.getAllByText('Platí').length).toBeGreaterThan(0);
-  expect(screen.getByText('Skončila')).toBeTruthy();
-  expect(screen.getByRole('button', { name: 'Fotka záruky 1' })).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: 'Fotka záruky 1' }));
+  for (const name of ['Brzy skončí', 'Platí', 'Skončily']) {
+    expect(screen.getByRole('heading', { name })).toBeTruthy();
+  }
+  expect(screen.queryByRole('button', { name: 'Smazat' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: /Rychlovarná konvice/ }));
+  const detail = await screen.findByTestId('rc-warranty-detail');
+  fireEvent.click(within(detail).getByRole('button', { name: 'Fotka záruky 1' }));
   expect(screen.getByRole('dialog', { name: 'Fotka záruky' })).toBeTruthy();
 });
 
@@ -230,11 +233,14 @@ it('keeps the warranty price when editing and stores the line total from a recei
   await waitFor(() => expect(screen.getAllByTestId('rc-row').length).toBeGreaterThan(0));
   fireEvent.click(screen.getByRole('radio', { name: 'Záruky' }));
   await waitFor(() => expect(screen.getByText('Rychlovarná konvice')).toBeTruthy());
-  const kettle = screen.getByText('Rychlovarná konvice').closest('[data-testid="rc-warranty"]')!;
-  fireEvent.click(within(kettle as HTMLElement).getByRole('button', { name: 'Upravit' }));
+  fireEvent.click(screen.getByRole('button', { name: /Rychlovarná konvice/ }));
+  const detail = await screen.findByTestId('rc-warranty-detail');
+  fireEvent.click(within(detail).getByRole('button', { name: 'Upravit' }));
   await waitFor(() => expect(screen.getByTestId('rc-warranty-form')).toBeTruthy());
+  fireEvent.click(screen.getByRole('button', { name: 'Přidat poznámku' }));
+  expect(document.activeElement).toBe(screen.getByLabelText('Poznámka'));
   fireEvent.change(screen.getByLabelText('Poznámka'), { target: { value: 'Doklad v šuplíku' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Uložit' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Uložit záruku' }));
   await waitFor(() => expect(api.calls.some((c) => c.type === 'saveWarranty')).toBe(true));
   const edited = api.calls.find((c) => c.type === 'saveWarranty')!.payload as { price_h?: number };
   expect(edited.price_h).toBe(249000);
@@ -256,7 +262,7 @@ it('keeps the warranty price when editing and stores the line total from a recei
     'Brambůrky paprika',
   );
   fireEvent.change(screen.getByLabelText('Konec záruky'), { target: { value: '1. 6. 2027' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Uložit' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Uložit záruku' }));
   await waitFor(() =>
     expect(api.calls.filter((c) => c.type === 'saveWarranty').length).toBeGreaterThan(1),
   );
@@ -307,19 +313,15 @@ it('shows an inline error when loading more receipts fails', async () => {
   await waitFor(() => expect(screen.getByRole('alert').textContent).toMatch(/načíst/i));
 });
 
-it('colours warranty states and keeps the edit button at 44 px', async () => {
+it('marks warranty rows with the backend state', async () => {
   setup();
   fireEvent.click(screen.getByRole('radio', { name: 'Záruky' }));
-  await waitFor(() => expect(screen.getByText('Mixér')).toBeTruthy());
-  expect(screen.getByText('Brzy skončí').closest('.rc-state')?.getAttribute('data-state')).toBe(
-    'ends_soon',
-  );
-  expect(screen.getByText('Skončila').closest('.rc-state')?.getAttribute('data-state')).toBe(
-    'ended',
-  );
-  expect(screen.getAllByText('Platí')[0]!.closest('.rc-state')?.getAttribute('data-state')).toBe(
-    'active',
-  );
+  await waitFor(() => expect(screen.getAllByTestId('rc-warranty').length).toBeGreaterThan(0));
+  const state = (name: string) =>
+    screen.getByRole('button', { name: new RegExp(name) }).getAttribute('data-state');
+  expect(state('Mixér')).toBe('ends_soon');
+  expect(state('Topinkovač')).toBe('ended');
+  expect(state('Rychlovarná konvice')).toBe('active');
 });
 
 it('explains why photo reading is off on add and warranty forms', async () => {

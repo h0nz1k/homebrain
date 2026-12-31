@@ -67,6 +67,9 @@ export default function ReceiptsView({ connection, fetchWithAuth }: ModuleViewPr
   const [editing, setEditing] = useState<Detail | null>(null);
   const [removing, setRemoving] = useState<Detail | null>(null);
   const [watchSeed, setWatchSeed] = useState<WarrantySeed | null>(null);
+  const [warrantyAdding, setWarrantyAdding] = useState(false);
+  const [warrantyOpen, setWarrantyOpen] = useState(false);
+  const pinned = useRef<string | null>(null);
   const [catalogShops, setCatalogShops] = useState<string[]>([]);
   const [moreError, setMoreError] = useState<string | null>(null);
   const [detailReload, setDetailReload] = useState(0);
@@ -130,7 +133,7 @@ export default function ReceiptsView({ connection, fetchWithAuth }: ModuleViewPr
           return [...next].sort((a, b) => a.localeCompare(b, 'cs'));
         });
         setSelected((current) =>
-          current && result.rows.some((row) => row.id === current)
+          current && (result.rows.some((row) => row.id === current) || current === pinned.current)
             ? current
             : (result.rows[0]?.id ?? null),
         );
@@ -164,6 +167,17 @@ export default function ReceiptsView({ connection, fetchWithAuth }: ModuleViewPr
 
   useBackClosable(() => setPhoneOpen(false), narrow && phoneOpen && view === 'receipts');
 
+  const openReceipt = (id: string) => {
+    pinned.current = id;
+    setSelected(id);
+    setPhoneOpen(true);
+    setWarrantyOpen(false);
+    setView('receipts');
+  };
+  const phoneDetail =
+    narrow &&
+    ((view === 'receipts' && phoneOpen && !!selected) || (view === 'warranties' && warrantyOpen));
+
   const grouped = groupByMonth(rows);
   const chipShops = [...new Set([...catalogShops, ...shops])].sort((a, b) =>
     a.localeCompare(b, 'cs'),
@@ -176,7 +190,7 @@ export default function ReceiptsView({ connection, fetchWithAuth }: ModuleViewPr
     <div
       className="rc-page"
       data-testid="receipts"
-      data-phone-detail={narrow && phoneOpen && selected && view === 'receipts' ? 'open' : 'closed'}
+      data-phone-detail={phoneDetail ? 'open' : 'closed'}
       ref={root}
     >
       <style>{receiptsStyles}</style>
@@ -190,15 +204,17 @@ export default function ReceiptsView({ connection, fetchWithAuth }: ModuleViewPr
               </span>
             </div>
           </div>
-          {view === 'receipts' && status !== 'noaccess' && (
+          {status !== 'noaccess' && (
             <Button
               variant="primary"
               contrast="high"
               className="rc-add"
               icon={<Icon name="plus" size={18} />}
-              onClick={() => setAdding(true)}
+              onClick={() => (view === 'receipts' ? setAdding(true) : setWarrantyAdding(true))}
             >
-              <span className="rc-add-label">Přidat účtenku</span>
+              <span className="rc-add-label">
+                {view === 'receipts' ? 'Přidat účtenku' : 'Přidat záruku'}
+              </span>
             </Button>
           )}
         </header>
@@ -224,6 +240,12 @@ export default function ReceiptsView({ connection, fetchWithAuth }: ModuleViewPr
             api={api}
             seed={watchSeed}
             onConsumedSeed={() => setWatchSeed(null)}
+            narrow={narrow}
+            adding={warrantyAdding}
+            onAdding={setWarrantyAdding}
+            phoneOpen={warrantyOpen}
+            onPhoneOpen={setWarrantyOpen}
+            onOpenReceipt={openReceipt}
           />
         ) : (
           <>
@@ -432,6 +454,7 @@ export default function ReceiptsView({ connection, fetchWithAuth }: ModuleViewPr
                           bought_on: detail.day,
                           price_h: line ? itemLineTotal(line) : detail.total_h,
                         });
+                        setWarrantyAdding(true);
                         setView('warranties');
                       }}
                     />

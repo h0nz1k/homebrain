@@ -228,6 +228,32 @@ function seed(longnames: boolean): { receipts: StoredReceipt[]; warranties: Stor
       note: null,
       photo_ids: [],
     },
+    {
+      id: 'w-lamp',
+      name: 'Stolní lampa',
+      bought_on: '2025-02-24',
+      until: '2027-02-24',
+      receipt_id: null,
+      line_name: null,
+      shop: shop('Lidl'),
+      price_h: 54900,
+      serial: null,
+      note: null,
+      photo_ids: [],
+    },
+    {
+      id: 'w-headphones',
+      name: 'Sluchátka',
+      bought_on: null,
+      until: '2028-11-20',
+      receipt_id: null,
+      line_name: null,
+      shop: shop('Testshop'),
+      price_h: null,
+      serial: 'SN-TEST-1120',
+      note: 'Doklad v krabici',
+      photo_ids: [],
+    },
   ];
   return { receipts, warranties };
 }
