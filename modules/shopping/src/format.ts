@@ -13,6 +13,7 @@ export const VIEWS: ReadonlyArray<{ id: View; label: string }> = [
   { id: 'all', label: 'Vše' },
   { id: 'gluten_free', label: 'Bez lepku' },
   { id: 'lactose_free', label: 'Bez laktózy' },
+  { id: 'soy_free', label: 'Bez sóji' },
 ];
 
 export const GROUP_TITLES = {
@@ -20,8 +21,35 @@ export const GROUP_TITLES = {
   diet: 'Bez lepku nebo bez laktózy',
 } as const;
 
-/** Legend after the symbols: „[symbol] bez lepku / [symbol] bez laktózy píše leták …“. */
-export const LEGEND = 'bez laktózy píše leták nebo název. Bez symbolu nevíme, rozhoduje obal.';
+/** Legend after the symbols: diet wording, soy only from shop-stated allergens. */
+export const LEGEND =
+  'bez laktózy píše leták nebo název. Sóju ukazujeme jen když ji obchod uvede. Bez symbolu nevíme, rozhoduje obal.';
+
+export const SOY_FREE_NOTE =
+  'Jen zboží, u kterého obchod uvádí alergeny a sója mezi nimi není. U letáků složení neznáme.';
+
+export const LIST_SORT_KEY = 'homebrain.shopping.listSort';
+
+/** Czech A–Z: č after c, ch after h; a view only, never written back to the list. */
+export function compareCs(a: string, b: string): number {
+  return a.localeCompare(b, 'cs', { numeric: true, sensitivity: 'base' });
+}
+
+export function readListSort(): 'manual' | 'az' {
+  try {
+    return localStorage.getItem(LIST_SORT_KEY) === 'az' ? 'az' : 'manual';
+  } catch {
+    return 'manual';
+  }
+}
+
+export function writeListSort(value: 'manual' | 'az') {
+  try {
+    localStorage.setItem(LIST_SORT_KEY, value);
+  } catch {
+    /* private mode or blocked storage: keep the in-memory choice */
+  }
+}
 
 const numberFormat = new Intl.NumberFormat('cs-CZ');
 

@@ -1,0 +1,116 @@
+import { useState } from 'react';
+import {
+  ALLERGEN_TEXT,
+  DietSymbols,
+  INLINE_TEXT,
+  Sheet,
+  inlineMarks,
+  type AllergenList,
+  type InlineMark,
+} from '@homebrain/ui';
+
+/**
+ * The icon group after a product name (#302): one button that opens the composition sheet.
+ *
+ * Where it ends: it only repeats marks and allergens it is given. It never claims a product
+ * is without soy, and a missing composition is shown as unknown.
+ */
+export function MarksButton({
+  name,
+  diet,
+  dietNote,
+  allergens,
+}: {
+  name: string;
+  diet?: readonly string[] | null;
+  dietNote?: 'k_free' | 'mixed' | null;
+  allergens?: AllergenList | null;
+}) {
+  const marks = inlineMarks({ diet, diet_note: dietNote, allergens });
+  const [open, setOpen] = useState(false);
+  if (!marks.length) return null;
+  const label = marks.map((mark) => INLINE_TEXT[mark]).join(', ');
+  return (
+    <>
+      <button
+        type="button"
+        className="sp-marks"
+        aria-label={`${name}: ${label}`}
+        onClick={(event) => {
+          event.stopPropagation();
+          setOpen(true);
+        }}
+      >
+        <DietSymbols look="inline" marks={marks} />
+      </button>
+      {open && (
+        <Sheet
+          title={name}
+          onClose={() => setOpen(false)}
+          closeLabel="Zavřít"
+          appearance="raised"
+          dismissOnScrim
+          data-testid="sp-marks-sheet"
+        >
+          <div className="sp-marks-sheet" data-autofocus tabIndex={-1}>
+            <ul>
+              {marks
+                .filter((mark) => mark !== 'info')
+                .map((mark: InlineMark) => (
+                  <li key={mark}>{INLINE_TEXT[mark]}</li>
+                ))}
+            </ul>
+            {allergens ? (
+              <>
+                {allergens.contains.length > 0 && (
+                  <p>
+                    Obsahuje:{' '}
+                    {allergens.contains.map((code) => ALLERGEN_TEXT[code] ?? code).join(', ')}
+                  </p>
+                )}
+                {allergens.may.length > 0 && (
+                  <p>
+                    Může obsahovat:{' '}
+                    {allergens.may.map((code) => ALLERGEN_TEXT[code] ?? code).join(', ')}
+                  </p>
+                )}
+                {allergens.contains.length === 0 && allergens.may.length === 0 && (
+                  <p>Obchod u této nabídky neuvedl žádný alergen ze seznamu.</p>
+                )}
+                <p>Podle údajů obchodu. Rozhoduje obal.</p>
+              </>
+            ) : (
+              <p>Složení u této nabídky neznáme.</p>
+            )}
+          </div>
+        </Sheet>
+      )}
+    </>
+  );
+}
+
+/** Last word of the name plus the marks, so the first icon never wraps alone. */
+export function NameWithMarks({
+  name,
+  diet,
+  dietNote,
+  allergens,
+}: {
+  name: string;
+  diet?: readonly string[] | null;
+  dietNote?: 'k_free' | 'mixed' | null;
+  allergens?: AllergenList | null;
+}) {
+  const parts = name.trim().split(/\s+/);
+  const last = parts.pop() ?? name;
+  const head = parts.join(' ');
+  return (
+    <>
+      {head ? `${head} ` : null}
+      <span className="sp-name-tail">
+        {last}
+        <MarksButton name={name} diet={diet} dietNote={dietNote} allergens={allergens} />
+      </span>
+    </>
+  );
+}

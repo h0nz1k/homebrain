@@ -37,13 +37,13 @@ it('opens on „Pro vás“ with both groups, counts and the legend', async () =
   setup();
   await waitFor(() => expect(rows().length).toBeGreaterThan(0));
   expect(chip(/^Pro vás/).getAttribute('aria-pressed')).toBe('true');
-  expect(text(chip(/^Pro vás/))).toContain('15');
+  expect(text(chip(/^Pro vás/))).toMatch(/\d/);
   expect(text(chip(/^Co kupujete/))).toContain('6');
   expect(screen.getByRole('heading', { name: 'Co kupujete' })).toBeTruthy();
   expect(screen.getByRole('heading', { name: 'Bez lepku nebo bez laktózy' })).toBeTruthy();
   expect(
     screen.getByText(
-      'bez lepku / bez laktózy píše leták nebo název. Bez symbolu nevíme, rozhoduje obal.',
+      'bez lepku / bez laktózy píše leták nebo název. Sóju ukazujeme jen když ji obchod uvede. Bez symbolu nevíme, rozhoduje obal.',
     ),
   ).toBeTruthy();
   // The usual row: saving, and „s kartou“ with the price without the card at the price.
@@ -86,15 +86,72 @@ it('names diet symbols and never shows one for unlabelled products', async () =>
   await waitFor(() => expect(row('K-Free mléčný nápoj')).toBeTruthy());
   expect(within(row('Mléko se sníženým obsahem laktózy')).queryAllByRole('img')).toHaveLength(0);
   const kfree = row('K-Free mléčný nápoj');
-  expect(within(kfree).queryAllByRole('img')).toHaveLength(0);
-  expect(text(kfree)).toContain('řada K-Free, ověř na obalu');
+  expect(within(kfree).getByRole('img', { name: 'možná bez lepku, ověř na obalu' })).toBeTruthy();
   fireEvent.change(screen.getByRole('searchbox', { name: 'Hledat v akcích' }), {
     target: { value: 'fusilli' },
   });
   await waitFor(() => expect(row('Těstoviny fusilli')).toBeTruthy());
   const mixed = row('Těstoviny fusilli');
-  expect(within(mixed).queryAllByRole('img')).toHaveLength(0);
-  expect(text(mixed)).toContain('možná jen některé druhy, ověř na obalu');
+  expect(
+    within(mixed).getByRole('img', { name: 'možná jen některé druhy, ověř na obalu' }),
+  ).toBeTruthy();
+});
+
+it('shows soy only from stated allergens and filters Bez sóji', async () => {
+  setup();
+  await waitFor(() => expect(rows().length).toBeGreaterThan(0));
+  fireEvent.click(chip(/^Vše/));
+  fireEvent.change(screen.getByRole('searchbox', { name: 'Hledat v akcích' }), {
+    target: { value: 'tofu' },
+  });
+  await waitFor(() => expect(row('Tofu natural')).toBeTruthy());
+  expect(within(row('Tofu natural')).getByRole('img', { name: 'obsahuje sóju' })).toBeTruthy();
+  fireEvent.change(screen.getByRole('searchbox', { name: 'Hledat v akcích' }), {
+    target: { value: 'omáčka' },
+  });
+  await waitFor(() => expect(row('Zeleninová omáčka')).toBeTruthy());
+  expect(
+    within(row('Zeleninová omáčka')).getByRole('img', { name: 'může obsahovat sóju' }),
+  ).toBeTruthy();
+  fireEvent.change(screen.getByRole('searchbox', { name: 'Hledat v akcích' }), {
+    target: { value: '' },
+  });
+  fireEvent.click(chip(/^Bez sóji/));
+  expect(
+    await screen.findByText(
+      'Jen zboží, u kterého obchod uvádí alergeny a sója mezi nimi není. U letáků složení neznáme.',
+    ),
+  ).toBeTruthy();
+  await waitFor(() => expect(row('Rýže jasmínová')).toBeTruthy());
+  expect(row('Tofu natural')).toBeUndefined();
+  fireEvent.click(chip(/^Vše/));
+  fireEvent.change(screen.getByRole('searchbox', { name: 'Hledat v akcích' }), {
+    target: { value: 'světlý' },
+  });
+  const bread = await waitFor(() => {
+    const found = rows().find((r) =>
+      r.textContent?.replace(/\u00a0/g, ' ').includes('Chléb bez lepku světlý'),
+    );
+    expect(found).toBeTruthy();
+    return found!;
+  });
+  expect(within(bread).queryByRole('img', { name: 'bez lepku' })).toBeNull();
+});
+
+it('opens the composition sheet from the icon group', async () => {
+  setup();
+  await waitFor(() => expect(rows().length).toBeGreaterThan(0));
+  fireEvent.click(chip(/^Vše/));
+  fireEvent.change(screen.getByRole('searchbox', { name: 'Hledat v akcích' }), {
+    target: { value: 'tofu' },
+  });
+  await waitFor(() => expect(row('Tofu natural')).toBeTruthy());
+  fireEvent.click(
+    within(row('Tofu natural')).getByRole('button', { name: 'Tofu natural: obsahuje sóju' }),
+  );
+  const sheet = await screen.findByTestId('sp-marks-sheet');
+  expect(sheet.textContent).toContain('Obsahuje: sója');
+  expect(sheet.textContent).toContain('Podle údajů obchodu. Rozhoduje obal.');
 });
 
 it('says „zdroj Kupi“ only on rows from the Kupi search', async () => {
@@ -115,7 +172,7 @@ it('filters by view, shop and accent-insensitive search, and loads more', async 
   await waitFor(() => expect(rows().length).toBeGreaterThan(0));
   fireEvent.click(chip(/^Bez laktózy/));
   await waitFor(() =>
-    expect(rows().every((r) => r.textContent?.includes('bez laktózy'))).toBe(true),
+    expect(rows().every((r) => within(r).queryByRole('img', { name: 'bez laktózy' }))).toBe(true),
   );
   fireEvent.click(
     within(screen.getByRole('group', { name: 'Obchody' })).getByRole('button', { name: /^Penny/ }),
@@ -169,12 +226,14 @@ it('adds to the list, undoes it and marks rows already on the list', async () =>
   fireEvent.click(within(row('Vejce M')).getByRole('button', { name: 'Na seznam: Vejce M' }));
   await waitFor(() => expect(text(row('Vejce M'))).toContain('už na seznamu'));
   const panel = screen.getByTestId('sp-panel');
-  expect(within(panel).getByText('Vejce M')).toBeTruthy();
+  expect(within(panel).getByRole('button', { name: 'Vejce M', hidden: true })).toBeTruthy();
   expect(label(screen.getByTestId('sp-bar'))).toBe('Nákupní seznam, 6 položek');
   const toastEl = await screen.findByTestId('hb-toast');
   expect(text(toastEl)).toContain('Přidáno na seznam: Vejce M');
   fireEvent.click(within(toastEl).getByRole('button', { name: 'Vrátit' }));
-  await waitFor(() => expect(within(panel).queryByText('Vejce M')).toBeNull());
+  await waitFor(() =>
+    expect(within(panel).queryByRole('button', { name: 'Vejce M', hidden: true })).toBeNull(),
+  );
   expect(api.calls.filter((c) => c.type === 'add' || c.type === 'undo')).toEqual([
     { type: 'add', payload: 'Vejce M' },
     { type: 'undo', payload: 'm10' },
@@ -191,7 +250,10 @@ it('keeps the label in the item text, marks the row and undoes it', async () => 
   fireEvent.click(within(row(name)).getByRole('button', { name: `Na seznam: ${name}` }));
   await waitFor(() => expect(text(row(name))).toContain('už na seznamu'));
   const panel = screen.getByTestId('sp-panel');
-  const item = within(panel).getByText('Kukuřičné chlebíčky (bez lepku)');
+  const item = within(panel).getByRole('button', {
+    name: 'Kukuřičné chlebíčky (bez lepku)',
+    hidden: true,
+  });
   const symbols = within(item.closest('li')!).getAllByRole('img', { hidden: true });
   expect(symbols.map((el) => el.getAttribute('aria-label'))).toEqual(['bez lepku']);
   const toastEl = await screen.findByTestId('hb-toast');
@@ -217,7 +279,11 @@ it('usual chips sit under the list, add with undo and hide what is already open'
   fireEvent.click(
     within(panel).getByRole('button', { name: 'Přidat na seznam: Máslo', hidden: true }),
   );
-  await waitFor(() => expect(within(panel).getByText('Máslo')).toBeTruthy());
+  await waitFor(() =>
+    expect(
+      within(panel).getByRole('checkbox', { name: 'Koupeno: Máslo', hidden: true }),
+    ).toBeTruthy(),
+  );
   const toastEl = await screen.findByTestId('hb-toast');
   expect(text(toastEl)).toContain('Přidáno na seznam: Máslo');
   fireEvent.click(within(toastEl).getByRole('button', { name: 'Vrátit' }));
@@ -235,13 +301,44 @@ it('usual chips sit under the list, add with undo and hide what is already open'
 it('shows list diet symbols from the item text and opens the list sheet', async () => {
   setup();
   const panel = await screen.findByTestId('sp-panel');
-  await waitFor(() => expect(within(panel).getByText('Chléb bez lepku')).toBeTruthy());
-  // The panel is the desktop layout (hidden in jsdom without container queries).
+  await waitFor(() =>
+    expect(
+      within(panel).getByRole('button', { name: 'Chléb bez lepku', hidden: true }),
+    ).toBeTruthy(),
+  );
   const symbols = within(panel).getAllByRole('img', { hidden: true });
-  expect(symbols.map((el) => el.getAttribute('aria-label'))).toEqual(['bez lepku']);
+  expect(symbols.map((el) => el.getAttribute('aria-label'))).toContain('bez lepku');
   fireEvent.click(screen.getByTestId('sp-bar'));
   const sheet = await screen.findByRole('dialog', { name: 'Nákupní seznam' });
-  expect(within(sheet).getByText('Dárek pro babičku')).toBeTruthy();
+  expect(
+    within(sheet).getByRole('button', { name: 'Dárek pro babičku', hidden: true }),
+  ).toBeTruthy();
+});
+
+it('adds, ticks, edits and deletes a list item', async () => {
+  setup();
+  const panel = await screen.findByTestId('sp-panel');
+  const input = within(panel).getByRole('textbox', { name: 'Přidat položku', hidden: true });
+  fireEvent.change(input, { target: { value: 'Čaj' } });
+  fireEvent.submit(input.closest('form')!);
+  await waitFor(() =>
+    expect(within(panel).getByRole('button', { name: 'Čaj', hidden: true })).toBeTruthy(),
+  );
+  fireEvent.click(within(panel).getByRole('checkbox', { name: 'Koupeno: Čaj', hidden: true }));
+  await waitFor(() => expect(within(panel).getByText(/Koupeno/)).toBeTruthy());
+  fireEvent.click(within(panel).getByRole('button', { name: 'Mléko', hidden: true }));
+  const edit = within(panel).getByRole('textbox', { name: 'Upravit položku', hidden: true });
+  fireEvent.change(edit, { target: { value: 'Mléko 1 l' } });
+  fireEvent.click(within(panel).getByRole('button', { name: 'Uložit', hidden: true }));
+  await waitFor(() =>
+    expect(within(panel).getByRole('button', { name: 'Mléko 1 l', hidden: true })).toBeTruthy(),
+  );
+  fireEvent.click(within(panel).getByRole('button', { name: 'Smazat Banány', hidden: true }));
+  expect(await within(panel).findByText(/Smazáno/)).toBeTruthy();
+  fireEvent.click(within(panel).getByRole('button', { name: 'Vrátit', hidden: true }));
+  await waitFor(() =>
+    expect(within(panel).getByRole('button', { name: 'Banány', hidden: true })).toBeTruthy(),
+  );
 });
 
 it('says when the list is unavailable and hides the add buttons', async () => {

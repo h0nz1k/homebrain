@@ -70,7 +70,15 @@ export const shoppingStyles = `
 .sp-row-side{display:flex;flex-direction:column;align-items:flex-end;gap:8px}
 .sp-row+.sp-row{border-top:1px solid var(--sp-hair)}
 .sp-row-main{display:grid;gap:3px;min-width:0}
-.sp-row-name{font-size:15px;font-weight:650;line-height:1.3;overflow-wrap:anywhere}
+.sp-row-name{margin:0;font-size:15px;font-weight:650;line-height:1.3;overflow-wrap:anywhere}
+.sp-name-tail{white-space:nowrap}
+.sp-marks{display:inline-flex;align-items:center;justify-content:center;position:relative;margin:-13px -8px;padding:13px 8px;border:0;background:none;color:inherit;cursor:pointer;vertical-align:middle;min-width:44px;min-height:44px;box-sizing:border-box}
+.sp-marks:focus-visible{outline:2px solid var(--hb-ac);outline-offset:2px;border-radius:6px}
+.sp-marks .hb-diet-inline{margin-left:4px}
+.sp-row-max{white-space:nowrap}
+.sp-soy-note{font-size:13px;line-height:1.45;color:var(--hb-t2)}
+.sp-marks-sheet{display:grid;gap:8px;outline:none}
+.sp-marks-sheet ul{margin:0;padding:0 0 0 18px}
 .sp-row-detail{font-size:13px;color:var(--hb-t2);overflow-wrap:anywhere}
 .sp-row-detail .sp-dots>*{white-space:normal;min-width:0}
 /* „a · b · c“ that wraps between parts; the dot at a line start is clipped away. */
@@ -114,9 +122,7 @@ export const shoppingStyles = `
  .sp-row-price strong{grid-area:1/3/2/4;justify-self:end}
  .sp-row-detail{grid-area:2/1/3/4}
  .sp-row-cond{grid-area:2/2/4/4;display:grid;gap:3px;justify-items:end;align-content:start}
- .sp-page .sp-row-tags{grid-area:3/1/4/4;gap:4px 6px}
  .sp-row:has(.sp-row-cond) .sp-row-detail{grid-column:1/2;padding-right:6px}
- .sp-row:has(.sp-row-cond) .sp-row-tags{grid-column:1/2}
  .sp-row-facts{grid-area:4/1/5/2;align-self:center;padding-right:10px}
  .sp-row-action{grid-area:4/2/5/4;justify-self:end;align-self:center;margin-top:3px}
  .sp-row-tags .hb-pill{padding-inline:8px}
@@ -149,12 +155,31 @@ export const shoppingStyles = `
 
 .sp-panel{display:none}
 .sp-panel h2{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:17px;margin-bottom:8px}
+.sp-panel-body{min-height:0}
 .sp-panel-count{font-size:13px;font-weight:500;color:var(--hb-t2)}
-.sp-list-items{display:grid;margin:0;padding:0;list-style:none}
-.sp-list-items li{display:flex;align-items:center;gap:10px;min-height:40px;padding:6px 0;overflow-wrap:anywhere}
-.sp-list-text{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;min-width:0}
+.sp-list-add,.sp-list-edit{display:flex;gap:8px;align-items:center}
+.sp-list-edit{flex:1 1 100%;width:100%;max-width:100%;min-width:0;flex-wrap:wrap}
+.sp-list-add input,.sp-list-edit input{flex:1;min-width:0;min-height:44px;padding:0 12px;border:1px solid var(--sp-field-edge);border-radius:12px;font:inherit;font-size:16px;background:var(--hb-s1);color:var(--hb-t1)}
+.sp-list-edit input{flex:1 1 7rem}
+.sp-list-add button,.sp-list-edit button,.sp-list-sort button,.sp-list-clear,.sp-list-nudge button,.sp-list-confirm button,.sp-list-undo button{min-height:44px;padding:0 12px;border:0;border-radius:12px;background:var(--hb-sel);color:var(--hb-t1);font:inherit;cursor:pointer}
+.sp-list-sort{display:flex;gap:8px;margin:8px 0}
+.sp-list-sort button[aria-pressed=true]{background:var(--hb-ac);color:var(--hb-ac-ink,#fff)}
+.sp-list-items{display:grid;margin:0;padding:0;list-style:none;min-width:0}
+.sp-list-items li{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-width:0;max-width:100%;min-height:44px;padding:4px 0;overflow-wrap:anywhere}
+.sp-list-text{display:flex;flex-wrap:wrap;align-items:center;gap:4px 0;min-width:0;flex:1}
+.sp-list-name{display:inline;min-height:44px;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.sp-list-name[aria-disabled=true]{cursor:default;opacity:.6}
+.sp-list-last{white-space:nowrap}
 .sp-list-items li+li{border-top:1px solid var(--sp-hair)}
-.sp-list-dot{width:6px;height:6px;margin-inline:9px;border-radius:50%;background:var(--hb-t3);flex:none}
+.sp-list-check{display:grid;place-items:center;width:44px;height:44px;flex:none}
+.sp-list-check input{width:20px;height:20px}
+.sp-list-handle,.sp-list-bin{display:grid;place-items:center;width:44px;height:44px;flex:none;border:0;background:none;color:var(--hb-t2);cursor:pointer}
+.sp-list-handle{touch-action:none;cursor:grab}
+.sp-list-nudge,.sp-list-error,.sp-list-undo,.sp-list-confirm{flex:1 0 100%;font-size:13px}
+.sp-list-error{color:var(--hb-crit)}
+.sp-list-new{background:color-mix(in srgb,var(--hb-ac) 12%,transparent)}
+.sp-list-done{margin-top:8px}
+.sp-list-done summary{min-height:44px;display:flex;align-items:center;cursor:pointer}
 .sp-list-note{font-size:13px;line-height:1.5;color:var(--hb-t2)}
 .sp-sheet-body{display:grid;gap:8px;outline:none}
 
@@ -180,9 +205,12 @@ export const shoppingStyles = `
 }
 @container sp-page (min-width:900px){
  .sp-layout{grid-template-columns:minmax(0,1fr) 300px;align-items:start;padding-bottom:24px}
- .sp-panel{display:block;position:sticky;top:calc(var(--hb-topbar-height,56px) + 16px);padding:16px;border:1px solid var(--hb-b1);
+ /* Shorter than the viewport: at the end of the page sticky pushes the panel up, and
+    this gap keeps the heading below the top bar. min-height:0 lets max-height win. */
+ .sp-panel{display:flex;flex-direction:column;position:sticky;top:calc(var(--hb-topbar-height,56px) + 16px);padding:16px;border:1px solid var(--hb-b1);
   border-radius:var(--hb-radius-card,16px);background:var(--hb-s1);box-shadow:var(--hb-card-shadow,none);
-  max-height:calc(100vh - var(--hb-topbar-height,56px) - 32px);overflow:auto}
+  min-height:0;max-height:calc(100vh - var(--hb-topbar-height,56px) - 72px);overflow:clip}
+ .sp-panel-body{overflow:auto;flex:1;min-height:0;min-width:0}
  .sp-bar{display:none}
 }
 @media (prefers-reduced-motion:reduce){

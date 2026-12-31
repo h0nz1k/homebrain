@@ -9,6 +9,7 @@ import {
   Icon,
   SearchField,
   Skeleton,
+  SoyIcon,
   toast,
 } from '@homebrain/ui';
 import { listCoversUsual, shopName } from '@homebrain/module-family';
@@ -25,6 +26,7 @@ import {
 import {
   GROUP_TITLES,
   LEGEND,
+  SOY_FREE_NOTE,
   VIEWS,
   fetchedLabel,
   listKey,
@@ -90,7 +92,7 @@ function Legend() {
     <p className="sp-legend">
       <DietIcon diet="gluten_free" size={16} />
       {' bez lepku / '}
-      <DietIcon diet="lactose_free" size={16} />
+      <DietIcon diet="lactose_free" size={16} /> <SoyIcon size={16} />
       {` ${LEGEND}`}
     </p>
   );
@@ -170,10 +172,12 @@ export default function ShoppingView({ connection }: ModuleViewProps) {
   const [rows, setRows] = useState<Offer[]>([]);
   const [more, setMore] = useState(false);
   const [reload, setReload] = useState(0);
-  const [list, setList] = useState<{ available: boolean; items: ListItem[] }>({
+  const [list, setList] = useState<{ available: boolean; items: ListItem[]; can_move: boolean }>({
     available: true,
     items: [],
+    can_move: false,
   });
+  const [highlight, setHighlight] = useState<string | null>(null);
   const [frequent, setFrequent] = useState<FrequentItem[]>([]);
   const [busy, setBusy] = useState<Set<number>>(new Set());
   const request = useRef(0);
@@ -241,7 +245,10 @@ export default function ShoppingView({ connection }: ModuleViewProps) {
       .finally(() => setMore(false));
   }, [api, page, query, shops, view, sort, rows.length]);
 
-  const onList = useMemo(() => new Set(list.items.map((item) => key(item.summary))), [list.items]);
+  const onList = useMemo(
+    () => new Set(list.items.filter((item) => !item.done).map((item) => key(item.summary))),
+    [list.items],
+  );
 
   const add = useCallback(
     async (offer: { id: number; name: string; diet: Offer['diet'] }) => {
@@ -249,7 +256,17 @@ export default function ShoppingView({ connection }: ModuleViewProps) {
       setBusy((current) => new Set(current).add(offer.id));
       try {
         const added = await api.add(offer.name, offer.diet);
-        setList((current) => ({ ...current, items: [...current.items, added] }));
+        setList((current) => ({
+          ...current,
+          items: [...current.items, { ...added, done: false }],
+        }));
+        if (added.uid) {
+          setHighlight(added.uid);
+          window.setTimeout(
+            () => setHighlight((current) => (current === added.uid ? null : current)),
+            2000,
+          );
+        }
         void api.overview().then((view) => setFrequent(view.frequent ?? []));
         const uid = added.uid;
         if (uid) {
@@ -301,7 +318,7 @@ export default function ShoppingView({ connection }: ModuleViewProps) {
       current.includes(shop) ? current.filter((s) => s !== shop) : [...current, shop],
     );
 
-  const dietView = view === 'gluten_free' || view === 'lactose_free';
+  const dietView = view === 'gluten_free' || view === 'lactose_free' || view === 'soy_free';
   const viewLabel = VIEWS.find((v) => v.id === view)!.label;
   const shown = rows.map((row) => ({ ...row, on_list: row.on_list || onList.has(key(row.name)) }));
 
@@ -338,6 +355,7 @@ export default function ShoppingView({ connection }: ModuleViewProps) {
                     {(v.id === 'gluten_free' || v.id === 'lactose_free') && (
                       <DietIcon diet={v.id} />
                     )}
+                    {v.id === 'soy_free' && <SoyIcon size={18} />}
                     {v.label}
                     {page && <span className="sp-chip-count">{num(page.counts.views[v.id])}</span>}
                   </Chip>
@@ -390,6 +408,9 @@ export default function ShoppingView({ connection }: ModuleViewProps) {
                   Zkontroluj spojení s Home Assistantem a zkus to znovu.
                 </ErrorState>
               )}
+              {status === 'ready' && page && view === 'soy_free' && (
+                <p className="sp-soy-note">{SOY_FREE_NOTE}</p>
+              )}
               {status === 'ready' && page && (
                 <>
                   {shown.length === 0 ? (
@@ -438,11 +459,103 @@ export default function ShoppingView({ connection }: ModuleViewProps) {
           <ShoppingList
             items={list.items}
             available={list.available}
+            canMove={list.can_move}
+            highlight={highlight}
             frequent={frequent.filter(
-              (row) => !list.items.some((item) => listCoversUsual(item.summary, row.name)),
+              (row) =>
+                !list.items.some((item) => !item.done && listCoversUsual(item.summary, row.name)),
             )}
             busy={busy.size > 0}
             onAddUsual={(name) => void add({ id: -1, name, diet: [] })}
+            handlers={{
+              onAdd: async (summary) => {
+                if (!api) return null;
+                try {
+                  const added = await api.add(summary, []);
+                  setList((current) => ({
+                    ...current,
+                    items: [...current.items, { ...added, done: false }],
+                  }));
+                  if (added.uid) {
+                    setHighlight(added.uid);
+                    window.setTimeout(
+                      () => setHighlight((current) => (current === added.uid ? null : current)),
+                      2000,
+                    );
+                  }
+                  return { ...added, done: false };
+                } catch {
+                  return null;
+                }
+              },
+              onUpdate: async (uid, patch) => {
+                if (!api) return false;
+                try {
+                  await api.update(uid, patch);
+                  setList((current) => ({
+                    ...current,
+                    items: current.items.map((item) =>
+                      item.uid === uid
+                        ? {
+                            ...item,
+                            summary: patch.summary ?? item.summary,
+                            done: patch.done ?? item.done,
+                          }
+                        : item,
+                    ),
+                  }));
+                  return true;
+                } catch {
+                  return false;
+                }
+              },
+              onRemove: async (uid) => {
+                if (!api) return false;
+                try {
+                  await api.remove(uid);
+                  setList((current) => ({
+                    ...current,
+                    items: current.items.filter((item) => item.uid !== uid),
+                  }));
+                  return true;
+                } catch {
+                  return false;
+                }
+              },
+              onClearDone: async () => {
+                if (!api) return false;
+                try {
+                  await api.clearDone();
+                  setList((current) => ({
+                    ...current,
+                    items: current.items.filter((item) => !item.done),
+                  }));
+                  return true;
+                } catch {
+                  return false;
+                }
+              },
+              onMove: async (uid, previousUid) => {
+                if (!api) return false;
+                try {
+                  await api.move(uid, previousUid);
+                  setList((current) => {
+                    const items = [...current.items];
+                    const from = items.findIndex((item) => item.uid === uid);
+                    if (from < 0) return current;
+                    const [moved] = items.splice(from, 1);
+                    const dest = previousUid
+                      ? items.findIndex((item) => item.uid === previousUid) + 1
+                      : 0;
+                    items.splice(dest, 0, moved!);
+                    return { ...current, items };
+                  });
+                  return true;
+                } catch {
+                  return false;
+                }
+              },
+            }}
           />
         )}
       </div>

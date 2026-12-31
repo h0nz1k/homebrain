@@ -3456,29 +3456,47 @@ button.hb-cell-main:focus-visible {
     display: none;
   }
 }
-/* look="pills": symbol + text as pills in a tag line, no slots (Nákupy rows and list). */
-.hb-diet-pills {
-  display: contents;
-}
-.hb-diet-pill {
+/* look="inline": 18 px icons after the last word of a name (Nákupy, #302). */
+.hb-diet-inline {
   display: inline-flex;
-  flex: none;
   align-items: center;
-  gap: 4px;
-  min-height: 28px;
-  padding: 2px 10px 2px 4px;
-  border-radius: var(--hb-radius-pill);
-  background: var(--hb-ok-s);
-  font-size: var(--hb-type-caption);
-  font-weight: 600;
-  line-height: 1.2;
+  gap: 2px;
+  margin-left: 4px;
+  vertical-align: -3px;
   white-space: nowrap;
-  color: color-mix(in oklch, var(--hb-ok) 70%, var(--hb-t1));
 }
-.hb-diet-pill .hb-diet-icon {
-  width: 22px;
-  height: 22px;
-  background: none;
+.hb-diet-inline-mark {
+  display: inline-flex;
+  position: relative;
+}
+.hb-diet-inline .hb-diet-icon {
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+}
+.hb-diet-soy {
+  background: var(--hb-warn-s);
+  color: color-mix(in oklch, var(--hb-warn) 78%, var(--hb-t1));
+}
+.hb-diet-info {
+  background: color-mix(in srgb, var(--hb-t1) 8%, transparent);
+  color: var(--hb-t2);
+}
+.hb-diet-q {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  display: grid;
+  place-items: center;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--hb-s1);
+  color: var(--hb-t1);
+  font-size: 8px;
+  font-weight: 800;
+  line-height: 1;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--hb-t1) 18%, transparent);
 }
 /* Search field (search-field.tsx, #291). */
 .hb-search {

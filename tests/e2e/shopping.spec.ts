@@ -112,28 +112,25 @@ async function expectUsualGap(root: Locator) {
   expect(metrics.gap).toBeGreaterThanOrEqual(8);
 }
 
-test('řádky: symboly jako štítky, tlačítko u ceny, bez prázdného sloupce', async ({ page }) => {
+test('řádky: symboly jako ikony za názvem, tlačítko u ceny, bez prázdného sloupce', async ({
+  page,
+}) => {
   await page.goto('/homebrain-nakupy?shopping=full');
   const rows = page.getByTestId('sp-row');
   const milk = rows.filter({ hasText: /^Mléko bez\slaktózy/ }).first();
-  const pill = milk.getByRole('img', { name: 'bez laktózy' });
-  await expect(pill).toBeVisible();
-  await expect(pill).toContainText('bez laktózy');
-  const icon = (await pill.locator('svg').boundingBox())!;
-  expect(icon.width).toBeGreaterThanOrEqual(20);
-  // The name starts at the row's left edge (no reserved symbol column) and the pill sits
-  // under the product info.
+  const icon = milk.getByRole('img', { name: 'bez laktózy' });
+  await expect(icon).toBeVisible();
+  const mark = (await icon.locator('svg').boundingBox())!;
+  expect(mark.width).toBeGreaterThanOrEqual(16);
+  expect(mark.width).toBeLessThanOrEqual(20);
+  // The name starts at the row's left edge (no reserved symbol column) and the icon sits
+  // on the name line, not under the detail.
   const rowBox = (await milk.boundingBox())!;
   const name = (await milk.locator('.sp-row-name').boundingBox())!;
   const detail = (await milk.locator('.sp-row-detail').boundingBox())!;
   expect(name.x - rowBox.x).toBeLessThanOrEqual(1);
-  expect((await pill.boundingBox())!.y).toBeGreaterThan(detail.y);
-  // 6 px between the info above and the pill line (the row's 3 px gap + the tags' margin).
-  const tagsGap = await milk.locator('.sp-row-tags').evaluate((el) => {
-    const above = el.previousElementSibling!.getBoundingClientRect().bottom;
-    return el.getBoundingClientRect().top - above;
-  });
-  expect(Math.abs(tagsGap - 6)).toBeLessThanOrEqual(0.5);
+  expect((await icon.boundingBox())!.y).toBeLessThan(detail.y + 2);
+  await expect(milk.locator('.sp-row-tags')).toHaveCount(0);
   // The button is right of the product, under the price; rows from 700 px have it beside the
   // price. Its drawn part is lower than the 44 px it takes to touch it.
   const wide = rowBox.width >= 700;
@@ -182,9 +179,10 @@ for (const width of [360, 700, 768, 800, 1024, 1280]) {
     const row = page.getByTestId('sp-row').filter({ hasText: 'Těstoviny fusilli' });
     await expect(row).toHaveCount(1);
     const overlap = await row.evaluate((el) => {
-      el.querySelector('.sp-row-name')!.textContent = 'Kaše rýžová bez lepku Dr. Vzorek 50 g';
+      const name = el.querySelector('.sp-row-name')!;
+      name.childNodes[0]!.textContent = 'Kaše rýžová bez lepku Dr. Vzorek 50 g';
       const facts = el.querySelector('.sp-row-facts')!.getBoundingClientRect();
-      return ['.sp-row-name', '.sp-row-tags', '.sp-tag'].filter((selector) => {
+      return ['.sp-row-name'].filter((selector) => {
         const range = document.createRange();
         range.selectNodeContents(el.querySelector(selector)!);
         return [
@@ -360,6 +358,60 @@ for (const theme of ['light', 'dark']) {
     }
   });
 }
+
+test('alergeny: sója, Bez sóji, sheet a název bez lepku s lepkem', async ({ page }) => {
+  await page.goto('/homebrain-nakupy?shopping=full');
+  await page.getByRole('group', { name: 'Výběr' }).getByRole('button', { name: /^Vše/ }).click();
+  await page.getByRole('searchbox', { name: 'Hledat v akcích' }).fill('tofu');
+  const tofu = page.getByTestId('sp-row').filter({ hasText: 'Tofu natural' });
+  await expect(tofu.getByRole('img', { name: 'obsahuje sóju' })).toBeVisible();
+  await tofu.getByRole('button', { name: 'Tofu natural: obsahuje sóju' }).click();
+  await expect(page.getByTestId('sp-marks-sheet')).toContainText('Obsahuje: sója');
+  await page.getByRole('button', { name: 'Zavřít' }).click();
+  await page.getByRole('searchbox', { name: 'Hledat v akcích' }).fill('omáčka');
+  await expect(
+    page.getByTestId('sp-row').filter({ hasText: 'Zeleninová omáčka' }).getByRole('img', {
+      name: 'může obsahovat sóju',
+    }),
+  ).toBeVisible();
+  await page.getByRole('searchbox', { name: 'Hledat v akcích' }).fill('světlý');
+  const bread = page.getByTestId('sp-row').filter({ hasText: 'Chléb bez lepku světlý' });
+  await expect(bread).toHaveCount(1);
+  await expect(bread.getByRole('img', { name: 'bez lepku' })).toHaveCount(0);
+  await page.getByRole('searchbox', { name: 'Hledat v akcích' }).fill('');
+  await page
+    .getByRole('group', { name: 'Výběr' })
+    .getByRole('button', { name: /^Bez sóji/ })
+    .click();
+  await expect(
+    page.getByText(
+      'Jen zboží, u kterého obchod uvádí alergeny a sója mezi nimi není. U letáků složení neznáme.',
+    ),
+  ).toBeVisible();
+  await expect(page.getByTestId('sp-row').filter({ hasText: 'Tofu natural' })).toHaveCount(0);
+});
+
+test('seznam: přidá, upraví, odškrtne a smaže s vrácením', async ({ page }) => {
+  await page.goto('/homebrain-nakupy?shopping=full');
+  await expect(page.getByTestId('sp-row').first()).toBeVisible();
+  const bar = page.getByTestId('sp-bar');
+  const sheet = page.getByRole('dialog', { name: 'Nákupní seznam' });
+  if (await bar.isVisible()) await bar.click();
+  const root = (await sheet.isVisible()) ? sheet : page.getByTestId('sp-panel');
+  await root.getByRole('textbox', { name: 'Přidat položku' }).fill('Čaj');
+  await root.getByRole('button', { name: 'Přidat', exact: true }).click();
+  await expect(root.getByText('Čaj')).toBeVisible();
+  await root.getByRole('checkbox', { name: 'Koupeno: Čaj' }).click();
+  await expect(root.getByText(/Koupeno/)).toBeVisible();
+  await root.getByRole('button', { name: 'Mléko', exact: true }).click();
+  await root.getByRole('textbox', { name: 'Upravit položku' }).fill('Mléko 1 l');
+  await root.getByRole('button', { name: 'Uložit' }).click();
+  await expect(root.getByText('Mléko 1 l')).toBeVisible();
+  await root.getByRole('button', { name: 'Smazat Banány' }).click();
+  await expect(root.getByText(/Smazáno/)).toBeVisible();
+  await root.getByRole('button', { name: 'Vrátit' }).click();
+  await expect(root.getByText('Banány')).toBeVisible();
+});
 
 for (const theme of ['light', 'dark']) {
   test(`snímky Nákupů – ${theme}`, async ({ page }, testInfo) => {
