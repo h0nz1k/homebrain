@@ -2,7 +2,7 @@
 
 Why: the owner could not find the offers that matter to the household among ~2 000 leaflet
 items. One read returns a page of offers for a view (``all``, ``gluten_free``,
-``lactose_free``, ``usual``, ``for_you``) plus the counts every chip shows.
+``lactose_free``, ``soy_free``, ``usual``, ``for_you``) plus the counts every chip shows.
 
 Where it ends: pure computation over plain data the store loaded (no DB, no HA, no clock –
 ``today`` is passed in). Expired offers are never returned; offers that start later are
@@ -21,10 +21,10 @@ from datetime import date, timedelta
 from statistics import median
 from typing import Any, Final
 
-from . import diet, rules, sizes
+from . import allergens, diet, rules, sizes
 from .matching import CONFIRMED, REJECTED, SURE, analyse, fold, index_keys, match_analysed
 
-VIEWS: Final = ("for_you", "usual", "gluten_free", "lactose_free", "all")
+VIEWS: Final = ("for_you", "usual", "gluten_free", "lactose_free", "soy_free", "all")
 SORTS: Final = ("ending", "price", "name")
 USUAL_WINDOW_DAYS: Final = 180
 USUAL_MIN_DAYS: Final = 3
@@ -49,6 +49,9 @@ def _offer(row: Mapping[str, Any], today: date) -> dict[str, Any] | None:
     package = sizes.parse_size(row["name"], row["detail"])
     # Rows stored before the mixed / negation rules may still carry a label; the wording wins.
     labels = diet.labels(diet.decode(row["diet"]), row["name"], row["detail"])
+    stated = allergens.decode(row["allergens"] if "allergens" in row.keys() else None)
+    note = diet.note(labels, row["name"], row["detail"])
+    labels, note = allergens.apply_gluten_safety(labels, note, stated)
     return {
         "id": row["id"],
         "source": row["source"],
@@ -66,7 +69,8 @@ def _offer(row: Mapping[str, Any], today: date) -> dict[str, Any] | None:
         "starts_later": start is not None and start > today,
         "unit_price": sizes.unit_price(row["price_h"], package),
         "diet": labels,
-        "diet_note": diet.note(labels, row["name"], row["detail"]),
+        "diet_note": note,
+        "allergens": stated,
         "usual": None,
         "on_list": False,
         "_fold": fold(f"{row['name']} {row['detail'] or ''}"),
@@ -118,7 +122,14 @@ def _dedupe(offers: list[dict[str, Any]]) -> list[dict[str, Any]]:
         first = kept.setdefault((group(offer), size, offer["_variant"], frozenset(said)), offer)
         found = {*first["diet"], *offer["diet"]}
         first["diet"] = [d for d in diet.DIETS if d in found]
-        first["diet_note"] = diet.note(first["diet"], first["name"], first["detail"])
+        first["allergens"] = allergens.merge(first.get("allergens"), offer.get("allergens"))
+        labels, note = allergens.apply_gluten_safety(
+            first["diet"],
+            diet.note(first["diet"], first["name"], first["detail"]),
+            first["allergens"],
+        )
+        first["diet"] = labels
+        first["diet_note"] = note
     return sorted(kept.values(), key=lambda o: o["id"])
 
 
@@ -214,6 +225,8 @@ def _in_view(offer: Mapping[str, Any], view: str) -> bool:
         return offer["usual"] is not None
     if view == "for_you":
         return offer["usual"] is not None or bool(offer["diet"])
+    if view == "soy_free":
+        return allergens.stated_soy_free(offer.get("allergens"))
     return view in offer["diet"]
 
 
@@ -306,7 +319,8 @@ def compute(
     """
     if offers is None:
         offers = prepare(data, today)
-    open_items = items or []
+    listed = items or []
+    open_items = [item for item in listed if not item.get("done")]
     texts = list_texts(open_items)
 
     words = fold(text).split() if text else []
@@ -344,8 +358,9 @@ def compute(
                     "uid": item.get("uid"),
                     "summary": item.get("summary") or "",
                     "diet": diet.item_labels(item.get("summary")),
+                    "done": bool(item.get("done")),
                 }
-                for item in open_items
+                for item in listed
             ],
         },
     }

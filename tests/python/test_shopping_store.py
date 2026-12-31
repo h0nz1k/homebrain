@@ -82,18 +82,18 @@ def test_migration_up_and_down(tmp_path):
     assert store_mod.migrate(conn) == store_mod.CURRENT_SCHEMA_VERSION
     tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     assert {"receipts", "lines", "products", "product_keys", "offers", "decisions"} <= tables
-    assert store_mod.migrate(conn) == 3  # idempotent
+    assert store_mod.migrate(conn) == store_mod.CURRENT_SCHEMA_VERSION  # idempotent
     assert store_mod.downgrade(conn, 0) == 0
     tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     assert tables <= {"sqlite_sequence"}
-    assert store_mod.migrate(conn) == 3  # and up again
+    assert store_mod.migrate(conn) == store_mod.CURRENT_SCHEMA_VERSION  # and up again
     conn.close()
 
 
 def test_schema_too_new_is_refused(tmp_path):
     conn = sqlite3.connect(tmp_path / "m.db", isolation_level=None)
     store_mod.migrate(conn)
-    conn.execute("INSERT INTO schema_migrations VALUES (5, 'x')")
+    conn.execute("INSERT INTO schema_migrations VALUES (6, 'x')")
     with pytest.raises(ShoppingError):
         store_mod.migrate(conn)
     conn.close()

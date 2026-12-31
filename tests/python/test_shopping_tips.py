@@ -10,6 +10,7 @@ from datetime import date, timedelta
 from unittest.mock import patch
 
 import pytest
+from homeassistant.components.todo.const import DATA_COMPONENT, TodoListEntityFeature
 from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.setup import async_setup_component
@@ -692,6 +693,7 @@ def test_views_sorting_and_flags(store):
         "usual": 0,
         "gluten_free": 2,
         "lactose_free": 2,
+        "soy_free": 0,
         "all": 4,
     }
     by_price = store.offers(None, TODAY, view="all", sort="price")
@@ -993,7 +995,11 @@ def test_on_list_and_list_diet_from_text(store):
 @pytest.fixture
 def todo(hass: HomeAssistant):
     """A synthetic todo list with add / remove; ``state["fail"]`` makes every call fail."""
-    state = {"fail": False, "items": [{"uid": "u1", "summary": "Rohlík"}], "next": 10}
+    state = {
+        "fail": False,
+        "items": [{"uid": "u1", "summary": "Rohlík", "status": "needs_action"}],
+        "next": 10,
+    }
 
     def _check():
         if state["fail"]:
@@ -1001,25 +1007,88 @@ def todo(hass: HomeAssistant):
 
     async def get_items(call: ServiceCall):
         _check()
-        items = [{**i, "status": "needs_action"} for i in state["items"]]
+        items = [{**i, "status": i.get("status") or "needs_action"} for i in state["items"]]
         return {TODO: {"items": items}}
 
     async def add_item(call: ServiceCall):
         _check()
         state["next"] += 1
-        state["items"].append({"uid": f"u{state['next']}", "summary": call.data["item"]})
+        state["items"].append(
+            {"uid": f"u{state['next']}", "summary": call.data["item"], "status": "needs_action"}
+        )
 
     async def remove_item(call: ServiceCall):
         _check()
         gone = set(call.data["item"])
         state["items"] = [i for i in state["items"] if i["uid"] not in gone]
 
+    async def update_item(call: ServiceCall):
+        _check()
+        uid = call.data["item"]
+        for item in state["items"]:
+            if item["uid"] != uid:
+                continue
+            if "rename" in call.data:
+                item["summary"] = call.data["rename"]
+            if "status" in call.data:
+                item["status"] = call.data["status"]
+            return
+        raise HomeAssistantError("not found")
+
     hass.services.async_register(
         "todo", "get_items", get_items, supports_response=SupportsResponse.ONLY
     )
     hass.services.async_register("todo", "add_item", add_item)
     hass.services.async_register("todo", "remove_item", remove_item)
+    hass.services.async_register("todo", "update_item", update_item)
     hass.states.async_set(TODO, "1", {"friendly_name": "Seznam test"})
+
+    # shopping_list move: insert immediately after previous_uid (or at 0). Completed items
+    # stay in the stored order; two overlapping moves still keep every uid once.
+    class _ListEntity:
+        supported_features = (
+            TodoListEntityFeature.CREATE_TODO_ITEM
+            | TodoListEntityFeature.DELETE_TODO_ITEM
+            | TodoListEntityFeature.UPDATE_TODO_ITEM
+            | TodoListEntityFeature.MOVE_TODO_ITEM
+        )
+
+        async def async_move_todo_item(self, uid: str, previous_uid: str | None = None) -> None:
+            _check()
+            if uid == previous_uid:
+                return
+            items = state["items"]
+            index = {item["uid"]: i for i, item in enumerate(items)}
+            if uid not in index:
+                raise HomeAssistantError("not found")
+            if previous_uid and previous_uid not in index:
+                raise HomeAssistantError("not found")
+            dst = index[previous_uid] + 1 if previous_uid else 0
+            src = index[uid]
+            moved = items.pop(src)
+            if dst > src:
+                dst -= 1
+            items.insert(dst, moved)
+
+    class _Component:
+        def __init__(self, entity: _ListEntity) -> None:
+            self.entity = entity
+
+        def get_entity(self, eid: str):
+            return self.entity if eid == TODO else None
+
+    entity = _ListEntity()
+    state["entity"] = entity
+    existing = hass.data.get(DATA_COMPONENT)
+    if existing is None:
+        hass.data[DATA_COMPONENT] = _Component(entity)
+    else:
+        original = existing.get_entity
+
+        def get_entity(eid: str, _original=original, _entity=entity):
+            return _entity if eid == TODO else _original(eid)
+
+        existing.get_entity = get_entity  # type: ignore[method-assign]
     return state
 
 
@@ -1059,11 +1128,13 @@ async def test_offers_ws_with_and_without_the_list(hass, setup, todo, hass_ws_cl
     assert reply["success"], reply
     assert reply["result"]["rows"][0]["on_list"] is True
     assert reply["result"]["list"]["available"] is True
+    assert reply["result"]["list"]["can_move"] is True
+    assert reply["result"]["list"]["items"][0]["done"] is False
 
     todo["fail"] = True
     reply = await _call(client, type="homebrain/shopping/offers", view="all")
     assert reply["success"] and reply["result"]["total"] == 1
-    assert reply["result"]["list"] == {"available": False, "items": []}
+    assert reply["result"]["list"] == {"available": False, "items": [], "can_move": False}
 
     too_big = await _call(client, type="homebrain/shopping/offers", page_size=101)
     assert not too_big["success"]
@@ -1187,6 +1258,10 @@ TIPS = {
     "homebrain/shopping/offers",
     "homebrain/shopping/list/add",
     "homebrain/shopping/list/undo",
+    "homebrain/shopping/list/update",
+    "homebrain/shopping/list/remove",
+    "homebrain/shopping/list/clear_done",
+    "homebrain/shopping/list/move",
 }
 
 

@@ -92,7 +92,7 @@ def test_migrate_filled_v2_and_back(tmp_path):
         conn.execute("PRAGMA foreign_keys=ON")
         tables = ("receipts", "lines", "products", "offers")
         before = {table: conn.execute(f"SELECT * FROM {table}").fetchall() for table in tables}
-        assert migrate(conn) == 3
+        assert migrate(conn) == 4
         assert conn.execute("SELECT origin, number FROM receipts").fetchone() == ("import", None)
         assert conn.execute("SELECT code_fold FROM lines").fetchone() == ("c42",)
         conn.execute(

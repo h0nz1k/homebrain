@@ -104,6 +104,10 @@ MATRIX: dict[str, tuple[dict, set[str]]] = {
     "homebrain/shopping/offers": ({}, {"admin", "adult"}),
     "homebrain/shopping/list/add": ({"summary": "Mléko"}, {"admin", "adult"}),
     "homebrain/shopping/list/undo": ({"uid": "u1"}, {"admin", "adult"}),
+    "homebrain/shopping/list/update": ({"uid": "u1", "done": True}, {"admin", "adult"}),
+    "homebrain/shopping/list/remove": ({"uid": "u1"}, {"admin", "adult"}),
+    "homebrain/shopping/list/clear_done": ({}, {"admin", "adult"}),
+    "homebrain/shopping/list/move": ({"uid": "u1"}, {"admin", "adult"}),
     # Settings, bindings and role mapping stay admin-only.
     "homebrain/family/settings/get": ({}, ADMIN),
     "homebrain/family/settings/set": ({}, ADMIN),
