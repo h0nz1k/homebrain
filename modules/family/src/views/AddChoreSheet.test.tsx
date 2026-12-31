@@ -120,7 +120,8 @@ describe('AddChoreSheet', () => {
     const ids = created(api).map((c) => c.client_request_id);
     expect(new Set(ids).size).toBe(2);
     expect(screen.queryByTestId('family-add-chore-sheet')).toBeNull();
-  });
+    // First and longest test of the file: ~5 s alone, over 20 s on a loaded host.
+  }, 60000);
 
   it('duplicate → „Nastavit vícekrát denně“: multi with 2 times, name kept, error cleared', async () => {
     const api = await mountView();
