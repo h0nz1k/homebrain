@@ -261,13 +261,15 @@ ${shopColorCss('.rc-page')}
  .rc-review,.rc-review[data-photo]{display:block;height:auto;padding:0}
  .rc-review[data-photo] .rc-review-data{overflow:visible}
  .rc-review-data{padding:14px 16px 16px!important}
- .rc-photo{height:260px;border-radius:0}
+ .rc-photo{display:flex;flex-direction:column;height:auto;border-radius:0}
+ .rc-photo .rc-zoom{position:relative;inset:auto;height:250px;flex:none}
+ .rc-photo .rc-pages{position:static;align-self:flex-start;margin:0 0 0 8px;padding:10px 6px 12px;background:none}
  .rc-photo .rc-zoom-tools{display:none}
  .rc-fg{grid-template-columns:repeat(20,minmax(0,1fr));gap:8px}
  .rc-head-fields .rc-fg>.rc-f-wide{grid-column:span 10}
- .rc-head-fields .rc-fg>.rc-f:nth-child(3){grid-column:span 8}
- .rc-head-fields .rc-fg>.rc-f:nth-child(4){grid-column:span 5}
- .rc-head-fields .rc-fg>.rc-f:nth-child(5){grid-column:span 7}
+ .rc-head-fields .rc-fg>.rc-f:nth-child(3){grid-column:span 12}
+ .rc-head-fields .rc-fg>.rc-f:nth-child(4){grid-column:span 8}
+ .rc-head-fields .rc-fg>.rc-f:nth-child(5){grid-column:1/-1}
  .rc-ident-fields>.rc-f{grid-column:span 10}
  .rc-ident-fields>.rc-f:first-child{grid-column:1/-1}
  .rc-f{padding:6px 11px 7px}
@@ -275,16 +277,16 @@ ${shopColorCss('.rc-page')}
  .rc-ed-actions .hb-btn{flex:1;padding:0 8px}
  .rc-ir{grid-template-columns:minmax(0,1fr) auto 64px 16px;gap:10px;min-height:48px}
  .rc-ir-unit{display:none}
- .rc-wf>.rc-f{grid-column:span 10}
- .rc-wf>.rc-f-full{grid-column:1/-1}
+ .rc-fg.rc-wf>.rc-f{grid-column:span 10}
+ .rc-fg.rc-wf>.rc-f-full{grid-column:1/-1}
  .rc-sum{padding:14px;gap:10px}
  .rc-sum .rc-mark{width:32px!important;height:32px!important;font-size:15px!important}
  .rc-sum-total{font-size:22px}
- .rc-photo .rc-pages{left:8px;bottom:8px}
  .rc-review-foot{flex-wrap:wrap;gap:8px 10px}
  .rc-check{order:-1;flex:1 0 100%;justify-content:flex-start}
  .rc-review-foot .hb-btn{flex:1;padding:0 10px}
  .rc-review-foot .rc-save{flex:1.4;min-width:0}
+ .rc-foot-gap{display:none}
 }
 @media (max-width:400px){
  .rc-sum{gap:8px;padding-inline:12px}
