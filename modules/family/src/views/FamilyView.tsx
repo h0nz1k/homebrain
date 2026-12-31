@@ -25,7 +25,7 @@ import {
 } from '@homebrain/ui';
 import { nameGenitive } from '../czech.js';
 import { getFamilyApi, type FamilyApi } from '../api.js';
-import { canSeeShopping, type ShoppingMatchInput } from '../shopping.js';
+import { canSeeShopping, listCoversUsual, type ShoppingMatchInput } from '../shopping.js';
 import { choreManagementError } from '../errors.js';
 import { newRequestId } from '../uid.js';
 import {
@@ -1355,18 +1355,7 @@ function ShoppingCard({
         <UsualChips
           items={overview.frequent.filter(
             (row) =>
-              ![...open, ...shownDone].some((item) =>
-                item.summary
-                  .normalize('NFD')
-                  .replace(/[\u0300-\u036f]/g, '')
-                  .toLowerCase()
-                  .includes(
-                    row.name
-                      .normalize('NFD')
-                      .replace(/[\u0300-\u036f]/g, '')
-                      .toLowerCase(),
-                  ),
-              ),
+              ![...open, ...shownDone].some((item) => listCoversUsual(item.summary, row.name)),
           )}
           busy={busy === 'add'}
           onAdd={(name) => void (onAddUsual ?? onAdd)(name)}

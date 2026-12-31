@@ -66,6 +66,9 @@ def _compute(lines, items=None, own=None, merged=()):
         ("Kapesníky", "kapesniky"),
         ("Káva zrnková", "kava"),
         ("Cukr krystal", "cukr"),
+        ("Rohlík bezlepkový", "rohliky"),
+        ("Olej řepkový", "olej"),
+        ("Ml. polotučné", "mleko"),
     ],
 )
 def test_table_matches_generic_goods(name, key):
@@ -85,6 +88,32 @@ def test_table_matches_generic_goods(name, key):
         "Hadr na úklid",
         "Vlhčené ubrousky",
         "Olejová svíčka",
+        "Šampon 400 ml.",
+        "Tělové mléko",
+        "Opalovací mléko",
+        "Kaviár červený",
+        "Kávenky oplatky",
+        "Tuňák v oleji",
+        "Sardinky v oleji",
+        "Olejovky",
+        "Tělové máslo",
+        "Kakaové máslo",
+        "Jablečný mošt",
+        "Jablečný závin",
+        "Chipsy paprika",
+        "Paprikáš",
+        "Chipsy se slaninou",
+        "Slaninový sýr",
+        "Chlebíček šunkový",
+        "Šunková pizza",
+        "Smetanový sýr",
+        "Cukrářský krém",
+        "Cukroví vánoční",
+        "Kuřecí paštika",
+        "Kuřecí krmivo pro psy",
+        "Mouka na chléb",
+        "Banán v čokoládě",
+        "Česneková bageta",
     ],
 )
 def test_false_groups_are_rejected(name):
@@ -161,7 +190,30 @@ def test_on_list_hides_group_or_member():
     ]
     assert _compute(lines, items=[{"uid": "u1", "summary": "Rohlíky"}]) == []
     assert _compute(lines, items=[{"uid": "u1", "summary": "2x houska"}]) == []
+    assert _compute(lines, items=[{"uid": "u1", "summary": "rohlíky 5 ks"}]) == []
+    assert _compute(lines, items=[{"uid": "u1", "summary": "Rohlík tukový"}]) == []
     assert _compute(lines, items=[{"uid": "u1", "summary": "Mléko"}])[0]["name"] == "Rohlíky"
+
+
+@pytest.mark.parametrize(
+    ("product", "listed", "shown"),
+    [
+        ("Máslo 250 g", "Máslo", None),
+        ("Ledový čaj citron", "Čaj", "Ledový čaj"),
+        ("Ledový čaj citron", "Led", "Ledový čaj"),
+        ("Olej řepkový", "Olejová svíčka", "Olej"),
+        ("Cukr krystal", "Cukrovinky", "Cukr"),
+        ("Máslo 250 g", "Arašídové máslo", "Máslo"),
+        ("Paprika červená", "paprika mletá", "Paprika"),
+    ],
+)
+def test_on_list_matches_whole_names_only(product, listed, shown):
+    lines = [_line(1, ago, product) for ago in (20, 12, 4)]
+    rows = _compute(lines, items=[{"uid": "u1", "summary": listed}])
+    if shown is None:
+        assert rows == []
+    else:
+        assert rows[0]["name"] == shown
 
 
 def test_limit_and_order():

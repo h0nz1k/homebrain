@@ -1,8 +1,9 @@
 /**
  * Nákupy (#288): payload types of `homebrain/shopping/*` and the Czech formatting the Family
  * shopping card uses. Only parents (owner / adult, never kiosk) may read it – `canSeeShopping`
- * is the single UI gate; the backend enforces the same roles. No matching or price logic lives
- * here: the backend computes matches, offers and totals, the UI only formats them.
+ * is the single UI gate; the backend enforces the same roles. Price matching stays on the
+ * backend; this file only formats payloads and decides whether a list line is the same usual
+ * chip as a whole name (`listCoversUsual`).
  */
 import { NBSP } from '@homebrain/ui';
 import type { FamilyRole } from './types.js';
@@ -178,6 +179,46 @@ export function bestOffer(offers: ShoppingOffer[]): ShoppingOffer | null {
       .filter((o) => o.match !== 'maybe' || offers.every((x) => x.match === 'maybe'))
       .sort((a, b) => Number(a.from) - Number(b.from) || a.price_h - b.price_h)[0] ?? null
   );
+}
+
+const foldUsual = (text: string) =>
+  text
+    .normalize('NFD')
+    .replace(/\p{Mn}/gu, '')
+    .toLocaleLowerCase('cs')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+const QTY = String.raw`(\d+(?:[.,]\d+)?)\s*(x|×|ks|kg|dkg|g|l|cl|ml)?`;
+const LEADING_QTY = new RegExp(String.raw`^\s*${QTY}\s+(\S.*)$`, 'i');
+const LEADING_X = new RegExp(String.raw`^\s*(\d+(?:[.,]\d+)?)\s*([x×])(\S.*)$`, 'i');
+const TRAILING_QTY = new RegExp(String.raw`^(.*\S)\s+${QTY}\s*$`, 'i');
+const DIET_TAIL = /\s*\(bez (?:lepku|laktozy)(?:, bez (?:lepku|laktozy))?\)$/;
+
+/** List or chip text without a leading/trailing count or size (`2x`, `5 ks`, `2 l`). */
+function usualRest(text: string): string {
+  const leadingX = LEADING_X.exec(text);
+  if (leadingX) return leadingX[3]!.trim();
+  const leading = LEADING_QTY.exec(text);
+  if (leading) return leading[3]!.trim();
+  const trailing = TRAILING_QTY.exec(text);
+  if (trailing) return trailing[1]!.trim();
+  return text.trim();
+}
+
+/**
+ * Whether an open list line is the same usual chip, as a whole name (#292).
+ *
+ * Quantity and a trailing diet label in brackets are ignored, so ``rohlíky 5 ks`` covers
+ * ``Rohlíky``. A longer name stays visible: ``Čaj`` does not cover ``Ledový čaj``, and
+ * ``Arašídové máslo`` does not cover ``Máslo``. The Family card, the Nákupy panel and the
+ * Python ``frequent._list_covers`` rule share this test; prefix and substring hits are not
+ * a match. It does not look at product ids.
+ */
+export function listCoversUsual(summary: string, name: string): boolean {
+  const rest = foldUsual(usualRest(foldUsual(summary).replace(DIET_TAIL, '')));
+  const target = foldUsual(usualRest(name));
+  return Boolean(rest) && rest === target;
 }
 
 /** Receipts grouped by their local day, newest day first (the backend already sorts). */

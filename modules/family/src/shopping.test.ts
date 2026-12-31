@@ -6,6 +6,7 @@ import {
   dayHeading,
   dayLabel,
   groupByDay,
+  listCoversUsual,
   shopName,
   unitPriceLabel,
   type Receipt,
@@ -74,5 +75,17 @@ describe('shopping format', () => {
       ['2026-03-02', ['a', 'b']],
       ['2026-03-01', ['c']],
     ]);
+  });
+
+  it('on-list usual chips match whole names only', () => {
+    expect(listCoversUsual('rohlíky 5 ks', 'Rohlíky')).toBe(true);
+    expect(listCoversUsual('Máslo', 'Máslo')).toBe(true);
+    expect(listCoversUsual('Mléko 2×', 'Mléko')).toBe(true);
+    expect(listCoversUsual('Čaj', 'Ledový čaj')).toBe(false);
+    expect(listCoversUsual('Led', 'Ledový čaj')).toBe(false);
+    expect(listCoversUsual('Olejová svíčka', 'Olej')).toBe(false);
+    expect(listCoversUsual('Cukrovinky', 'Cukr')).toBe(false);
+    expect(listCoversUsual('Arašídové máslo', 'Máslo')).toBe(false);
+    expect(listCoversUsual('paprika mletá', 'Paprika')).toBe(false);
   });
 });

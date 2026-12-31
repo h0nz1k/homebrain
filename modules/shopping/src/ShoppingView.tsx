@@ -11,7 +11,7 @@ import {
   Skeleton,
   toast,
 } from '@homebrain/ui';
-import { shopName } from '@homebrain/module-family';
+import { listCoversUsual, shopName } from '@homebrain/module-family';
 import {
   errorCode,
   getShoppingApi,
@@ -439,8 +439,7 @@ export default function ShoppingView({ connection }: ModuleViewProps) {
             items={list.items}
             available={list.available}
             frequent={frequent.filter(
-              (row) =>
-                !list.items.some((item) => listKey(item.summary).includes(listKey(row.name))),
+              (row) => !list.items.some((item) => listCoversUsual(item.summary, row.name)),
             )}
             busy={busy.size > 0}
             onAddUsual={(name) => void add({ id: -1, name, diet: [] })}

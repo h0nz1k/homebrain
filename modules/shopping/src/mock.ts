@@ -21,6 +21,7 @@ import type {
   Usual,
   View,
 } from './api.js';
+import { listCoversUsual } from '@homebrain/module-family';
 import { KUPI_SOURCE, fold, listKey } from './format.js';
 
 const GF: DietValue = 'gluten_free';
@@ -467,13 +468,11 @@ export function createMockShoppingApi(
         { key: 'g:cukr', name: 'Cukr', times: 5, product_ids: [9] },
         { key: 'g:sunka', name: 'Šunka', times: 4, product_ids: [10] },
         { key: 'g:okurky', name: 'Okurky', times: 4, product_ids: [11] },
-        { key: 'p:12', name: 'Těstoviny penne test', times: 3, product_ids: [12] },
+        { key: 'p:12', name: 'Těstoviny penne', times: 3, product_ids: [12] },
       ]
     : [];
   const frequentNow = () =>
-    usualSeed.filter(
-      (row) => !list.some((item) => listKey(item.summary).includes(listKey(row.name))),
-    );
+    usualSeed.filter((row) => !list.some((item) => listCoversUsual(item.summary, row.name)));
   const leaflets = (): Leaflet[] => {
     const per = (shop: string, fetchedDays: number, stale = false): Leaflet => ({
       source: `letaky-${shop}`,

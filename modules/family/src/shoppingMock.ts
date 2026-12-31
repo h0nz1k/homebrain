@@ -4,6 +4,7 @@
  * backend's shape. The matching here is a rough word-prefix stand-in for the UI only – the
  * real rules (sizes, `bez laktózy`, codes, decisions) live in the Python backend.
  */
+import { listCoversUsual } from './shopping.js';
 import type {
   MatchLevel,
   OverviewItem,
@@ -35,18 +36,18 @@ export interface MockImportReceipt {
 
 const SHOPS = ['lidl', 'albert', 'kaufland', 'billa'];
 const CATALOG: Array<[name: string, price: number, unit: string]> = [
-  ['Mléko polotučné test 1 l', 21.9, 'ks'],
-  ['Rohlík tukový test', 2.9, 'ks'],
-  ['Jablka červená test', 34.9, 'kg'],
-  ['Prací gel test 1,5 l', 189, 'ks'],
-  ['Máslo test 250 g', 52.9, 'ks'],
-  ['Vejce test M 10 ks', 49.9, 'ks'],
-  ['Chléb kmínový test', 39.9, 'ks'],
-  ['Banány test', 32.9, 'kg'],
-  ['Jogurt bílý test 150 g', 12.9, 'ks'],
-  ['Kuřecí řízky test', 159, 'kg'],
-  ['Těstoviny penne test 500 g', 29.9, 'ks'],
-  ['Káva zrnková test 1 kg', 399, 'ks'],
+  ['Mléko polotučné 1 l', 21.9, 'ks'],
+  ['Rohlík tukový', 2.9, 'ks'],
+  ['Jablka červená', 34.9, 'kg'],
+  ['Prací gel 1,5 l', 189, 'ks'],
+  ['Máslo 250 g', 52.9, 'ks'],
+  ['Vejce M 10 ks', 49.9, 'ks'],
+  ['Chléb kmínový', 39.9, 'ks'],
+  ['Banány', 32.9, 'kg'],
+  ['Jogurt bílý 150 g', 12.9, 'ks'],
+  ['Kuřecí řízky', 159, 'kg'],
+  ['Těstoviny penne 500 g', 29.9, 'ks'],
+  ['Káva zrnková 1 kg', 399, 'ks'],
 ];
 
 const fold = (text: string) => text.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -69,7 +70,7 @@ const words = (text: string) =>
   fold(text)
     .replace(/\d+([,.]\d+)?\s*(x|×|ks|g|kg|l|ml)?/g, ' ')
     .split(/[^a-z]+/)
-    .filter((w) => w.length >= 3 && w !== 'test');
+    .filter((w) => w.length >= 3);
 const stem = (w: string) => w.slice(0, Math.max(4, w.length - 2));
 const dayKey = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -125,9 +126,9 @@ export function createShoppingMock(now: () => Date): ShoppingMock {
   const productName = (id: number) => [...products].find(([, pid]) => pid === id)?.[0] ?? '';
   const today = now();
   const offers: ShoppingOffer[] = [
-    ['albert', 'Mléko polotučné test', '1 l', 1590, 0, 3, true],
-    ['lidl', 'Prací gel test', '1,5 l', 14990, 0, 5, false],
-    ['kaufland', 'Jablka test', '1 kg', 2490, 2, 8, false],
+    ['albert', 'Mléko polotučné', '1 l', 1590, 0, 3, true],
+    ['lidl', 'Prací gel', '1,5 l', 14990, 0, 5, false],
+    ['kaufland', 'Jablka červená', '1 kg', 2490, 2, 8, false],
   ].map(([shop, name, detail, price, from, to, card]) => ({
     source: 'demo',
     shop: shop as string,
@@ -284,8 +285,7 @@ export function createShoppingMock(now: () => Date): ShoppingMock {
           ];
           if (days.length < 3) continue;
           const label = mockGroup(name);
-          if (listed.some((text) => text.includes(fold(label)) || fold(label).includes(text)))
-            continue;
+          if (listed.some((text) => listCoversUsual(text, label))) continue;
           frequent.push({
             key: `p:${id}`,
             name: label,

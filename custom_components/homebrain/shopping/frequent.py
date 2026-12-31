@@ -16,7 +16,7 @@ from datetime import date, timedelta
 from typing import Any, Final
 
 from . import groups, rules
-from .matching import SURE, fold, match_level
+from .matching import fold
 
 WINDOW_DAYS: Final = 90
 MIN_TIMES: Final = 3
@@ -28,20 +28,22 @@ def window_start(today: date) -> date:
     return today - timedelta(days=WINDOW_DAYS)
 
 
+def _plain(text: str) -> str:
+    """Folded list or product text without a leading or trailing quantity."""
+    return fold(rules.list_quantity(text)[1])
+
+
 def _list_covers(summary: str, names: Iterable[str]) -> bool:
-    """Whether an open list text names the group or any product in it."""
-    rest = fold(rules.list_quantity(summary)[1])
+    """Whether an open list text is the group or a product in it, as a whole name.
+
+    Quantity is ignored (``rohlíky 5 ks`` covers ``Rohlíky``). A longer name is left
+    alone: ``Čaj`` does not cover ``Ledový čaj``, and ``Arašídové máslo`` does not
+    cover ``Máslo``. Prefix and substring hits are not a match.
+    """
+    rest = _plain(summary)
     if not rest:
         return False
-    for name in names:
-        folded = fold(name)
-        if not folded:
-            continue
-        if folded in rest or rest in folded:
-            return True
-        if match_level(rest, name) == SURE:
-            return True
-    return False
+    return any(_plain(name) == rest for name in names if name)
 
 
 def compute(

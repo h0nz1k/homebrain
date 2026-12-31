@@ -24,7 +24,7 @@ const COLLAPSED = MAX_ROWS * ROW + (MAX_ROWS - 1) * GAP;
 
 export const usualChipStyles = `
 .hb-usual { min-width: 0; }
-.hb-usual-h { margin: 20px 0 8px; color: var(--hb-t2); font-size: var(--hb-type-caption, 13px); font-weight: 600; }
+.hb-usual h3.hb-usual-h { margin: 20px 0 8px; color: var(--hb-t2); font-size: var(--hb-type-caption, 13px); font-weight: 600; }
 .hb-usual-chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: ${GAP}px; }
 .hb-usual-chips[data-collapsed] { max-height: ${COLLAPSED}px; overflow: hidden; }
 .hb-usual-chips li { max-width: 100%; }
@@ -34,7 +34,7 @@ export const usualChipStyles = `
 .hb-usual-chip:hover:not(:disabled) { background: color-mix(in srgb, var(--hb-t1) 11%, transparent); }
 .hb-usual-chip:focus-visible { outline: 2px solid var(--hb-ac); outline-offset: 2px; }
 .hb-usual-chip:disabled { opacity: .5; cursor: default; }
-.hb-usual-more { display: inline-flex; align-items: center; min-height: ${ROW}px; margin-top: 8px; padding: 0 14px; border: 0; border-radius: var(--hb-radius-pill, 999px); background: none; color: var(--hb-ac); font: inherit; font-weight: 600; cursor: pointer; }
+.hb-usual-more { display: inline-flex; align-items: center; min-height: ${ROW}px; margin-top: 8px; padding: 0; border: 0; border-radius: var(--hb-radius-pill, 999px); background: none; color: var(--hb-ac); font: inherit; font-weight: 600; cursor: pointer; }
 .hb-usual-more:focus-visible { outline: 2px solid var(--hb-ac); outline-offset: 2px; }
 `;
 
