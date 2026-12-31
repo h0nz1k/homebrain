@@ -1,4 +1,4 @@
-"""Shopping rules without HA imports: list quantity, paid price, suggestions, prices, totals.
+"""Shopping rules without HA imports: list quantity, paid price, purchase days, prices, totals.
 
 Why: the rules (4–6 in #288) decide what the household sees; keeping them pure makes each one
 testable on its own, including its negative case.
@@ -13,7 +13,6 @@ import re
 from collections.abc import Iterable, Mapping
 from datetime import date, timedelta
 from math import ceil
-from statistics import median
 from typing import Any, Final
 
 from .matching import LEVEL_RANK, counts_in_totals, fold
@@ -22,10 +21,6 @@ from .sizes import UNITS
 OLD_PRICE_DAYS: Final = 30
 OFFER_LOOKAHEAD_DAYS: Final = 7
 OFFERS_PER_SHOP: Final = 5
-SUGGEST_MIN_TIMES: Final = 3
-SUGGEST_DUE_FACTOR: Final = 0.8
-SUGGEST_MAX_MEDIAN: Final = 60
-SUGGEST_STOPPED_FACTOR: Final = 3
 
 _QTY = r"(\d+(?:[.,]\d+)?)\s*(x|×|ks|kg|dkg|g|l|cl|ml)?"
 _LEADING: Final = re.compile(rf"^\s*{_QTY}\s+(\S.*)$", re.IGNORECASE)
@@ -117,24 +112,6 @@ def purchase_days(rows: Iterable[tuple[Any, float]]) -> list[Any]:
                 qty = kept[-1][1]
                 kept.pop()
     return [day for day, _ in kept]
-
-
-def suggestion(days: list[date], today: date) -> dict[str, Any] | None:
-    """Reason in numbers when the product is probably running out, else ``None``.
-
-    Bought on ≥ 3 days, median gap ≤ 60 days, ≥ 0.8 × median since the last purchase and the
-    last purchase within 3 × median (otherwise the household stopped buying it).
-    """
-    if len(days) < SUGGEST_MIN_TIMES:
-        return None
-    gaps = [(b - a).days for a, b in zip(days, days[1:], strict=False)]
-    every = median(gaps)
-    if every <= 0 or every > SUGGEST_MAX_MEDIAN:
-        return None
-    ago = (today - days[-1]).days
-    if ago < SUGGEST_DUE_FACTOR * every or ago > SUGGEST_STOPPED_FACTOR * every:
-        return None
-    return {"every_days": every, "last_days_ago": ago, "times": len(days)}
 
 
 def offer_state(offer: Mapping[str, Any], today: date) -> str | None:

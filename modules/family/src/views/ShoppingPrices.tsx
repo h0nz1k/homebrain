@@ -1,7 +1,7 @@
 /**
  * Nákupy (#288) inside the Family shopping card: a two-line row per priced open item (last
  * price, best offer) that opens a detail sheet where the automatic match is confirmed or
- * rejected, repeat-purchase chips, shop totals and the paged receipt history sheet. Shown only
+ * rejected, usual-goods chips, shop totals and the paged receipt history sheet. Shown only
  * when `canSeeShopping` allows it; the card works unchanged without it. It never edits
  * receipts – import and delete stay admin WS.
  */
@@ -26,7 +26,6 @@ import {
   dayLabel,
   groupByDay,
   shopName,
-  suggestionHint,
   type MatchLevel,
   type OverviewItem,
   type Receipt,
@@ -34,7 +33,6 @@ import {
   type ShoppingMatchInput,
   type ShoppingOffer,
   type ShoppingOverview,
-  type ShoppingSuggestion,
 } from '../shopping.js';
 
 /**
@@ -424,69 +422,6 @@ export function ShoppingItemSheet({
   );
 }
 
-const fold = (text: string) => text.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
-const words = (text: string) =>
-  fold(text)
-    .split(/[^a-z]+/)
-    .filter((w) => w.length >= 3);
-// At least 4 letters: with 3, „mléko“ would hide „mletá káva“ and „maso“ would hide „máslo“.
-const stem = (w: string) => w.slice(0, Math.max(4, w.length - 2));
-
-/**
- * Hides suggestions already on the card (open or among the shown bought items): a list text
- * covers a product when each of its words starts a word of the product name („Máslo“ →
- * „Máslo test 250 g“). A UI-only filter; the backend's suggestion rules stay as they are.
- */
-export function visibleSuggestions(
-  suggestions: ShoppingSuggestion[],
-  texts: string[],
-): ShoppingSuggestion[] {
-  const lists = texts.map(words).filter((w) => w.length);
-  return suggestions.filter((s) => {
-    const have = words(s.name);
-    return !lists.some((want) =>
-      want.every((w) => have.some((h) => h.startsWith(stem(w)) || w.startsWith(stem(h)))),
-    );
-  });
-}
-
-/** Repeat purchases that are probably due: wrapping 44 px chips with „+“ under „Návrhy“. */
-export function ShoppingSuggestions({
-  suggestions,
-  busy,
-  onAdd,
-}: {
-  suggestions: ShoppingSuggestion[];
-  busy: boolean;
-  onAdd(name: string): void;
-}) {
-  const heading = useId();
-  if (!suggestions.length) return null;
-  return (
-    <>
-      <h3 id={heading} className="fam-suggest-h">
-        Návrhy
-      </h3>
-      <ul className="fam-sp-chips" aria-labelledby={heading} data-testid="family-shop-suggestions">
-        {suggestions.map((s) => (
-          <li key={s.product_id} data-testid="family-shop-suggestion">
-            <button
-              type="button"
-              className="fam-sp-chip"
-              disabled={busy}
-              aria-label={`Přidat na seznam: ${s.name}, ${suggestionHint(s)}`}
-              onClick={() => onAdd(s.name)}
-            >
-              <Icon name="plus" size={14} />
-              <span className="fam-sp-chip-t">{s.name}</span>
-            </button>
-          </li>
-        ))}
-      </ul>
-    </>
-  );
-}
-
 /**
  * Per-shop sums of the open list (offers first, else the last price there), expanding inline.
  * The second line says „Nejlevněji“ only when the first shop prices every item; otherwise it
@@ -805,16 +740,6 @@ export const shoppingStyles = `
 .fam-sd-wrong:disabled { opacity: .5; cursor: default; }
 .fam-sd-more-h { margin: 6px 0 0; color: var(--hb-t2); font-size: var(--hb-type-caption); font-weight: 600; }
 .fam-sd-more { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-/* Návrhy: wrapping 44 px chips. */
-.fam .fam-suggest-h { margin: 20px 0 8px; color: var(--hb-t2); font-size: var(--hb-type-caption); font-weight: 600; }
-.fam-sp-chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
-.fam-sp-chips li { max-width: 100%; }
-.fam-sp-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-height: 44px; padding: 0 14px; border: 0; border-radius: var(--hb-radius-pill); background: color-mix(in srgb, var(--hb-t1) 6%, transparent); color: var(--hb-t1); font: inherit; font-size: var(--hb-font-body); font-weight: 500; cursor: pointer; }
-.fam-sp-chip .hb-svg-icon { flex: none; color: var(--hb-ac); }
-.fam-sp-chip-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.fam-sp-chip:hover:not(:disabled) { background: color-mix(in srgb, var(--hb-t1) 11%, transparent); }
-.fam-sp-chip:focus-visible { outline: 2px solid var(--hb-ac); outline-offset: 2px; }
-.fam-sp-chip:disabled { opacity: .5; cursor: default; }
 /* Porovnání obchodů / Historie nákupů: two equal rows with a hairline between. */
 .fam-sp-nav { margin-top: 20px; border-top: 1px solid var(--hb-edge); }
 .fam-sp-nav-row { display: grid; grid-template-columns: minmax(0, 1fr) 16px; column-gap: 8px; row-gap: 1px; align-items: center; width: 100%; min-height: 56px; padding: 8px 0; border: 0; border-radius: 8px; background: none; color: var(--hb-t1); font: inherit; text-align: left; cursor: pointer; }

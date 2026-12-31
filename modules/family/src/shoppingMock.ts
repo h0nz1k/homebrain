@@ -11,6 +11,7 @@ import type {
   ShoppingHistory,
   ShoppingHistoryQuery,
   ShoppingMatchInput,
+  ShoppingFrequent,
   ShoppingOffer,
   ShoppingOverview,
 } from './shopping.js';
@@ -49,6 +50,21 @@ const CATALOG: Array<[name: string, price: number, unit: string]> = [
 ];
 
 const fold = (text: string) => text.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+const MOCK_GROUPS: Array<[RegExp, string]> = [
+  [/rohlik|housk/, 'Rohlíky'],
+  [/jogurt/, 'Jogurt'],
+  [/mleko/, 'Mléko'],
+  [/maslo/, 'Máslo'],
+  [/banan/, 'Banány'],
+  [/jablk/, 'Jablka'],
+  [/chleb/, 'Chléb'],
+  [/kurec|kureci/, 'Kuřecí maso'],
+  [/kava/, 'Káva'],
+];
+const mockGroup = (name: string) => {
+  const folded = fold(name);
+  return MOCK_GROUPS.find(([rx]) => rx.test(folded))?.[1] ?? name;
+};
 const words = (text: string) =>
   fold(text)
     .replace(/\d+([,.]\d+)?\s*(x|×|ks|g|kg|l|ml)?/g, ' ')
@@ -252,54 +268,37 @@ export function createShoppingMock(now: () => Date): ShoppingMock {
         };
       }).filter((s) => s.priced > 0);
       const lines = receipts.reduce((n, r) => n + r.items.length, 0);
-      const onList = new Set(items.flatMap((i) => i.products.map((p) => p.id)));
-      const suggestions = receipts.length
-        ? [...products]
-            .filter(([, id]) => !onList.has(id))
-            .map(([name, id]) => {
-              const days = [
-                ...new Set(
-                  receipts
-                    .filter((r) => r.items.some((l) => l.product_id === id))
-                    .map((r) => r.day),
-                ),
-              ];
-              const ago = days[0]
-                ? Math.round(
-                    (today.getTime() - new Date(`${days[0]}T12:00:00`).getTime()) / 86_400_000,
-                  )
-                : 0;
-              const every =
-                days.length > 1
-                  ? Math.max(
-                      1,
-                      Math.round(
-                        (Date.parse(days[0]!) - Date.parse(days[days.length - 1]!)) /
-                          86_400_000 /
-                          (days.length - 1),
-                      ),
-                    )
-                  : 0;
-              return {
-                product_id: id,
-                name,
-                every_days: every,
-                last_days_ago: ago,
-                times: days.length,
-              };
-            })
-            .filter(
-              (s) =>
-                s.times >= 3 &&
-                s.every_days &&
-                s.last_days_ago >= 0.8 * s.every_days &&
-                s.last_days_ago <= 3 * s.every_days,
-            )
-            .slice(0, 3)
-        : [];
+      const since = dayKey(new Date(today.getFullYear(), today.getMonth(), today.getDate() - 90));
+      const listed = openItems.map((item) => fold(item.summary));
+      const frequent: ShoppingFrequent[] = [];
+      if (receipts.length) {
+        for (const [name, id] of products) {
+          const days = [
+            ...new Set(
+              receipts
+                .filter(
+                  (r) => r.day >= since && r.items.some((l) => l.product_id === id && !l.returned),
+                )
+                .map((r) => r.day),
+            ),
+          ];
+          if (days.length < 3) continue;
+          const label = mockGroup(name);
+          if (listed.some((text) => text.includes(fold(label)) || fold(label).includes(text)))
+            continue;
+          frequent.push({
+            key: `p:${id}`,
+            name: label,
+            times: days.length,
+            product_ids: [id],
+          });
+        }
+        frequent.sort((a, b) => b.times - a.times || a.key.localeCompare(b.key));
+        frequent.splice(12);
+      }
       return {
         list: { available: true, items },
-        suggestions,
+        frequent,
         totals: { shops, common: { items: [], sums_h: {} } },
         counts: {
           receipts: receipts.length,

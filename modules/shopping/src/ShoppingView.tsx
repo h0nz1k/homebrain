@@ -15,6 +15,7 @@ import { shopName } from '@homebrain/module-family';
 import {
   errorCode,
   getShoppingApi,
+  type FrequentItem,
   type ListItem,
   type OfferRow as Offer,
   type OffersPage,
@@ -173,6 +174,7 @@ export default function ShoppingView({ connection }: ModuleViewProps) {
     available: true,
     items: [],
   });
+  const [frequent, setFrequent] = useState<FrequentItem[]>([]);
   const [busy, setBusy] = useState<Set<number>>(new Set());
   const request = useRef(0);
   const [now] = useState(() => new Date());
@@ -201,6 +203,13 @@ export default function ShoppingView({ connection }: ModuleViewProps) {
         setList(result.list);
         setLoadedKey(key);
         setFailure(null);
+        void api.overview().then(
+          (view) => {
+            if (id !== request.current) return;
+            setFrequent(view.frequent ?? []);
+          },
+          () => undefined,
+        );
       })
       .catch((error: unknown) => {
         if (id !== request.current) return;
@@ -235,12 +244,13 @@ export default function ShoppingView({ connection }: ModuleViewProps) {
   const onList = useMemo(() => new Set(list.items.map((item) => key(item.summary))), [list.items]);
 
   const add = useCallback(
-    async (offer: Offer) => {
+    async (offer: { id: number; name: string; diet: Offer['diet'] }) => {
       if (!api) return;
       setBusy((current) => new Set(current).add(offer.id));
       try {
         const added = await api.add(offer.name, offer.diet);
         setList((current) => ({ ...current, items: [...current.items, added] }));
+        void api.overview().then((view) => setFrequent(view.frequent ?? []));
         const uid = added.uid;
         if (uid) {
           toast.undo(
@@ -248,12 +258,13 @@ export default function ShoppingView({ connection }: ModuleViewProps) {
             () => {
               api
                 .undo(uid)
-                .then(() =>
+                .then(() => {
                   setList((current) => ({
                     ...current,
                     items: current.items.filter((item) => item.uid !== uid),
-                  })),
-                )
+                  }));
+                  void api.overview().then((view) => setFrequent(view.frequent ?? []));
+                })
                 .catch(() =>
                   toast.error('Položku už nejde vrátit – odeber ji v Rodině', {
                     id: 'shopping-undo',
@@ -423,7 +434,18 @@ export default function ShoppingView({ connection }: ModuleViewProps) {
             </>
           )}
         </main>
-        {status !== 'noaccess' && <ShoppingList items={list.items} available={list.available} />}
+        {status !== 'noaccess' && (
+          <ShoppingList
+            items={list.items}
+            available={list.available}
+            frequent={frequent.filter(
+              (row) =>
+                !list.items.some((item) => listKey(item.summary).includes(listKey(row.name))),
+            )}
+            busy={busy.size > 0}
+            onAddUsual={(name) => void add({ id: -1, name, diet: [] })}
+          />
+        )}
       </div>
     </div>
   );

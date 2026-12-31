@@ -249,6 +249,69 @@ for (const width of [360, 390]) {
   });
 }
 
+test('obvyklé čipy v seznamu: přidání, vrácení, bez vodorovného posunu', async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', 'fixed viewports');
+  test.setTimeout(90_000);
+  for (const width of [360, 390, 800, 1280]) {
+    await page.setViewportSize({ width, height: width < 600 ? 844 : 900 });
+    await page.goto('/homebrain-nakupy?shopping=full&theme=light');
+    await expect(page.getByTestId('sp-row').first()).toBeVisible();
+    if (width >= 900) {
+      await expect(
+        page.getByTestId('sp-panel').getByRole('heading', { name: 'Obvyklé' }),
+      ).toBeVisible();
+    } else {
+      await page.getByTestId('sp-bar').click();
+      await expect(page.getByRole('dialog', { name: 'Nákupní seznam' })).toBeVisible();
+      await expect(
+        page
+          .getByRole('dialog', { name: 'Nákupní seznam' })
+          .getByRole('heading', { name: 'Obvyklé' }),
+      ).toBeVisible();
+    }
+    await noOverflow(page);
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/homebrain-nakupy?shopping=full&theme=light');
+  await page.getByTestId('sp-bar').click();
+  const sheet = page.getByRole('dialog', { name: 'Nákupní seznam' });
+  const chip = sheet.getByRole('button', { name: 'Přidat na seznam: Máslo' });
+  expect((await chip.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await chip.click();
+  const toast = page.getByTestId('hb-toast').filter({ hasText: 'Přidáno na seznam: Máslo' });
+  await expect(toast).toBeVisible();
+  await toast.getByRole('button', { name: 'Vrátit' }).click();
+  await expect(sheet.getByRole('button', { name: 'Přidat na seznam: Máslo' })).toBeVisible();
+});
+
+for (const theme of ['light', 'dark']) {
+  test(`snímky Obvyklé – ${theme}`, async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'desktop', 'one set of screenshots is enough');
+    test.setTimeout(90_000);
+    for (const width of [390, 1280]) {
+      await page.setViewportSize({ width, height: width < 600 ? 844 : 900 });
+      await page.goto(`/homebrain-nakupy?shopping=full&theme=${theme}`);
+      await expect(page.getByTestId('sp-row').first()).toBeVisible();
+      if (width < 900) {
+        await page.getByTestId('sp-bar').click();
+        await expect(page.getByRole('dialog', { name: 'Nákupní seznam' })).toBeVisible();
+      } else {
+        await expect(
+          page.getByTestId('sp-panel').getByRole('heading', { name: 'Obvyklé' }),
+        ).toBeVisible();
+      }
+      await noOverflow(page);
+      await page.screenshot({
+        path: `${SHOTS}/usual-${theme}-${width}.png`,
+        fullPage: true,
+        animations: 'disabled',
+      });
+    }
+  });
+}
+
 for (const theme of ['light', 'dark']) {
   test(`snímky Nákupů – ${theme}`, async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'desktop', 'one set of screenshots is enough');

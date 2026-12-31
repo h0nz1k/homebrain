@@ -42,6 +42,9 @@ export interface FamilyApi {
   approve(kid: string, chore: string): Promise<void>;
   addItem(summary: string): Promise<void>;
   setItemDone(uid: string, done: boolean): Promise<void>;
+  /** Adults: add from an „Obvyklé“ chip and undo via the Nákupy list commands. */
+  shoppingListAdd?(summary: string): Promise<{ uid: string | null; summary: string }>;
+  shoppingListUndo?(uid: string): Promise<void>;
   swapOptions(
     direction: 'give' | 'take',
     chore?: string,
@@ -97,6 +100,8 @@ export function createWsFamilyApi(connection: ConnectionLike): FamilyApi {
     addItem: async (summary) => void (await call('homebrain/family/shopping/add', { summary })),
     setItemDone: async (uid, done) =>
       void (await call('homebrain/family/shopping/update', { uid, done })),
+    shoppingListAdd: (summary) => call('homebrain/shopping/list/add', { summary, diet: [] }),
+    shoppingListUndo: async (uid) => void (await call('homebrain/shopping/list/undo', { uid })),
     swapOptions: (direction, chore) =>
       call('homebrain/family/swap/options', { direction, ...(chore ? { chore } : {}) }),
     swapRequest: (input) =>

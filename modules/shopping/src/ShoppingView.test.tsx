@@ -125,7 +125,10 @@ it('filters by view, shop and accent-insensitive search, and loads more', async 
       'Eidam 30 % plátky bez laktózy',
     ]),
   );
-  expect(api.calls.at(-1)?.payload).toMatchObject({ view: 'lactose_free', shops: ['penny'] });
+  expect(api.calls.filter((c) => c.type === 'offers').at(-1)?.payload).toMatchObject({
+    view: 'lactose_free',
+    shops: ['penny'],
+  });
 
   fireEvent.click(chip(/^Vše/));
   fireEvent.click(
@@ -172,7 +175,7 @@ it('adds to the list, undoes it and marks rows already on the list', async () =>
   expect(text(toastEl)).toContain('Přidáno na seznam: Vejce M');
   fireEvent.click(within(toastEl).getByRole('button', { name: 'Vrátit' }));
   await waitFor(() => expect(within(panel).queryByText('Vejce M')).toBeNull());
-  expect(api.calls.filter((c) => c.type !== 'offers')).toEqual([
+  expect(api.calls.filter((c) => c.type === 'add' || c.type === 'undo')).toEqual([
     { type: 'add', payload: 'Vejce M' },
     { type: 'undo', payload: 'm10' },
   ]);
@@ -197,6 +200,36 @@ it('keeps the label in the item text, marks the row and undoes it', async () => 
   await waitFor(() => expect(within(panel).queryByText(/Kukuřičné chlebíčky/)).toBeNull());
   expect(api.calls.filter((c) => c.type === 'undo')).toHaveLength(1);
   expect(within(row(name)).getByRole('button', { name: `Na seznam: ${name}` })).toBeTruthy();
+});
+
+it('usual chips sit under the list, add with undo and hide what is already open', async () => {
+  const api = setup();
+  const panel = await screen.findByTestId('sp-panel');
+  await waitFor(() =>
+    expect(within(panel).getByRole('heading', { name: 'Obvyklé', hidden: true })).toBeTruthy(),
+  );
+  expect(
+    within(panel).queryByRole('button', { name: 'Přidat na seznam: Mléko', hidden: true }),
+  ).toBeNull();
+  expect(
+    within(panel).queryByRole('button', { name: 'Přidat na seznam: Banány', hidden: true }),
+  ).toBeNull();
+  fireEvent.click(
+    within(panel).getByRole('button', { name: 'Přidat na seznam: Máslo', hidden: true }),
+  );
+  await waitFor(() => expect(within(panel).getByText('Máslo')).toBeTruthy());
+  const toastEl = await screen.findByTestId('hb-toast');
+  expect(text(toastEl)).toContain('Přidáno na seznam: Máslo');
+  fireEvent.click(within(toastEl).getByRole('button', { name: 'Vrátit' }));
+  await waitFor(() =>
+    expect(
+      within(panel).getByRole('button', { name: 'Přidat na seznam: Máslo', hidden: true }),
+    ).toBeTruthy(),
+  );
+  expect(api.calls.filter((c) => c.type === 'add' || c.type === 'undo').at(-1)).toEqual({
+    type: 'undo',
+    payload: 'm10',
+  });
 });
 
 it('shows list diet symbols from the item text and opens the list sheet', async () => {

@@ -60,16 +60,15 @@ export interface ShopTotal {
   old_items: string[];
   card_items: string[];
 }
-export interface ShoppingSuggestion {
-  product_id: number;
+export interface ShoppingFrequent {
+  key: string;
   name: string;
-  every_days: number;
-  last_days_ago: number;
   times: number;
+  product_ids: number[];
 }
 export interface ShoppingOverview {
   list: { available: boolean; items: OverviewItem[] };
-  suggestions: ShoppingSuggestion[];
+  frequent: ShoppingFrequent[];
   totals: {
     shops: ShopTotal[];
     common: { items: string[]; sums_h: Record<string, number> };
@@ -190,16 +189,4 @@ export function groupByDay(receipts: Receipt[]): Array<{ day: string; receipts: 
     else groups.push({ day: receipt.day, receipts: [receipt] });
   }
   return groups;
-}
-
-/**
- * „každých 7 dní“ / „každé 3 dny“ / „každý den“ · „naposledy před 8 dny“ for a suggestion chip.
- * `every_days` is a median and may be fractional (6.5): shown rounded to whole days.
- */
-export function suggestionHint(s: ShoppingSuggestion): string {
-  const n = Math.max(1, Math.round(s.every_days));
-  const every =
-    n === 1 ? 'každý den' : n >= 2 && n <= 4 ? `každé ${n}${NBSP}dny` : `každých ${n}${NBSP}dní`;
-  const ago = s.last_days_ago === 1 ? 'včera' : `před ${s.last_days_ago}${NBSP}dny`;
-  return `${every} · naposledy ${ago}`;
 }

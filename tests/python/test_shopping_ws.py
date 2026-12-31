@@ -184,7 +184,7 @@ async def test_import_overview_and_no_names_in_logs(hass, setup, todo, hass_ws_c
     [milk] = view["list"]["items"]  # the completed item is not part of the open list
     assert milk["qty"] == 2 and milk["last_paid"]["paid_h"] == 2000
     assert milk["offers"][0]["needs_card"] is True
-    assert view["suggestions"] == []  # milk is already on the list
+    assert view["frequent"] == []  # milk is already on the list
     albert = next(s for s in view["totals"]["shops"] if s["shop"] == "albert")
     assert albert["sum_h"] == 3180 and albert["card_items"] == ["u1"]
     assert view["imports"]["offers"]["kupi"]["count"] == 1
@@ -203,7 +203,7 @@ async def test_overview_without_or_with_failing_list(hass, setup, todo, hass_ws_
     todo["fail"] = True
     view = (await _call(client, type="homebrain/shopping/overview"))["result"]
     assert view["list"] == {"available": False, "items": []}
-    assert [s["times"] for s in view["suggestions"]] == [4]
+    assert [s["times"] for s in view["frequent"]] == [4]
     hass.states.async_remove(TODO)
     view = (await _call(client, type="homebrain/shopping/overview"))["result"]
     assert view["list"]["available"] is False

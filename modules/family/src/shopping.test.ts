@@ -7,7 +7,6 @@ import {
   dayLabel,
   groupByDay,
   shopName,
-  suggestionHint,
   unitPriceLabel,
   type Receipt,
   type ShoppingOffer,
@@ -75,27 +74,5 @@ describe('shopping format', () => {
       ['2026-03-02', ['a', 'b']],
       ['2026-03-01', ['c']],
     ]);
-  });
-
-  it('suggestion hint', () => {
-    expect(
-      suggestionHint({ product_id: 1, name: 'X', every_days: 7, last_days_ago: 8, times: 4 }),
-    ).toBe(`každých 7${NB}dní · naposledy před 8${NB}dny`);
-    expect(
-      suggestionHint({ product_id: 1, name: 'X', every_days: 3, last_days_ago: 1, times: 4 }),
-    ).toBe(`každé 3${NB}dny · naposledy včera`);
-    expect(
-      suggestionHint({ product_id: 1, name: 'X', every_days: 1, last_days_ago: 2, times: 4 }),
-    ).toBe(`každý den · naposledy před 2${NB}dny`);
-  });
-
-  it('suggestion hint rounds a median interval to whole days', () => {
-    const hint = (every_days: number) =>
-      suggestionHint({ product_id: 1, name: 'X', every_days, last_days_ago: 9, times: 4 });
-    expect(hint(6.5)).toBe(`každých 7${NB}dní · naposledy před 9${NB}dny`);
-    expect(hint(4.5)).toBe(`každých 5${NB}dní · naposledy před 9${NB}dny`);
-    expect(hint(3.5)).toBe(`každé 4${NB}dny · naposledy před 9${NB}dny`);
-    expect(hint(1.5)).toBe(`každé 2${NB}dny · naposledy před 9${NB}dny`);
-    expect(hint(1.4)).toBe(`každý den · naposledy před 9${NB}dny`);
   });
 });
