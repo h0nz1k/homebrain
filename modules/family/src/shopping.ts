@@ -194,6 +194,16 @@ const LEADING_QTY = new RegExp(String.raw`^\s*${QTY}\s+(\S.*)$`, 'i');
 const LEADING_X = new RegExp(String.raw`^\s*(\d+(?:[.,]\d+)?)\s*([x×])(\S.*)$`, 'i');
 const TRAILING_QTY = new RegExp(String.raw`^(.*\S)\s+${QTY}\s*$`, 'i');
 const DIET_TAIL = /\s*\(bez (?:lepku|laktozy)(?:, bez (?:lepku|laktozy))?\)$/;
+const TRAIL_PUNCT = /[.,;:!?]+$/;
+/** Whole-text aliases of a group chip; same keys as Python ``groups.LIST_FORMS``. */
+const GROUP_FORMS: Record<string, readonly string[]> = {
+  rohliky: ['rohlik', 'rohliku', 'houska', 'housky', 'housek', 'housku'],
+  banany: ['banan', 'bananu'],
+  jablka: ['jablko', 'jablek'],
+  okurky: ['okurka', 'okurek'],
+  rajcata: ['rajce', 'rajcat'],
+  vejce: ['vajicka', 'vajicek', 'vajicko'],
+};
 
 /** List or chip text without a leading/trailing count or size (`2x`, `5 ks`, `2 l`). */
 function usualRest(text: string): string {
@@ -206,19 +216,29 @@ function usualRest(text: string): string {
   return text.trim();
 }
 
+/** Folded whole name used by ``listCoversUsual``: diet brackets, punctuation, quantity. */
+function usualKey(text: string): string {
+  const stripped = foldUsual(text).replace(DIET_TAIL, '').replace(TRAIL_PUNCT, '').trim();
+  return foldUsual(usualRest(stripped)).replace(TRAIL_PUNCT, '').trim();
+}
+
 /**
  * Whether an open list line is the same usual chip, as a whole name (#292).
  *
- * Quantity and a trailing diet label in brackets are ignored, so ``rohlíky 5 ks`` covers
- * ``Rohlíky``. A longer name stays visible: ``Čaj`` does not cover ``Ledový čaj``, and
- * ``Arašídové máslo`` does not cover ``Máslo``. The Family card, the Nákupy panel and the
- * Python ``frequent._list_covers`` rule share this test; prefix and substring hits are not
- * a match. It does not look at product ids.
+ * Quantity, a trailing diet label in brackets, trailing punctuation and the listed
+ * group forms (``10 rohlíků``, ``houska``) are ignored. A longer name stays visible:
+ * ``Čaj`` does not cover ``Ledový čaj``, and ``Arašídové máslo`` does not cover
+ * ``Máslo``. The Family card, the Nákupy panel and the Python ``frequent._list_covers``
+ * rule share this test; prefix and substring hits are not a match. It does not look
+ * at product ids. The client never hides a row the backend still returns.
  */
 export function listCoversUsual(summary: string, name: string): boolean {
-  const rest = foldUsual(usualRest(foldUsual(summary).replace(DIET_TAIL, '')));
-  const target = foldUsual(usualRest(name));
-  return Boolean(rest) && rest === target;
+  const rest = usualKey(summary);
+  const target = usualKey(name);
+  if (!rest || !target) return false;
+  if (rest === target) return true;
+  const stem = target.replace(/ bez (?:lepku|laktozy)(?: a bez (?:lepku|laktozy))?$/, '');
+  return Boolean(GROUP_FORMS[stem]?.includes(rest));
 }
 
 /** Receipts grouped by their local day, newest day first (the backend already sorts). */

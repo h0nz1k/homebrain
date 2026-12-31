@@ -15,7 +15,7 @@ from collections.abc import Iterable, Mapping
 from datetime import date, timedelta
 from typing import Any, Final
 
-from . import groups, rules
+from . import diet, groups, rules
 from .matching import fold
 
 WINDOW_DAYS: Final = 90
@@ -28,17 +28,25 @@ def window_start(today: date) -> date:
     return today - timedelta(days=WINDOW_DAYS)
 
 
+_TRAIL_PUNCT: Final = ".,;:!?"
+
+
 def _plain(text: str) -> str:
-    """Folded list or product text without a leading or trailing quantity."""
-    return fold(rules.list_quantity(text)[1])
+    """Folded list or product text without quantity, a diet parenthesis or trailing punctuation.
+
+    ``Těstoviny (bez lepku)`` and ``rohlíky,`` become the same keys as ``listCoversUsual``.
+    """
+    folded = diet.strip_suffix(fold(text)).rstrip(_TRAIL_PUNCT).strip()
+    return fold(rules.list_quantity(folded)[1]).rstrip(_TRAIL_PUNCT).strip()
 
 
 def _list_covers(summary: str, names: Iterable[str]) -> bool:
     """Whether an open list text is the group or a product in it, as a whole name.
 
-    Quantity is ignored (``rohlíky 5 ks`` covers ``Rohlíky``). A longer name is left
-    alone: ``Čaj`` does not cover ``Ledový čaj``, and ``Arašídové máslo`` does not
-    cover ``Máslo``. Prefix and substring hits are not a match.
+    Quantity, a trailing ``(bez lepku)`` / ``(bez laktózy)`` and trailing punctuation
+    are ignored (``rohlíky 5 ks``, ``10 rohlíků``, ``rohlíky,`` cover ``Rohlíky``).
+    A longer name is left alone: ``Čaj`` does not cover ``Ledový čaj``, and
+    ``Arašídové máslo`` does not cover ``Máslo``. Prefix and substring hits are not a match.
     """
     rest = _plain(summary)
     if not rest:
@@ -109,7 +117,7 @@ def compute(
                     "product_ids": [],
                     "rows": [],
                     "labels": [],
-                    "cover": [grouped.name],
+                    "cover": [grouped.name, *groups.list_forms(grouped.key)],
                 },
             )
         if pid not in bucket["product_ids"]:
@@ -125,11 +133,13 @@ def compute(
         days = rules.purchase_days(bucket["rows"])
         if len(days) < MIN_TIMES:
             continue
-        if any(_list_covers(text, bucket["cover"]) for text in list_texts):
-            continue
         name = bucket["name"]
+        cover = list(bucket["cover"])
         if bucket["key"].startswith("g:"):
             name = f"{name}{groups.diet_suffix(bucket['labels'])}"
+            cover.append(name)
+        if any(_list_covers(text, cover) for text in list_texts):
+            continue
         row = {
             "key": bucket["key"],
             "name": name,

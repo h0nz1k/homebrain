@@ -87,5 +87,18 @@ describe('shopping format', () => {
     expect(listCoversUsual('Cukrovinky', 'Cukr')).toBe(false);
     expect(listCoversUsual('Arašídové máslo', 'Máslo')).toBe(false);
     expect(listCoversUsual('paprika mletá', 'Paprika')).toBe(false);
+    expect(listCoversUsual('10 rohlíků', 'Rohlíky')).toBe(true);
+    expect(listCoversUsual('rohlíky,', 'Rohlíky')).toBe(true);
+    expect(listCoversUsual('houska', 'Rohlíky')).toBe(true);
+    expect(listCoversUsual('banánů', 'Banány')).toBe(true);
+    expect(listCoversUsual('jablek', 'Jablka')).toBe(true);
+    expect(listCoversUsual('okurek', 'Okurky')).toBe(true);
+    expect(listCoversUsual('rajčat', 'Rajčata')).toBe(true);
+    expect(listCoversUsual('vajíček', 'Vejce')).toBe(true);
+    expect(listCoversUsual('Rohlíky (bez lepku)', 'Rohlíky')).toBe(true);
+    expect(listCoversUsual('Rohlíky bez lepku', 'Rohlíky bez lepku')).toBe(true);
+    expect(listCoversUsual('10 rohlíků', 'Rohlíky bez lepku')).toBe(true);
+    expect(listCoversUsual('Čaj', 'Ledový čaj')).toBe(false);
+    expect(listCoversUsual('Arašídové máslo', 'Máslo')).toBe(false);
   });
 });

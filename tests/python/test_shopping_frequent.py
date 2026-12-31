@@ -69,6 +69,44 @@ def _compute(lines, items=None, own=None, merged=()):
         ("Rohlík bezlepkový", "rohliky"),
         ("Olej řepkový", "olej"),
         ("Ml. polotučné", "mleko"),
+        ("Mléko1,5% 1l", "mleko"),
+        ("Šunka100g", "sunka"),
+        ("Cukr5kg", "cukr"),
+        ("Paprika500g", "paprika"),
+        ("Smetana12%", "smetana"),
+        ("Olej1l", "olej"),
+        ("Káva250g", "kava"),
+        ("Slanina200g", "slanina"),
+        ("Tavený sýr", "taveny_syr"),
+        ("Tav. sýr se šunkou", "taveny_syr"),
+        ("Smetanito", "taveny_syr"),
+        ("Mgn jemně perlivá", "mineralka"),
+        ("Bílinská kyselka", "mineralka"),
+        ("Korunní neperlivá", "mineralka"),
+        ("Mattoni citron", "mineralka"),
+        ("Magnesia", "mineralka"),
+        ("Gemerka", "mineralka"),
+        ("Rajec", "mineralka"),
+        ("Pivo ležák", "pivo"),
+        ("Radegast", "pivo"),
+        ("Gambrinus", "pivo"),
+        ("Víno červené", "vino"),
+        ("Cabernet", "vino"),
+        ("Tyčinky", "tycinky"),
+        ("Nanuk", "nanuky"),
+        ("Jogurtový nanuk", "nanuky"),
+        ("Termix", "mlecny_dezert"),
+        ("Pribináček", "mlecny_dezert"),
+        ("Lipánek", "mlecny_dezert"),
+        ("Tvaroháček", "mlecny_dezert"),
+        ("Actimel", "actimel"),
+        ("Piškoty", "piskoty"),
+        ("Fusilli", "testoviny"),
+        ("Špagety", "testoviny"),
+        ("Penne", "testoviny"),
+        ("Těstoviny penne", "testoviny"),
+        ("Pl. sýr eidam", "platkovy_syr"),
+        ("Plátky eidam", "platkovy_syr"),
     ],
 )
 def test_table_matches_generic_goods(name, key):
@@ -114,14 +152,60 @@ def test_table_matches_generic_goods(name, key):
         "Mouka na chléb",
         "Banán v čokoládě",
         "Česneková bageta",
+        "Sprchový gel 400ml.",
+        "Aviváž1500ml.",
+        "Koření ml.",
+        "Pepř černý ml.",
+        "Čok. ml.",
+        "Ml. maso",
+        "Ml. pepř",
+        "Kapsička s banány",
+        "Pudink banán",
+        "Jablko-banán",
+        "Housk. knedlík",
+        "Houskový knedlík",
+        "Křen s jablky",
+        "Kuřecí párky",
+        "Rýžový chléb",
+        "Káv. zrna dezert",
+        "Rajčatový pr.",
+        "Sýr strouhaný",
+        "Magnéziové tablety",
+        "Pivní sýr",
+        "Vinný ocet",
+        "Tyčinkový mixér",
+        "Nanukový dort",
+        "Lipový čaj",
+        "Activita nápoj",
+        "Piškotový korpus",
+        "Špagetová dýně",
+        "Plátky jablek",
     ],
 )
 def test_false_groups_are_rejected(name):
     assert groups.group_for(name) is None
 
 
+def test_tav_syr_with_ham_is_not_sunka():
+    found = groups.group_for("Tav. sýr se šunkou")
+    assert found is None or found.key != "sunka"
+
+
+def test_jogurtovy_nanuk_is_not_jogurt():
+    found = groups.group_for("Jogurtový nanuk")
+    assert found is None or found.key != "jogurt"
+
+
 def test_deposits_and_bags_are_skipped():
-    for name in ("Záloha PET", "Vratná lahev", "Přepravka", "Nákupní taška", "Igelitová taška"):
+    for name in (
+        "Záloha PET",
+        "Vratná lahev",
+        "Přepravka",
+        "Nákupní taška",
+        "Igelitová taška",
+        "Láhev",
+        "Lahev PET",
+    ):
         assert groups.skipped(name)
         assert groups.group_for(name) is None
 
@@ -137,9 +221,9 @@ def test_diet_suffix_only_when_every_purchase_states_it():
 
 
 def test_counts_distinct_days_minimum_three():
-    lines = [_line(1, ago, "Těstoviny penne") for ago in (20, 12, 4)]
+    lines = [_line(1, ago, "Rýže dlouhozrnná") for ago in (20, 12, 4)]
     [row] = _compute(lines)
-    assert row["times"] == 3 and row["name"] == "Těstoviny penne"
+    assert row["times"] == 3 and row["name"] == "Rýže dlouhozrnná"
     assert _compute(lines[:2]) == []
 
 
@@ -205,6 +289,24 @@ def test_on_list_hides_group_or_member():
         ("Cukr krystal", "Cukrovinky", "Cukr"),
         ("Máslo 250 g", "Arašídové máslo", "Máslo"),
         ("Paprika červená", "paprika mletá", "Paprika"),
+        ("Rohlík tukový", "10 rohlíků", None),
+        ("Rohlík tukový", "rohlíky,", None),
+        ("Rohlík tukový", "houska", None),
+        ("Rohlík tukový", "housky", None),
+        ("Rohlík tukový", "housek", None),
+        ("Banány", "banán", None),
+        ("Banány", "banánů", None),
+        ("Jablka červená", "jablko", None),
+        ("Jablka červená", "jablek", None),
+        ("Okurky hadovky", "okurka", None),
+        ("Okurky hadovky", "okurek", None),
+        ("Rajčata", "rajče", None),
+        ("Rajčata", "rajčat", None),
+        ("Vejce M", "vajíčka", None),
+        ("Vejce M", "vajíček", None),
+        ("Rohlík bezlepkový", "Rohlíky bez lepku", None),
+        ("Rohlík tukový", "Rohlíky (bez lepku)", None),
+        ("Smetana bez laktózy", "Smetana (bez laktózy)", None),
     ],
 )
 def test_on_list_matches_whole_names_only(product, listed, shown):
@@ -230,11 +332,11 @@ def test_limit_and_order():
 
 
 def test_ungrouped_goods_keep_their_product_name():
-    lines = [_line(7, ago, "Těstoviny penne 500 g") for ago in (18, 11, 3)]
+    lines = [_line(7, ago, "Rýže dlouhozrnná 500 g") for ago in (18, 11, 3)]
     [row] = _compute(lines)
     assert row == {
         "key": "p:7",
-        "name": "Těstoviny penne 500 g",
+        "name": "Rýže dlouhozrnná 500 g",
         "times": 3,
         "product_ids": [7],
     }
