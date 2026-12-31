@@ -40,6 +40,8 @@ export const receiptsStyles = `
 .rc-filters label{display:grid;gap:4px;font-size:13px;color:var(--hb-t2);min-width:0}
 .rc-choice{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .rc-choice-btn{width:100%;min-height:44px;justify-content:center}
+.rc-choice-btn[aria-pressed=true]{background:var(--hb-sel);color:var(--hb-sel-ink);
+ box-shadow:inset 0 0 0 1.5px var(--hb-ac)}
 .rc-file{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 18px;
  border-radius:999px;background:var(--hb-fill-strong);font-weight:600;cursor:pointer;width:fit-content}
 .rc-file input{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
@@ -49,7 +51,8 @@ export const receiptsStyles = `
 .rc-field select{appearance:none;background-image:linear-gradient(45deg,transparent 50%,var(--hb-t2) 50%),
  linear-gradient(135deg,var(--hb-t2) 50%,transparent 50%);background-position:calc(100% - 18px) 50%,calc(100% - 12px) 50%;
  background-size:6px 6px,6px 6px;background-repeat:no-repeat;padding-right:32px}
-.rc-field{display:grid;gap:2px;font-size:13px;color:var(--hb-t2)}
+.rc-field{display:grid;gap:2px;font-size:13px;color:var(--hb-t2);min-width:0}
+.rc-field input::placeholder{color:var(--hb-t3);font-style:italic;opacity:1}
 .rc-field textarea{min-height:72px;padding:10px 12px;resize:vertical}
 .rc-split{display:grid;gap:16px;min-width:0}
 .rc-list{display:grid;gap:8px;min-width:0}
@@ -115,14 +118,20 @@ export const receiptsStyles = `
 .rc-overlay-body img{max-width:100%;max-height:100%;object-fit:contain}
 .rc-overlay .rc-barcode{max-width:min(100%,520px)}
 .rc-page .hb-sheet:has(.rc-form){display:flex;flex-direction:column;overflow:hidden;gap:6px;
- height:max-content;max-height:calc(100dvh - 16px);padding:10px 14px}
-.rc-page .hb-sheet:has(.rc-form) .hb-sheet-head{flex:none}
+ max-height:calc(100dvh - 2 * var(--hb-sp-4));padding:12px 16px}
+.rc-page .hb-sheet:has(.rc-form) .hb-sheet-head,
+.rc-page [data-testid=rc-warranty-picker] .hb-sheet-head{flex:none;align-items:center;color:var(--hb-t1)}
+.rc-page .hb-sheet:has(.rc-form) .hb-sheet-close,
+.rc-page [data-testid=rc-warranty-picker] .hb-sheet-close{margin:0}
+.rc-page [data-testid=rc-warranty-picker]{width:min(360px,100%)}
 .rc-page .hb-sheet:has(.rc-form) .hb-sheet-body{flex:1 1 auto;min-height:0;overflow:auto;max-height:none;
  scroll-padding-bottom:8px}
 .rc-page .hb-sheet:has(.rc-form) .hb-sheet-foot{position:static;flex:none;margin:0;padding:4px 0 0}
-.rc-form{display:grid;gap:2px;padding-bottom:8px}
+.rc-form{display:grid;gap:8px;padding-bottom:8px}
 .rc-form-row{display:grid;grid-template-columns:1fr 1fr;gap:8px;min-width:0}
-.rc-item-fields{margin:0 0 80px;padding:8px;border:1px solid var(--rc-field);border-radius:16px;display:grid;gap:6px;min-width:0}
+.rc-item-fields{margin:0;padding:8px;border:1px solid var(--rc-field);border-radius:16px;
+ display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;min-width:0}
+.rc-item-fields .rc-span{grid-column:1/-1}
 .rc-item-fields legend{padding:0 6px;font-weight:650;color:var(--hb-t1)}
 .rc-photo-pick{display:flex;flex-wrap:wrap;gap:8px}
 .rc-photo-pick figure{margin:0;display:flex;align-items:center;gap:8px;width:auto}
@@ -142,16 +151,13 @@ export const receiptsStyles = `
 .rc-state[data-state=ends_soon]{color:#d4a017}
 .rc-state[data-state=ended]{color:var(--hb-crit,#ef4444)}
 .rc-more{display:grid;gap:8px;justify-items:center}
-@media (min-width:600px){
- .rc-item-fields{grid-template-columns:1fr 1fr}
- .rc-item-fields .rc-span,.rc-item-fields legend{grid-column:1/-1}
-}
 @container rc-page (min-width:720px){
  .rc-split{grid-template-columns:minmax(280px,380px) minmax(0,1fr);align-items:start}
  .rc-detail-back{display:none}
 }
 @media (max-width:600px){
- .rc-page .hb-sheet:has(.rc-form){max-height:100dvh;height:min(max-content,100dvh);border-radius:16px 16px 0 0}
+ .rc-page .hb-sheet:has(.rc-form){max-height:100dvh;border-radius:16px 16px 0 0}
+ .rc-page [data-testid=rc-warranty-picker]{width:100%}
 }
 @container rc-page (max-width:719px){
  .rc-page .rc-main{gap:8px}

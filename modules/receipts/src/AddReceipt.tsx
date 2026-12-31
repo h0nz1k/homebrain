@@ -6,7 +6,7 @@
  * per save tap. This form does not invent a barcode format.
  */
 import { preparePhoto } from '@homebrain/catalogue-media';
-import { Button, Sheet } from '@homebrain/ui';
+import { Button, Icon, Sheet } from '@homebrain/ui';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   errorCode,
@@ -110,6 +110,7 @@ function blankDraft(at: string): ReceiptDraft {
   };
 }
 
+/** Review photos or edit a receipt draft before submitting it through the receipt API. */
 export function AddReceipt({
   api,
   open,
@@ -136,7 +137,8 @@ export function AddReceipt({
   const [reading, setReading] = useState(false);
   const [picking, setPicking] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [manual, setManual] = useState(!!editing);
+  const [mode, setMode] = useState<'photo' | 'manual'>('photo');
+  const photoInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -206,7 +208,6 @@ export function AddReceipt({
       const ids = await uploadAll();
       const proposal = await api.read(ids);
       applyDraft(proposal);
-      setManual(true);
     } catch (err) {
       const code = errorCode(err);
       setError(
@@ -216,7 +217,7 @@ export function AddReceipt({
             ? capabilityHint(null)
             : 'Účtenku se nepodařilo přečíst – vyplňte ji ručně',
       );
-      setManual(true);
+      setMode('manual');
       setDraft((current) => {
         if (current) return current;
         const at = new Date().toISOString();
@@ -233,9 +234,8 @@ export function AddReceipt({
   };
 
   const startManual = () => {
-    const at = new Date().toISOString();
-    setManual(true);
-    applyDraft(blankDraft(at));
+    setMode('manual');
+    if (!draft) applyDraft(blankDraft(new Date().toISOString()));
   };
 
   const save = async () => {
@@ -318,22 +318,41 @@ export function AddReceipt({
     >
       <div className="rc-form">
         {!editing && (
+          <div className="rc-choice" role="group" aria-label="Způsob zadání">
+            <Button
+              className="rc-choice-btn"
+              aria-pressed={mode === 'photo'}
+              icon={mode === 'photo' ? <Icon name="check" size={16} /> : undefined}
+              disabled={reading || picking}
+              onClick={() => {
+                setMode('photo');
+                photoInput.current?.click();
+              }}
+            >
+              Vyfotit
+            </Button>
+            <input
+              ref={photoInput}
+              type="file"
+              accept="image/*"
+              capture="environment"
+              multiple
+              hidden
+              onChange={(event) => void pick(event.target.files)}
+            />
+            <Button
+              className="rc-choice-btn"
+              aria-pressed={mode === 'manual'}
+              icon={mode === 'manual' ? <Icon name="check" size={16} /> : undefined}
+              disabled={reading || picking}
+              onClick={startManual}
+            >
+              Zadat ručně
+            </Button>
+          </div>
+        )}
+        {!editing && mode === 'photo' && (
           <>
-            <div className="rc-choice" role="group" aria-label="Způsob zadání">
-              <label className="rc-file rc-choice-btn">
-                Vyfotit
-                <input
-                  type="file"
-                  accept="image/*"
-                  capture="environment"
-                  multiple
-                  onChange={(event) => void pick(event.target.files)}
-                />
-              </label>
-              <Button className="rc-choice-btn" onClick={startManual}>
-                Zadat ručně
-              </Button>
-            </div>
             {picking && (
               <p className="rc-muted" role="status">
                 Načítám fotky…
@@ -403,7 +422,7 @@ export function AddReceipt({
                 Datum
                 <input
                   inputMode="numeric"
-                  placeholder="30. 12. 2026"
+                  placeholder="DD. MM. RRRR"
                   value={dateText}
                   onChange={(e) => {
                     const next = e.target.value;
@@ -417,7 +436,7 @@ export function AddReceipt({
                 Čas
                 <input
                   inputMode="numeric"
-                  placeholder="18:22"
+                  placeholder="HH:MM"
                   value={timeText}
                   onChange={(e) => {
                     const next = e.target.value;
@@ -520,7 +539,7 @@ export function AddReceipt({
                     }}
                   />
                 </label>
-                <label className="rc-field rc-span">
+                <label className="rc-field">
                   Cena řádku (Kč)
                   <input
                     inputMode="decimal"
@@ -551,7 +570,6 @@ export function AddReceipt({
             </Button>
           </>
         )}
-        {manual && !draft && <p>Vyplňte účtenku</p>}
         {error && (
           <p className="rc-error" role="alert">
             {error}

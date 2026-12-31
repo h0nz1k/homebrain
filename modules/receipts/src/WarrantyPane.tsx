@@ -422,7 +422,7 @@ function WarrantyForm({
           Konec záruky
           <input
             inputMode="numeric"
-            placeholder="1. 3. 2027"
+            placeholder="DD. MM. RRRR"
             value={untilText}
             onChange={(e) => setUntilText(e.target.value)}
           />
@@ -431,7 +431,7 @@ function WarrantyForm({
           Datum nákupu
           <input
             inputMode="numeric"
-            placeholder="27. 12. 2026"
+            placeholder="DD. MM. RRRR"
             value={boughtText}
             onChange={(e) => setBoughtText(e.target.value)}
           />
