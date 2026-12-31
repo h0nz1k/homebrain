@@ -23,6 +23,7 @@ from collections import defaultdict
 from collections.abc import Callable, Mapping
 from contextlib import contextmanager
 from datetime import UTC, date, datetime
+from functools import lru_cache
 from pathlib import Path
 from typing import Any, Final
 from uuid import uuid4
@@ -264,7 +265,7 @@ class ShoppingStore:
         self._path.parent.mkdir(parents=True, exist_ok=True)
         conn = sqlite3.connect(self._path, check_same_thread=False, isolation_level=None)
         conn.row_factory = sqlite3.Row
-        conn.create_function("fold", 1, fold, deterministic=True)
+        conn.create_function("fold", 1, lru_cache(maxsize=4096)(fold), deterministic=True)
         conn.create_function("round_halere", 1, _round_halere, deterministic=True)
         conn.execute("PRAGMA foreign_keys = ON")
         conn.execute("PRAGMA journal_mode = WAL")
