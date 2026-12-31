@@ -20,6 +20,7 @@ import {
   warrantyUntil,
 } from './format.js';
 import { Overlay } from './Overlay.js';
+import { ShopMark } from './ShopMark.js';
 
 /** Show one receipt and pass the chosen warranty target to the parent form. */
 export function ReceiptDetail({
@@ -111,9 +112,10 @@ export function ReceiptDetail({
       )}
       <div className="rc-detail-top">
         <div>
-          <span className="rc-shop" data-shop={shopName(detail.shop)}>
+          <h2 className="rc-detail-shop">
+            <ShopMark shop={detail.shop} size={36} />
             {shopName(detail.shop) || 'Bez obchodu'}
-          </span>
+          </h2>
           <p className="rc-total">{czk(detail.total_h)}</p>
           {detail.store && <p>{detail.store}</p>}
           <p className="rc-muted">{longDate(detail.day)}</p>

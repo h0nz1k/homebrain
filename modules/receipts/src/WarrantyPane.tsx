@@ -25,6 +25,7 @@ import {
   warningText,
 } from './format.js';
 import { Overlay } from './Overlay.js';
+import { ShopMark } from './ShopMark.js';
 
 const STATE_ICON: Record<WarrantyState, 'check' | 'clock' | 'alert'> = {
   active: 'check',
@@ -140,7 +141,8 @@ export function WarrantyPane({
             )}
             <div className="rc-warr-main">
               <strong>{row.name}</strong>
-              <div className="rc-muted">
+              <div className="rc-muted rc-warr-shop">
+                {row.shop && <ShopMark shop={row.shop} size={22} />}
                 {row.shop ? `${row.shop} · ` : ''}do {calendarDate(row.until)}
               </div>
               <div className="rc-state" data-state={row.state}>

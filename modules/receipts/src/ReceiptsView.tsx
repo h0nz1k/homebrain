@@ -36,6 +36,7 @@ import {
   weekdayShort,
 } from './format.js';
 import { ReceiptDetail } from './ReceiptDetail.js';
+import { ShopMark } from './ShopMark.js';
 import { receiptsStyles } from './styles.js';
 import { WarrantyPane, type WarrantySeed } from './WarrantyPane.js';
 
@@ -244,7 +245,7 @@ export default function ReceiptsView({ connection, fetchWithAuth }: ModuleViewPr
                       shops.includes(shop) ? (
                         <Icon name="check" size={16} />
                       ) : (
-                        <span className="rc-shop-dot" />
+                        <ShopMark shop={shop} size={24} />
                       )
                     }
                     pressed={shops.includes(shop)}
@@ -366,8 +367,9 @@ export default function ReceiptsView({ connection, fetchWithAuth }: ModuleViewPr
                                     <span>{weekdayShort(row.day)}</span>
                                   </span>
                                   <span className="rc-row-main">
-                                    <span className="rc-shop" data-shop={shopName(row.shop)}>
-                                      {shopName(row.shop) || 'Bez obchodu'}
+                                    <span className="rc-row-shop">
+                                      <ShopMark shop={row.shop} size={28} />
+                                      <b>{shopName(row.shop) || 'Bez obchodu'}</b>
                                     </span>
                                     {row.has_warranty && (
                                       <span className="rc-war">

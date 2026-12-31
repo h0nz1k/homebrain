@@ -4,6 +4,8 @@
  * From 720 px of the page container the list (~380 px) sits left and the detail right;
  * below that a tap opens the detail full screen.
  */
+import { shopColorCss } from './ShopMark.js';
+
 export const receiptsStyles = `
 .rc-page{container:rc-page/inline-size;min-width:0;color:var(--hb-t1);font-size:14px;
  --rc-hair:color-mix(in srgb,var(--hb-t1) 8%,transparent);
@@ -25,15 +27,14 @@ export const receiptsStyles = `
 .rc-chips .hb-chip[data-toggle]{flex:none;min-height:44px;padding:0 14px}
 .rc-chips .rc-chip[aria-pressed=false]{background:var(--hb-s1);color:var(--hb-t1);
  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--hb-t1) 24%,transparent)}
-.rc-chips .rc-chip[aria-pressed=true],.rc-shop{
+.rc-chips .rc-chip[aria-pressed=true]{
  background:var(--rc-shop-fill,var(--hb-sel));color:var(--rc-shop-ink,var(--hb-sel-ink))}
 .rc-chips .rc-chip[aria-pressed=true]{box-shadow:none}
-.rc-shop-dot{width:9px;height:9px;border-radius:50%;background:var(--rc-shop-fill,var(--hb-ac))}
-.rc-page [data-shop=Albert]{--rc-shop-fill:#245bc9;--rc-shop-ink:#fff}
-.rc-page [data-shop=Lidl]{--rc-shop-fill:#f5c400;--rc-shop-ink:#1a1a1a}
-.rc-page [data-shop="Rohlik.cz"]{--rc-shop-fill:#147342;--rc-shop-ink:#fff}
-.rc-page [data-shop=Kaufland]{--rc-shop-fill:#c41412;--rc-shop-ink:#fff}
-.rc-page [data-shop=Penny]{--rc-shop-fill:#bd292f;--rc-shop-ink:#fff}
+.rc-mark{display:inline-grid;place-items:center;flex:none;border-radius:28%;font-weight:700;line-height:1;
+ letter-spacing:0;background:var(--rc-shop-fill);color:var(--rc-shop-ink);user-select:none}
+.rc-mark:not([data-kind=known]){--rc-shop-fill:color-mix(in srgb,var(--hb-t1) 11%,var(--hb-s1));--rc-shop-ink:var(--hb-t1)}
+.rc-mark[data-kind=empty]{color:var(--hb-t2)}
+${shopColorCss('.rc-page')}
 .rc-filters{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .rc-filter-box{min-width:0}
 .rc-filter-box summary,.rc-filters .rc-filter-chip{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;
@@ -76,8 +77,10 @@ export const receiptsStyles = `
 .rc-day b{font-size:22px;font-weight:700}
 .rc-day span{font-size:11px;color:var(--hb-t2);letter-spacing:.04em}
 .rc-row-main{display:grid;gap:4px;min-width:0;align-content:center}
-.rc-shop{display:inline-flex;align-items:center;min-height:22px;padding:0 8px;border-radius:999px;
- font-size:12px;font-weight:700;width:fit-content;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rc-row-shop{display:flex;align-items:center;gap:8px;min-width:0}
+.rc-row-shop b{font-weight:650;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rc-detail-shop{display:flex;align-items:center;gap:10px;font-size:20px;font-weight:650}
+.rc-warr-shop{display:flex;align-items:center;gap:6px}
 .rc-store{color:var(--hb-t2);overflow-wrap:anywhere}
 .rc-matched{font-size:13px;color:var(--hb-t2)}
 .rc-price{font-weight:700;font-variant-numeric:tabular-nums;align-self:center;white-space:nowrap}
