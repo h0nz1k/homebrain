@@ -4,6 +4,26 @@
 
 ## Nevydáno
 
+## 2026.12.0-rc.17 · 2026-12-31
+
+Nová stránka Účtenky s hledáním zboží, čtením účtenek z fotky a hlídáním záruk. Energie nově sleduje pračku a sušičku a upozorní na konec programu. Režim robotů „Vysát, potom vytřít“ v tomto vydání není, čeká na zkoušku.
+
+### Nové
+
+- Účtenky: Nová stránka Účtenky: hledání koupeného zboží, detail s čárovým kódem a fotkou. ([#298](https://github.com/h0nz1k/homebrain/pull/298), [#296](https://github.com/h0nz1k/homebrain/issues/296))
+- Účtenky: Účtenku jde vyfotit, zkontrolovat vedle fotky a uložit, nebo zadat ručně. ([#298](https://github.com/h0nz1k/homebrain/pull/298), [#296](https://github.com/h0nz1k/homebrain/issues/296))
+- Účtenky: Přehled záruk ukazuje, kolik času zbývá, i u věcí bez účtenky. ([#298](https://github.com/h0nz1k/homebrain/pull/298), [#296](https://github.com/h0nz1k/homebrain/issues/296))
+- Energie: Pračka a sušička v Energii: výkon, dnešní spotřeba a stav. ([#297](https://github.com/h0nz1k/homebrain/pull/297), [#294](https://github.com/h0nz1k/homebrain/issues/294))
+- Energie: Upozornění, že pračka doprala nebo sušička dosušila, v aplikaci i volitelně na telefonu. ([#297](https://github.com/h0nz1k/homebrain/pull/297), [#294](https://github.com/h0nz1k/homebrain/issues/294))
+
+### Vylepšené
+
+- Energie: Animované ikony běžící pračky a sušičky. ([#297](https://github.com/h0nz1k/homebrain/pull/297), [#294](https://github.com/h0nz1k/homebrain/issues/294))
+
+### Opravy
+
+- Rodina: Název obchodu u akce se na mobilu nezkracuje. ([#295](https://github.com/h0nz1k/homebrain/pull/295), [#288](https://github.com/h0nz1k/homebrain/issues/288))
+
 ## 2026.12.0-rc.16 · 2026-12-30
 
 Nová stránka Nákupy: akce z letáků s hledáním a filtry, symboly bez lepku a bez laktózy a nákupní seznam hned vedle. Úklid robotů „Vysát, potom vytřít“ pro další modely počká na další verzi.

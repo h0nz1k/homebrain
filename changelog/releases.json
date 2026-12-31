@@ -2426,6 +2426,64 @@
           "issues": [291]
         }
       ]
+    },
+    {
+      "version": "2026.12.0-rc.17",
+      "tag": "v2026.12.0-rc.17",
+      "date": "2026-12-31",
+      "prerelease": true,
+      "summary": "Nová stránka Účtenky s hledáním zboží, čtením účtenek z fotky a hlídáním záruk. Energie nově sleduje pračku a sušičku a upozorní na konec programu. Režim robotů „Vysát, potom vytřít“ v tomto vydání není, čeká na zkoušku.",
+      "entries": [
+        {
+          "type": "fixed",
+          "module": "family",
+          "text": "Název obchodu u akce se na mobilu nezkracuje.",
+          "pr": 295,
+          "issues": [288]
+        },
+        {
+          "type": "new",
+          "module": "receipts",
+          "text": "Nová stránka Účtenky: hledání koupeného zboží, detail s čárovým kódem a fotkou.",
+          "pr": 298,
+          "issues": [296]
+        },
+        {
+          "type": "new",
+          "module": "receipts",
+          "text": "Účtenku jde vyfotit, zkontrolovat vedle fotky a uložit, nebo zadat ručně.",
+          "pr": 298,
+          "issues": [296]
+        },
+        {
+          "type": "new",
+          "module": "receipts",
+          "text": "Přehled záruk ukazuje, kolik času zbývá, i u věcí bez účtenky.",
+          "pr": 298,
+          "issues": [296]
+        },
+        {
+          "type": "new",
+          "module": "energy",
+          "text": "Pračka a sušička v Energii: výkon, dnešní spotřeba a stav.",
+          "pr": 297,
+          "issues": [294]
+        },
+        {
+          "type": "new",
+          "module": "energy",
+          "text": "Upozornění, že pračka doprala nebo sušička dosušila, v aplikaci i volitelně na telefonu.",
+          "pr": 297,
+          "issues": [294]
+        },
+        {
+          "type": "improved",
+          "module": "energy",
+          "text": "Animované ikony běžící pračky a sušičky.",
+          "pr": 297,
+          "issues": [294]
+        }
+      ]
     }
   ],
   "unreleased": { "entries": [] }
