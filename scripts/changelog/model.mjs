@@ -16,6 +16,7 @@ export const moduleLabels = Object.freeze({
   recipes: 'Recepty',
   family: 'Rodina',
   shopping: 'Nákupy',
+  receipts: 'Účtenky',
   access: 'Přístup',
   network: 'Síť',
   server: 'Infrastruktura',

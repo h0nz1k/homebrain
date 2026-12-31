@@ -56,6 +56,7 @@ const DEV_VISIBLE: Record<string, string[]> = {
     'network',
     'recipes',
     'shopping',
+    'receipts',
     'today',
     'waste',
     'weather',

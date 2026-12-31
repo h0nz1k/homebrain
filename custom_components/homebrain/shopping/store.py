@@ -14,15 +14,21 @@ else by the same folded name in the same shop (``product_keys``). Decisions of a
 from __future__ import annotations
 
 import logging
+import os
+import re
 import sqlite3
 import threading
+import time
 from collections import defaultdict
 from collections.abc import Callable, Mapping
+from contextlib import contextmanager
 from datetime import UTC, date, datetime
+from functools import lru_cache
 from pathlib import Path
 from typing import Any, Final
+from uuid import uuid4
 
-from . import diet, rules, sizes, tips
+from . import diet, receipt_input, receipt_schema, rules, sizes, tips
 from .matching import (
     LEVEL_RANK,
     SURE,
@@ -33,9 +39,11 @@ from .matching import (
     match_analysed,
     resolve,
 )
-from .validate import ShoppingError
+from .validate import PRAGUE, RECEIPT_IDENTIFIERS, ShoppingError
 
 _LOGGER = logging.getLogger(__name__)
+
+_PHOTO_FILE = re.compile(r"[0-9a-f]{32}\.webp")
 
 NOT_FOUND: Final = "not_found"
 SCHEMA_TOO_NEW: Final = "schema_too_new"
@@ -133,7 +141,7 @@ MIGRATION_V2_SQL: Final = """
 ALTER TABLE offers ADD COLUMN diet TEXT NOT NULL DEFAULT '';
 ALTER TABLE offers ADD COLUMN price_without_card_h INTEGER NULL;
 """
-MIGRATIONS: Final = {1: MIGRATION_V1_SQL, 2: MIGRATION_V2_SQL}
+MIGRATIONS: Final = {1: MIGRATION_V1_SQL, 2: MIGRATION_V2_SQL, 3: receipt_schema.UP}
 DOWNGRADES: Final = {
     1: """
 DROP TABLE offer_sources; DROP TABLE offers; DROP TABLE decisions; DROP TABLE lines;
@@ -143,8 +151,9 @@ DROP TABLE receipts; DROP TABLE product_keys; DROP TABLE products;
 ALTER TABLE offers DROP COLUMN price_without_card_h;
 ALTER TABLE offers DROP COLUMN diet;
 """,
+    3: receipt_schema.DOWN,
 }
-CURRENT_SCHEMA_VERSION: Final = 2
+CURRENT_SCHEMA_VERSION: Final = 3
 
 
 def _now() -> str:
@@ -169,7 +178,18 @@ def _backfill_v2(conn: sqlite3.Connection) -> None:
     )
 
 
-BACKFILLS: Final[dict[int, Callable[[sqlite3.Connection], None]]] = {2: _backfill_v2}
+def _backfill_v3(conn: sqlite3.Connection) -> None:
+    """Fold existing line codes once so receipt searches stay in SQLite."""
+    rows = conn.execute("SELECT id, code FROM lines WHERE code IS NOT NULL").fetchall()
+    conn.executemany(
+        "UPDATE lines SET code_fold=? WHERE id=?", [(fold(code), rid) for rid, code in rows]
+    )
+
+
+BACKFILLS: Final[dict[int, Callable[[sqlite3.Connection], None]]] = {
+    2: _backfill_v2,
+    3: _backfill_v3,
+}
 
 
 def _statements(script: str) -> list[str]:
@@ -245,6 +265,8 @@ class ShoppingStore:
         self._path.parent.mkdir(parents=True, exist_ok=True)
         conn = sqlite3.connect(self._path, check_same_thread=False, isolation_level=None)
         conn.row_factory = sqlite3.Row
+        conn.create_function("fold", 1, lru_cache(maxsize=4096)(fold), deterministic=True)
+        conn.create_function("round_halere", 1, _round_halere, deterministic=True)
         conn.execute("PRAGMA foreign_keys = ON")
         conn.execute("PRAGMA journal_mode = WAL")
         try:
@@ -315,11 +337,27 @@ class ShoppingStore:
         )
         return counts
 
-    def _put_receipt(self, receipt: dict[str, Any], now: str) -> str:
+    def _put_receipt(self, receipt: dict[str, Any], now: str, *, origin: str = "import") -> str:
         conn = self.conn
-        row = conn.execute("SELECT hash FROM receipts WHERE id = ?", (receipt["id"],)).fetchone()
-        if row is not None and row["hash"] == receipt["hash"]:
-            return "unchanged"
+        row = conn.execute("SELECT * FROM receipts WHERE id = ?", (receipt["id"],)).fetchone()
+        identifiers = {
+            key: receipt[key] if key in receipt else (row[key] if row is not None else None)
+            for key in RECEIPT_IDENTIFIERS
+        }
+        if row is not None:
+            if row["origin"] != origin:
+                if origin == "manual":
+                    raise ShoppingError("imported_receipt")
+                return "unchanged"
+            if row["hash"] == receipt["hash"]:
+                if all(row[key] == value for key, value in identifiers.items()):
+                    return "unchanged"
+                conn.execute(
+                    "UPDATE receipts SET number=?, barcode=?, barcode_format=?, imported_at=?"
+                    " WHERE id=?",
+                    (*identifiers.values(), now, receipt["id"]),
+                )
+                return "updated"
         values = (
             receipt["shop"],
             receipt["store"],
@@ -330,26 +368,29 @@ class ShoppingStore:
             receipt["unexplained_h"],
             receipt["hash"],
             now,
+            *identifiers.values(),
             receipt["id"],
         )
         if row is None:
             conn.execute(
                 "INSERT INTO receipts(shop, store, at, day, total_h, currency, unexplained_h,"
-                " hash, imported_at, id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                values,
+                " hash, imported_at, number, barcode, barcode_format, id, origin)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (*values, origin),
             )
         else:
             conn.execute("DELETE FROM lines WHERE receipt_id = ?", (receipt["id"],))
             conn.execute(
                 "UPDATE receipts SET shop = ?, store = ?, at = ?, day = ?, total_h = ?,"
-                " currency = ?, unexplained_h = ?, hash = ?, imported_at = ? WHERE id = ?",
+                " currency = ?, unexplained_h = ?, hash = ?, imported_at = ?,"
+                " number = ?, barcode = ?, barcode_format = ? WHERE id = ?",
                 values,
             )
         for position, item in enumerate(receipt["items"]):
             conn.execute(
                 "INSERT INTO lines(receipt_id, position, product_id, shop, at, day, name,"
-                " name_fold, code, qty, unit, unit_price_h, total_h, discount_h, paid_h)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                " name_fold, code, code_fold, qty, unit, unit_price_h, total_h, discount_h, paid_h)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     receipt["id"],
                     position,
@@ -360,6 +401,7 @@ class ShoppingStore:
                     item["name"],
                     item["name_fold"],
                     item["code"],
+                    fold(item["code"]),
                     item["qty"],
                     item["unit"],
                     item["unit_price_h"],
@@ -429,13 +471,423 @@ class ShoppingStore:
             (offers["source"], offers["fetched_at"], now, len(offers["items"])),
         )
 
-    def delete_receipt(self, receipt_id: str) -> dict[str, bool]:
-        """Remove one receipt with its lines; products and decisions stay."""
+    @contextmanager
+    def _transaction(self):
         with self._lock:
-            deleted = self.conn.execute("DELETE FROM receipts WHERE id = ?", (receipt_id,))
-            if deleted.rowcount == 0:
-                raise ShoppingError(NOT_FOUND)
+            self.conn.execute("BEGIN IMMEDIATE")
+            try:
+                yield
+                self.conn.execute("COMMIT")
+            except BaseException:
+                self.conn.execute("ROLLBACK")
+                raise
+
+    def delete_receipt(self, receipt_id: str, *, manual_only: bool = False) -> dict[str, bool]:
+        """Delete a receipt and its photos, detaching any warranty snapshots."""
+        with self._lock:
+            with self._transaction():
+                row = self.conn.execute(
+                    "SELECT origin FROM receipts WHERE id=?", (receipt_id,)
+                ).fetchone()
+                if row is None:
+                    raise ShoppingError(NOT_FOUND)
+                if manual_only and row["origin"] != "manual":
+                    raise ShoppingError("imported_receipt")
+                photos = self._photos("receipt_id", receipt_id)
+                self.conn.execute("DELETE FROM receipts WHERE id=?", (receipt_id,))
+            self._unlink_photos(photos)
         return {"deleted": True}
+
+    # ---------- receipts and warranties ----------
+    def receipts(
+        self,
+        *,
+        text="",
+        shops=(),
+        date_from=None,
+        date_to=None,
+        price_from_h=None,
+        price_to_h=None,
+        only_warranty=False,
+        page=0,
+        page_size=20,
+    ) -> dict[str, Any]:
+        """Find receipts and aggregate the whole result before paging."""
+        words = fold(text).split()
+        filters, params = [], []
+        if shops:
+            filters.append(f"r.shop IN ({','.join('?' for _ in shops)})")
+            params.extend(shops)
+        for column, operator, value in (("day", ">=", date_from), ("day", "<=", date_to)):
+            if value is not None:
+                filters.append(f"r.{column} {operator} ?")
+                params.append(value)
+        warranty = "EXISTS (SELECT 1 FROM warranties w WHERE w.receipt_id=r.id)"
+        if only_warranty:
+            filters.append(warranty)
+
+        # Match all words in the receipt header plus one line, and apply line price
+        # constraints to that same line. A header can also match an empty receipt.
+        header = " AND ".join("instr(header, ?) > 0" for _ in words)
+        combined = "header || ' ' || l.name_fold || ' ' || l.code_fold"
+        line_filters = [f"instr({combined}, ?) > 0" for _ in words]
+        line_params = list(words)
+        for op, value in ((">=", price_from_h), ("<=", price_to_h)):
+            if value is not None:
+                if words:
+                    line_filters.append(f"round_halere(l.paid_h) {op} ?")
+                    line_params.append(value)
+                else:
+                    filters.append(f"r.total_h {op} ?")
+                    params.append(value)
+        base = " AND ".join(filters) or "1"
+        query = (
+            """
+            WITH candidates AS MATERIALIZED (
+                SELECT r.id, r.shop, r.store, r.at, r.day, r.total_h, r.origin,
+                       fold(r.shop || ' ' || coalesce(r.store,'') || ' ' || coalesce(r.number,''))
+                         AS header
+                FROM receipts r WHERE
+        """
+            + base
+            + ") SELECT * FROM candidates r"
+        )
+        if words:
+            line_where = " AND ".join(line_filters)
+            query += " WHERE "
+            if price_from_h is None and price_to_h is None:
+                query += "(" + header + ") OR "
+                params.extend(words)
+            query += "EXISTS (SELECT 1 FROM lines l WHERE l.receipt_id=r.id AND " + line_where + ")"
+            params.extend(line_params)
+        query += " ORDER BY at DESC, id DESC"
+        with self._lock:
+            rows = self.conn.execute(query, params).fetchall()
+            months, shop_counts = {}, {}
+            sum_h = 0
+            for row in rows:
+                month = row["day"][:7]
+                entry = months.setdefault(month, {"month": month, "count": 0, "sum_h": 0})
+                amount = row["total_h"] or 0
+                entry["count"] += 1
+                entry["sum_h"] += amount
+                sum_h += amount
+                shop_counts[row["shop"]] = shop_counts.get(row["shop"], 0) + 1
+            result = []
+            start = page * page_size
+            for row in rows[start : start + page_size]:
+                rid = row["id"]
+                counts = self.conn.execute(
+                    "SELECT (SELECT count(*) FROM lines WHERE receipt_id=r.id), "
+                    + warranty
+                    + ", EXISTS (SELECT 1 FROM receipt_photos p WHERE p.receipt_id=r.id)"
+                    " FROM receipts r WHERE id=?",
+                    (rid,),
+                ).fetchone()
+                matches = []
+                if words:
+                    matches = self.conn.execute(
+                        "WITH context(header) AS (VALUES (?)) "
+                        "SELECT l.name, l.code, l.paid_h, l.position FROM lines l, context "
+                        "WHERE l.receipt_id=? AND " + line_where + " ORDER BY l.position LIMIT 3",
+                        (row["header"], rid, *line_params),
+                    ).fetchall()
+                result.append(
+                    {
+                        **{key: row[key] for key in row.keys() if key != "header"},
+                        "items_count": counts[0],
+                        "matched": [
+                            {**dict(m), "paid_h": _round_halere(m["paid_h"])} for m in matches
+                        ],
+                        "has_warranty": bool(counts[1]),
+                        "has_photo": bool(counts[2]),
+                    }
+                )
+        return {
+            "rows": result,
+            "total": len(rows),
+            "sum_h": sum_h,
+            "months": [months[key] for key in sorted(months, reverse=True)],
+            "shops": [{"shop": key, "count": shop_counts[key]} for key in sorted(shop_counts)],
+        }
+
+    def get_receipt(self, receipt_id: str) -> dict[str, Any]:
+        """Read one receipt, its ordered lines, photos and independent warranties."""
+        with self._lock:
+            row = self.conn.execute(
+                "SELECT id, shop, store, at, day, total_h, currency, unexplained_h, "
+                "origin, number, barcode, barcode_format FROM receipts WHERE id=?",
+                (receipt_id,),
+            ).fetchone()
+            if row is None:
+                raise ShoppingError(NOT_FOUND)
+            items = self.conn.execute(
+                "SELECT position, product_id, name, code, qty, unit, unit_price_h, total_h, "
+                "discount_h, paid_h, qty < 0 AS returned FROM lines WHERE receipt_id=?"
+                " ORDER BY position",
+                (receipt_id,),
+            )
+            return {
+                **dict(row),
+                "items": [
+                    {**dict(item), "paid_h": _round_halere(item["paid_h"])} for item in items
+                ],
+                "photos": self._photo_ids("receipt_id", receipt_id),
+                "warranties": self.warranties(receipt_id=receipt_id),
+            }
+
+    def duplicate_receipt(self, shop: str, day: str, total_h: int) -> str | None:
+        """Suggest an existing receipt with the same folded shop, Prague day and total."""
+        with self._lock:
+            row = self.conn.execute(
+                "SELECT id FROM receipts WHERE day=? AND fold(shop)=? AND total_h=? "
+                "ORDER BY at DESC, id DESC LIMIT 1",
+                (day, fold(shop), total_h),
+            ).fetchone()
+        return row[0] if row else None
+
+    def save_receipt(self, receipt, uploader, request_id, photo_ids, *, editing=False):
+        """Save a manual receipt and claim photos atomically, recording request retries.
+
+        On edit, omitted ``shop``, ``store`` and ``items`` keep the stored values.
+        Explicit clears still replace those fields. Imported receipts stay rejected.
+        """
+        with self._transaction():
+            prior = self.conn.execute(
+                "SELECT receipt_id FROM receipt_requests WHERE uploader=? AND request_id=?",
+                (uploader, request_id),
+            ).fetchone()
+            if prior is not None:
+                if prior[0] is None:
+                    raise ShoppingError(NOT_FOUND)
+                return {"receipt_id": prior[0]}
+            rid = receipt["id"]
+            omitted = tuple(receipt.get("omitted") or ())
+            if editing:
+                existing = self.conn.execute(
+                    "SELECT shop, store FROM receipts WHERE id=?", (rid,)
+                ).fetchone()
+                if existing is None:
+                    raise ShoppingError(NOT_FOUND)
+                if omitted:
+                    lines = self.conn.execute(
+                        "SELECT name, name_fold, code, qty, unit, unit_price_h, total_h,"
+                        " discount_h FROM lines WHERE receipt_id=? ORDER BY position",
+                        (rid,),
+                    ).fetchall()
+                    receipt = receipt_input.restore_omitted_manual_fields(
+                        receipt,
+                        {
+                            "shop": existing["shop"],
+                            "store": existing["store"],
+                            "items": [dict(line) for line in lines],
+                        },
+                        omitted,
+                    )
+            receipt = {key: value for key, value in receipt.items() if key != "omitted"}
+            self._put_receipt(receipt, _now(), origin="manual")
+            self._claim_photos("receipt_id", rid, uploader, photo_ids)
+            self.conn.execute(
+                "INSERT INTO receipt_requests VALUES (?, ?, ?)", (uploader, request_id, rid)
+            )
+        return {"receipt_id": rid}
+
+    def warranties(self, *, today=None, text="", state=None, receipt_id=None):
+        """List warranty snapshots by end date, optionally filtering their derived state."""
+        today = today or datetime.now(PRAGUE).date()
+        words = fold(text).split()
+        with self._lock:
+            rows = self.conn.execute(
+                "SELECT * FROM warranties WHERE ? IS NULL OR receipt_id=? ORDER BY until, id",
+                (receipt_id, receipt_id),
+            )
+            result = []
+            for row in rows:
+                days = (date.fromisoformat(row["until"]) - today).days
+                status = "ended" if days < 0 else "ends_soon" if days <= 30 else "active"
+                if state and state != status:
+                    continue
+                haystack = fold(
+                    " ".join(
+                        row[key] or "" for key in ("name", "shop", "line_name", "serial", "note")
+                    )
+                )
+                if not all(word in haystack for word in words):
+                    continue
+                result.append(
+                    {
+                        **dict(row),
+                        "state": status,
+                        "photos": self._photo_ids("warranty_id", row["id"]),
+                    }
+                )
+            return result
+
+    def save_warranty(self, fields, uploader, photo_ids, *, warranty_id=None):
+        """Persist a warranty snapshot and optional photos in one transaction."""
+        wid = warranty_id or uuid4().hex
+        now = _now()
+        columns = ", ".join(fields)
+        with self._transaction():
+            if (
+                fields["receipt_id"]
+                and not self.conn.execute(
+                    "SELECT 1 FROM receipts WHERE id=?", (fields["receipt_id"],)
+                ).fetchone()
+            ):
+                raise ShoppingError(NOT_FOUND)
+            if warranty_id is None:
+                placeholders = ", ".join("?" for _ in fields)
+                self.conn.execute(
+                    f"INSERT INTO warranties(id, created_at, updated_at, {columns}) "
+                    f"VALUES (?, ?, ?, {placeholders})",
+                    (wid, now, now, *fields.values()),
+                )
+            else:
+                assignments = ", ".join(f"{key}=?" for key in fields)
+                updated = self.conn.execute(
+                    f"UPDATE warranties SET updated_at=?, {assignments} WHERE id=?",
+                    (now, *fields.values(), wid),
+                )
+                if not updated.rowcount:
+                    raise ShoppingError(NOT_FOUND)
+            self._claim_photos("warranty_id", wid, uploader, photo_ids)
+        return {"warranty_id": wid}
+
+    def delete_warranty(self, warranty_id: str) -> dict[str, bool]:
+        """Delete a warranty and only its own photos."""
+        with self._lock:
+            with self._transaction():
+                photos = self._photos("warranty_id", warranty_id)
+                if not self.conn.execute(
+                    "DELETE FROM warranties WHERE id=?", (warranty_id,)
+                ).rowcount:
+                    raise ShoppingError(NOT_FOUND)
+            self._unlink_photos(photos)
+        return {"deleted": True}
+
+    # ---------- private photo files ----------
+    @property
+    def _photo_dir(self) -> Path:
+        return self._path.parent / "receipts"
+
+    def _photos(self, column, owner_id):
+        return self.conn.execute(
+            f"SELECT id, file FROM receipt_photos WHERE {column}=? ORDER BY position, id",
+            (owner_id,),
+        ).fetchall()
+
+    def _photo_ids(self, column, owner_id):
+        return [row["id"] for row in self._photos(column, owner_id)]
+
+    def _unlink_photos(self, rows):
+        for row in rows:
+            try:
+                (self._photo_dir / row["file"]).unlink(missing_ok=True)
+            except OSError:
+                _LOGGER.warning("photo_cleanup_failed")
+
+    def cleanup_photos(self, now=None) -> None:
+        """Expire staged photos and retry removing unreferenced generated files."""
+        now = int(time.time()) if now is None else now
+        with self._lock:
+            expired = self.conn.execute(
+                "DELETE FROM receipt_photos WHERE receipt_id IS NULL AND warranty_id IS NULL "
+                "AND created_at <= ? RETURNING file",
+                (now - 86400,),
+            ).fetchall()
+            self._unlink_photos(expired)
+            if self._photo_dir.is_dir():
+                kept = {row[0] for row in self.conn.execute("SELECT file FROM receipt_photos")}
+                self._unlink_photos(
+                    {"file": path.name}
+                    for path in self._photo_dir.glob("*.webp")
+                    if path.name not in kept and _PHOTO_FILE.fullmatch(path.name)
+                )
+                for path in (self._photo_dir / "tmp").glob("label-*.webp"):
+                    try:
+                        if path.stat().st_mtime <= now - 86400:
+                            path.unlink(missing_ok=True)
+                    except FileNotFoundError:
+                        continue
+                    except OSError:
+                        _LOGGER.warning("photo_cleanup_failed")
+
+    def stage_photo(self, data: bytes, uploader: str) -> str:
+        """Write one sanitized image privately and record its uploader and expiry."""
+        photo_id = uuid4().hex
+        file = uuid4().hex + ".webp"
+        with self._lock:
+            self.cleanup_photos()
+            self._photo_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+            self._photo_dir.chmod(0o700)
+            path = self._photo_dir / file
+            fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+            try:
+                with os.fdopen(fd, "wb") as stream:
+                    stream.write(data)
+                self.conn.execute(
+                    "INSERT INTO receipt_photos(id, position, file, created_at, uploader) "
+                    "VALUES (?, 0, ?, ?, ?)",
+                    (photo_id, file, int(time.time()), uploader),
+                )
+            except BaseException:
+                self._unlink_photos([{"file": file}])
+                raise
+        return photo_id
+
+    def _staged(self, uploader, photo_ids):
+        rows = []
+        cutoff = int(time.time()) - 86400
+        for photo_id in photo_ids:
+            row = self.conn.execute(
+                "SELECT id, file FROM receipt_photos WHERE id=? AND uploader=? "
+                "AND receipt_id IS NULL AND warranty_id IS NULL AND created_at>?",
+                (photo_id, uploader, cutoff),
+            ).fetchone()
+            if row is None:
+                raise ShoppingError(NOT_FOUND)
+            rows.append(row)
+        return rows
+
+    def _claim_photos(self, column, owner_id, uploader, photo_ids):
+        if not photo_ids:
+            return
+        photos = self._staged(uploader, photo_ids)
+        start = self.conn.execute(
+            f"SELECT coalesce(max(position)+1, 0) FROM receipt_photos WHERE {column}=?",
+            (owner_id,),
+        ).fetchone()[0]
+        self.conn.executemany(
+            f"UPDATE receipt_photos SET {column}=?, position=? WHERE id=?",
+            [(owner_id, position, photo["id"]) for position, photo in enumerate(photos, start)],
+        )
+
+    def read_staged_photos(self, uploader, photo_ids) -> list[bytes]:
+        """Read the uploader's still-staged photos in request order for an AI draft."""
+        with self._lock:
+            try:
+                return [
+                    (self._photo_dir / row["file"]).read_bytes()
+                    for row in self._staged(uploader, photo_ids)
+                ]
+            except FileNotFoundError as err:
+                raise ShoppingError(NOT_FOUND) from err
+
+    def read_photo(self, photo_id, uploader) -> bytes:
+        """Read a saved photo or the caller's own unexpired staging upload."""
+        with self._lock:
+            row = self.conn.execute(
+                "SELECT file FROM receipt_photos WHERE id=? AND (receipt_id IS NOT NULL "
+                "OR warranty_id IS NOT NULL OR (uploader=? AND created_at>?))",
+                (photo_id, uploader, int(time.time()) - 86400),
+            ).fetchone()
+            if row is None:
+                raise ShoppingError(NOT_FOUND)
+            try:
+                return (self._photo_dir / row["file"]).read_bytes()
+            except FileNotFoundError as err:
+                raise ShoppingError(NOT_FOUND) from err
 
     # ---------- products and decisions ----------
     def _product_row(self, product_id: int) -> sqlite3.Row:
@@ -988,6 +1440,16 @@ def _compute_overview(
         "suggestions": suggestions[:SUGGESTIONS_LIMIT],
         "totals": rules.shop_totals(total_items, shops),
     }
+
+
+def _round_halere(value: float | None) -> int | None:
+    """Round a stored unit price to whole haléře with the Shopping API convention.
+
+    ``None`` stays ``None`` for returns and unpriced lines. Internal ``lines.paid_h``
+    is left fractional for offer comparison; this only shapes public receipt reads
+    and the text price filter.
+    """
+    return None if value is None else round(value)
 
 
 def _public_line(line: dict[str, Any]) -> dict[str, Any]:

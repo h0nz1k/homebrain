@@ -90,6 +90,13 @@
       "require_admin": false
     },
     {
+      "url_path": "homebrain-uctenky",
+      "title": "Účtenky",
+      "icon": "mdi:receipt-text-outline",
+      "module": "receipts",
+      "require_admin": false
+    },
+    {
       "url_path": "homebrain-pristup",
       "title": "Přístup",
       "icon": "mdi:fingerprint",
