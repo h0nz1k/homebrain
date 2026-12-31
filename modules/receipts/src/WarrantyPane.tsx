@@ -97,7 +97,7 @@ export function WarrantyPane({
           placeholder="Hledat záruku…"
         />
         {!empty && (
-          <Button variant="primary" onClick={() => setEditing('new')}>
+          <Button variant="primary" contrast="high" onClick={() => setEditing('new')}>
             Přidat záruku
           </Button>
         )}
@@ -114,7 +114,7 @@ export function WarrantyPane({
           {empty && (
             <>
               <p>Přidejte záruku k účtence nebo bez ní.</p>
-              <Button variant="primary" onClick={() => setEditing('new')}>
+              <Button variant="primary" contrast="high" onClick={() => setEditing('new')}>
                 Přidat záruku
               </Button>
             </>
@@ -361,7 +361,13 @@ function WarrantyForm({
       closeLabel="Zavřít"
       data-testid="rc-warranty-form"
       footer={
-        <Button variant="primary" onClick={save} loading={busy} disabled={busy || reading}>
+        <Button
+          variant="primary"
+          contrast="high"
+          onClick={save}
+          loading={busy}
+          disabled={busy || reading}
+        >
           Uložit
         </Button>
       }

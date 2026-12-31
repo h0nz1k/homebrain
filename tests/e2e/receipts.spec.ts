@@ -126,8 +126,8 @@ async function itemFields(page: Page) {
 }
 
 /** Measure computed foregrounds over the painted stack, including translucent row fills. */
-async function textContrast(elements: Locator) {
-  const samples = await elements.evaluateAll((nodes) => {
+async function textContrast(elements: Locator, includeDescendants = false) {
+  const samples = await elements.evaluateAll((roots, scan) => {
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = 1;
     const context = canvas.getContext('2d', { willReadFrequently: true })!;
@@ -137,20 +137,35 @@ async function textContrast(elements: Locator) {
     };
     const pixel = () =>
       Array.from(context.getImageData(0, 0, 1, 1).data).slice(0, 3) as [number, number, number];
-    return nodes
-      .filter((node) => node.getClientRects().length > 0)
-      .map((node) => {
-        const layers = [];
-        for (let ancestor: Element | null = node; ancestor; ancestor = ancestor.parentElement) {
-          layers.push(getComputedStyle(ancestor).backgroundColor);
-        }
-        paint('#fff');
-        layers.reverse().forEach(paint);
-        const background = pixel();
-        paint(getComputedStyle(node).color);
-        return { label: node.textContent?.trim(), foreground: pixel(), background };
-      });
-  });
+    const nodes = scan
+      ? roots.flatMap((root) => [root, ...Array.from(root.querySelectorAll('*'))])
+      : roots;
+    return nodes.flatMap((node) => {
+      const { width, height } = node.getBoundingClientRect();
+      if (width < 2 || height < 2 || !node.checkVisibility({ checkVisibilityCSS: true })) return [];
+      const field = node instanceof HTMLInputElement || node instanceof HTMLTextAreaElement;
+      const label = field
+        ? node.value || node.placeholder
+        : node instanceof HTMLSelectElement
+          ? node.selectedOptions[0]?.textContent
+          : Array.from(node.childNodes)
+              .filter((child) => child.nodeType === Node.TEXT_NODE)
+              .map((child) => child.textContent)
+              .join('')
+              .trim();
+      if (!label || node instanceof HTMLOptionElement) return [];
+      const layers = [];
+      for (let ancestor: Element | null = node; ancestor; ancestor = ancestor.parentElement) {
+        layers.push(getComputedStyle(ancestor).backgroundColor);
+      }
+      paint('#fff');
+      layers.reverse().forEach(paint);
+      const background = pixel();
+      const placeholder = field && !node.value ? '::placeholder' : null;
+      paint(getComputedStyle(node, placeholder).color);
+      return [{ label, foreground: pixel(), background }];
+    });
+  }, includeDescendants);
   expect(samples.length).toBeGreaterThan(0);
   for (const { label, foreground, background } of samples) {
     const fg = luminance(foreground);
@@ -186,7 +201,7 @@ for (const viewport of VIEWPORTS) {
         'color',
         theme === 'dark' ? 'rgb(232, 235, 240)' : 'rgb(14, 17, 22)',
       );
-      await textContrast(page.locator('.rc-shop, .rc-chip'));
+      await textContrast(page.getByTestId('receipts'), true);
       await noOverflow(page);
       await targetAtLeast(page, /Přidat účtenku/);
       await page.screenshot({
@@ -215,7 +230,7 @@ for (const viewport of VIEWPORTS) {
       await expect(page.getByTestId('rc-detail')).toContainText('Pivo Kozel');
       await settle(page);
       await noOverflow(page);
-      await textContrast(page.locator('.rc-barcode-digits, .rc-war, .rc-shop'));
+      await textContrast(page.getByTestId('rc-detail'), true);
       await textContrast(page.getByTestId('rc-detail').locator('.rc-war'));
       if (viewport.width === 1280) {
         await textContrast(page.locator('.rc-row[aria-current="true"] .rc-war'));
@@ -229,6 +244,8 @@ for (const viewport of VIEWPORTS) {
       await page.getByRole('button', { name: 'Hlídat záruku', exact: true }).click();
       await expect(page.getByRole('dialog', { name: 'Které zboží?' })).toBeVisible();
       await settle(page);
+      await overlayInside(page, 'rc-warranty-picker');
+      await textContrast(page.getByTestId('rc-warranty-picker'), true);
       await page.screenshot({ path: `${SHOTS}/warranty-picker-${viewport.width}-${theme}.png` });
       await page.getByRole('button', { name: 'Zavřít' }).click();
       if (viewport.width === 360) {
@@ -249,6 +266,7 @@ for (const viewport of VIEWPORTS) {
       await expect(page.getByTestId('rc-barcode-full')).toContainText('Lidl');
       await overlayInside(page, 'rc-barcode-full');
       await settle(page);
+      await textContrast(page.getByRole('dialog', { name: 'Čárový kód' }), true);
       await noOverflow(page);
       await page.screenshot({ path: `${SHOTS}/barcode-${viewport.width}-${theme}.png` });
     });
@@ -269,7 +287,7 @@ for (const viewport of VIEWPORTS) {
       await expect(page.getByLabel('Celkem (Kč)')).toBeVisible();
       await expect(page.getByLabel('Název').first()).toHaveValue('Mouka');
       await settle(page);
-      await textContrast(page.getByTestId('rc-add').locator('.rc-warn'));
+      await textContrast(page.getByTestId('rc-add'), true);
       await noOverflow(page);
       await sheetHeader(page, 'rc-add');
       await itemFields(page);
@@ -313,6 +331,8 @@ for (const viewport of VIEWPORTS) {
       await page.getByRole('button', { name: /Přidat účtenku/ }).click();
       await expect(page.getByTestId('rc-add')).toBeVisible();
       await expect(page.getByText('Nejdřív vyberte fotku účtenky.')).toBeVisible();
+      await settle(page);
+      await textContrast(page.getByTestId('rc-add'), true);
       const photoMode = page.getByRole('button', { name: 'Vyfotit', exact: true });
       const manualMode = page.getByRole('button', { name: 'Zadat ručně' });
       await expect(photoMode).toHaveAttribute('aria-pressed', 'true');
@@ -348,6 +368,7 @@ for (const viewport of VIEWPORTS) {
         await fieldFullyAboveFooter(page, 'rc-add', 'Cena řádku (Kč)');
       }
       await targetAtLeast(page, 'Uložit');
+      await textContrast(page.getByTestId('rc-add'), true);
       await page.screenshot({
         path: `${SHOTS}/add-manual-${viewport.width}-${theme}.png`,
       });
@@ -361,7 +382,7 @@ for (const viewport of VIEWPORTS) {
       await settle(page);
       await noOverflow(page);
       await expect(page.getByText('Brzy skončí')).toBeVisible();
-      await textContrast(page.locator('.rc-state, .rc-warr-row .hb-btn'));
+      await textContrast(page.getByTestId('rc-warranties'), true);
       if (viewport.width === 1280) {
         const search = (await page
           .getByRole('searchbox', { name: 'Hledat záruku' })
@@ -402,6 +423,7 @@ for (const viewport of VIEWPORTS) {
       await settle(page);
       await noOverflow(page);
       await sheetHeader(page, 'rc-warranty-form');
+      await textContrast(page.getByTestId('rc-warranty-form'), true);
       await formClearsFooter(page, 'rc-warranty-form');
       await noClippedFormControls(page, 'rc-warranty-form');
       await targetAtLeast(page, 'Uložit');

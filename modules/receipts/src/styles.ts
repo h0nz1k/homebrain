@@ -82,15 +82,16 @@ export const receiptsStyles = `
 .rc-matched{font-size:13px;color:var(--hb-t2)}
 .rc-price{font-weight:700;font-variant-numeric:tabular-nums;align-self:center;white-space:nowrap}
 .rc-war{display:inline-flex;align-items:center;gap:4px;color:var(--rc-warning-ink);font-size:12px;font-weight:650}
-.rc-detail{min-width:0;background:var(--hb-s1);border-radius:16px;padding:16px;display:grid;gap:14px;align-content:start}
+.rc-detail{min-width:0;background:var(--hb-s1);border-radius:16px;padding:16px;display:grid;gap:12px;align-content:start}
 .rc-detail-top{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
 .rc-total{font-size:clamp(28px,5vw,40px);font-weight:750;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
 .rc-muted{color:var(--hb-t2)}
 .rc-items{margin:0;padding:0;list-style:none}
-.rc-item{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;padding:10px 0;border-top:1px solid var(--rc-hair);align-items:start}
+.rc-item{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;padding:8px 0;border-top:1px solid var(--rc-hair);align-items:start}
 .rc-item:first-child{border-top:0}
 .rc-item-main{display:grid;gap:4px;min-width:0;justify-items:start}
 .rc-item-name{font-weight:650;overflow-wrap:anywhere}
+.rc-item .rc-war{border-radius:var(--hb-radius-pill);padding:1px 6px;background:var(--hb-warn-s)}
 .rc-item .rc-price{align-self:start;padding-top:1px}
 .rc-actions{display:flex;flex-wrap:wrap;gap:8px}
 .rc-actions .hb-btn,.rc-icon-btn{min-height:44px;min-width:44px}
@@ -143,8 +144,10 @@ export const receiptsStyles = `
 .rc-warn{color:var(--rc-warning-ink);font-size:13px}
 .rc-error{color:var(--rc-danger-ink);font-size:13px}
 .rc-page .hb-btn[data-variant=danger]{color:var(--rc-danger-ink)}
+.rc-page .hb-btn:disabled:not([aria-busy=true]){opacity:1;background:var(--hb-fill);color:var(--hb-t2)}
 .rc-warr{display:grid;gap:8px}
 .rc-warr-toolbar{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px}
+.rc-warr-toolbar .hb-search-input:placeholder-shown{padding-inline-end:8px}
 .rc-warr-toolbar .hb-btn,.rc-warr .rc-empty .hb-btn{min-height:48px}
 .rc-warr-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px 20px;align-items:center;
  padding:12px 14px;background:var(--hb-s1);border-radius:16px;min-height:64px}
@@ -181,6 +184,7 @@ export const receiptsStyles = `
  .rc-page[data-phone-detail=open] .rc-search,
  .rc-page[data-phone-detail=open] .rc-chips,
  .rc-page[data-phone-detail=open] .rc-filters{display:none}
+ .rc-warr-toolbar{gap:8px}
  .rc-warr-row{grid-template-columns:minmax(0,1fr) auto;gap:8px}
  .rc-warr-row .rc-actions{grid-column:1/-1}
 }

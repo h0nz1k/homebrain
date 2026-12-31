@@ -139,8 +139,10 @@ export function ReceiptDetail({
                 <li className="rc-item" key={`${item.position}-${item.name}`}>
                   <div className="rc-item-main">
                     <div className="rc-item-name">{item.name}</div>
-                    <div className="rc-muted">{qtyLabel(item.qty, item.unit)}</div>
-                    {unit && item.qty !== 1 && <div className="rc-muted">{unit}</div>}
+                    <div className="rc-muted">
+                      {qtyLabel(item.qty, item.unit)}
+                      {unit && item.qty !== 1 && ` · ${unit}`}
+                    </div>
                     {warranty && (
                       <span className="rc-war">
                         <Icon name="lock" size={14} />

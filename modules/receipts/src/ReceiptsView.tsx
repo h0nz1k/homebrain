@@ -192,6 +192,7 @@ export default function ReceiptsView({ connection, fetchWithAuth }: ModuleViewPr
           {view === 'receipts' && status !== 'noaccess' && (
             <Button
               variant="primary"
+              contrast="high"
               className="rc-add"
               icon={<Icon name="plus" size={18} />}
               onClick={() => setAdding(true)}

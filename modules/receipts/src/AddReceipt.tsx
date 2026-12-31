@@ -310,7 +310,7 @@ export function AddReceipt({
       data-testid="rc-add"
       footer={
         draft ? (
-          <Button variant="primary" onClick={save} loading={busy} disabled={busy}>
+          <Button variant="primary" contrast="high" onClick={save} loading={busy} disabled={busy}>
             Uložit
           </Button>
         ) : null
