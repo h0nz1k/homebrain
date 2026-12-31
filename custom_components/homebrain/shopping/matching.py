@@ -18,6 +18,9 @@ from dataclasses import dataclass
 from functools import lru_cache
 from typing import Final
 
+# Leaflets repeat about 2 500 offers on every read; their texts are analysed once (#300).
+TEXT_CACHE: Final = 16384
+
 CONFIRMED: Final = "confirmed"
 SURE: Final = "sure"
 MAYBE: Final = "maybe"
@@ -45,11 +48,23 @@ _TOKEN: Final = re.compile(r"([a-z]+|\d+(?:[.,]\d+)?)(\.?)(\s*%)?")
 _VOWEL_END: Final = re.compile(r"[aeiouy]+$")
 
 
+def strip_marks(text: str | None) -> str:
+    """Case- and diacritics-insensitive form; whitespace kept."""
+    plain = (text or "").casefold()
+    if plain.isascii():
+        return plain
+    # Every combining mark (Mn) lies at U+0300 or above: ordinary letters skip the lookup.
+    return "".join(
+        ch
+        for ch in unicodedata.normalize("NFD", plain)
+        if ch < "\u0300" or unicodedata.category(ch) != "Mn"
+    )
+
+
+@lru_cache(maxsize=TEXT_CACHE)
 def fold(text: str | None) -> str:
     """Case- and diacritics-insensitive form; whitespace collapsed."""
-    norm = unicodedata.normalize("NFD", (text or "").casefold())
-    plain = "".join(ch for ch in norm if unicodedata.category(ch) != "Mn")
-    return " ".join(plain.split())
+    return " ".join(strip_marks(text).split())
 
 
 @dataclass(frozen=True, slots=True)

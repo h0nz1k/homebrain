@@ -217,6 +217,13 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
             record_failure(hass, "wine", err, registration=True)
     if module_states(hass).get("shopping") is None:
         await shopping_ws.async_cleanup_photos(hass)
+
+        async def _warm_offers(started: HomeAssistant) -> None:
+            started.async_create_background_task(
+                shopping_ws.async_warm_offers(started), "homebrain_shopping_warm"
+            )
+
+        async_at_started(hass, _warm_offers)
     return True
 
 
