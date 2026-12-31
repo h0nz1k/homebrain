@@ -222,9 +222,15 @@ it('keeps the warranty price when editing and stores the line total from a recei
   fireEvent.click(screen.getAllByTestId('rc-row')[1]!);
   await waitFor(() => expect(screen.getByTestId('rc-detail').textContent).toContain('Pivo Kozel'));
   fireEvent.click(
-    within(screen.getByTestId('rc-detail')).getAllByRole('button', { name: 'Hlídat záruku' })[0]!,
+    within(screen.getByTestId('rc-detail')).getByRole('button', { name: 'Hlídat záruku' }),
   );
-  await waitFor(() => expect(screen.getByTestId('rc-warranty-form')).toBeTruthy());
+  const picker = within(screen.getByRole('dialog', { name: 'Které zboží?' }));
+  expect(picker.queryByRole('button', { name: 'Pivo Kozel' })).toBeNull();
+  fireEvent.click(picker.getByRole('button', { name: 'Brambůrky paprika' }));
+  const form = await screen.findByTestId('rc-warranty-form');
+  expect((within(form).getByLabelText('Název') as HTMLInputElement).value).toBe(
+    'Brambůrky paprika',
+  );
   fireEvent.change(screen.getByLabelText('Konec záruky'), { target: { value: '1. 6. 2027' } });
   fireEvent.click(screen.getByRole('button', { name: 'Uložit' }));
   await waitFor(() =>
@@ -234,8 +240,8 @@ it('keeps the warranty price when editing and stores the line total from a recei
     price_h?: number;
     line_name?: string;
   };
-  expect(created.line_name).toBe('Pivo Kozel');
-  expect(created.price_h).toBe(15900);
+  expect(created.line_name).toBe('Brambůrky paprika');
+  expect(created.price_h).toBe(5000);
 });
 
 it('keeps every shop chip after a shop filter and after an empty result', async () => {

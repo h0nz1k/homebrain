@@ -87,12 +87,12 @@ export const receiptsStyles = `
 .rc-item-main{display:grid;gap:4px;min-width:0;justify-items:start}
 .rc-item-name{font-weight:650;overflow-wrap:anywhere}
 .rc-item .rc-price{align-self:start;padding-top:1px}
-.rc-watch{min-height:44px;padding:0 12px;background:color-mix(in srgb,var(--hb-t1) 8%,transparent);
- color:var(--hb-t1);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--hb-t1) 16%,transparent)}
 .rc-actions{display:flex;flex-wrap:wrap;gap:8px}
 .rc-actions .hb-btn,.rc-icon-btn{min-height:44px;min-width:44px}
 .rc-detail-actions{flex-wrap:nowrap}
-.rc-detail-actions .hb-btn{flex:1 1 auto}
+.rc-detail-actions .hb-btn{flex:1 1 0;white-space:normal;text-align:center;padding-inline:8px}
+.rc-warranty-choices{display:grid;gap:8px}
+.rc-warranty-choices .hb-btn{min-height:44px;white-space:normal}
 .rc-photos{display:flex;flex-wrap:wrap;gap:8px}
 .rc-photos button{padding:0;border:0;background:none;border-radius:12px;overflow:hidden;min-width:72px;min-height:72px;cursor:pointer}
 .rc-photos img{display:block;width:88px;height:88px;object-fit:cover}
@@ -165,8 +165,6 @@ export const receiptsStyles = `
  .rc-page[data-phone-detail=open] .rc-search,
  .rc-page[data-phone-detail=open] .rc-chips,
  .rc-page[data-phone-detail=open] .rc-filters{display:none}
- .rc-detail-actions{flex-wrap:wrap}
- .rc-detail-actions .hb-btn[data-variant=danger]{flex:1 1 100%}
  .rc-warr-row{grid-template-columns:1fr;align-items:start}
  .rc-warr-row .rc-actions{justify-content:flex-end}
 }

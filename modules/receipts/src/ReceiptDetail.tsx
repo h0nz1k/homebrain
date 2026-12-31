@@ -3,7 +3,7 @@
  * and parent actions. Line price on the right is the total after discount; `paid_h` is shown
  * only as a unit price. Imported receipts cannot be edited or deleted here.
  */
-import { Button, Icon } from '@homebrain/ui';
+import { Button, Icon, Sheet } from '@homebrain/ui';
 import { useEffect, useState } from 'react';
 import type { ReceiptDetail as Detail, ReceiptsApi } from './api.js';
 import { barcodeSvg, encodeBarcode } from './barcode.js';
@@ -21,6 +21,7 @@ import {
 } from './format.js';
 import { Overlay } from './Overlay.js';
 
+/** Show one receipt and pass the chosen warranty target to the parent form. */
 export function ReceiptDetail({
   api,
   receiptId,
@@ -44,6 +45,7 @@ export function ReceiptDetail({
   const [error, setError] = useState(false);
   const [photo, setPhoto] = useState<string | null>(null);
   const [barcodeOpen, setBarcodeOpen] = useState(false);
+  const [choosingWarranty, setChoosingWarranty] = useState(false);
   const [tick, setTick] = useState(0);
 
   useEffect(() => {
@@ -95,6 +97,8 @@ export function ReceiptDetail({
   const encoded = detail.barcode ? encodeBarcode(detail.barcode, detail.barcode_format) : null;
   const warrantyFor = (name: string) => detail.warranties.find((w) => w.line_name === name);
 
+  const availableItems = detail.items.filter((item) => !warrantyFor(item.name));
+
   return (
     <article className="rc-detail" data-testid="rc-detail">
       {phone && (
@@ -143,13 +147,6 @@ export function ReceiptDetail({
                         {warrantyUntil(warranty.until)}
                       </span>
                     )}
-                    <Button
-                      variant="ghost"
-                      className="rc-watch"
-                      onClick={() => onWatch(detail, item.name)}
-                    >
-                      Hlídat záruku
-                    </Button>
                   </div>
                   <div className="rc-price">{total != null ? czk(total) : ''}</div>
                 </li>
@@ -197,7 +194,14 @@ export function ReceiptDetail({
         </div>
       )}
       <div className="rc-actions rc-detail-actions">
-        <Button onClick={() => onWatch(detail)}>Hlídat záruku</Button>
+        <Button
+          onClick={() => {
+            if (availableItems.length) setChoosingWarranty(true);
+            else onWatch(detail);
+          }}
+        >
+          Hlídat záruku
+        </Button>
         {detail.origin === 'manual' && (
           <>
             <Button onClick={() => onEdit(detail)}>Upravit</Button>
@@ -207,6 +211,24 @@ export function ReceiptDetail({
           </>
         )}
       </div>
+      {choosingWarranty && (
+        <Sheet
+          title="Které zboží?"
+          closeLabel="Zavřít"
+          dismissOnScrim
+          onClose={() => setChoosingWarranty(false)}
+          data-testid="rc-warranty-picker"
+        >
+          <div className="rc-warranty-choices">
+            {availableItems.map((item) => (
+              <Button key={item.position} onClick={() => onWatch(detail, item.name)}>
+                {item.name}
+              </Button>
+            ))}
+            <Button onClick={() => onWatch(detail)}>Celá účtenka</Button>
+          </div>
+        </Sheet>
+      )}
       <Overlay open={!!photo} title="Fotka účtenky" onClose={() => setPhoto(null)}>
         {photo && <img src={photo} alt="Fotka účtenky" onError={refreshPhotos} />}
       </Overlay>
