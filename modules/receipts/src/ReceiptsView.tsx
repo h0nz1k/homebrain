@@ -239,6 +239,13 @@ export default function ReceiptsView({ connection, fetchWithAuth }: ModuleViewPr
                     key={shop}
                     className="rc-chip"
                     look="soft"
+                    icon={
+                      shops.includes(shop) ? (
+                        <Icon name="check" size={16} />
+                      ) : (
+                        <span className="rc-shop-dot" />
+                      )
+                    }
                     pressed={shops.includes(shop)}
                     data-shop={shopName(shop)}
                     onPress={() =>

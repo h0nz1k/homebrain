@@ -1,5 +1,5 @@
 import { mkdirSync } from 'node:fs';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
 /**
  * Účtenky page (#296) against the synthetic API (`?uctenky=`). One Playwright project;
@@ -45,12 +45,6 @@ async function targetAtLeast(page: Page, name: string | RegExp, px = 44) {
   expect(box, String(name)).toBeTruthy();
   expect(box!.height).toBeGreaterThanOrEqual(px);
   expect(box!.width).toBeGreaterThanOrEqual(px);
-}
-
-function parseRgb(value: string): [number, number, number] {
-  const match = value.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
-  expect(match).toBeTruthy();
-  return [Number(match![1]), Number(match![2]), Number(match![3])];
 }
 
 function luminance([r, g, b]: [number, number, number]) {
@@ -103,19 +97,40 @@ async function fieldFullyAboveFooter(page: Page, testId: string, label: string) 
   expect(box!.y + box!.height).toBeLessThanOrEqual(footer!.y + 1);
 }
 
-async function barcodeDigitsContrast(page: Page) {
-  const sample = await page
-    .locator('.rc-barcode .rc-barcode-digits')
-    .first()
-    .evaluate((el) => {
-      const color = getComputedStyle(el).color;
-      const background = getComputedStyle(el.closest('.rc-barcode')!).backgroundColor;
-      return { color, background };
-    });
-  const fg = luminance(parseRgb(sample.color));
-  const bg = luminance(parseRgb(sample.background));
-  const ratio = (Math.max(fg, bg) + 0.05) / (Math.min(fg, bg) + 0.05);
-  expect(ratio).toBeGreaterThanOrEqual(4.5);
+/** Measure computed foregrounds over the painted stack, including translucent row fills. */
+async function textContrast(elements: Locator) {
+  const samples = await elements.evaluateAll((nodes) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 1;
+    const context = canvas.getContext('2d', { willReadFrequently: true })!;
+    const paint = (color: string) => {
+      context.fillStyle = color;
+      context.fillRect(0, 0, 1, 1);
+    };
+    const pixel = () =>
+      Array.from(context.getImageData(0, 0, 1, 1).data).slice(0, 3) as [number, number, number];
+    return nodes
+      .filter((node) => node.getClientRects().length > 0)
+      .map((node) => {
+        const layers = [];
+        for (let ancestor: Element | null = node; ancestor; ancestor = ancestor.parentElement) {
+          layers.push(getComputedStyle(ancestor).backgroundColor);
+        }
+        paint('#fff');
+        layers.reverse().forEach(paint);
+        const background = pixel();
+        paint(getComputedStyle(node).color);
+        return { label: node.textContent?.trim(), foreground: pixel(), background };
+      });
+  });
+  expect(samples.length).toBeGreaterThan(0);
+  for (const { label, foreground, background } of samples) {
+    const fg = luminance(foreground);
+    const bg = luminance(background);
+    expect((Math.max(fg, bg) + 0.05) / (Math.min(fg, bg) + 0.05), label).toBeGreaterThanOrEqual(
+      4.5,
+    );
+  }
 }
 
 const SHOTS = process.env.HB_SHOTS ?? 'test-results/receipts';
@@ -138,12 +153,25 @@ for (const viewport of VIEWPORTS) {
       await page.goto(`/homebrain-uctenky?uctenky=full&theme=${theme}`);
       await expect(page.getByTestId('rc-row').first()).toBeVisible({ timeout: 20_000 });
       await settle(page);
+      const title = page.getByRole('heading', { name: 'Účtenky' });
+      await expect(title).toHaveCSS(
+        'color',
+        theme === 'dark' ? 'rgb(232, 235, 240)' : 'rgb(14, 17, 22)',
+      );
+      await textContrast(page.locator('.rc-shop, .rc-chip'));
       await noOverflow(page);
       await targetAtLeast(page, /Přidat účtenku/);
       await page.screenshot({
         path: `${SHOTS}/list-${viewport.width}-${theme}.png`,
         fullPage: true,
       });
+      for (const chip of await page.locator('.rc-chip').all()) {
+        await chip.click();
+        await expect(chip).toHaveAttribute('aria-pressed', 'true');
+        await expect(chip.locator('svg')).toBeVisible();
+        await textContrast(chip);
+        await chip.click();
+      }
       const tabs = page.locator('.rc-tabs');
       const receiptsTabPosition = (await tabs.boundingBox())!.y;
       await page.getByRole('radio', { name: 'Záruky' }).click();
@@ -159,7 +187,11 @@ for (const viewport of VIEWPORTS) {
       await expect(page.getByTestId('rc-detail')).toContainText('Pivo Kozel');
       await settle(page);
       await noOverflow(page);
-      await barcodeDigitsContrast(page);
+      await textContrast(page.locator('.rc-barcode-digits, .rc-war, .rc-shop'));
+      await textContrast(page.getByTestId('rc-detail').locator('.rc-war'));
+      if (viewport.width === 1280) {
+        await textContrast(page.locator('.rc-row[aria-current="true"] .rc-war'));
+      }
       await targetAtLeast(page, 'Hlídat záruku');
       await targetAtLeast(page, 'Smazat');
       await page.screenshot({
@@ -209,6 +241,7 @@ for (const viewport of VIEWPORTS) {
       await expect(page.getByLabel('Celkem (Kč)')).toBeVisible();
       await expect(page.getByLabel('Název').first()).toHaveValue('Mouka');
       await settle(page);
+      await textContrast(page.getByTestId('rc-add').locator('.rc-warn'));
       await noOverflow(page);
       await formClearsFooter(page, 'rc-add');
       await noClippedFormControls(page, 'rc-add');
@@ -288,6 +321,7 @@ for (const viewport of VIEWPORTS) {
       await settle(page);
       await noOverflow(page);
       await expect(page.getByText('Brzy skončí')).toBeVisible();
+      await textContrast(page.locator('.rc-state'));
       await targetAtLeast(page, 'Upravit');
       const overlap = await page
         .locator('[data-testid="rc-warranty"]')

@@ -7,6 +7,7 @@
 export const receiptsStyles = `
 .rc-page{container:rc-page/inline-size;min-width:0;color:var(--hb-t1);font-size:14px;
  --rc-hair:color-mix(in srgb,var(--hb-t1) 8%,transparent);
+ --rc-warning-ink:color-mix(in srgb,var(--hb-warn) 82%,var(--hb-t1));
  --rc-field:color-mix(in srgb,var(--hb-t3) 80%,var(--hb-s1))}
 .rc-page h1,.rc-page h2,.rc-page h3,.rc-page p{margin:0}
 .rc-page .rc-main{display:grid;gap:12px;min-width:0;padding:0}
@@ -21,13 +22,17 @@ export const receiptsStyles = `
 .rc-search{width:100%}
 .rc-chips{display:flex;flex-wrap:wrap;gap:8px;min-width:0}
 .rc-chips .hb-chip[data-toggle]{flex:none;min-height:44px;padding:0 14px}
-.rc-chips .hb-chip[aria-pressed=false]{background:var(--hb-s1);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--hb-t1) 18%,transparent)}
-.rc-chips .rc-chip[data-shop=Albert]{background:#2f6fed;color:#fff;box-shadow:none}
-.rc-chips .rc-chip[data-shop=Lidl]{background:#f5c400;color:#1a1a1a;box-shadow:none}
-.rc-chips .rc-chip[data-shop="Rohlik.cz"]{background:#1f9d55;color:#fff;box-shadow:none}
-.rc-chips .rc-chip[data-shop=Kaufland]{background:#e10600;color:#fff;box-shadow:none}
-.rc-chips .rc-chip[data-shop=Penny]{background:#e23b3b;color:#fff;box-shadow:none}
-.rc-chips .rc-chip[data-shop][aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--hb-t1);filter:brightness(1.08)}
+.rc-chips .rc-chip[aria-pressed=false]{background:var(--hb-s1);color:var(--hb-t1);
+ box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--hb-t1) 24%,transparent)}
+.rc-chips .rc-chip[aria-pressed=true],.rc-shop{
+ background:var(--rc-shop-fill,var(--hb-sel));color:var(--rc-shop-ink,var(--hb-sel-ink))}
+.rc-chips .rc-chip[aria-pressed=true]{box-shadow:none}
+.rc-shop-dot{width:9px;height:9px;border-radius:50%;background:var(--rc-shop-fill,var(--hb-ac))}
+.rc-page [data-shop=Albert]{--rc-shop-fill:#245bc9;--rc-shop-ink:#fff}
+.rc-page [data-shop=Lidl]{--rc-shop-fill:#f5c400;--rc-shop-ink:#1a1a1a}
+.rc-page [data-shop="Rohlik.cz"]{--rc-shop-fill:#147342;--rc-shop-ink:#fff}
+.rc-page [data-shop=Kaufland]{--rc-shop-fill:#c41412;--rc-shop-ink:#fff}
+.rc-page [data-shop=Penny]{--rc-shop-fill:#bd292f;--rc-shop-ink:#fff}
 .rc-filters{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .rc-filter-box{min-width:0}
 .rc-filter-box summary,.rc-filters .rc-filter-chip{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;
@@ -72,15 +77,10 @@ export const receiptsStyles = `
 .rc-row-main{display:grid;gap:4px;min-width:0;align-content:center}
 .rc-shop{display:inline-flex;align-items:center;min-height:22px;padding:0 8px;border-radius:999px;
  font-size:12px;font-weight:700;width:fit-content;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.rc-shop[data-shop=Albert]{background:#2f6fed;color:#fff}
-.rc-shop[data-shop=Lidl]{background:#f5c400;color:#1a1a1a}
-.rc-shop[data-shop="Rohlik.cz"]{background:#1f9d55;color:#fff}
-.rc-shop[data-shop=Kaufland]{background:#e10600;color:#fff}
-.rc-shop[data-shop=Penny]{background:#e23b3b;color:#fff}
 .rc-store{color:var(--hb-t2);overflow-wrap:anywhere}
 .rc-matched{font-size:13px;color:var(--hb-t2)}
 .rc-price{font-weight:700;font-variant-numeric:tabular-nums;align-self:center;white-space:nowrap}
-.rc-war{display:inline-flex;align-items:center;gap:4px;color:#d4a017;font-size:12px;font-weight:650}
+.rc-war{display:inline-flex;align-items:center;gap:4px;color:var(--rc-warning-ink);font-size:12px;font-weight:650}
 .rc-detail{min-width:0;background:var(--hb-s1);border-radius:16px;padding:16px;display:grid;gap:14px;align-content:start}
 .rc-detail-top{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
 .rc-total{font-size:clamp(28px,5vw,40px);font-weight:750;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
@@ -138,7 +138,7 @@ export const receiptsStyles = `
 .rc-photo-pick img{width:40px;height:40px;object-fit:cover;border-radius:12px;display:block}
 .rc-photo-pick figcaption{font-size:12px;color:var(--hb-t2);min-width:1.2em}
 .rc-photo-pick button{position:static;min-height:44px}
-.rc-warn{color:var(--hb-warn, #d4a017);font-size:13px}
+.rc-warn{color:var(--rc-warning-ink);font-size:13px}
 .rc-error{color:var(--hb-crit, #ef4444);font-size:13px}
 .rc-warr{display:grid;gap:8px}
 .rc-warr-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;
@@ -147,8 +147,8 @@ export const receiptsStyles = `
 .rc-warr-row .rc-actions{align-items:center}
 .rc-warr-row .hb-btn{min-height:44px;height:44px;align-self:center}
 .rc-state{display:inline-flex;align-items:center;gap:6px;font-weight:650}
-.rc-state[data-state=active]{color:#1f9d55}
-.rc-state[data-state=ends_soon]{color:#d4a017}
+.rc-state[data-state=active]{color:var(--hb-ok)}
+.rc-state[data-state=ends_soon]{color:var(--rc-warning-ink)}
 .rc-state[data-state=ended]{color:var(--hb-crit,#ef4444)}
 .rc-more{display:grid;gap:8px;justify-items:center}
 @container rc-page (min-width:720px){
@@ -161,7 +161,6 @@ export const receiptsStyles = `
 }
 @container rc-page (max-width:719px){
  .rc-page .rc-main{gap:8px}
- .rc-chips{flex-wrap:nowrap;overflow-x:auto;padding-bottom:2px;-webkit-overflow-scrolling:touch}
  .rc-split[data-detail=open] .rc-list-pane{display:none}
  .rc-split[data-detail=closed] .rc-detail-pane{display:none}
  .rc-phone-bar{display:flex}
