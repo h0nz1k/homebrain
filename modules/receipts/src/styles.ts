@@ -311,6 +311,8 @@ ${shopColorCss('.rc-page')}
  background:none;color:var(--hb-t1);font:inherit;text-align:left;cursor:pointer}
 .rc-rows li+li .rc-wr::before{content:"";position:absolute;top:0;left:16px;right:16px;height:1px;background:var(--hb-b1)}
 .rc-wr[aria-current=true]{background:var(--hb-sel)}
+/* ten dashes in viewBox units (r 44.4); the shared 2 4 pattern is under one pixel at 36 px */
+.rc-wr .hb-ring[data-held] .hb-ring-track{stroke:var(--hb-t3);stroke-dasharray:15 12.925}
 .rc-wr-main{flex:1;min-width:0;display:grid;gap:2px}
 .rc-wr-main b{font-weight:600;font-size:16px;letter-spacing:-.01em;overflow-wrap:anywhere}
 .rc-wr-shop{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--hb-t2);min-width:0}
