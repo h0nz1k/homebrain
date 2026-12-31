@@ -139,14 +139,37 @@ def _item(raw: Any, field: str) -> dict[str, Any]:
     }
 
 
-def receipt(raw: Any, field: str) -> dict[str, Any]:
+RECEIPT_IDENTIFIERS = ("number", "barcode", "barcode_format")
+
+
+def receipt_identifiers(raw: dict[str, Any], field: str) -> dict[str, str | None]:
+    """Validate supplied identifiers while retaining the distinction between absent and null."""
+    out = {}
+    for key, limit in (("number", 40), ("barcode", 64), ("barcode_format", 7)):
+        if key not in raw:
+            continue
+        value = raw[key]
+        if (
+            key == "barcode"
+            and value is not None
+            and (not isinstance(value, str) or not re.fullmatch(r"[ -~]{1,64}", value))
+        ):
+            raise _fail(f"{field}.{key}")
+        checked = _text(value, f"{field}.{key}", limit, required=False)
+        if key == "barcode_format" and value not in (None, "itf", "code128", "ean13"):
+            raise _fail(f"{field}.{key}")
+        out[key] = value if key == "barcode" else checked
+    return out
+
+
+def receipt(raw: Any, field: str, *, manual: bool = False) -> dict[str, Any]:
     """One receipt in stored shape plus a content ``hash`` (unchanged re-import detection)."""
     raw = _dict(raw, field)
     rid = _text(raw.get("id"), f"{field}.id", 80)
     if not _ID.match(rid):
         raise _fail(f"{field}.id")
-    shop = _text(raw.get("shop"), f"{field}.shop", 32)
-    if not _SHOP.match(shop):
+    shop = _text(raw.get("shop"), f"{field}.shop", 120 if manual else 32, required=not manual) or ""
+    if not manual and not _SHOP.match(shop):
         raise _fail(f"{field}.shop")
     currency = raw.get("currency", "CZK")
     if currency != "CZK":
@@ -154,7 +177,9 @@ def receipt(raw: Any, field: str) -> dict[str, Any]:
     moment = _datetime(raw.get("at"), f"{field}.at")
     items = [
         _item(item, f"{field}.items.{i}")
-        for i, item in enumerate(_list(raw.get("items"), f"{field}.items", MAX_ITEMS, 1))
+        for i, item in enumerate(
+            _list(raw.get("items"), f"{field}.items", MAX_ITEMS, 0 if manual else 1)
+        )
     ]
     out = {
         "id": rid,
@@ -167,10 +192,33 @@ def receipt(raw: Any, field: str) -> dict[str, Any]:
         "unexplained_h": _money(raw.get("unexplained") or 0, f"{field}.unexplained"),
         "items": items,
     }
-    out["hash"] = hashlib.sha256(
-        json.dumps(out, sort_keys=True, ensure_ascii=False).encode()
+    out["hash"] = receipt_content_hash(out)
+    return {**out, **receipt_identifiers(raw, field)}
+
+
+def receipt_content_hash(receipt: dict[str, Any]) -> str:
+    """Hash the stored receipt body used to detect unchanged content.
+
+    Identifiers stay outside the hash so a later import can enrich them. Callers
+    must pass the same stored keys that ``receipt`` hashed; this does not persist.
+    """
+    payload = {
+        key: receipt[key]
+        for key in (
+            "id",
+            "shop",
+            "store",
+            "at",
+            "day",
+            "total_h",
+            "currency",
+            "unexplained_h",
+            "items",
+        )
+    }
+    return hashlib.sha256(
+        json.dumps(payload, sort_keys=True, ensure_ascii=False).encode()
     ).hexdigest()
-    return out
 
 
 def offer(raw: Any, field: str) -> dict[str, Any]:

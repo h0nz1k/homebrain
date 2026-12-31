@@ -77,6 +77,8 @@ from .robots.ws import (
 )
 from .roles import access_gated
 from .server import ws as server_ws
+from .shopping import photo_http as shopping_photo_http
+from .shopping import receipts_ws
 from .shopping import ws as shopping_ws
 from .today import coffee
 from .waste.history import WasteHistoryManager
@@ -171,6 +173,11 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         for view in invoices_api.VIEWS:
             _http_view(hass, view())
 
+    def shopping_reg(reg: Registrar) -> None:
+        _commands(*shopping_ws.TIPS_COMMANDS, *receipts_ws.COMMANDS)(hass)(reg)
+        for view in shopping_photo_http.VIEWS:
+            _http_view(hass, view())
+
     register_modules(
         hass,
         {
@@ -186,7 +193,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
             "server": _commands(*server_ws.COMMANDS)(hass),
             "agents": _commands(*agents_ws.COMMANDS)(hass),
             "family": _commands(*family_ws.COMMANDS, *shopping_ws.COMMANDS)(hass),
-            "shopping": _commands(*shopping_ws.TIPS_COMMANDS)(hass),
+            "shopping": shopping_reg,
             "kitchen": _commands(*kitchen_ws.COMMANDS)(hass),
             "heating": _commands(*heating_ws.COMMANDS)(hass),
             "communication": _commands(communication.websocket_recent)(hass),
@@ -201,6 +208,8 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
             await wine_sentences.async_install_sentences(hass)
         except Exception as err:  # noqa: BLE001 - isolate the module, keep HA running
             record_failure(hass, "wine", err, registration=True)
+    if module_states(hass).get("shopping") is None:
+        await shopping_ws.async_cleanup_photos(hass)
     return True
 
 

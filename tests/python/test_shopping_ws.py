@@ -14,6 +14,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import MockConfigEntry
+from test_kiosk_panel import RECEIPT_PAYLOADS
 
 import custom_components.homebrain.recipes.websocket as rws
 import custom_components.homebrain.shopping.ws as sws
@@ -31,7 +32,10 @@ PAYLOADS = {
     "homebrain/shopping/match": {"action": "rename", "product_id": 1, "name": "Test"},
     "homebrain/shopping/receipt/delete": {"receipt_id": "lidl:0"},
 }
-ADULT = {f"homebrain/shopping/{c}" for c in (*READ, "match")}
+PAYLOADS.update(
+    {f"homebrain/shopping/{name}": payload for name, payload in RECEIPT_PAYLOADS.items()}
+)
+ADULT = {f"homebrain/shopping/{c}" for c in (*READ, "match", *RECEIPT_PAYLOADS)}
 EXPECTED = {
     "admin": set(PAYLOADS),
     "adult": ADULT,
@@ -39,6 +43,7 @@ EXPECTED = {
     "kiosk": set(),
     "custom": set(),
     "unmapped": set(),
+    "guest": set(),
 }
 
 
@@ -129,6 +134,8 @@ async def test_every_command_for_every_role(
         reply = await _call(client, type=command, **payload)
         code = None if reply["success"] else reply["error"]["code"]
         assert (code != "unauthorized") == (command in EXPECTED[role]), (role, command, code)
+        if command.removeprefix("homebrain/shopping/") in RECEIPT_PAYLOADS:
+            assert code not in {"unknown_command", "unknown_error", "invalid_format"}, reply
 
 
 @pytest.mark.parametrize(
@@ -145,7 +152,31 @@ def test_overrides_never_open_purchases_to_other_roles(role, overrides):
 
 def test_adult_override_can_take_purchases_away():
     without = role_ws_commands("adult", {"family": "none", "shopping": "none"})
-    assert not {c for c in without if "/shopping/" in c}
+    shopping_page = {
+        c
+        for c in without
+        if c.startswith("homebrain/shopping/")
+        and c.removeprefix("homebrain/shopping/") in {"offers", "list/add", "list/undo"}
+    }
+    assert not shopping_page
+    receipts_gone = role_ws_commands("adult", {"receipts": "none"})
+    assert not {
+        c
+        for c in receipts_gone
+        if c.removeprefix("homebrain/shopping/")
+        in {
+            "receipts",
+            "receipt/get",
+            "receipt/read",
+            "receipt/save",
+            "receipt/remove",
+            "warranties",
+            "warranty/read",
+            "warranty/save",
+            "warranty/delete",
+            "photo/capability",
+        }
+    }
     assert "homebrain/shopping/match" not in role_ws_commands("adult", {"family": "read"})
 
 
