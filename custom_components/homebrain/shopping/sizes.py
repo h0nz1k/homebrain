@@ -10,8 +10,10 @@ only comparable within one dimension (``kg`` / ``l`` / ``ks``).
 from __future__ import annotations
 
 import re
-import unicodedata
+from functools import lru_cache
 from typing import Any, Final
+
+from .matching import TEXT_CACHE, strip_marks
 
 # unit -> (dimension, factor to the base unit of that dimension)
 UNITS: Final = {
@@ -51,15 +53,14 @@ _RANGE = re.compile(
 )
 
 
-def _fold(text: str | None) -> str:
-    norm = unicodedata.normalize("NFD", (text or "").casefold())
-    return "".join(ch for ch in norm if unicodedata.category(ch) != "Mn")
+_fold = lru_cache(maxsize=TEXT_CACHE)(strip_marks)
 
 
 def _number(text: str) -> float:
     return float(text.replace(",", "."))
 
 
+@lru_cache(maxsize=TEXT_CACHE)
 def printed(text: str | None) -> frozenset[tuple[str, float]]:
     """Every different package size a text prints (``3 ks, 100 g`` -> pieces and weight)."""
     return frozenset(_printed(_fold(text)))
@@ -80,6 +81,7 @@ def _printed(folded: str) -> list[tuple[str, float]]:
     return [(dim, amount) for _, dim, amount in sorted(found) if amount > 0]
 
 
+@lru_cache(maxsize=TEXT_CACHE)
 def is_ambiguous(text: str | None) -> bool:
     """Whether the text prints a range or several different sizes of one dimension."""
     folded = _fold(text)
@@ -107,6 +109,7 @@ def parse_size(*texts: str | None) -> dict[str, Any] | None:
     return None
 
 
+@lru_cache(maxsize=TEXT_CACHE)
 def without_size(text: str | None) -> str:
     """Folded text with every printed size removed (``"jahoda 6x150 g"`` -> ``"jahoda "``)."""
     return _SINGLE.sub(" ", _MULTI.sub(" ", _fold(text)))

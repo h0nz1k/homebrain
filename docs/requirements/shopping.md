@@ -232,3 +232,9 @@ Nabídka smí nést `diet` (seznam z `gluten_free`, `lactose_free`) a `price_wit
 | SHP-024 | Přidání a vrácení | uid vrácené, vrácení jen vlastní položky do 10 minut, selhání služby, chybějící seznam. |
 | SHP-025 | UI stránky | Pohledy, hledání, přidání/vrácení, „už na seznamu“, symboly s názvy, stavy načítání / chyby / bez výsledku / bez seznamu / bez účtenek / starý leták (`ShoppingView.test.tsx`, `shopping.spec.ts`). |
 | SHP-026 | Symboly v kartě Nákup | Akce v Rodině mají stejné symboly a jejich text v aria-label řádku (`ShoppingPrices.test.tsx`). |
+
+## Rychlost výpisu akcí (#300)
+
+- Štítky, velikosti a „Co kupujete“ se pro všechny nabídky počítají jednou (`tips.prepare`) a drží v paměti, dokud se nezmění databáze nebo den. Filtr, řazení, stránkování a `on_list` se počítají při každém dotazu.
+- Výpis se připraví předem po startu Home Assistanta a po každém importu. Když příprava selže, zapíše se jen `offers_warm_failed` a výpis si ji udělá první dotaz sám.
+- Texty nabídek se rozebírají jednou (`lru_cache`, `TEXT_CACHE`), protože letáky opakují stejné názvy.
