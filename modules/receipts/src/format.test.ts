@@ -6,6 +6,12 @@ import {
   longDate,
   monthSummary,
   receipts,
+  dayInput,
+  parseCzk,
+  parseDay,
+  parseLocalStamp,
+  parsePriceFilter,
+  parseQty,
   unitPriceLabel,
   warrantyUntil,
 } from './format.js';
@@ -46,4 +52,27 @@ it('labels paid_h as a unit price', () => {
 it('writes a long Czech date and a warranty badge', () => {
   expect(nb(longDate('2026-12-27'))).toBe('neděle 27. prosince 2026');
   expect(nb(warrantyUntil('2027-03-01'))).toBe('Záruka do 1. 3. 2027');
+});
+
+it('parses Czech amounts, quantities and a thousands space', () => {
+  expect(parseCzk('12,50')).toBe(1250);
+  expect(parseCzk('1 000')).toBe(100000);
+  expect(parseCzk('abc')).toBeNull();
+  expect(parseQty('1,25')).toBe(1.25);
+  expect(parsePriceFilter('')).toBeUndefined();
+  expect(parsePriceFilter('1 000')).toBe(100000);
+  expect(parsePriceFilter('abc')).toBeNull();
+});
+
+it('rejects an impossible calendar day and clock time', () => {
+  expect(parseLocalStamp('31. 2. 2026', '18:22').ok).toBe(false);
+  expect(parseLocalStamp('28. 2. 2026', '25:99')).toEqual({ ok: false, reason: 'time' });
+  const ok = parseLocalStamp('28. 2. 2026', '18:22');
+  expect(ok.ok).toBe(true);
+});
+
+it('parses a Czech calendar day and rejects 31 February', () => {
+  expect(parseDay('1. 6. 2027')).toBe('2027-06-01');
+  expect(parseDay('31. 2. 2026')).toBeNull();
+  expect(dayInput('2027-06-01')).toBe('1. 6. 2027');
 });

@@ -133,7 +133,7 @@ export function ReceiptDetail({
               const unit = unitPriceLabel(item.paid_h, item.unit);
               return (
                 <li className="rc-item" key={`${item.position}-${item.name}`}>
-                  <div>
+                  <div className="rc-item-main">
                     <div className="rc-item-name">{item.name}</div>
                     <div className="rc-muted">{qtyLabel(item.qty, item.unit)}</div>
                     {unit && item.qty !== 1 && <div className="rc-muted">{unit}</div>}
@@ -143,11 +143,13 @@ export function ReceiptDetail({
                         {warrantyUntil(warranty.until)}
                       </span>
                     )}
-                    <div>
-                      <Button variant="ghost" onClick={() => onWatch(detail, item.name)}>
-                        Hlídat záruku
-                      </Button>
-                    </div>
+                    <Button
+                      variant="ghost"
+                      className="rc-watch"
+                      onClick={() => onWatch(detail, item.name)}
+                    >
+                      Hlídat záruku
+                    </Button>
                   </div>
                   <div className="rc-price">{total != null ? czk(total) : ''}</div>
                 </li>
@@ -171,7 +173,7 @@ export function ReceiptDetail({
         </div>
       )}
       {(detail.number || detail.barcode) && (
-        <div>
+        <div className="rc-ident">
           {detail.number && <p className="rc-muted">Číslo {detail.number}</p>}
           {detail.barcode && (
             <button
@@ -189,17 +191,17 @@ export function ReceiptDetail({
                   <span>Ukažte číslo nebo fotku účtenky.</span>
                 </>
               )}
-              {encoded && <span className="rc-muted">{detail.barcode}</span>}
+              {encoded && <span className="rc-barcode-digits">{detail.barcode}</span>}
             </button>
           )}
         </div>
       )}
-      <div className="rc-actions">
+      <div className="rc-actions rc-detail-actions">
         <Button onClick={() => onWatch(detail)}>Hlídat záruku</Button>
         {detail.origin === 'manual' && (
           <>
             <Button onClick={() => onEdit(detail)}>Upravit</Button>
-            <Button variant="ghost" onClick={() => onDelete(detail)}>
+            <Button variant="danger" onClick={() => onDelete(detail)}>
               Smazat
             </Button>
           </>
@@ -210,6 +212,9 @@ export function ReceiptDetail({
       </Overlay>
       <Overlay open={barcodeOpen} title="Čárový kód" onClose={() => setBarcodeOpen(false)}>
         <div className="rc-barcode" data-testid="rc-barcode-full">
+          <span className="rc-barcode-meta">
+            {shopName(detail.shop) || 'Bez obchodu'} · {longDate(detail.day)}
+          </span>
           {encoded ? (
             <>
               <span dangerouslySetInnerHTML={{ __html: barcodeSvg(encoded, 3, 120) }} />

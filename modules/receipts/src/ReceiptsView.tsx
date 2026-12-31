@@ -27,16 +27,18 @@ import {
 import {
   czk,
   dayNumber,
+  itemLineTotal,
   monthAside,
   monthSummary,
   monthTitle,
+  parsePriceFilter,
   shopName,
   unitPriceLabel,
   weekdayShort,
 } from './format.js';
 import { ReceiptDetail } from './ReceiptDetail.js';
 import { receiptsStyles } from './styles.js';
-import { WarrantyPane } from './WarrantyPane.js';
+import { WarrantyPane, type WarrantySeed } from './WarrantyPane.js';
 
 const PAGE_SIZE = 20;
 const SEARCH_DELAY_MS = 250;
@@ -64,12 +66,9 @@ export default function ReceiptsView({ connection, fetchWithAuth }: ModuleViewPr
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<Detail | null>(null);
   const [removing, setRemoving] = useState<Detail | null>(null);
-  const [watchSeed, setWatchSeed] = useState<{
-    receipt_id: string;
-    line_name?: string;
-    shop: string;
-    bought_on: string;
-  } | null>(null);
+  const [watchSeed, setWatchSeed] = useState<WarrantySeed | null>(null);
+  const [catalogShops, setCatalogShops] = useState<string[]>([]);
+  const [moreError, setMoreError] = useState<string | null>(null);
   const [detailReload, setDetailReload] = useState(0);
   const request = useRef(0);
   const [loadedKey, setLoadedKey] = useState<string | null>(null);
@@ -82,8 +81,14 @@ export default function ReceiptsView({ connection, fetchWithAuth }: ModuleViewPr
       shops: shops.length ? shops : undefined,
       date_from: dateFrom || undefined,
       date_to: dateTo || undefined,
-      price_from_h: priceFrom ? Math.round(Number(priceFrom.replace(',', '.')) * 100) : undefined,
-      price_to_h: priceTo ? Math.round(Number(priceTo.replace(',', '.')) * 100) : undefined,
+      price_from_h: (() => {
+        const parsed = parsePriceFilter(priceFrom);
+        return parsed == null ? undefined : parsed;
+      })(),
+      price_to_h: (() => {
+        const parsed = parsePriceFilter(priceTo);
+        return parsed == null ? undefined : parsed;
+      })(),
       only_warranty: onlyWarranty || undefined,
     }),
     [query, shops, dateFrom, dateTo, priceFrom, priceTo, onlyWarranty],
@@ -117,6 +122,13 @@ export default function ReceiptsView({ connection, fetchWithAuth }: ModuleViewPr
         setRows(result.rows);
         setLoadedKey(key);
         setFailure(null);
+        setMoreError(null);
+        setCatalogShops((current) => {
+          const next = new Set(current);
+          for (const shop of result.shops) next.add(shop.shop);
+          for (const shop of filters.shops ?? []) next.add(shop);
+          return [...next].sort((a, b) => a.localeCompare(b, 'cs'));
+        });
         setSelected((current) =>
           current && result.rows.some((row) => row.id === current)
             ? current
@@ -133,6 +145,7 @@ export default function ReceiptsView({ connection, fetchWithAuth }: ModuleViewPr
     if (!api || !page) return;
     const id = request.current;
     setMore(true);
+    setMoreError(null);
     api
       .receipts({ ...filters, page: Math.floor(rows.length / PAGE_SIZE), page_size: PAGE_SIZE })
       .then((result) => {
@@ -142,6 +155,10 @@ export default function ReceiptsView({ connection, fetchWithAuth }: ModuleViewPr
           return [...current, ...result.rows.filter((row) => !seen.has(row.id))];
         });
       })
+      .catch(() => {
+        if (id !== request.current) return;
+        setMoreError('Další účtenky se nepodařilo načíst – zkusit znovu');
+      })
       .finally(() => setMore(false));
   }, [api, page, filters, rows.length]);
 
@@ -149,6 +166,12 @@ export default function ReceiptsView({ connection, fetchWithAuth }: ModuleViewPr
 
   const newest = page?.months[0];
   const grouped = groupByMonth(rows);
+  const chipShops = [...new Set([...catalogShops, ...shops])].sort((a, b) =>
+    a.localeCompare(b, 'cs'),
+  );
+  const filtersOn = !!(dateFrom || dateTo || priceFrom || priceTo);
+  const priceFromInvalid = parsePriceFilter(priceFrom) === null;
+  const priceToInvalid = parsePriceFilter(priceTo) === null;
 
   return (
     <div
@@ -216,30 +239,30 @@ export default function ReceiptsView({ connection, fetchWithAuth }: ModuleViewPr
               placeholder="Hledat zboží nebo obchod…"
               className="rc-search"
             />
-            {page && page.shops.length > 0 && (
+            {chipShops.length > 0 && (
               <div className="rc-chips" role="group" aria-label="Obchody">
-                {page.shops.map((shop) => (
+                {chipShops.map((shop) => (
                   <Chip
-                    key={shop.shop}
+                    key={shop}
                     className="rc-chip"
                     look="soft"
-                    pressed={shops.includes(shop.shop)}
-                    data-shop={shopName(shop.shop)}
+                    pressed={shops.includes(shop)}
+                    data-shop={shopName(shop)}
                     onPress={() =>
                       setShops((current) =>
-                        current.includes(shop.shop)
-                          ? current.filter((s) => s !== shop.shop)
-                          : [...current, shop.shop],
+                        current.includes(shop)
+                          ? current.filter((s) => s !== shop)
+                          : [...current, shop],
                       )
                     }
                   >
-                    {shopName(shop.shop)}
+                    {shopName(shop)}
                   </Chip>
                 ))}
               </div>
             )}
             <div className="rc-filters">
-              <details className="rc-filter-box">
+              <details className="rc-filter-box" data-on={filtersOn ? '' : undefined}>
                 <summary>Filtry</summary>
                 <div className="rc-filter-fields">
                   <label>
@@ -270,9 +293,19 @@ export default function ReceiptsView({ connection, fetchWithAuth }: ModuleViewPr
                       onChange={(e) => setPriceTo(e.target.value)}
                     />
                   </label>
+                  {(priceFromInvalid || priceToInvalid) && (
+                    <p className="rc-error" role="alert">
+                      Zadejte platnou částku
+                    </p>
+                  )}
                 </div>
               </details>
-              <Chip look="soft" pressed={onlyWarranty} onPress={() => setOnlyWarranty((v) => !v)}>
+              <Chip
+                className="rc-filter-chip"
+                look="soft"
+                pressed={onlyWarranty}
+                onPress={() => setOnlyWarranty((v) => !v)}
+              >
                 Jen se zárukou
               </Chip>
             </div>
@@ -309,7 +342,7 @@ export default function ReceiptsView({ connection, fetchWithAuth }: ModuleViewPr
                     grouped.map((group, index) => (
                       <section key={group.month} className="rc-list">
                         {index > 0 && (
-                          <div className="rc-month">
+                          <div className="rc-month rc-month-head">
                             <strong>{monthTitle(group.month)}</strong>
                             {page.months.find((m) => m.month === group.month) && (
                               <span>
@@ -370,6 +403,11 @@ export default function ReceiptsView({ connection, fetchWithAuth }: ModuleViewPr
                       <Button onClick={loadMore} loading={more}>
                         Načíst další
                       </Button>
+                      {moreError && (
+                        <p className="rc-error" role="alert">
+                          {moreError}
+                        </p>
+                      )}
                     </div>
                   )}
                 </div>
@@ -384,11 +422,15 @@ export default function ReceiptsView({ connection, fetchWithAuth }: ModuleViewPr
                       onEdit={setEditing}
                       onDelete={setRemoving}
                       onWatch={(detail, lineName) => {
+                        const line = lineName
+                          ? detail.items.find((item) => item.name === lineName)
+                          : undefined;
                         setWatchSeed({
                           receipt_id: detail.id,
                           line_name: lineName,
                           shop: detail.shop,
                           bought_on: detail.day,
+                          price_h: line ? itemLineTotal(line) : detail.total_h,
                         });
                         setView('warranties');
                       }}

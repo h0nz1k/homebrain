@@ -21,6 +21,19 @@ it('pages without changing month totals', async () => {
   expect(second.rows[0]!.id).not.toBe(first.rows[0]!.id);
 });
 
+it('replaces omitted warranty fields with null, like the store', async () => {
+  const api = createMockReceiptsApi('full', NOW);
+  await api.saveWarranty({
+    warranty_id: 'w-kettle',
+    name: 'Rychlovarná konvice',
+    until: '2028-12-23',
+  });
+  const row = (await api.warranties()).rows.find((w) => w.id === 'w-kettle')!;
+  expect(row.price_h).toBeNull();
+  expect(row.shop).toBeNull();
+  expect(row.serial).toBeNull();
+});
+
 it('does not save a receipt until save is called', async () => {
   const api = createMockReceiptsApi('full', NOW);
   await api.upload(new Blob(['x']));

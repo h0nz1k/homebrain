@@ -214,6 +214,19 @@ function seed(longnames: boolean): { receipts: StoredReceipt[]; warranties: Stor
       note: 'Bez účtenky',
       photo_ids: [],
     },
+    {
+      id: 'w-soon',
+      name: 'Mixér',
+      bought_on: '2026-06-01',
+      until: '2027-01-12',
+      receipt_id: null,
+      line_name: null,
+      shop: shop('Kaufland'),
+      price_h: 129000,
+      serial: null,
+      note: null,
+      photo_ids: [],
+    },
   ];
   return { receipts, warranties };
 }
@@ -587,13 +600,13 @@ export function createMockReceiptsApi(
         Object.assign(current, {
           name: payload.name,
           until: payload.until,
-          bought_on: payload.bought_on ?? current.bought_on,
-          receipt_id: payload.receipt_id === undefined ? current.receipt_id : payload.receipt_id,
-          line_name: payload.line_name === undefined ? current.line_name : payload.line_name,
-          shop: payload.shop === undefined ? current.shop : payload.shop,
-          price_h: payload.price_h === undefined ? current.price_h : payload.price_h,
-          serial: payload.serial === undefined ? current.serial : payload.serial,
-          note: payload.note === undefined ? current.note : payload.note,
+          bought_on: payload.bought_on ?? null,
+          receipt_id: payload.receipt_id ?? null,
+          line_name: payload.line_name ?? null,
+          shop: payload.shop ?? null,
+          price_h: payload.price_h ?? null,
+          serial: payload.serial ?? null,
+          note: payload.note ?? null,
         });
         if (payload.photo_ids?.length) current.photo_ids.push(...payload.photo_ids);
         return { warranty_id: current.id };

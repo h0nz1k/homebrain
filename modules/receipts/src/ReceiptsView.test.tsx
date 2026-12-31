@@ -82,6 +82,197 @@ it('lists warranties with state text and icon', async () => {
   await waitFor(() => expect(screen.getAllByTestId('rc-warranty').length).toBeGreaterThan(0));
   expect(screen.getAllByText('Platí').length).toBeGreaterThan(0);
   expect(screen.getByText('Skončila')).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Fotka záruky 1' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Fotka záruky 1' }));
+  expect(screen.getByRole('dialog', { name: 'Fotka záruky' })).toBeTruthy();
+});
+
+async function typeKeys(input: HTMLElement, keys: string) {
+  for (const ch of keys) {
+    const current = (input as HTMLInputElement).value;
+    fireEvent.change(input, { target: { value: current + ch } });
+  }
+}
+
+it('keeps Czech decimals while typing amounts and quantities', async () => {
+  const api = setup();
+  await waitFor(() => expect(screen.getAllByTestId('rc-row').length).toBeGreaterThan(0));
+  fireEvent.click(screen.getByRole('button', { name: /Přidat účtenku/ }));
+  await waitFor(() => expect(screen.getByTestId('rc-add')).toBeTruthy());
+  fireEvent.click(screen.getByRole('button', { name: 'Zadat ručně' }));
+  const total = screen.getByLabelText('Celkem (Kč)');
+  await typeKeys(total, '12,50');
+  expect((total as HTMLInputElement).value).toBe('12,50');
+  const line = screen.getByLabelText('Cena řádku (Kč)');
+  await typeKeys(line, '12,50');
+  expect((line as HTMLInputElement).value).toBe('12,50');
+  const qty = screen.getByLabelText('Množství');
+  fireEvent.change(qty, { target: { value: '' } });
+  await typeKeys(qty, '1,25');
+  expect((qty as HTMLInputElement).value).toBe('1,25');
+  fireEvent.change(screen.getByLabelText('Název'), { target: { value: 'Mouka' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Uložit' }));
+  await waitFor(() => expect(api.calls.some((c) => c.type === 'save')).toBe(true));
+  const saved = api.calls.find((c) => c.type === 'save')!.payload as {
+    total_h: number;
+    items: Array<{ qty: number; total_h: number | null }>;
+  };
+  expect(saved.total_h).toBe(1250);
+  expect(saved.items[0]!.qty).toBe(1.25);
+  expect(saved.items[0]!.total_h).toBe(1250);
+});
+
+it('rejects an impossible date or time and invalid amounts', async () => {
+  const api = setup();
+  await waitFor(() => expect(screen.getAllByTestId('rc-row').length).toBeGreaterThan(0));
+  fireEvent.click(screen.getByRole('button', { name: /Přidat účtenku/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Zadat ručně' }));
+  fireEvent.change(screen.getByLabelText('Celkem (Kč)'), { target: { value: '12,50' } });
+  fireEvent.change(screen.getByLabelText('Datum'), { target: { value: '31. 2. 2026' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Uložit' }));
+  expect(api.calls.some((c) => c.type === 'save')).toBe(false);
+  expect(screen.getByRole('alert').textContent).toMatch(/datum/i);
+  fireEvent.change(screen.getByLabelText('Datum'), { target: { value: '28. 2. 2026' } });
+  fireEvent.change(screen.getByLabelText('Čas'), { target: { value: '25:99' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Uložit' }));
+  expect(api.calls.some((c) => c.type === 'save')).toBe(false);
+  expect(screen.getByRole('alert').textContent).toMatch(/čas/i);
+  fireEvent.change(screen.getByLabelText('Čas'), { target: { value: '18:22' } });
+  fireEvent.change(screen.getByLabelText('Celkem (Kč)'), { target: { value: 'abc' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Uložit' }));
+  expect(api.calls.some((c) => c.type === 'save')).toBe(false);
+  expect(screen.getByRole('alert').textContent).toMatch(/částk/i);
+});
+
+it('parses a thousands space in the price filter and never sends NaN', async () => {
+  const api = setup();
+  await waitFor(() => expect(screen.getAllByTestId('rc-row').length).toBeGreaterThan(0));
+  fireEvent.click(screen.getByText('Filtry'));
+  fireEvent.change(screen.getByLabelText('Cena od (Kč)'), { target: { value: '1 000' } });
+  await waitFor(() =>
+    expect(
+      api.calls.some(
+        (c) =>
+          c.type === 'receipts' &&
+          (c.payload as { price_from_h?: number }).price_from_h === 100_000,
+      ),
+    ).toBe(true),
+  );
+  fireEvent.change(screen.getByLabelText('Cena od (Kč)'), { target: { value: 'abc' } });
+  await waitFor(() => expect(screen.getAllByTestId('rc-row').length).toBeGreaterThan(0));
+  expect(screen.queryByText('Účtenky se nepodařilo načíst')).toBeNull();
+  for (const call of api.calls.filter((c) => c.type === 'receipts')) {
+    const query = call.payload as { price_from_h?: number; price_to_h?: number };
+    expect(Number.isNaN(query.price_from_h)).toBe(false);
+    expect(Number.isNaN(query.price_to_h)).toBe(false);
+  }
+});
+
+it('keeps the warranty price when editing and stores the line total from a receipt', async () => {
+  const api = setup();
+  await waitFor(() => expect(screen.getAllByTestId('rc-row').length).toBeGreaterThan(0));
+  fireEvent.click(screen.getByRole('radio', { name: 'Záruky' }));
+  await waitFor(() => expect(screen.getByText('Rychlovarná konvice')).toBeTruthy());
+  const kettle = screen.getByText('Rychlovarná konvice').closest('[data-testid="rc-warranty"]')!;
+  fireEvent.click(within(kettle as HTMLElement).getByRole('button', { name: 'Upravit' }));
+  await waitFor(() => expect(screen.getByTestId('rc-warranty-form')).toBeTruthy());
+  fireEvent.change(screen.getByLabelText('Poznámka'), { target: { value: 'Doklad v šuplíku' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Uložit' }));
+  await waitFor(() => expect(api.calls.some((c) => c.type === 'saveWarranty')).toBe(true));
+  const edited = api.calls.find((c) => c.type === 'saveWarranty')!.payload as { price_h?: number };
+  expect(edited.price_h).toBe(249000);
+  const kept = (await api.warranties()).rows.find((w) => w.id === 'w-kettle')!;
+  expect(kept.price_h).toBe(249000);
+
+  fireEvent.click(screen.getByRole('radio', { name: 'Účtenky' }));
+  await waitFor(() => expect(screen.getAllByTestId('rc-row').length).toBeGreaterThan(0));
+  fireEvent.click(screen.getAllByTestId('rc-row')[1]!);
+  await waitFor(() => expect(screen.getByTestId('rc-detail').textContent).toContain('Pivo Kozel'));
+  fireEvent.click(
+    within(screen.getByTestId('rc-detail')).getAllByRole('button', { name: 'Hlídat záruku' })[0]!,
+  );
+  await waitFor(() => expect(screen.getByTestId('rc-warranty-form')).toBeTruthy());
+  fireEvent.change(screen.getByLabelText('Konec záruky'), { target: { value: '1. 6. 2027' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Uložit' }));
+  await waitFor(() =>
+    expect(api.calls.filter((c) => c.type === 'saveWarranty').length).toBeGreaterThan(1),
+  );
+  const created = api.calls.filter((c) => c.type === 'saveWarranty').at(-1)!.payload as {
+    price_h?: number;
+    line_name?: string;
+  };
+  expect(created.line_name).toBe('Pivo Kozel');
+  expect(created.price_h).toBe(15900);
+});
+
+it('keeps every shop chip after a shop filter and after an empty result', async () => {
+  setup();
+  await waitFor(() => expect(screen.getAllByTestId('rc-row').length).toBeGreaterThan(0));
+  fireEvent.click(screen.getByRole('button', { name: 'Lidl' }));
+  await waitFor(() => expect(screen.getAllByTestId('rc-row')).toHaveLength(1));
+  expect(screen.getByRole('button', { name: 'Albert' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Kaufland' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Albert' }));
+  await waitFor(() => expect(screen.getAllByTestId('rc-row').length).toBeGreaterThan(1));
+  fireEvent.change(screen.getByRole('searchbox', { name: 'Hledat zboží nebo obchod' }), {
+    target: { value: 'xyzzy-no-match' },
+  });
+  await waitFor(() => expect(screen.getByText('Nic nevyhovuje hledání')).toBeTruthy());
+  expect(screen.getByRole('button', { name: 'Lidl' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Albert' }).getAttribute('aria-pressed')).toBe('true');
+});
+
+it('shows an inline error when loading more receipts fails', async () => {
+  const api = createMockReceiptsApi('full', new Date(2026, 11, 30, 12, 0));
+  const original = api.receipts.bind(api);
+  let loads = 0;
+  api.receipts = async (query) => {
+    loads += 1;
+    if (loads > 1) throw { code: 'unknown_error', message: 'boom' };
+    const page = await original(query);
+    return { ...page, total: page.total + 3 };
+  };
+  setReceiptsApiFactory(() => api);
+  render(
+    <div data-theme="light">
+      <ReceiptsView store={createEntityStore()} bindings={{}} />
+      <Toaster />
+    </div>,
+  );
+  await waitFor(() => expect(screen.getAllByTestId('rc-row').length).toBeGreaterThan(0));
+  fireEvent.click(screen.getByRole('button', { name: 'Načíst další' }));
+  await waitFor(() => expect(screen.getByRole('alert').textContent).toMatch(/načíst/i));
+});
+
+it('colours warranty states and keeps the edit button at 44 px', async () => {
+  setup();
+  fireEvent.click(screen.getByRole('radio', { name: 'Záruky' }));
+  await waitFor(() => expect(screen.getByText('Mixér')).toBeTruthy());
+  expect(screen.getByText('Brzy skončí').closest('.rc-state')?.getAttribute('data-state')).toBe(
+    'ends_soon',
+  );
+  expect(screen.getByText('Skončila').closest('.rc-state')?.getAttribute('data-state')).toBe(
+    'ended',
+  );
+  expect(screen.getAllByText('Platí')[0]!.closest('.rc-state')?.getAttribute('data-state')).toBe(
+    'active',
+  );
+});
+
+it('explains why photo reading is off on add and warranty forms', async () => {
+  setup('noai');
+  await waitFor(() => expect(screen.getAllByTestId('rc-row').length).toBeGreaterThan(0));
+  fireEvent.click(screen.getByRole('button', { name: /Přidat účtenku/ }));
+  await waitFor(() =>
+    expect(screen.getByText('Čtení fotek není v Home Assistantu nastavené.')).toBeTruthy(),
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Zavřít' }));
+  fireEvent.click(screen.getByRole('radio', { name: 'Záruky' }));
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Přidat záruku' })).toBeTruthy());
+  fireEvent.click(screen.getByRole('button', { name: 'Přidat záruku' }));
+  await waitFor(() =>
+    expect(screen.getByText('Čtení fotek není v Home Assistantu nastavené.')).toBeTruthy(),
+  );
 });
 
 it('hides edit and delete on an imported receipt', async () => {
@@ -92,4 +283,6 @@ it('hides edit and delete on an imported receipt', async () => {
   const detail = screen.getByTestId('rc-detail');
   expect(within(detail).queryByRole('button', { name: 'Upravit' })).toBeNull();
   expect(within(detail).queryByRole('button', { name: 'Smazat' })).toBeNull();
+  const digits = detail.querySelector('.rc-barcode-digits');
+  expect(digits?.textContent).toBe('8590000000282');
 });

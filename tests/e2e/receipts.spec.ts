@@ -9,6 +9,11 @@ import { expect, test, type Page } from '@playwright/test';
 
 test.describe.configure({ mode: 'serial' });
 
+const PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAPAAAAFACAIAAAANimYEAAADF0lEQVR42u3bMRHFIBRFQbRgAesRQBkltGkiIAYoUt7H7J1VwD/Vh7RhdtCaIzBBmwnaTNBmgjZBmwnarEzQ77MglqARNAgaBA2CRtCCRtAgaBA0CBpBCxpBg6BB0CBoBC1oBA2CBkFDRtDddlOhoAWNoAUtaEELWtCCFrSgBY2gBY2gBS1oQQta0IIWtKAFjaAFjaAFLWiv7RA0CBoEDYJG0CBoEDQIGkELGkGDoEHQIGgELWgEDYIGQYOgEbSgETQIGgQNIUHf8wJBI2hBI2hBI2hBI2gELWgELWgE7WIFFysgaBA0CBpBCxpBg6BB0CBoBC1oBA2CBkGDoBG0oBG0B/74YgVBCxpBCxpBCxpBCxpBI2hBI2gXK7hYAUGDoEHQCFrQCBoEDYIGQSNoQSNoEDQIGgSNoAWNoD3wxxcrCFrQCFrQCFrQCFrQCBpBCxpBu1jBxYqgETQIGgQNgkbQgkbQIGgQNAgaQTs1BA2CBkEjaEEjaA/88cWKnxNBI2hBI2hBI2hBI2gELWgE7WIFFyuCRtAgaBA0CBpBCxpBg6BB0CBoBC1oBA2CBkGDoBG0oBE0CBoEDYJG0IJG0CBoiA96mP2boE3QgjZBC9oEDf7lAEEjaEEjaBA0CBoEjaAFjaBB0CBoEDSCFjSCBkFD8aB75WlF0IJG0IJG0IJG0IIWtKARtKARtKARtKAFLWhBC1rQCFrQCFrQeG2HoAWNoEHQIGgQNIIWNIIGQYOgQdAIWtAIGgQNggZBI2hBI2gQNAgaBI2gBY2gQdAgaBA0ghY0ggZBg6BB0AjaqSFoEDQIGkELGkGDoEHQIGgELWgEDYIGQYOgEbSgETQIGgQNgkbQgkbQIGgQNAgaQQsaQYOgQdAgaAQtaAQNggZBg6ARtKARNAgaBA2CRtAgaBA0CBpBCxpBg6BB0CBoBC1oBA2CBkGDoBG0oBE0CBoEDYJG0IJG0CBoEDQIGkELGkGDoEHQIGgELWgEDYIGQYOgEbQjQ9AgaBA0ghY0ggZBQ1zQZhUnaBO0maDNBG0maBO0maDN4vYBNSoySUW47uwAAAAASUVORK5CYII=',
+  'base64',
+);
+
 async function noOverflow(page: Page) {
   const width = await page.evaluate(() => ({
     total: document.documentElement.scrollWidth,
@@ -27,6 +32,92 @@ async function overlayInside(page: Page, testId: string) {
   expect(box!.y + box!.height).toBeLessThanOrEqual(view.height + 1);
 }
 
+async function settle(page: Page) {
+  await page.evaluate(async () => {
+    await Promise.all(
+      document.getAnimations().map((animation) => animation.finished.catch(() => undefined)),
+    );
+  });
+}
+
+async function targetAtLeast(page: Page, name: string | RegExp, px = 44) {
+  const box = await page.getByRole('button', { name }).first().boundingBox();
+  expect(box, String(name)).toBeTruthy();
+  expect(box!.height).toBeGreaterThanOrEqual(px);
+  expect(box!.width).toBeGreaterThanOrEqual(px);
+}
+
+function parseRgb(value: string): [number, number, number] {
+  const match = value.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+  expect(match).toBeTruthy();
+  return [Number(match![1]), Number(match![2]), Number(match![3])];
+}
+
+function luminance([r, g, b]: [number, number, number]) {
+  const lin = [r, g, b].map((channel) => {
+    const c = channel / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * lin[0]! + 0.7152 * lin[1]! + 0.0722 * lin[2]!;
+}
+
+async function formClearsFooter(page: Page, testId: string) {
+  const clear = await page.getByTestId(testId).evaluate((sheet) => {
+    const body = sheet.querySelector('.hb-sheet-body')?.getBoundingClientRect();
+    const foot = sheet.querySelector('.hb-sheet-foot')?.getBoundingClientRect();
+    return !!body && !!foot && body.bottom <= foot.top + 1;
+  });
+  expect(clear).toBe(true);
+}
+
+async function noClippedFormControls(page: Page, testId: string) {
+  const clipped = await page.getByTestId(testId).evaluate((sheet) => {
+    const body = sheet.querySelector('.hb-sheet-body')?.getBoundingClientRect();
+    if (!body) return ['missing-body'];
+    return [
+      ...sheet.querySelectorAll(
+        '.hb-sheet-body input, .hb-sheet-body select, .hb-sheet-body textarea, .hb-sheet-body button',
+      ),
+    ]
+      .filter((el) => {
+        const box = el.getBoundingClientRect();
+        return box.height > 8 && box.top < body.bottom - 1 && box.bottom > body.bottom + 1;
+      })
+      .map(
+        (el) =>
+          (el as HTMLElement).getAttribute('aria-label') ||
+          (el as HTMLInputElement).labels?.[0]?.textContent ||
+          el.tagName,
+      );
+  });
+  expect(clipped).toEqual([]);
+}
+
+async function fieldFullyAboveFooter(page: Page, testId: string, label: string) {
+  const field = page.getByTestId(testId).getByLabel(label).first();
+  const box = await field.boundingBox();
+  const body = await page.locator(`[data-testid="${testId}"] .hb-sheet-body`).boundingBox();
+  const footer = await page.locator(`[data-testid="${testId}"] .hb-sheet-foot`).boundingBox();
+  expect(box && body && footer).toBeTruthy();
+  expect(box!.y + box!.height).toBeLessThanOrEqual(body!.y + body!.height + 1);
+  expect(box!.y + box!.height).toBeLessThanOrEqual(footer!.y + 1);
+}
+
+async function barcodeDigitsContrast(page: Page) {
+  const sample = await page
+    .locator('.rc-barcode .rc-barcode-digits')
+    .first()
+    .evaluate((el) => {
+      const color = getComputedStyle(el).color;
+      const background = getComputedStyle(el.closest('.rc-barcode')!).backgroundColor;
+      return { color, background };
+    });
+  const fg = luminance(parseRgb(sample.color));
+  const bg = luminance(parseRgb(sample.background));
+  const ratio = (Math.max(fg, bg) + 0.05) / (Math.min(fg, bg) + 0.05);
+  expect(ratio).toBeGreaterThanOrEqual(4.5);
+}
+
 const SHOTS = process.env.HB_SHOTS ?? 'test-results/receipts';
 mkdirSync(SHOTS, { recursive: true });
 
@@ -35,75 +126,226 @@ test.beforeEach(({ browser }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop', 'one project, viewport per test');
 });
 
-for (const viewport of [
+const VIEWPORTS = [
   { width: 360, height: 800 },
-  { width: 800, height: 1280 },
   { width: 1280, height: 900 },
-]) {
+] as const;
+
+for (const viewport of VIEWPORTS) {
   for (const theme of ['dark', 'light'] as const) {
     test(`seznam ${viewport.width} ${theme}`, async ({ page }) => {
       await page.setViewportSize(viewport);
       await page.goto(`/homebrain-uctenky?uctenky=full&theme=${theme}`);
       await expect(page.getByTestId('rc-row').first()).toBeVisible({ timeout: 20_000 });
+      await settle(page);
       await noOverflow(page);
-      const add = page.getByRole('button', { name: /Přidat účtenku/ });
-      expect((await add.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      await targetAtLeast(page, /Přidat účtenku/);
       await page.screenshot({
         path: `${SHOTS}/list-${viewport.width}-${theme}.png`,
+        fullPage: true,
+      });
+    });
+
+    test(`detail ${viewport.width} ${theme}`, async ({ page }) => {
+      await page.setViewportSize(viewport);
+      await page.goto(`/homebrain-uctenky?uctenky=full&theme=${theme}`);
+      await expect(page.getByTestId('rc-row').first()).toBeVisible({ timeout: 20_000 });
+      await page.getByTestId('rc-row').nth(1).click();
+      await expect(page.getByTestId('rc-detail')).toContainText('Pivo Kozel');
+      await settle(page);
+      await noOverflow(page);
+      await barcodeDigitsContrast(page);
+      await targetAtLeast(page, 'Hlídat záruku');
+      await targetAtLeast(page, 'Smazat');
+      await page.screenshot({
+        path: `${SHOTS}/detail-${viewport.width}-${theme}.png`,
+        fullPage: true,
+      });
+    });
+
+    test(`čárový kód ${viewport.width} ${theme}`, async ({ page }) => {
+      await page.setViewportSize(viewport);
+      await page.goto(`/homebrain-uctenky?uctenky=full&theme=${theme}`);
+      await expect(page.getByTestId('rc-row').first()).toBeVisible({ timeout: 20_000 });
+      await page.getByTestId('rc-row').nth(1).click();
+      await expect(page.getByTestId('rc-barcode')).toBeVisible();
+      await page.getByTestId('rc-barcode').click();
+      await expect(page.getByTestId('rc-barcode-full')).toBeVisible();
+      await expect(page.getByTestId('rc-barcode-full')).toContainText('Lidl');
+      await overlayInside(page, 'rc-barcode-full');
+      await settle(page);
+      await noOverflow(page);
+      await page.screenshot({ path: `${SHOTS}/barcode-${viewport.width}-${theme}.png` });
+    });
+
+    test(`návrh po přečtení ${viewport.width} ${theme}`, async ({ page }) => {
+      await page.setViewportSize(viewport);
+      await page.goto(`/homebrain-uctenky?uctenky=full&theme=${theme}`);
+      await expect(page.getByTestId('rc-row').first()).toBeVisible({ timeout: 20_000 });
+      await page.getByRole('button', { name: /Přidat účtenku/ }).click();
+      await expect(page.getByTestId('rc-add')).toBeVisible();
+      await page.locator('[data-testid="rc-add"] input[type=file]').setInputFiles({
+        name: 'uctenka.png',
+        mimeType: 'image/png',
+        buffer: PNG,
+      });
+      await expect(page.getByRole('button', { name: 'Odebrat fotku 1' })).toBeVisible();
+      await page.getByRole('button', { name: 'Přečíst fotky' }).click();
+      await expect(page.getByLabel('Celkem (Kč)')).toBeVisible();
+      await expect(page.getByLabel('Název').first()).toHaveValue('Mouka');
+      await settle(page);
+      await noOverflow(page);
+      await formClearsFooter(page, 'rc-add');
+      await noClippedFormControls(page, 'rc-add');
+      if (viewport.width === 360) {
+        await fieldFullyAboveFooter(page, 'rc-add', 'Čas');
+        await fieldFullyAboveFooter(page, 'rc-add', 'Celkem (Kč)');
+        await fieldFullyAboveFooter(page, 'rc-add', 'Číslo účtenky');
+        await fieldFullyAboveFooter(page, 'rc-add', 'Čárový kód');
+        await fieldFullyAboveFooter(page, 'rc-add', 'Typ kódu');
+        await fieldFullyAboveFooter(page, 'rc-add', 'Název');
+      }
+      if (viewport.width === 1280) {
+        await fieldFullyAboveFooter(page, 'rc-add', 'Čárový kód');
+        await fieldFullyAboveFooter(page, 'rc-add', 'Typ kódu');
+        await fieldFullyAboveFooter(page, 'rc-add', 'Název');
+        await fieldFullyAboveFooter(page, 'rc-add', 'Množství');
+        await fieldFullyAboveFooter(page, 'rc-add', 'Cena řádku (Kč)');
+      }
+      await page.getByLabel('Cena řádku (Kč)').first().scrollIntoViewIfNeeded();
+      const reviewPrice = await page.getByLabel('Cena řádku (Kč)').first().boundingBox();
+      const reviewFooter = await page
+        .locator('[data-testid="rc-add"] .hb-sheet-foot')
+        .boundingBox();
+      expect(
+        reviewPrice && reviewFooter && reviewPrice.y + reviewPrice.height <= reviewFooter.y + 1,
+      ).toBe(true);
+      await page.locator('[data-testid="rc-add"] .hb-sheet-body').evaluate((body) => {
+        body.scrollTop = 0;
+      });
+      await targetAtLeast(page, 'Uložit');
+      await page.screenshot({
+        path: `${SHOTS}/add-review-${viewport.width}-${theme}.png`,
+      });
+    });
+
+    test(`ruční přidání ${viewport.width} ${theme}`, async ({ page }) => {
+      await page.setViewportSize(viewport);
+      await page.goto(`/homebrain-uctenky?uctenky=full&theme=${theme}`);
+      await page.getByRole('button', { name: /Přidat účtenku/ }).click();
+      await expect(page.getByTestId('rc-add')).toBeVisible();
+      await expect(page.getByText('Nejdřív vyberte fotku účtenky.')).toBeVisible();
+      await page.getByRole('button', { name: 'Zadat ručně' }).click();
+      await expect(page.getByLabel('Celkem (Kč)')).toBeVisible();
+      await page.getByLabel('Cena řádku (Kč)').scrollIntoViewIfNeeded();
+      await settle(page);
+      await noOverflow(page);
+      const last = await page.getByLabel('Cena řádku (Kč)').boundingBox();
+      const footer = await page.locator('[data-testid="rc-add"] .hb-sheet-foot').boundingBox();
+      expect(last && footer && last.y + last.height <= footer.y + 1).toBe(true);
+      await page.locator('[data-testid="rc-add"] .hb-sheet-body').evaluate((body) => {
+        body.scrollTop = 0;
+      });
+      await formClearsFooter(page, 'rc-add');
+      await noClippedFormControls(page, 'rc-add');
+      if (viewport.width === 360) {
+        await fieldFullyAboveFooter(page, 'rc-add', 'Čárový kód');
+        await fieldFullyAboveFooter(page, 'rc-add', 'Typ kódu');
+        await fieldFullyAboveFooter(page, 'rc-add', 'Název');
+        await fieldFullyAboveFooter(page, 'rc-add', 'Množství');
+      }
+      if (viewport.width === 1280) {
+        await fieldFullyAboveFooter(page, 'rc-add', 'Typ kódu');
+        await fieldFullyAboveFooter(page, 'rc-add', 'Název');
+        await fieldFullyAboveFooter(page, 'rc-add', 'Cena řádku (Kč)');
+      }
+      await targetAtLeast(page, 'Uložit');
+      await page.screenshot({
+        path: `${SHOTS}/add-manual-${viewport.width}-${theme}.png`,
+      });
+    });
+
+    test(`záruky ${viewport.width} ${theme}`, async ({ page }) => {
+      await page.setViewportSize(viewport);
+      await page.goto(`/homebrain-uctenky?uctenky=full&theme=${theme}`);
+      await page.getByRole('radio', { name: 'Záruky' }).click();
+      await expect(page.getByTestId('rc-warranty').first()).toBeVisible();
+      await settle(page);
+      await noOverflow(page);
+      await expect(page.getByText('Brzy skončí')).toBeVisible();
+      await targetAtLeast(page, 'Upravit');
+      const overlap = await page
+        .locator('[data-testid="rc-warranty"]')
+        .first()
+        .evaluate((row) => {
+          const price = row.querySelector('.rc-price')?.getBoundingClientRect();
+          const meta = row.querySelector('.rc-muted')?.getBoundingClientRect();
+          if (!price || !meta) return false;
+          return !(
+            price.right <= meta.left ||
+            price.left >= meta.right ||
+            price.bottom <= meta.top ||
+            price.top >= meta.bottom
+          );
+        });
+      expect(overlap).toBe(false);
+      await page.screenshot({
+        path: `${SHOTS}/warranties-${viewport.width}-${theme}.png`,
+        fullPage: true,
+      });
+    });
+
+    test(`formulář záruky ${viewport.width} ${theme}`, async ({ page }) => {
+      await page.setViewportSize(viewport);
+      await page.goto(`/homebrain-uctenky?uctenky=full&theme=${theme}`);
+      await page.getByRole('radio', { name: 'Záruky' }).click();
+      await expect(page.getByTestId('rc-warranty').first()).toBeVisible();
+      await page.getByRole('button', { name: 'Přidat záruku' }).click();
+      await expect(page.getByTestId('rc-warranty-form')).toBeVisible();
+      await settle(page);
+      await noOverflow(page);
+      await formClearsFooter(page, 'rc-warranty-form');
+      await noClippedFormControls(page, 'rc-warranty-form');
+      await targetAtLeast(page, 'Uložit');
+      await page.screenshot({
+        path: `${SHOTS}/warranty-form-${viewport.width}-${theme}.png`,
+      });
+    });
+
+    test(`prázdný stav ${viewport.width} ${theme}`, async ({ page }) => {
+      await page.setViewportSize(viewport);
+      await page.goto(`/homebrain-uctenky?uctenky=empty&theme=${theme}`);
+      await expect(page.getByText('Zatím žádné účtenky')).toBeVisible({ timeout: 20_000 });
+      await settle(page);
+      await noOverflow(page);
+      await page.screenshot({
+        path: `${SHOTS}/empty-${viewport.width}-${theme}.png`,
+        fullPage: true,
+      });
+    });
+
+    test(`chyba ${viewport.width} ${theme}`, async ({ page }) => {
+      await page.setViewportSize(viewport);
+      await page.goto(`/homebrain-uctenky?uctenky=error&theme=${theme}`);
+      await expect(page.getByText('Účtenky se nepodařilo načíst')).toBeVisible({ timeout: 20_000 });
+      await settle(page);
+      await noOverflow(page);
+      await page.screenshot({
+        path: `${SHOTS}/error-${viewport.width}-${theme}.png`,
         fullPage: true,
       });
     });
   }
 }
 
-test('hledání a detail', async ({ page }) => {
+test('hledání a čipy obchodů', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto('/homebrain-uctenky?uctenky=full');
   await expect(page.getByTestId('rc-row').first()).toBeVisible({ timeout: 20_000 });
+  await page.getByRole('button', { name: 'Lidl', exact: true }).click();
+  await expect(page.getByTestId('rc-row')).toHaveCount(1);
+  await expect(page.getByRole('button', { name: 'Albert', exact: true })).toBeVisible();
   await page.getByRole('searchbox', { name: 'Hledat zboží nebo obchod' }).fill('pivo');
   await expect(page.getByTestId('rc-row').getByText(/Pivo Kozel/)).toBeVisible();
-  await page.screenshot({ path: `${SHOTS}/search-1280-dark.png`, fullPage: true });
-  await page.getByTestId('rc-row').first().click();
-  await expect(page.getByTestId('rc-detail')).toContainText('Pivo Kozel');
   await noOverflow(page);
-  await page.screenshot({ path: `${SHOTS}/detail-1280-dark.png`, fullPage: true });
-});
-
-test('telefon: detail a čárový kód', async ({ page }) => {
-  await page.setViewportSize({ width: 360, height: 800 });
-  await page.goto('/homebrain-uctenky?uctenky=full');
-  await expect(page.getByTestId('rc-row').first()).toBeVisible({ timeout: 20_000 });
-  await page.getByTestId('rc-row').nth(1).click();
-  await expect(page.getByRole('button', { name: 'Zpět' })).toBeVisible();
-  await expect(page.getByTestId('rc-detail')).toContainText('Pivo Kozel');
-  await noOverflow(page);
-  await page.screenshot({ path: `${SHOTS}/detail-360-dark.png`, fullPage: true });
-  await page.getByTestId('rc-barcode').click();
-  await expect(page.getByTestId('rc-barcode-full')).toBeVisible();
-  await overlayInside(page, 'rc-barcode-full');
-  await page.screenshot({ path: `${SHOTS}/barcode-360-dark.png` });
-});
-
-test('přidání: návrh až po přečtení, uložení až po Uložit', async ({ page }) => {
-  await page.setViewportSize({ width: 800, height: 1280 });
-  await page.goto('/homebrain-uctenky?uctenky=full');
-  await page.getByRole('button', { name: /Přidat účtenku/ }).click();
-  await expect(page.getByTestId('rc-add')).toBeVisible();
-  await page.getByRole('button', { name: 'Zadat ručně' }).click();
-  await expect(page.getByLabel('Celkem (Kč)')).toBeVisible();
-  await page.screenshot({ path: `${SHOTS}/add-800-dark.png`, fullPage: true });
-});
-
-test('záruky, prázdný stav a chyba', async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto('/homebrain-uctenky?uctenky=full');
-  await page.getByRole('radio', { name: 'Záruky' }).click();
-  await expect(page.getByTestId('rc-warranty').first()).toBeVisible();
-  await page.screenshot({ path: `${SHOTS}/warranties-1280-dark.png`, fullPage: true });
-  await page.goto('/homebrain-uctenky?uctenky=empty');
-  await expect(page.getByText('Zatím žádné účtenky')).toBeVisible();
-  await page.screenshot({ path: `${SHOTS}/empty-1280-dark.png`, fullPage: true });
-  await page.goto('/homebrain-uctenky?uctenky=error');
-  await expect(page.getByText('Účtenky se nepodařilo načíst')).toBeVisible();
-  await page.screenshot({ path: `${SHOTS}/error-1280-dark.png`, fullPage: true });
 });

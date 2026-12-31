@@ -196,12 +196,86 @@ export function formatLabel(format: BarcodeFormat | null): string {
   return 'Typ kódu neznámý';
 }
 
-/** Parse a Czech crown amount („12,50“ / „12.50“) into haléře, or null. */
+/** Parse a Czech crown amount („12,50“ / „12.50“ / „1 000“) into haléře, or null. */
 export function parseCzk(text: string): number | null {
   const trimmed = text.trim().replace(/\s/g, '').replace(',', '.');
   if (!trimmed) return null;
   if (!/^-?\d+(\.\d{1,2})?$/.test(trimmed)) return null;
   return Math.round(Number(trimmed) * 100);
+}
+
+/**
+ * Price-filter bound: empty → `undefined` (no bound), a valid amount → haléře, otherwise
+ * `null`. Callers must not send `null`/`NaN` to the backend.
+ */
+export function parsePriceFilter(text: string): number | null | undefined {
+  if (!text.trim()) return undefined;
+  return parseCzk(text);
+}
+
+/** Parse a Czech quantity („1,25“ / „1.25“), or null when the text is not a number. */
+export function parseQty(text: string): number | null {
+  const trimmed = text.trim().replace(/\s/g, '').replace(',', '.');
+  if (!trimmed) return null;
+  if (!/^\d+(\.\d{1,3})?$/.test(trimmed)) return null;
+  return Number(trimmed);
+}
+
+/** Quantity as an editable field („1,25“). */
+export function qtyInput(qty: number): string {
+  return Number.isInteger(qty) ? String(qty) : String(qty).replace('.', ',');
+}
+
+export type LocalStamp =
+  { ok: true; iso: string } | { ok: false; reason: 'empty' | 'date' | 'time' };
+
+/**
+ * Parse „28. 2. 2026“ and „18:22“ in local time. Impossible days and clock values are
+ * rejected; `Date` overflow (31. 2. → 3. 3.) is not accepted. Empty time means midnight.
+ */
+export function parseLocalStamp(day: string, time: string): LocalStamp {
+  const dateText = day.trim();
+  if (!dateText) return { ok: false, reason: 'empty' };
+  const dateMatch = dateText.match(/^(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})$/);
+  if (!dateMatch) return { ok: false, reason: 'date' };
+  const d = Number(dateMatch[1]);
+  const m = Number(dateMatch[2]);
+  const y = Number(dateMatch[3]);
+  const timeText = time.trim() || '00:00';
+  const timeMatch = timeText.match(/^(\d{1,2}):(\d{2})$/);
+  if (!timeMatch) return { ok: false, reason: 'time' };
+  const hh = Number(timeMatch[1]);
+  const mm = Number(timeMatch[2]);
+  if (hh > 23 || mm > 59) return { ok: false, reason: 'time' };
+  const stamp = new Date(y, m - 1, d, hh, mm);
+  if (stamp.getFullYear() !== y || stamp.getMonth() !== m - 1 || stamp.getDate() !== d) {
+    return { ok: false, reason: 'date' };
+  }
+  if (stamp.getHours() !== hh || stamp.getMinutes() !== mm) return { ok: false, reason: 'time' };
+  return { ok: true, iso: stamp.toISOString() };
+}
+
+/**
+ * Parse a Czech calendar day „1. 6. 2027“ into `yyyy-mm-dd`, or null when the day is
+ * impossible. Empty text is null; callers decide whether the field is required.
+ */
+export function parseDay(text: string): string | null {
+  const stamp = parseLocalStamp(text, '00:00');
+  if (!stamp.ok) return null;
+  const match = text.trim().match(/^(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})$/);
+  if (!match) return null;
+  const d = Number(match[1]);
+  const m = Number(match[2]);
+  const y = Number(match[3]);
+  return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+}
+
+/** ISO day as an editable Czech field („1. 6. 2027“). */
+export function dayInput(day: string | null | undefined): string {
+  if (!day) return '';
+  const match = day.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!match) return day;
+  return `${Number(match[3])}. ${Number(match[2])}. ${match[1]}`;
 }
 
 /** Haléře as an editable crown field („12,50“). */

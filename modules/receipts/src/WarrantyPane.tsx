@@ -1,19 +1,30 @@
 /**
  * Warranties view of the Účtenky page (#296): list by end date, add/edit/delete with or
  * without a receipt, optional photo reading. The end date is typed by a person or printed
- * on the paper; this view never invents it.
+ * on the paper; this view never invents it. `warranty/save` replaces the stored snapshot, so
+ * edit always sends `price_h` (from the row, or the receipt line total when watching an item).
  */
 import { preparePhoto } from '@homebrain/catalogue-media';
 import { Button, ConfirmDialog, Icon, SearchField, Sheet } from '@homebrain/ui';
 import { useEffect, useState } from 'react';
 import {
   errorCode,
+  type PhotoRef,
   type ReceiptsApi,
   type WarrantyDraft,
   type WarrantyRow,
   type WarrantyState,
 } from './api.js';
-import { calendarDate, czk, WARRANTY_STATE, warningText } from './format.js';
+import {
+  calendarDate,
+  capabilityHint,
+  czk,
+  dayInput,
+  parseDay,
+  WARRANTY_STATE,
+  warningText,
+} from './format.js';
+import { Overlay } from './Overlay.js';
 
 const STATE_ICON: Record<WarrantyState, 'check' | 'clock' | 'alert'> = {
   active: 'check',
@@ -21,13 +32,28 @@ const STATE_ICON: Record<WarrantyState, 'check' | 'clock' | 'alert'> = {
   ended: 'alert',
 };
 
+export interface WarrantySeed {
+  receipt_id: string;
+  line_name?: string;
+  shop: string;
+  bought_on: string;
+  price_h: number | null;
+}
+
+interface PhotoPick {
+  key: string;
+  file: Blob;
+  preview: string;
+  photo_id?: string;
+}
+
 export function WarrantyPane({
   api,
   seed,
   onConsumedSeed,
 }: {
   api: ReceiptsApi;
-  seed: { receipt_id: string; line_name?: string; shop: string; bought_on: string } | null;
+  seed: WarrantySeed | null;
   onConsumedSeed: () => void;
 }) {
   const [text, setText] = useState('');
@@ -36,6 +62,9 @@ export function WarrantyPane({
   const [editing, setEditing] = useState<WarrantyRow | 'new' | null>(seed ? 'new' : null);
   const [removing, setRemoving] = useState<WarrantyRow | null>(null);
   const [reload, setReload] = useState(0);
+  const [photoId, setPhotoId] = useState<string | null>(null);
+  const openPhoto =
+    rows?.flatMap((row) => row.photos).find((entry) => entry.id === photoId) ?? null;
 
   useEffect(() => {
     let live = true;
@@ -53,6 +82,8 @@ export function WarrantyPane({
       live = false;
     };
   }, [api, text, reload]);
+
+  const refreshPhotos = () => setReload((n) => n + 1);
 
   return (
     <div className="rc-warr" data-testid="rc-warranties">
@@ -81,15 +112,29 @@ export function WarrantyPane({
       )}
       {rows?.map((row) => (
         <article className="rc-warr-row" key={row.id} data-testid="rc-warranty">
-          <div>
+          <div className="rc-warr-main">
             <strong>{row.name}</strong>
             <div className="rc-muted">
               {row.shop ? `${row.shop} · ` : ''}do {calendarDate(row.until)}
             </div>
-            <div className="rc-state">
+            <div className="rc-state" data-state={row.state}>
               <Icon name={STATE_ICON[row.state]} size={16} />
               {WARRANTY_STATE[row.state]}
             </div>
+            {row.photos.length > 0 && (
+              <div className="rc-photos">
+                {row.photos.map((entry, index) => (
+                  <button
+                    key={entry.id}
+                    type="button"
+                    onClick={() => setPhotoId(entry.id)}
+                    aria-label={`Fotka záruky ${index + 1}`}
+                  >
+                    <img src={entry.url} alt="" onError={refreshPhotos} />
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
           <div className="rc-actions">
             {row.price_h != null && <span className="rc-price">{czk(row.price_h)}</span>}
@@ -130,6 +175,9 @@ export function WarrantyPane({
           Záruka zmizí i s fotkami. Účtenka zůstane.
         </ConfirmDialog>
       )}
+      <Overlay open={!!openPhoto} title="Fotka záruky" onClose={() => setPhotoId(null)}>
+        {openPhoto && <img src={openPhoto.url} alt="Fotka záruky" onError={refreshPhotos} />}
+      </Overlay>
     </div>
   );
 }
@@ -143,38 +191,90 @@ function WarrantyForm({
 }: {
   api: ReceiptsApi;
   row: WarrantyRow | null;
-  seed: { receipt_id: string; line_name?: string; shop: string; bought_on: string } | null;
+  seed: WarrantySeed | null;
   onClose: () => void;
   onSaved: () => void;
 }) {
   const [name, setName] = useState(row?.name ?? seed?.line_name ?? '');
-  const [until, setUntil] = useState(row?.until ?? '');
-  const [bought, setBought] = useState(row?.bought_on ?? seed?.bought_on ?? '');
+  const [untilText, setUntilText] = useState(dayInput(row?.until ?? ''));
+  const [boughtText, setBoughtText] = useState(dayInput(row?.bought_on ?? seed?.bought_on ?? ''));
   const [shop, setShop] = useState(row?.shop ?? seed?.shop ?? '');
   const [serial, setSerial] = useState(row?.serial ?? '');
   const [note, setNote] = useState(row?.note ?? '');
+  const [priceH, setPriceH] = useState<number | null>(row?.price_h ?? seed?.price_h ?? null);
   const [warnings, setWarnings] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [photoIds, setPhotoIds] = useState<string[]>([]);
+  const [photos, setPhotos] = useState<PhotoPick[]>([]);
+  const [stored, setStored] = useState<PhotoRef[]>(row?.photos ?? []);
+  const [picking, setPicking] = useState(false);
+  const [reading, setReading] = useState(false);
+  const [capability, setCapability] = useState<{ available: boolean; hint: string } | null>(null);
+  const [previewId, setPreviewId] = useState<string | null>(null);
+  const preview = stored.find((entry) => entry.id === previewId) ?? null;
 
-  const read = async (files: FileList | null) => {
+  const refreshStored = () => {
+    if (!row) return;
+    void api
+      .warranties({})
+      .then((page) => {
+        const next = page.rows.find((entry) => entry.id === row.id);
+        if (next) setStored(next.photos);
+      })
+      .catch(() => undefined);
+  };
+
+  useEffect(() => {
+    api
+      .capability()
+      .then((value) =>
+        setCapability({ available: value.available, hint: capabilityHint(value.hint) }),
+      )
+      .catch(() => setCapability({ available: false, hint: capabilityHint(null) }));
+  }, [api]);
+
+  const pick = async (files: FileList | null) => {
     if (!files?.length) return;
+    setPicking(true);
     setError(null);
+    const next = [...photos];
     try {
-      const ids: string[] = [];
-      for (const file of Array.from(files).slice(0, 4)) {
+      for (const file of Array.from(files)) {
+        if (next.length >= 4) break;
         const dataUrl = await preparePhoto(file);
         const blob = await (await fetch(dataUrl)).blob();
-        ids.push((await api.upload(blob)).photo_id);
+        next.push({ key: `${Date.now()}-${next.length}`, file: blob, preview: dataUrl });
       }
-      setPhotoIds(ids);
+      setPhotos(next);
+    } catch {
+      setError('Fotku se nepodařilo načíst');
+    } finally {
+      setPicking(false);
+    }
+  };
+
+  const read = async () => {
+    if (!photos.length) return;
+    setReading(true);
+    setError(null);
+    try {
+      const next = [...photos];
+      const ids: string[] = [];
+      for (let i = 0; i < next.length; i++) {
+        if (!next[i]!.photo_id) {
+          const uploaded = await api.upload(next[i]!.file);
+          next[i] = { ...next[i]!, photo_id: uploaded.photo_id };
+        }
+        ids.push(next[i]!.photo_id!);
+      }
+      setPhotos(next);
       const draft: WarrantyDraft = await api.readWarranty(ids);
       if (draft.name) setName(draft.name);
-      if (draft.bought_on) setBought(draft.bought_on);
-      if (draft.until) setUntil(draft.until);
+      if (draft.bought_on) setBoughtText(dayInput(draft.bought_on));
+      if (draft.until) setUntilText(dayInput(draft.until));
       if (draft.shop) setShop(draft.shop);
       if (draft.serial) setSerial(draft.serial);
+      if (draft.price_h != null) setPriceH(draft.price_h);
       setWarnings(draft.warnings);
       if (!draft.until) setError('Konec záruky na dokladu není – doplňte datum.');
     } catch (err) {
@@ -184,28 +284,51 @@ function WarrantyForm({
           ? 'Čtení trvalo příliš dlouho – vyplňte záruku ručně'
           : 'Záruku se nepodařilo přečíst – vyplňte ji ručně',
       );
+    } finally {
+      setReading(false);
     }
   };
 
   const save = async () => {
-    if (!name.trim() || !until) {
+    const until = parseDay(untilText);
+    const bought = boughtText.trim() ? parseDay(boughtText) : null;
+    if (!name.trim() || !untilText.trim()) {
       setError('Doplňte název a konec záruky');
+      return;
+    }
+    if (!until) {
+      setError('Zadejte platné datum');
+      return;
+    }
+    if (boughtText.trim() && !bought) {
+      setError('Zadejte platné datum nákupu');
       return;
     }
     setBusy(true);
     setError(null);
     try {
+      const photo_ids: string[] = [];
+      const next = [...photos];
+      for (let i = 0; i < next.length; i++) {
+        if (!next[i]!.photo_id) {
+          const uploaded = await api.upload(next[i]!.file);
+          next[i] = { ...next[i]!, photo_id: uploaded.photo_id };
+        }
+        photo_ids.push(next[i]!.photo_id!);
+      }
+      setPhotos(next);
       await api.saveWarranty({
         warranty_id: row?.id,
         name: name.trim(),
         until,
-        bought_on: bought || null,
+        bought_on: bought,
         receipt_id: row?.receipt_id ?? seed?.receipt_id ?? null,
         line_name: row?.line_name ?? seed?.line_name ?? null,
         shop: shop || null,
+        price_h: priceH,
         serial: serial || null,
         note: note || null,
-        photo_ids: photoIds,
+        photo_ids,
       });
       onSaved();
     } catch {
@@ -215,14 +338,17 @@ function WarrantyForm({
     }
   };
 
+  const canRead = !!capability?.available && photos.length > 0 && !reading;
+
   return (
     <Sheet
       title={row ? 'Upravit záruku' : 'Přidat záruku'}
       onClose={onClose}
+      stickyFooter
       closeLabel="Zavřít"
       data-testid="rc-warranty-form"
       footer={
-        <Button variant="primary" onClick={save} loading={busy} disabled={busy}>
+        <Button variant="primary" onClick={save} loading={busy} disabled={busy || reading}>
           Uložit
         </Button>
       }
@@ -234,9 +360,55 @@ function WarrantyForm({
             type="file"
             accept="image/*"
             multiple
-            onChange={(e) => void read(e.target.files)}
+            onChange={(e) => void pick(e.target.files)}
           />
         </label>
+        {picking && (
+          <p className="rc-muted" role="status">
+            Načítám fotky…
+          </p>
+        )}
+        {reading && (
+          <p className="rc-muted" role="status">
+            Čtu fotky…
+          </p>
+        )}
+        {stored.length > 0 && (
+          <div className="rc-photos">
+            {stored.map((entry, index) => (
+              <button
+                key={entry.id}
+                type="button"
+                onClick={() => setPreviewId(entry.id)}
+                aria-label={`Uložená fotka ${index + 1}`}
+              >
+                <img src={entry.url} alt="" onError={refreshStored} />
+              </button>
+            ))}
+          </div>
+        )}
+        {photos.length > 0 && (
+          <div className="rc-photo-pick">
+            {photos.map((entry, index) => (
+              <figure key={entry.key}>
+                <img src={entry.preview} alt="" />
+                <figcaption>{index + 1}.</figcaption>
+                <Button
+                  aria-label={`Odebrat fotku ${index + 1}`}
+                  onClick={() => setPhotos((current) => current.filter((p) => p.key !== entry.key))}
+                >
+                  Odebrat
+                </Button>
+              </figure>
+            ))}
+          </div>
+        )}
+        {capability && !capability.available && <p className="rc-warn">{capability.hint}</p>}
+        {photos.length > 0 && (
+          <Button onClick={() => void read()} disabled={!canRead} loading={reading}>
+            Přečíst fotky
+          </Button>
+        )}
         {warnings.map((code) => (
           <p className="rc-warn" key={code}>
             {warningText(code)}
@@ -248,11 +420,21 @@ function WarrantyForm({
         </label>
         <label className="rc-field">
           Konec záruky
-          <input type="date" value={until} onChange={(e) => setUntil(e.target.value)} />
+          <input
+            inputMode="numeric"
+            placeholder="1. 3. 2027"
+            value={untilText}
+            onChange={(e) => setUntilText(e.target.value)}
+          />
         </label>
         <label className="rc-field">
           Datum nákupu
-          <input type="date" value={bought} onChange={(e) => setBought(e.target.value)} />
+          <input
+            inputMode="numeric"
+            placeholder="27. 12. 2026"
+            value={boughtText}
+            onChange={(e) => setBoughtText(e.target.value)}
+          />
         </label>
         <label className="rc-field">
           Obchod
@@ -272,6 +454,9 @@ function WarrantyForm({
           </p>
         )}
       </div>
+      <Overlay open={!!preview} title="Fotka záruky" onClose={() => setPreviewId(null)}>
+        {preview && <img src={preview.url} alt="Fotka záruky" onError={refreshStored} />}
+      </Overlay>
     </Sheet>
   );
 }
