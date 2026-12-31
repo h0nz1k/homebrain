@@ -4,6 +4,8 @@
 
 ## Nevydáno
 
+Energie měří spotřebu pračky a sušičky a po skončení programu upozorní v aplikaci i na volitelně nastaveném telefonu.
+
 ## 2026.12.0-rc.10 · 2026-12-23
 
 Nový modul Káva: katalog káv se zásobou po baleních, daty spotřeby, hodnocením, chuťovým profilem a fotkami.

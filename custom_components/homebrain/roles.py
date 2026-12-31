@@ -156,8 +156,8 @@ _TABLE: Final[dict[str, tuple[str, str, frozenset[str]]]] = {
     **_rows("today", "read", _MAPPED, "", "today/meals", "people/get", "people/subscribe"),
     **_rows("today", "read", _MAPPED, "", "cooking/subscribe"),
     **_rows("weather", "read", _MAPPED, "weather/", "get", "alerts", "history"),
-    # Energie: the PV feeds serve Dnes for every mapped role; details are for adults.
-    **_rows("energy", "read", _MAPPED, "energy/", "pv_forecast", "pv_watch"),
+    # Energie: the PV and laundry feeds serve Dnes for every mapped role.
+    **_rows("energy", "read", _MAPPED, "energy/", "pv_forecast", "pv_watch", "appliances"),
     **_rows(
         "energy",
         "read",

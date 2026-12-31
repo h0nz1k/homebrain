@@ -20,6 +20,8 @@ import {
 const LABELS: Record<ApplianceSlot, string> = {
   heat_pump: 'Tepelné čerpadlo',
   dishwasher: 'Myčka',
+  washer: 'Pračka',
+  dryer: 'Sušička',
   coffee_maker: 'Kávovar',
   dehumidifier: 'Odvlhčovač',
 };
@@ -63,6 +65,17 @@ describe('stepConsumers – visibility threshold', () => {
     );
     expect(r.visible.map((c) => c.slot)).toEqual(['dishwasher']);
   });
+  it.each(['washer', 'dryer'] as const)('keeps %s visible through a short soak', (slot) => {
+    expect(stepConsumers({}, [reading(slot, 9.9)], T, true).visible).toEqual([]);
+    const start = stepConsumers({}, [reading(slot, 10)], T, true);
+    expect(start.visible.map((item) => item.slot)).toEqual([slot]);
+    const low = stepConsumers(start.tracks, [reading(slot, 4)], T + 1000);
+    expect(low.nextCheckAt).toBe(T + 301_000);
+    expect(stepConsumers(low.tracks, [reading(slot, 4)], T + 300_999).visible).toHaveLength(1);
+    expect(stepConsumers(low.tracks, [reading(slot, 4)], T + 301_000).visible).toEqual([]);
+    expect(stepConsumers(low.tracks, [reading(slot, 5)], T + 301_000).visible).toHaveLength(1);
+  });
+
   it('other appliances keep the 30 W threshold', () => {
     expect(stepConsumers({}, [reading('dehumidifier', 20)], T, true).visible).toEqual([]);
     expect(stepConsumers({}, [reading('coffee_maker', 20)], T, true).visible).toEqual([]);

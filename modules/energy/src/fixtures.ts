@@ -1,5 +1,6 @@
 import type { EntityStateLike } from '@homebrain/ha-client';
 import { localDayStarter, localParts, startOfLocalDay } from './adapter.js';
+import { LAUNDRY_SLOTS } from './appliances.js';
 import type { ComparisonResult } from './compare.js';
 import type { EnergyBindingKey } from './contract.js';
 
@@ -80,6 +81,12 @@ export const DEMO_ENERGY_BINDINGS: Record<EnergyBindingKey, string> = {
   energy_appliance_dishwasher_power: 'sensor.demo_dishwasher_power',
   energy_appliance_dishwasher_energy: 'sensor.demo_dishwasher_energy',
   energy_appliance_dishwasher_switch: 'switch.demo_dishwasher_plug',
+  energy_appliance_washer_power: '',
+  energy_appliance_washer_energy: '',
+  energy_appliance_washer_switch: '',
+  energy_appliance_dryer_power: '',
+  energy_appliance_dryer_energy: '',
+  energy_appliance_dryer_switch: '',
   energy_appliance_coffee_maker_power: 'sensor.demo_coffee_maker_power',
   energy_appliance_coffee_maker_energy: 'sensor.demo_coffee_maker_energy',
   energy_appliance_coffee_maker_switch: 'switch.demo_coffee_maker_plug',
@@ -238,26 +245,74 @@ export function demoSpotPrice(hour: number, dayIndex: number): number {
   return Math.max(0.2, 2.3 + peak + noon + 0.4 * Math.sin(dayIndex / 9));
 }
 
+export const LAUNDRY_SCENARIOS = [
+  'idle',
+  'washer-running',
+  'dryer-running',
+  'finished',
+  'unavailable',
+] as const;
+export type LaundryScenario = (typeof LAUNDRY_SCENARIOS)[number];
+
+/** Synthetic laundry telemetry and watcher states for the explicit laundry demo scenarios. */
+function laundryDemo(now: number, scenario: LaundryScenario | undefined) {
+  if (!scenario) return [];
+  return LAUNDRY_SLOTS.map((slot) => {
+    const washer = slot === 'washer';
+    const quiet = washer ? 8 : 10;
+    const running = scenario === `${slot}-running`;
+    const finished = scenario === 'finished';
+    const missing = scenario === 'unavailable';
+    const end = now - (washer ? 17 : 13) * 60_000;
+    const iso = (ms: number) => new Date(ms).toISOString();
+    const kwh = washer ? 0.9 : 1.65;
+    return {
+      slot,
+      power: missing ? 'unavailable' : running ? (washer ? 470 : 720) : 1.2,
+      today: missing ? null : finished ? kwh : running ? kwh / 2 : 0,
+      status: {
+        state: missing ? 'unknown' : finished ? 'finished' : running ? 'running' : 'idle',
+        started_at: finished
+          ? iso(end - (washer ? 112 : 83) * 60_000)
+          : running
+            ? iso(now - 17 * 60_000)
+            : null,
+        ended_at: finished ? iso(end) : null,
+        finished_at: finished ? iso(end + quiet * 60_000) : null,
+        expires_at: finished ? iso(end + 2 * HOUR) : null,
+        energy_kwh: finished ? kwh : null,
+        threshold_w: 10,
+      },
+    };
+  });
+}
+
+/** Build synthetic energy entities and read-only responses for recorder and energy commands. */
 export function createEnergyDemo(
   now: number,
   scenario: EnergyScenario = 'day',
   timeZone = 'Europe/Prague',
   dishwasher: DishwasherScenario = 'running',
   costHistory: CostHistoryScenario = 'full',
+  laundry?: LaundryScenario,
 ) {
-  const b: Record<EnergyBindingKey, string> =
-    costHistory === 'history'
-      ? { ...DEMO_ENERGY_BINDINGS, ...DEMO_ENERGY_HISTORY_BINDINGS }
-      : DEMO_ENERGY_BINDINGS;
+  const b: Record<EnergyBindingKey, string> = {
+    ...DEMO_ENERGY_BINDINGS,
+    ...(costHistory === 'history' ? DEMO_ENERGY_HISTORY_BINDINGS : {}),
+  };
+  const laundryMeters = laundryDemo(
+    now,
+    scenario === 'unavailable' && laundry ? 'unavailable' : laundry,
+  );
+  for (const { slot } of laundryMeters) {
+    b[`energy_appliance_${slot}_power`] = `sensor.demo_${slot}_power`;
+    b[`energy_appliance_${slot}_energy`] = `sensor.demo_${slot}_energy`;
+    b[`energy_appliance_${slot}_switch`] = `switch.demo_${slot}_plug`;
+  }
   const dayStart = startOfLocalDay(now, timeZone);
   const hour = (now - dayStart) / HOUR;
   const night = scenario === 'night';
   const pvKw = night ? 0 : demoPvKw(hour) * 0.82;
-  const houseKw = scenario === 'anomaly' ? 6.4 : night ? 0.55 : demoHouseKw(hour) + 0.1;
-  // Day SoC follows the sun: ~58 % before noon, full by early afternoon.
-  const soc = night ? 9 : Math.round(Math.min(100, Math.max(58, 58 + (hour - 11) * 42)));
-  const batteryKw = night ? 0.25 : pvKw > houseKw && soc < 100 ? -Math.min(1.1, pvKw - houseKw) : 0; // + discharge
-  const gridKw = houseKw - pvKw - batteryKw; // + import
   const W = { unit_of_measurement: 'W', device_class: 'power', state_class: 'measurement' };
   const kWh = {
     unit_of_measurement: 'kWh',
@@ -319,13 +374,28 @@ export function createEnergyDemo(
             [now - 2 * 60_000, 1860],
           ];
   const dishwasherW = dishwasherSteps[dishwasherSteps.length - 1]![1];
+  const baseHouseKw = scenario === 'anomaly' ? 6.4 : night ? 0.55 : demoHouseKw(hour) + 0.1;
   const applianceW = {
     // Part of the house load (keeps the demo consistent with energy_house_power).
-    heat_pump: Math.round(houseKw * (night ? 0.6 : 0.45) * 1000),
+    heat_pump: Math.round(baseHouseKw * (night ? 0.6 : 0.45) * 1000),
     dishwasher: night ? 0.4 : dishwasherW,
     coffee_maker: night ? 0 : 2.1,
-    dehumidifier: night ? 0 : Math.round(houseKw * 0.2 * 1000),
+    dehumidifier: night ? 0 : Math.round(baseHouseKw * 0.2 * 1000),
   };
+  const laundryW = laundryMeters.reduce(
+    (total, { power }) => total + (typeof power === 'number' ? power : 0),
+    0,
+  );
+  const applianceTotalW = Object.values(applianceW).reduce((a, b) => a + b, laundryW);
+  // Use whole display units so reconciling PV and grid flows preserves the house total.
+  const houseKw =
+    laundry === 'washer-running' || laundry === 'dryer-running'
+      ? Math.ceil(Math.max(baseHouseKw * 1000, applianceTotalW) / 100) / 10
+      : baseHouseKw;
+  // Day SoC follows the sun: ~58 % before noon, full by early afternoon.
+  const soc = night ? 9 : Math.round(Math.min(100, Math.max(58, 58 + (hour - 11) * 42)));
+  const batteryKw = night ? 0.25 : pvKw > houseKw && soc < 100 ? -Math.min(1.1, pvKw - houseKw) : 0; // + discharge
+  const gridKw = houseKw - pvKw - batteryKw; // + import
   /** Today's kWh as a share of the house counter (keeps the demo consistent). */
   const applianceShare = {
     heat_pump: 0.38,
@@ -352,6 +422,16 @@ export function createEnergyDemo(
       ];
     });
   const states: EntityStateLike[] = [
+    ...laundryMeters.flatMap(({ slot, power, today }) => [
+      entity(b[`energy_appliance_${slot}_power`], power, W, fresh),
+      entity(
+        b[`energy_appliance_${slot}_energy`],
+        today === null ? 'unavailable' : 120 + today,
+        kWh,
+        fresh,
+      ),
+      entity(b[`energy_appliance_${slot}_switch`], 'on', {}, fresh),
+    ]),
     entity(b.energy_pv_power, Math.round(pvKw * 1000), W, fresh),
     entity(b.energy_pv1_power, Math.round(pvKw * 550), W, fresh),
     entity(b.energy_pv2_power, Math.round(pvKw * 450), W, fresh),
@@ -429,8 +509,14 @@ export function createEnergyDemo(
       string
     >,
     states: Object.fromEntries(states.map((s) => [s.entity_id, s])),
+    /** Mock watcher documents, with the same timestamps and units as HA. */
+    appliances: Object.fromEntries(laundryMeters.map(({ slot, status }) => [slot, status])),
     /** Mock reply for WS `recorder/statistic_during_period` (appliance kWh today). */
     statistic(message: { statistic_id?: string }) {
+      const meter = laundryMeters.find(
+        ({ slot }) => b[`energy_appliance_${slot}_energy`] === message.statistic_id,
+      );
+      if (meter) return meter.today === null ? {} : { change: meter.today };
       const slot = (Object.keys(applianceShare) as Array<keyof typeof applianceShare>).find(
         (s) => b[`energy_appliance_${s}_energy`] === message.statistic_id,
       );

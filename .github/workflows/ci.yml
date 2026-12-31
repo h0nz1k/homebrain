@@ -126,7 +126,7 @@ jobs:
         # -rs: skip reasons in the log (hook/codemap tests must not skip here).
         run: pytest tests/python -rs
 
-  # Sharded (playwright --shard): the whole suite takes ~16 min on one runner, ~4-5 min per shard.
+  # Sharded (playwright --shard): 8 shards for the whole suite, the slowest takes ~11 min.
   # Runs in the official Playwright image (browsers + system deps baked in): `install-deps` via apt
   # once cost 13-14 min on a slow Ubuntu mirror (#202). Image tag == @playwright/test in
   # pnpm-lock.yaml, pinned by digest; tests/python/test_ci_playwright_image.py keeps them in sync.

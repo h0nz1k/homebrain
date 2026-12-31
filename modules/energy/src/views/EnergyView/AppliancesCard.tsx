@@ -1,13 +1,19 @@
 import { DeviceIcon } from '@homebrain/ui';
 import { localParts } from '../../adapter.js';
 import { applianceIcon } from '../../applianceIcon.js';
-import type { ApplianceReading, ApplianceState } from '../../appliances.js';
+import {
+  isLaundrySlot,
+  timeWithPreposition,
+  type ApplianceReading,
+  type ApplianceState,
+} from '../../appliances.js';
 import type { EnergyModel } from '../../contract.js';
 import { fmt } from './format.js';
 
 const APPLIANCE_CHIP: Record<ApplianceState, { label: string; tone: string }> = {
   running: { label: 'Běží', tone: 'ok' },
   standby: { label: 'Pohotovost', tone: 'idle' },
+  idle: { label: 'V klidu', tone: 'idle' },
   off: { label: 'Vypnuto', tone: 'off' },
   finished: { label: 'Dokončeno', tone: 'ac' },
   unknown: { label: 'Bez dat', tone: 'warn' },
@@ -15,11 +21,7 @@ const APPLIANCE_CHIP: Record<ApplianceState, { label: string; tone: string }> = 
 function watts(w: number | null): [string, string] {
   return [w === null ? '–' : fmt(w / 1000, 2), 'kW'];
 }
-const clock = (ms: number, tz: string) => {
-  const p = localParts(ms, tz);
-  return `${p.hour}:${String(p.minute).padStart(2, '0')}`;
-};
-
+/** Summarize read-only meters and any confirmed program end without exposing plug controls. */
 export function AppliancesCard({
   items,
   model,
@@ -35,7 +37,10 @@ export function AppliancesCard({
       <ul className="en-appl-list">
         {items.map((a) => {
           const chip = APPLIANCE_CHIP[a.state];
+          const laundry = isLaundrySlot(a.slot);
           const [v, unit] = watts(a.power.value);
+          const end =
+            a.state === 'finished' && a.cycle ? localParts(a.cycle.endedAt, model.timeZone) : null;
           const icon = applianceIcon(a.slot, a.state);
           return (
             <li
@@ -57,7 +62,14 @@ export function AppliancesCard({
                   aria-label={chip.label}
                   title={`Běží nad ${fmt(a.runningW, 0)} W`}
                 >
-                  {a.state === 'running' ? <i className="en-dot" aria-hidden="true" /> : chip.label}
+                  {a.state === 'running' ? (
+                    <>
+                      <i className="en-dot" aria-hidden="true" />
+                      {laundry && chip.label}
+                    </>
+                  ) : (
+                    chip.label
+                  )}
                   {a.state === 'off' && a.switchOn === false ? ' · spínač' : ''}
                 </span>
               </div>
@@ -88,9 +100,10 @@ export function AppliancesCard({
                   }}
                 />
               </div>
-              {a.state === 'finished' && a.cycle && (
+              {end && a.cycle && (
                 <span className="en-appl-note">
-                  Program doběhl v {clock(a.cycle.endedAt, model.timeZone)}
+                  {laundry ? 'Dokončeno' : 'Program doběhl'}{' '}
+                  {timeWithPreposition(end.hour, end.minute)}
                   {a.cycle.energyKwh !== null ? ` · cyklus ${fmt(a.cycle.energyKwh)} kWh` : ''}
                 </span>
               )}
