@@ -98,6 +98,10 @@ it('keeps a warranty without a purchase date neutral and without a timeline', as
   const ring = screen.getByRole('button', { name: /Sluchátka/ }).querySelector('.hb-ring')!;
   expect(ring.getAttribute('data-tone')).toBe('muted');
   expect(ring.getAttribute('data-value')).toBe('0.000');
+  // dashed, so it does not look like an ended warranty
+  expect(ring.hasAttribute('data-held')).toBe(true);
+  const ended = screen.getByRole('button', { name: /Topinkovač/ }).querySelector('.hb-ring')!;
+  expect(ended.hasAttribute('data-held')).toBe(false);
   const lamp = screen.getByRole('button', { name: /Stolní lampa/ }).querySelector('.hb-ring')!;
   expect(lamp.getAttribute('data-tone')).toBe('ok');
   expect(Number(lamp.getAttribute('data-value'))).toBeGreaterThan(0);

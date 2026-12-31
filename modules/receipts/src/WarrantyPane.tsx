@@ -69,10 +69,14 @@ function shortDate(day: string | null): string {
   return `${d}.${NBSP}${m}.${NBSP}${y}`;
 }
 
-function ringOf(row: WarrantyRow, today: string): { value: number; tone: ProgressRingTone } {
+/** Ring of a list row; `held` (dashed) = running, but the purchase date is unknown. */
+function ringOf(
+  row: WarrantyRow,
+  today: string,
+): { value: number; tone: ProgressRingTone; held?: boolean } {
   if (row.state === 'ended') return { value: 0, tone: 'muted' };
   const share = shareLeft(row, today);
-  if (share == null) return { value: 0, tone: 'muted' };
+  if (share == null) return { value: 0, tone: 'muted', held: true };
   return { value: Math.max(0.03, share), tone: row.state === 'ends_soon' ? 'warn' : 'ok' };
 }
 
@@ -158,7 +162,13 @@ export function WarrantyPane({
                     onPhoneOpen(true);
                   }}
                 >
-                  <ProgressRing value={ring.value} tone={ring.tone} size={36} thickness={4} />
+                  <ProgressRing
+                    value={ring.value}
+                    tone={ring.tone}
+                    held={ring.held}
+                    size={36}
+                    thickness={4}
+                  />
                   <span className="rc-wr-main">
                     <b>{row.name}</b>
                     {row.shop && (
