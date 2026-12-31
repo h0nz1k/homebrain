@@ -53,7 +53,15 @@ HomeBrain do logů zapisuje jen počty a chybové kódy. Konfigurovaná AI služ
 
 ## Stránka Účtenky
 
-Vlastní panel `homebrain-uctenky` (modul `receipts`, ikona `mdi:receipt-text-outline`, `require_admin: false`), varianta B návrhu: na širší obrazovce seznam vlevo (asi 380 px) a detail vpravo, na telefonu seznam a po klepnutí detail na celou obrazovku se Zpět. UI `modules/receipts`, dev mock `?uctenky=full|empty|loading|error|noaccess|noai|readfail|longnames`. Součty měsíců bere z `months`, nikdy z načtené stránky. Čárový kód kreslí jen formáty `itf`, `code128` a `ean13`; bez formátu ukáže číslice a větu „Ukažte číslo nebo fotku účtenky.“ Přidání nic neuloží před tlačítkem Uložit.
+Vlastní panel `homebrain-uctenky` (modul `receipts`, ikona `mdi:receipt-text-outline`, `require_admin: false`), podle schváleného návrhu r5: na širší obrazovce seznam vlevo (asi 400 px, nad ním hledání a Filtry) a detail vpravo, na telefonu seznam a po klepnutí detail na celou obrazovku se Zpět. UI `modules/receipts`, dev mock `?uctenky=full|empty|loading|error|noaccess|noai|readfail|readwarn|longnames`. Součty měsíců bere z `months`, nikdy z načtené stránky. Čárový kód kreslí jen formáty `itf`, `code128` a `ean13`; bez formátu ukáže číslice a větu „Ukažte číslo nebo fotku účtenky.“ Přidání nic neuloží před tlačítkem Uložit.
+
+- **Značka obchodu:** zaoblený čtverec s počátečním písmenem v barvě obchodu (neznámý obchod neutrálně, prázdný obchod ikona účtenky). Jen ozdoba (`aria-hidden`), název obchodu je vždy i textem. Žádná loga.
+- **Kontrola účtenky:** nová účtenka začíná volbou Vyfotit / Vybrat z galerie (až 4 fotky) / Zadat ručně. Na počítači je fotka vlevo (přiblížení, posun tažením, přepínání a odebrání fotek, celá obrazovka) a údaje vpravo; na telefonu fotka nahoře. Bez fotky je formulář v jednom sloupci. Karta souhrnu otevře Obchod, Prodejnu, Datum, Čas a Celkem; Číslo účtenky, Čárový kód a Typ kódu jsou ve sbalené části. Položka je jeden řádek, klepnutí otevře její editor (Název, Množství, Jednotka, Cena za kus, Cena řádku, odebrat, Hotovo).
+- **Součet:** počítá se živě stejně jako `unexplained_h` (řádky po slevách, vratky záporně). Chybějící cena nebo žádná položka nikdy neukáže „Součet položek sedí“. Při rozdílu ukáže směr a přesné částky a tlačítko „Uložit i s rozdílem“.
+- **Nabídka ceny:** „Použít X“ / „Nechat Y“ jen když množství × cena za kus nesedí s cenou řádku; částku mění až klepnutí. Změna množství nebo ceny za kus cenu řádku nikdy nepřepíše. Fotka nezvýrazňuje řádky (čtení nevrací jejich polohu).
+- **Uložení:** nedotčené množství a ceny se uloží přesně jako dřív; neplatná hodnota ve sbaleném řádku nebo v zavřeném souhrnu ten řádek otevře a zaměří pole. Jedno `client_request_id` na formulář.
+- **Záruky:** seznam s kroužkem zbývající doby (Brzy skončí, Platí, Skončily na konci). Dny se počítají podle pražského kalendářního dne včetně posledního („Končí dnes“). Bez data nákupu je kroužek neutrální a detail nemá časovou osu. Detail ukazuje vše uložené a odkaz na účtenku; Upravit a Smazat jsou jen v detailu, smazání se ptá.
+- **Detail účtenky:** Fotka účtenky (jen s fotkou) a Hlídat záruku v patičce; Upravit a Smazat pod tlačítkem Další akce jen u ručních účtenek.
 
 ### Oprávnění stránky
 
@@ -62,7 +70,8 @@ Stránka je jen pro rodiče (owner, adult), stejně jako příkazy účtenek. P�
 | ID | Požadavek | Úroveň | Ověření |
 | --- | --- | --- | --- |
 | RCT-001 | Seznam, hledání, filtry a detail | MVP | Souhrn měsíce z `months`, shodné řádky při hledání, stránkování (`ReceiptsView.test.tsx`, `receipts.spec.ts`). |
-| RCT-002 | Přidání a úprava | MVP | Fotka → nahrání → návrh → Uložit; ruční zadání; nic se neuloží před potvrzením. |
-| RCT-003 | Záruky | MVP | Druhý pohled, stavy textem i ikonou, konec záruky jen zadaný nebo vytištěný. |
+| RCT-002 | Přidání a úprava | MVP | Fotka → nahrání → návrh → Uložit; ruční zadání; nic se neuloží před potvrzením; živý součet a nabídka ceny (`review.test.ts`, `AddReceipt.test.tsx`). |
+| RCT-003 | Záruky | MVP | Druhý pohled se skupinami a detailem, pražský den, konec záruky jen zadaný nebo vytištěný (`warranty.test.ts`, `WarrantyPane.test.tsx`). |
 | RCT-004 | Čárový kód | MVP | Černé pruhy na bílé ploše, round-trip kódování (`barcode.test.ts`). |
 | RCT-005 | Oprávnění | MVP | Dítě, kiosk a host nemají navigaci ani stránku (`nonadmin.spec.ts`). |
+| RCT-006 | Značka obchodu | MVP | Známý / neznámý / prázdný obchod, kontrast ≥ 4,5:1 (`ShopMark.test.tsx`, `receipts.spec.ts`). |

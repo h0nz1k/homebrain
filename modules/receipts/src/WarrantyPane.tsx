@@ -364,9 +364,8 @@ function WarrantyDetail({
             aria-label={`Uplynulo ${Math.round((1 - share) * 100)} % záruky`}
             style={{ '--rc-elapsed': `${(1 - share) * 100}%` } as CSSProperties}
           >
-            <span className="rc-tl-now">
-              <i>dnes</i>
-            </span>
+            <span className="rc-tl-now" />
+            <span className="rc-tl-label">dnes</span>
           </div>
         )}
         <div className="rc-life-ends">

@@ -170,9 +170,11 @@ ${shopColorCss('.rc-page')}
 .rc-thumb[aria-pressed=true]{border-color:#fff}
 .rc-thumb img{display:block;width:100%;height:100%;object-fit:cover}
 .rc-thumb-add{display:grid;place-items:center;background:rgb(255 255 255/14%);color:#fff;border:0}
-.rc-thumb-x{position:absolute;top:-8px;right:-8px;display:grid;place-items:center;width:24px;height:24px;padding:0;
- border:2px solid #000;border-radius:50%;background:#fff;color:#111;cursor:pointer}
-.rc-thumb-x::before{content:"";position:absolute;inset:-8px}
+.rc-thumb-x{position:absolute;top:-16px;right:-16px;display:grid;place-items:center;width:44px;height:44px;padding:0;
+ border:0;border-radius:50%;background:none;color:#111;cursor:pointer}
+.rc-thumb-x::before{content:"";position:absolute;inset:10px;border-radius:50%;background:#fff;border:2px solid #000}
+.rc-thumb-x svg{position:relative}
+.rc-thumb-x:focus-visible{outline:2px solid #fff;outline-offset:-4px}
 .rc-overlay:has(.rc-viewer){background:#16130f;color:#fff}
 .rc-overlay:has(.rc-viewer) .rc-icon-btn{background:rgb(255 255 255/14%);color:#fff}
 .rc-overlay-body:has(.rc-viewer){display:block;padding:0;overflow:hidden;position:relative}
@@ -331,7 +333,7 @@ ${shopColorCss('.rc-page')}
  background:linear-gradient(90deg,var(--hb-fill-strong) var(--rc-elapsed),var(--hb-ok) var(--rc-elapsed))}
 .rc-life[data-state=ends_soon] .rc-tl{background:linear-gradient(90deg,var(--hb-fill-strong) var(--rc-elapsed),var(--hb-warn) var(--rc-elapsed))}
 .rc-tl-now{position:absolute;top:50%;left:var(--rc-elapsed);width:3px;height:18px;margin:-9px 0 0 -1px;border-radius:2px;background:var(--hb-t1)}
-.rc-tl-now i{position:absolute;bottom:20px;left:0;font-style:normal;font-size:13px;font-weight:600;white-space:nowrap}
+.rc-tl-label{position:absolute;bottom:14px;left:clamp(0px,calc(var(--rc-elapsed) - 1px),calc(100% - 40px));font-size:13px;font-weight:600;white-space:nowrap}
 .rc-life-ends{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:13px;color:var(--hb-t2);margin-top:12px}
 .rc-tl+.rc-life-ends{margin-top:0}
 .rc-wcols{display:grid;gap:24px;margin-top:24px}
