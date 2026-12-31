@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore, type CSSProperties 
 import { useBackClosable } from '@homebrain/ha-client';
 import { DeviceIcon, Pill, type DeviceIconState, type DeviceKind, type Tone } from '@homebrain/ui';
 import { applianceIcon } from '../applianceIcon.js';
-import type { ApplianceReading, ApplianceSlot } from '../appliances.js';
+import { isLaundrySlot, type ApplianceReading, type ApplianceSlot } from '../appliances.js';
 import type { EnergyModel, GridFlowMode, InverterChip, Reading } from '../contract.js';
 import {
   batteryTempState,
@@ -150,17 +150,11 @@ const ICON: Record<NodeId, PictogramName> = {
 const CONSUMER_ICON: Record<ApplianceSlot, PictogramName> = {
   heat_pump: 'heat_pump',
   dishwasher: 'dishwasher',
+  washer: 'plug',
+  dryer: 'plug',
   coffee_maker: 'coffee_maker',
   dehumidifier: 'dehumidifier',
 };
-/** Short names for the diagram (full labels stay in the detail sheet and the appliance card). */
-const CONSUMER_SHORT: Record<ApplianceSlot, string> = {
-  heat_pump: 'Tepelné čerpadlo',
-  dishwasher: 'Myčka',
-  coffee_maker: 'Kávovar',
-  dehumidifier: 'Odvlhčovač',
-};
-
 const nf = (digits: number) =>
   new Intl.NumberFormat('cs-CZ', { minimumFractionDigits: digits, maximumFractionDigits: digits });
 const kwText = (kw: number | null | undefined, digits = 1) =>
@@ -1470,8 +1464,9 @@ function DrawnConsumer({ kind, state }: { kind: DeviceKind; state: DeviceIconSta
 
 function ConsumerChip(props: { item: ConsumerItem; style?: CSSProperties; onOpen: () => void }) {
   const { item } = props;
-  // A chip is only shown while the appliance runs, so the drawing animates until it leaves.
-  const icon = applianceIcon(item.slot, item.leaving ? 'off' : 'running');
+  // Laundry chips can stay visible in a soak while the drawing rests.
+  const state = isLaundrySlot(item.slot) ? item.state : 'running';
+  const icon = applianceIcon(item.slot, item.leaving ? 'off' : state);
   const [v, u] = powerParts(item.watts);
   return (
     <button
@@ -1492,7 +1487,7 @@ function ConsumerChip(props: { item: ConsumerItem; style?: CSSProperties; onOpen
         )}
       </svg>
       <span className="ef-cons-t">
-        <span className="ef-cons-n">{CONSUMER_SHORT[item.slot]}</span>
+        <span className="ef-cons-n">{item.label}</span>
         <span className="ef-cons-v">
           {v}
           <small> {u}</small>

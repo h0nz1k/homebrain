@@ -75,9 +75,11 @@ s `-rs`, důvody přeskočení jsou v logu.
 
 - PR/main: projekty `desktop` + `mobile-s21`, `--workers=$(nproc)` (4 vCPU). `tablet` a celá sada
   na všech projektech běží v nightly.
-- **Sharding** (`playwright --shard k/n`, matice `e2e (k/n)`): celá sada → 4 shardy (jeden runner by
-  potřeboval ~16 min, shard ~4–5 min), zúžený seznam ≥ 6 speců → 2, jinak 1. Počet určuje gate
-  (`e2e_shards`). Shardy nejsou `fail-fast`, aby bylo vidět všechna selhání.
+- **Sharding** (`playwright --shard k/n`, matice `e2e (k/n)`): celá sada → 8 shardů, zúžený seznam
+  ≥ 6 speců → 2, jinak 1. Počet určuje gate (`e2e_shards`). Playwright dělí podle počtu testů
+  v pořadí souborů a pomalé snímkové specy (`server`…`wine`) jsou na konci: při 4 shardech poslední
+  narazil na limit 15 min (#294), při 8 má ~11 min. Shardy nejsou `fail-fast`, aby bylo vidět
+  všechna selhání.
 - Při selhání se nahraje artefakt `playwright-report-<k>` (HTML report + traces z `test-results/`,
   retence 7 dní): `gh run download <id> -n playwright-report-<k>`.
 - Cache: pnpm store (`setup-node cache: pnpm`). Prohlížeče a systémové knihovny nese obraz

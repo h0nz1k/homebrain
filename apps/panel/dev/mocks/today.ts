@@ -22,7 +22,8 @@ import { devQuery, live, type DevHass } from './shared.js';
 export function registerTodayMocks(): void {
   installCoffeeFixtures(location.search);
   const haAge = new URLSearchParams(location.search).get('ha_age');
-  if (!live)
+  // Laundry scenes use the current clock so notice expiry follows the mock meters.
+  if (!live && !devQuery.has('laundry'))
     setTodayAdapterFactory(() =>
       createMockAdapter(stateFromUrl(location.search), {
         haAgeS: haAge === null ? undefined : Number(haAge),

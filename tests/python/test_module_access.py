@@ -229,6 +229,8 @@ SHOPPING_ADULT_COMMANDS = {
 def test_role_defaults_equal_the_old_allowlist(role):
     adult_only = COFFEE_COMMANDS | SHOPPING_ADULT_COMMANDS
     expected = old_role_ws_commands(role) | (adult_only if role == "adult" else set())
+    if role in {"adult", "child", "kiosk"}:
+        expected |= {"homebrain/energy/appliances"}
     assert role_ws_commands(role) == expected
 
 

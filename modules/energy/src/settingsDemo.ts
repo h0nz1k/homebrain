@@ -517,5 +517,52 @@ export const settingsDemo: EnergySettings = {
       value: '',
       editable: true,
     },
+    ...(
+      [
+        ['washer', 'Pračka', 8],
+        ['dryer', 'Sušička', 10],
+      ] as const
+    ).flatMap(([slot, label, quiet]) => [
+      {
+        key: `${slot}_threshold_w`,
+        section: 'Pračka a sušička',
+        label: `${label} – hranice příkonu`,
+        unit: 'W',
+        summary: 'Při vyšším příkonu spotřebič běží.',
+        explanation:
+          'Výchozí hranice je předběžná. Nastavte ji nad příkon zapnutého spotřebiče v klidu.',
+        value: 10,
+        min: 1,
+        max: 100,
+        step: 1,
+        editable: true,
+      },
+      {
+        key: `${slot}_quiet_minutes`,
+        section: 'Pračka a sušička',
+        label: `${label} – doba klidu`,
+        unit: 'min',
+        summary: 'Jak dlouho musí být příkon nízký, aby se program označil za hotový.',
+        explanation:
+          'Výchozí doba je předběžná. Zvyšte ji, pokud se konec hlásí při pauze v programu.',
+        value: quiet,
+        min: 2,
+        max: 30,
+        step: 1,
+        editable: true,
+      },
+    ]),
+    {
+      key: 'appliance_notify_recipient',
+      kind: 'text',
+      section: 'Pračka a sušička',
+      label: 'Kam poslat upozornění',
+      unit: '',
+      summary: 'Příjemce upozornění, když dopere pračka nebo dosuší sušička.',
+      explanation:
+        'Prázdné pole nechá hlášku jen v aplikaci. Vyplňte příjemce, kterého zná služba upozornění HomeBrain.',
+      value: '',
+      editable: true,
+    },
   ],
 };

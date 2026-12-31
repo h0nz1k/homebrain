@@ -1044,21 +1044,29 @@ test('spotřebiče tvoří řádky s oddělovači a jednotnou jednotkou kW', asy
   const card = page.getByTestId('energy-appliances');
   await expect(card.getByRole('listitem')).toHaveCount(4);
   const rows = await card.getByRole('listitem').all();
+  // One column on a phone, two on a tablet, three on a wide screen; no line above the first row.
+  const width = page.viewportSize()!.width;
+  const columns = width <= 760 ? 1 : width <= 1180 ? 2 : 3;
   for (const [i, row] of rows.entries()) {
     await expect(row.locator('.en-appl-v')).toContainText('kW');
     const style = await row.evaluate((el) => {
       const s = getComputedStyle(el);
-      return { border: s.borderBottomWidth, radius: s.borderRadius, background: s.backgroundColor };
+      return { border: s.borderTopWidth, radius: s.borderRadius, background: s.backgroundColor };
     });
     expect(style).toEqual({
-      border: i < 3 ? '1px' : '0px',
+      border: i < columns ? '0px' : '1px',
       radius: '0px',
       background: 'rgba(0, 0, 0, 0)',
     });
-    if (i) {
-      const prev = (await rows[i - 1]!.boundingBox())!;
-      const next = (await row.boundingBox())!;
-      expect(next.y).toBeGreaterThanOrEqual(prev.y + prev.height - 1);
+    const box = (await row.boundingBox())!;
+    if (i % columns) {
+      const left = (await rows[i - 1]!.boundingBox())!;
+      expect(Math.abs(box.y - left.y)).toBeLessThanOrEqual(1);
+      expect(box.x).toBeGreaterThanOrEqual(left.x + left.width);
+    }
+    if (i >= columns) {
+      const above = (await rows[i - columns]!.boundingBox())!;
+      expect(box.y).toBeGreaterThanOrEqual(above.y + above.height - 1);
     }
   }
   expect(await card.evaluate((el) => getComputedStyle(el).borderRadius)).toBe('16px');

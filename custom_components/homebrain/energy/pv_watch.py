@@ -703,7 +703,7 @@ async def dispatch_notify(
     if not recipient or not plans:
         return
     if not has_service():
-        _LOGGER.debug("FVE: homebrain.notify není k dispozici, upozornění jen v UI")
+        _LOGGER.debug("homebrain.notify není k dispozici, upozornění jen v UI")
         return
     for call in plans:
         try:
@@ -714,7 +714,7 @@ async def dispatch_notify(
                 blocking=False,
             )
         except Exception:  # noqa: BLE001 - notify must not stop the poller
-            _LOGGER.debug("FVE: odeslání upozornění selhalo", exc_info=True)
+            _LOGGER.debug("homebrain.notify: odeslání upozornění selhalo", exc_info=True)
 
 
 def thresholds_from_options(options: dict[str, Any]) -> tuple[PvWatchThresholds, str | None]:
