@@ -191,7 +191,8 @@ it('reads a photo into a proposal with reader warnings and the duplicate notice'
   await screen.findByText('Podobná účtenka už v přehledu je. Uložit můžete i tak.');
   expect(screen.getByRole('heading', { name: 'Zkontroluj účtenku' })).toBeTruthy();
   expect(screen.getByText('Některou položku se nepodařilo přečíst.')).toBeTruthy();
-  expect(screen.getByText('Součet položek nesedí s celkovou částkou.')).toBeTruthy();
+  // the reader's sum warning never contradicts the live check below
+  expect(screen.queryByText('Součet položek nesedí s celkovou částkou.')).toBeNull();
   expect(screen.getByTestId('rc-photo')).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Odebrat fotku 1' })).toBeTruthy();
   expect(screen.getAllByRole('button', { name: /Mouka hladká|Prací gel/ })).toHaveLength(2);

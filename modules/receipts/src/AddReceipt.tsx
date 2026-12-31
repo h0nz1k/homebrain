@@ -295,7 +295,11 @@ export function AddReceipt({
     const key = nextKey.current;
     nextKey.current += next.items.length + 1;
     setRows(next.items.length ? rowsOf(next.items, key) : [emptyRow(key)]);
-    setMeta({ duplicate: !!next.duplicate_of, warnings: next.warnings });
+    // The live sum check replaces the reader's one-off `sum_mismatch`: it stays true after edits.
+    setMeta({
+      duplicate: !!next.duplicate_of,
+      warnings: next.warnings.filter((code) => code !== 'sum_mismatch'),
+    });
     setOpenRow(null);
     setHeadOpen(!next.shop && next.total_h == null);
   };
