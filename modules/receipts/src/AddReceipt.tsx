@@ -35,7 +35,7 @@ interface PhotoPick {
 }
 
 interface ItemText {
-  qty: string;
+  qty: string | null;
   price: string;
 }
 
@@ -65,7 +65,7 @@ const emptyItem = (): ReceiptDraftItem => ({
 
 function itemTextsOf(items: ReceiptDraftItem[]): ItemText[] {
   return items.map((item) => ({
-    qty: qtyInput(item.qty),
+    qty: null,
     price: czkInput(item.total_h ?? null),
   }));
 }
@@ -254,12 +254,12 @@ export function AddReceipt({
     for (let i = 0; i < draft.items.length; i++) {
       const item = draft.items[i]!;
       const texts = itemTexts[i] ?? {
-        qty: qtyInput(item.qty),
+        qty: null,
         price: czkInput(item.total_h ?? null),
       };
       if (!item.name.trim()) continue;
-      const qty = parseQty(texts.qty);
-      if (qty == null) {
+      const qty = texts.qty === null ? item.qty : parseQty(texts.qty);
+      if (qty == null || qty === 0) {
         setError('Zadejte platné množství');
         return;
       }
@@ -506,10 +506,6 @@ export function AddReceipt({
                       const nextTexts = [...itemTexts];
                       nextTexts[index] = { qty, price: nextTexts[index]?.price ?? '' };
                       setItemTexts(nextTexts);
-                      const parsed = parseQty(qty);
-                      const next = [...items];
-                      next[index] = { ...item, qty: parsed ?? item.qty };
-                      setDraft({ ...draft, items: next });
                     }}
                   />
                 </label>
@@ -533,7 +529,7 @@ export function AddReceipt({
                       const price = e.target.value;
                       const nextTexts = [...itemTexts];
                       nextTexts[index] = {
-                        qty: nextTexts[index]?.qty ?? qtyInput(item.qty),
+                        qty: nextTexts[index]?.qty ?? null,
                         price,
                       };
                       setItemTexts(nextTexts);
@@ -548,7 +544,7 @@ export function AddReceipt({
             <Button
               onClick={() => {
                 setDraft({ ...draft, items: [...draft.items, emptyItem()] });
-                setItemTexts((current) => [...current, { qty: '1', price: '' }]);
+                setItemTexts((current) => [...current, { qty: null, price: '' }]);
               }}
             >
               Přidat položku

@@ -213,12 +213,12 @@ export function parsePriceFilter(text: string): number | null | undefined {
   return parseCzk(text);
 }
 
-/** Parse a Czech quantity („1,25“ / „1.25“), or null when the text is not a number. */
+/** Parse signed Czech quantities within the receipt API's nonzero range, without rounding. */
 export function parseQty(text: string): number | null {
   const trimmed = text.trim().replace(/\s/g, '').replace(',', '.');
-  if (!trimmed) return null;
-  if (!/^\d+(\.\d{1,3})?$/.test(trimmed)) return null;
-  return Number(trimmed);
+  if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(trimmed)) return null;
+  const qty = Number(trimmed);
+  return qty !== 0 && Math.abs(qty) <= 100_000 ? qty : null;
 }
 
 /** Quantity as an editable field („1,25“). */

@@ -122,6 +122,39 @@ it('keeps Czech decimals while typing amounts and quantities', async () => {
   expect(saved.items[0]!.total_h).toBe(1250);
 });
 
+it.each([false, true])('preserves stored quantities when editing (photo: %s)', async (photo) => {
+  const api = setup();
+  const get = api.get;
+  api.get = async (id) => {
+    const detail = await get(id);
+    return {
+      ...detail,
+      origin: 'manual',
+      photos: photo ? (await get('r-albert-23')).photos : [],
+      items: [
+        { ...detail.items[0]!, name: 'Vrácená láhev', qty: -1 },
+        { ...detail.items[0]!, name: 'Mouka', qty: 1.2345678901234567 },
+        { ...detail.items[0]!, name: 'Vrácená přepravka', qty: -2 },
+      ],
+    };
+  };
+  fireEvent.click(await screen.findAllByTestId('rc-row').then((rows) => rows[0]!));
+  fireEvent.click(await screen.findByRole('button', { name: 'Upravit' }));
+  const [returned] = screen.getAllByLabelText('Množství');
+  const save = screen.getByRole('button', { name: 'Uložit' });
+  fireEvent.change(returned!, { target: { value: '0' } });
+  fireEvent.click(save);
+  expect(screen.getByRole('alert').textContent).toBe('Zadejte platné množství');
+  expect(api.calls.some((call) => call.type === 'save')).toBe(false);
+  fireEvent.change(returned!, { target: { value: '-1,23456' } });
+  fireEvent.click(save);
+  await waitFor(() =>
+    expect(api.calls.find((call) => call.type === 'save')?.payload).toMatchObject({
+      items: [{ qty: -1.23456 }, { qty: 1.2345678901234567 }, { qty: -2 }],
+    }),
+  );
+});
+
 it('rejects an impossible date or time and invalid amounts', async () => {
   const api = setup();
   await waitFor(() => expect(screen.getAllByTestId('rc-row').length).toBeGreaterThan(0));
