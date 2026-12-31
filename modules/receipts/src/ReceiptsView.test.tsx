@@ -351,3 +351,29 @@ it('hides edit and delete on an imported receipt', async () => {
   const digits = detail.querySelector('.rc-barcode-digits');
   expect(digits?.textContent).toBe('8590000000282');
 });
+
+it('keeps Upravit/Smazat behind one more button and shows the photo button only with a photo', async () => {
+  const api = setup();
+  await waitFor(() => expect(screen.getAllByTestId('rc-row').length).toBeGreaterThan(0));
+  await waitFor(() => expect(screen.getByTestId('rc-detail').textContent).toContain('Rohlík'));
+  let detail = screen.getByTestId('rc-detail');
+  expect(within(detail).queryByRole('button', { name: 'Fotka účtenky' })).toBeNull();
+  expect(within(detail).queryByRole('button', { name: 'Další akce' })).toBeNull();
+  fireEvent.click(screen.getAllByTestId('rc-row')[1]!);
+  await waitFor(() => expect(screen.getByTestId('rc-detail').textContent).toContain('Pivo Kozel'));
+  detail = screen.getByTestId('rc-detail');
+  expect(within(detail).queryByRole('button', { name: 'Upravit' })).toBeNull();
+  fireEvent.click(within(detail).getByRole('button', { name: 'Fotka účtenky' }));
+  expect(screen.getByRole('dialog', { name: 'Fotka účtenky' })).toBeTruthy();
+  fireEvent.keyDown(window, { key: 'Escape' });
+  expect(screen.queryByRole('dialog', { name: 'Fotka účtenky' })).toBeNull();
+  const more = within(detail).getByRole('button', { name: 'Další akce' });
+  fireEvent.click(more);
+  expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
+    'Upravit',
+    'Smazat',
+  ]);
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Smazat' }));
+  expect(screen.getByRole('alertdialog', { name: 'Smazat účtenku?' })).toBeTruthy();
+  expect(api.calls.some((c) => c.type === 'remove')).toBe(false);
+});

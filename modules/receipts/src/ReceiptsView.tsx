@@ -35,6 +35,7 @@ import {
   unitPriceLabel,
   weekdayShort,
 } from './format.js';
+import { RcIcon } from './icons.js';
 import { ReceiptDetail } from './ReceiptDetail.js';
 import { ShopMark } from './ShopMark.js';
 import { receiptsStyles } from './styles.js';
@@ -56,6 +57,7 @@ export default function ReceiptsView({ connection, fetchWithAuth }: ModuleViewPr
   const [priceFrom, setPriceFrom] = useState('');
   const [priceTo, setPriceTo] = useState('');
   const [onlyWarranty, setOnlyWarranty] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [page, setPage] = useState<ReceiptsPage | null>(null);
   const [rows, setRows] = useState<ReceiptsPage['rows']>([]);
   const [selected, setSelected] = useState<string | null>(null);
@@ -186,6 +188,110 @@ export default function ReceiptsView({ connection, fetchWithAuth }: ModuleViewPr
   const priceFromInvalid = parsePriceFilter(priceFrom) === null;
   const priceToInvalid = parsePriceFilter(priceTo) === null;
 
+  const listBody = () => {
+    if (status === 'loading') return <Skeleton lines={6} label="Načítám účtenky…" />;
+    if (status === 'error' || !page) {
+      return (
+        <ErrorState title="Účtenky se nepodařilo načíst" onRetry={() => setReload((n) => n + 1)}>
+          Zkontroluj spojení s Home Assistantem a zkus to znovu.
+        </ErrorState>
+      );
+    }
+    if (rows.length === 0) {
+      const nothing = page.total === 0 && !query && shops.length === 0 && !dateFrom && !dateTo;
+      return (
+        <div className="rc-empty" role="status">
+          <h3>{nothing ? 'Zatím žádné účtenky' : 'Nic nevyhovuje hledání'}</h3>
+          <p>
+            {query
+              ? 'Zkuste jiné slovo nebo zrušte filtry.'
+              : 'Přidejte první účtenku fotkou nebo ručně.'}
+          </p>
+          {nothing && (
+            <Button
+              variant="primary"
+              contrast="high"
+              icon={<Icon name="plus" size={18} />}
+              onClick={() => setAdding(true)}
+            >
+              Přidat první účtenku
+            </Button>
+          )}
+        </div>
+      );
+    }
+    return (
+      <>
+        {grouped.map((group) => {
+          const summary = page.months.find((month) => month.month === group.month);
+          return (
+            <section key={group.month} className="rc-list">
+              <div className="rc-month rc-month-head">
+                <h3>{monthTitle(group.month)}</h3>
+                {summary && <span data-testid="rc-summary">{monthAside(summary)}</span>}
+              </div>
+              <ul className="rc-rows">
+                {group.rows.map((row) => (
+                  <li key={row.id}>
+                    <button
+                      type="button"
+                      className="rc-row"
+                      data-testid="rc-row"
+                      aria-current={!narrow && selected === row.id ? 'true' : undefined}
+                      onClick={() => {
+                        setSelected(row.id);
+                        setPhoneOpen(true);
+                      }}
+                    >
+                      <span className="rc-day">
+                        <b>{dayNumber(row.day)}</b>
+                        <span>{weekdayShort(row.day)}</span>
+                      </span>
+                      <ShopMark shop={row.shop} size={32} />
+                      <span className="rc-row-main">
+                        <b className="rc-row-shop">{shopName(row.shop) || 'Bez obchodu'}</b>
+                        {(row.store || row.has_warranty) && (
+                          <span className="rc-row-sub">
+                            {row.store && <span className="rc-store">{row.store}</span>}
+                            {row.has_warranty && (
+                              <span className="rc-war">
+                                <RcIcon name="shield" size={14} />
+                                Záruka
+                              </span>
+                            )}
+                          </span>
+                        )}
+                        {row.matched.map((match) => (
+                          <span className="rc-matched" key={`${match.position}-${match.name}`}>
+                            {match.name}
+                            {match.paid_h != null ? ` · ${unitPriceLabel(match.paid_h, 'ks')}` : ''}
+                          </span>
+                        ))}
+                      </span>
+                      <span className="rc-price">{czk(row.total_h)}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          );
+        })}
+        {rows.length < page.total && (
+          <div className="rc-more">
+            <Button onClick={loadMore} loading={more}>
+              Načíst další
+            </Button>
+            {moreError && (
+              <p className="rc-error" role="alert">
+                {moreError}
+              </p>
+            )}
+          </div>
+        )}
+      </>
+    );
+  };
+
   return (
     <div
       className="rc-page"
@@ -195,15 +301,24 @@ export default function ReceiptsView({ connection, fetchWithAuth }: ModuleViewPr
     >
       <style>{receiptsStyles}</style>
       <main className="rc-main" aria-labelledby="rc-title">
-        <header className="rc-head rc-page-head">
-          <div>
-            <div className="rc-title">
-              <h1 id="rc-title">Účtenky</h1>
-              <span className="rc-badge">
-                <Icon name="lock" size={14} /> Rodiče
-              </span>
-            </div>
+        <header className="rc-bar">
+          <div className="rc-title">
+            <h1 id="rc-title">Účtenky</h1>
+            <span className="rc-badge">
+              <Icon name="lock" size={14} /> Rodiče
+            </span>
           </div>
+          <SegmentedControl
+            className="rc-tabs"
+            label="Pohled"
+            hideLabel
+            value={view}
+            onChange={setView}
+            options={[
+              ['receipts', 'Účtenky'],
+              ['warranties', 'Záruky'],
+            ]}
+          />
           {status !== 'noaccess' && (
             <Button
               variant="primary"
@@ -218,17 +333,6 @@ export default function ReceiptsView({ connection, fetchWithAuth }: ModuleViewPr
             </Button>
           )}
         </header>
-        <SegmentedControl
-          className="rc-tabs"
-          label="Pohled"
-          hideLabel
-          value={view}
-          onChange={setView}
-          options={[
-            ['receipts', 'Účtenky'],
-            ['warranties', 'Záruky'],
-          ]}
-        />
         {status === 'noaccess' ? (
           <div className="rc-empty" role="status" data-testid="rc-noaccess">
             <h2>Účtenky vidí jen rodiče</h2>
@@ -248,226 +352,150 @@ export default function ReceiptsView({ connection, fetchWithAuth }: ModuleViewPr
             onOpenReceipt={openReceipt}
           />
         ) : (
-          <>
-            <SearchField
-              value={text}
-              onChange={setText}
-              label="Hledat zboží nebo obchod"
-              placeholder="Hledat zboží nebo obchod…"
-              className="rc-search"
-            />
-            {chipShops.length > 0 && (
-              <div className="rc-chips" role="group" aria-label="Obchody">
-                {chipShops.map((shop) => (
-                  <Chip
-                    key={shop}
-                    className="rc-chip"
-                    look="soft"
-                    icon={
-                      shops.includes(shop) ? (
-                        <Icon name="check" size={16} />
-                      ) : (
-                        <ShopMark shop={shop} size={24} />
-                      )
-                    }
-                    pressed={shops.includes(shop)}
-                    data-shop={shopName(shop)}
-                    onPress={() =>
-                      setShops((current) =>
-                        current.includes(shop)
-                          ? current.filter((s) => s !== shop)
-                          : [...current, shop],
-                      )
-                    }
-                  >
-                    {shopName(shop)}
-                  </Chip>
-                ))}
+          <div
+            className="rc-split"
+            data-detail={narrow && phoneOpen && selected && status === 'ready' ? 'open' : 'closed'}
+            aria-busy={(status === 'ready' && loadedKey !== requestKey) || undefined}
+          >
+            <div className="rc-list-pane">
+              <div className="rc-tools">
+                <SearchField
+                  value={text}
+                  onChange={setText}
+                  label="Hledat zboží nebo obchod"
+                  placeholder="Hledat zboží nebo obchod"
+                  className="rc-search"
+                />
+                <button
+                  type="button"
+                  className="rc-tool"
+                  aria-expanded={filtersOpen}
+                  aria-controls="rc-filter-fields"
+                  data-on={filtersOn || undefined}
+                  onClick={() => setFiltersOpen((v) => !v)}
+                >
+                  <RcIcon name="filter" size={18} />
+                  <span>Filtry</span>
+                </button>
               </div>
-            )}
-            <div className="rc-filters">
-              <details className="rc-filter-box" data-on={filtersOn ? '' : undefined}>
-                <summary>Filtry</summary>
-                <div className="rc-filter-fields">
-                  <label>
-                    Od
-                    <input
-                      type="date"
-                      value={dateFrom}
-                      onChange={(e) => setDateFrom(e.target.value)}
-                    />
-                  </label>
-                  <label>
-                    Do
-                    <input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
-                  </label>
-                  <label>
-                    Cena od (Kč)
-                    <input
-                      inputMode="decimal"
-                      value={priceFrom}
-                      onChange={(e) => setPriceFrom(e.target.value)}
-                    />
-                  </label>
-                  <label>
-                    Cena do (Kč)
-                    <input
-                      inputMode="decimal"
-                      value={priceTo}
-                      onChange={(e) => setPriceTo(e.target.value)}
-                    />
-                  </label>
+              {filtersOpen && (
+                <div className="rc-filters" id="rc-filter-fields">
+                  <div className="rc-filter-fields">
+                    <label>
+                      Od
+                      <input
+                        type="date"
+                        value={dateFrom}
+                        onChange={(e) => setDateFrom(e.target.value)}
+                      />
+                    </label>
+                    <label>
+                      Do
+                      <input
+                        type="date"
+                        value={dateTo}
+                        onChange={(e) => setDateTo(e.target.value)}
+                      />
+                    </label>
+                    <label>
+                      Cena od (Kč)
+                      <input
+                        inputMode="decimal"
+                        value={priceFrom}
+                        onChange={(e) => setPriceFrom(e.target.value)}
+                      />
+                    </label>
+                    <label>
+                      Cena do (Kč)
+                      <input
+                        inputMode="decimal"
+                        value={priceTo}
+                        onChange={(e) => setPriceTo(e.target.value)}
+                      />
+                    </label>
+                  </div>
                   {(priceFromInvalid || priceToInvalid) && (
                     <p className="rc-error" role="alert">
                       Zadejte platnou částku
                     </p>
                   )}
                 </div>
-              </details>
-              <Chip
-                className="rc-filter-chip"
-                look="soft"
-                pressed={onlyWarranty}
-                onPress={() => setOnlyWarranty((v) => !v)}
-              >
-                Jen se zárukou
-              </Chip>
+              )}
+              {(chipShops.length > 0 || onlyWarranty) && (
+                <div className="rc-chips" role="group" aria-label="Obchody a záruka">
+                  {chipShops.map((shop) => (
+                    <Chip
+                      key={shop}
+                      className="rc-chip"
+                      look="soft"
+                      icon={
+                        shops.includes(shop) ? (
+                          <Icon name="check" size={16} />
+                        ) : (
+                          <ShopMark shop={shop} size={24} />
+                        )
+                      }
+                      pressed={shops.includes(shop)}
+                      data-shop={shopName(shop)}
+                      onPress={() =>
+                        setShops((current) =>
+                          current.includes(shop)
+                            ? current.filter((s) => s !== shop)
+                            : [...current, shop],
+                        )
+                      }
+                    >
+                      {shopName(shop)}
+                    </Chip>
+                  ))}
+                  <Chip
+                    className="rc-filter-chip"
+                    look="soft"
+                    icon={<RcIcon name="shield" size={16} />}
+                    pressed={onlyWarranty}
+                    onPress={() => setOnlyWarranty((v) => !v)}
+                  >
+                    Jen se zárukou
+                  </Chip>
+                </div>
+              )}
+              {listBody()}
             </div>
-            {status === 'loading' && <Skeleton lines={6} label="Načítám účtenky…" />}
-            {status === 'error' && (
-              <ErrorState
-                title="Účtenky se nepodařilo načíst"
-                onRetry={() => setReload((n) => n + 1)}
-              >
-                Zkontroluj spojení s Home Assistantem a zkus to znovu.
-              </ErrorState>
-            )}
-            {status === 'ready' && page && (
-              <div
-                className="rc-split"
-                data-detail={narrow && phoneOpen && selected ? 'open' : 'closed'}
-                aria-busy={loadedKey !== requestKey || undefined}
-              >
-                <div className="rc-list-pane">
-                  {rows.length === 0 ? (
-                    <div className="rc-empty" role="status">
-                      <h3>
-                        {page.total === 0 && !query && shops.length === 0 && !dateFrom && !dateTo
-                          ? 'Zatím žádné účtenky'
-                          : 'Nic nevyhovuje hledání'}
-                      </h3>
-                      <p>
-                        {query
-                          ? 'Zkuste jiné slovo nebo zrušte filtry.'
-                          : 'Přidejte první účtenku fotkou nebo ručně.'}
-                      </p>
-                    </div>
-                  ) : (
-                    grouped.map((group) => {
-                      const summary = page.months.find((month) => month.month === group.month);
-                      return (
-                        <section key={group.month} className="rc-list">
-                          <div className="rc-month rc-month-head">
-                            <h3>{monthTitle(group.month)}</h3>
-                            {summary && <span data-testid="rc-summary">{monthAside(summary)}</span>}
-                          </div>
-                          <ul className="rc-rows">
-                            {group.rows.map((row) => (
-                              <li key={row.id}>
-                                <button
-                                  type="button"
-                                  className="rc-row"
-                                  data-testid="rc-row"
-                                  aria-current={!narrow && selected === row.id ? 'true' : undefined}
-                                  onClick={() => {
-                                    setSelected(row.id);
-                                    setPhoneOpen(true);
-                                  }}
-                                >
-                                  <span className="rc-day">
-                                    <b>{dayNumber(row.day)}</b>
-                                    <span>{weekdayShort(row.day)}</span>
-                                  </span>
-                                  <span className="rc-row-main">
-                                    <span className="rc-row-shop">
-                                      <ShopMark shop={row.shop} size={28} />
-                                      <b>{shopName(row.shop) || 'Bez obchodu'}</b>
-                                    </span>
-                                    {row.has_warranty && (
-                                      <span className="rc-war">
-                                        <Icon name="lock" size={14} /> Záruka
-                                      </span>
-                                    )}
-                                    {row.store && <span className="rc-store">{row.store}</span>}
-                                    {row.matched.map((match) => (
-                                      <span
-                                        className="rc-matched"
-                                        key={`${match.position}-${match.name}`}
-                                      >
-                                        {match.name}
-                                        {match.paid_h != null
-                                          ? ` · ${unitPriceLabel(match.paid_h, 'ks')}`
-                                          : ''}
-                                      </span>
-                                    ))}
-                                  </span>
-                                  <span className="rc-price">{czk(row.total_h)}</span>
-                                </button>
-                              </li>
-                            ))}
-                          </ul>
-                        </section>
-                      );
-                    })
-                  )}
-                  {page && rows.length < page.total && (
-                    <div className="rc-more">
-                      <Button onClick={loadMore} loading={more}>
-                        Načíst další
-                      </Button>
-                      {moreError && (
-                        <p className="rc-error" role="alert">
-                          {moreError}
-                        </p>
-                      )}
-                    </div>
-                  )}
-                </div>
-                <div className="rc-detail-pane">
-                  {selected && api ? (
-                    <ReceiptDetail
-                      api={api}
-                      receiptId={selected}
-                      phone={narrow}
-                      reloadToken={detailReload}
-                      onBack={() => setPhoneOpen(false)}
-                      onEdit={setEditing}
-                      onDelete={setRemoving}
-                      onWatch={(detail, lineName) => {
-                        const line = lineName
-                          ? detail.items.find((item) => item.name === lineName)
-                          : undefined;
-                        setWatchSeed({
-                          receipt_id: detail.id,
-                          line_name: lineName,
-                          shop: detail.shop,
-                          bought_on: detail.day,
-                          price_h: line ? itemLineTotal(line) : detail.total_h,
-                        });
-                        setWarrantyAdding(true);
-                        setView('warranties');
-                      }}
-                    />
-                  ) : (
-                    <div className="rc-empty" role="status">
-                      <h3>Nic není vybrané</h3>
-                      <p>Vyberte účtenku v seznamu.</p>
-                    </div>
-                  )}
-                </div>
+            {status === 'ready' && page && rows.length > 0 && (
+              <div className="rc-detail-pane">
+                {selected && api ? (
+                  <ReceiptDetail
+                    api={api}
+                    receiptId={selected}
+                    phone={narrow}
+                    reloadToken={detailReload}
+                    onBack={() => setPhoneOpen(false)}
+                    onEdit={setEditing}
+                    onDelete={setRemoving}
+                    onWatch={(detail, lineName) => {
+                      const line = lineName
+                        ? detail.items.find((item) => item.name === lineName)
+                        : undefined;
+                      setWatchSeed({
+                        receipt_id: detail.id,
+                        line_name: lineName,
+                        shop: detail.shop,
+                        bought_on: detail.day,
+                        price_h: line ? itemLineTotal(line) : detail.total_h,
+                      });
+                      setWarrantyAdding(true);
+                      setView('warranties');
+                    }}
+                  />
+                ) : (
+                  <div className="rc-empty" role="status">
+                    <h3>Nic není vybrané</h3>
+                    <p>Vyberte účtenku v seznamu.</p>
+                  </div>
+                )}
               </div>
             )}
-          </>
+          </div>
         )}
       </main>
       {api && (adding || editing) && (
@@ -498,6 +526,7 @@ export default function ReceiptsView({ connection, fetchWithAuth }: ModuleViewPr
           onConfirm={async () => {
             await api.remove(removing.id);
             setSelected(null);
+            setPhoneOpen(false);
             setReload((n) => n + 1);
           }}
         >

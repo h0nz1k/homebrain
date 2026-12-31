@@ -209,12 +209,48 @@ export function PhotoPane({
           )}
         </div>
       )}
-      <Overlay open={viewer} title={label} onClose={() => onViewer(false)}>
+      <PhotoViewer
+        photos={photos}
+        index={current}
+        onIndex={setIndex}
+        open={viewer}
+        onClose={() => onViewer(false)}
+        label={label}
+        onError={onError}
+      />
+    </div>
+  );
+}
+
+/** Full-screen photo with zoom and page switching (review, receipt and warranty detail). */
+export function PhotoViewer({
+  photos,
+  index,
+  onIndex,
+  open,
+  onClose,
+  label,
+  onError,
+}: {
+  photos: ShownPhoto[];
+  index: number;
+  onIndex: (index: number) => void;
+  open: boolean;
+  onClose: () => void;
+  label: string;
+  onError?: () => void;
+}) {
+  const current = Math.max(0, Math.min(index, photos.length - 1));
+  const photo = photos[current];
+  const many = photos.length > 1;
+  return (
+    <Overlay open={open && !!photo} title={label} onClose={onClose}>
+      {photo && (
         <div className="rc-viewer" data-testid="rc-viewer">
           <Zoomable
             key={`v-${photo.key}`}
             url={photo.url}
-            label={pageLabel(current)}
+            label={many ? `${label} ${current + 1}` : label}
             onError={onError}
             zoomButtons
           />
@@ -227,15 +263,15 @@ export function PhotoPane({
                   className="rc-thumb"
                   aria-label={`Fotka ${i + 1}`}
                   aria-pressed={i === current}
-                  onClick={() => setIndex(i)}
+                  onClick={() => onIndex(i)}
                 >
-                  <img src={entry.url} alt="" />
+                  <img src={entry.url} alt="" onError={onError} />
                 </button>
               ))}
             </div>
           )}
         </div>
-      </Overlay>
-    </div>
+      )}
+    </Overlay>
   );
 }

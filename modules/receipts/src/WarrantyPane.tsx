@@ -195,7 +195,7 @@ export function WarrantyPane({
             value={text}
             onChange={setText}
             label="Hledat záruku"
-            placeholder="Hledat záruku…"
+            placeholder="Hledat záruku"
             className="rc-search"
           />
         </div>

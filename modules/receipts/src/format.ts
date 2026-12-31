@@ -9,7 +9,7 @@ import type { BarcodeFormat, PhotoHint, ReceiptItem, WarrantyState } from './api
 
 const numberFormat = new Intl.NumberFormat('cs-CZ');
 const WEEKDAYS = ['neděle', 'pondělí', 'úterý', 'středa', 'čtvrtek', 'pátek', 'sobota'] as const;
-const WEEKDAYS_SHORT = ['NE', 'PO', 'ÚT', 'ST', 'ČT', 'PÁ', 'SO'] as const;
+const WEEKDAYS_SHORT = ['ne', 'po', 'út', 'st', 'čt', 'pá', 'so'] as const;
 const MONTHS = [
   'ledna',
   'února',
@@ -84,7 +84,7 @@ export function dayNumber(day: string): string {
   return String(parts(day)?.d ?? day);
 }
 
-/** Short weekday of a receipt row: „PO“. */
+/** Short weekday of a receipt row: „po“. */
 export function weekdayShort(day: string): string {
   const p = parts(day);
   return p ? WEEKDAYS_SHORT[p.date.getDay()]! : '';
