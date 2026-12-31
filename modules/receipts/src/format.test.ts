@@ -4,7 +4,7 @@ import {
   items,
   lineTotalH,
   longDate,
-  monthSummary,
+  monthAside,
   receipts,
   dayInput,
   parseCzk,
@@ -32,10 +32,8 @@ it('formats amounts with a non-breaking space before Kč', () => {
   expect(czk(20300)).toBe('203\u00a0Kč');
 });
 
-it('builds the newest-month summary from backend totals', () => {
-  expect(nb(monthSummary({ month: '2026-12', count: 6, sum_h: 568000 }))).toBe(
-    '6 účtenek · Prosinec 2026 · 5 680 Kč',
-  );
+it('builds a month heading summary from backend totals', () => {
+  expect(nb(monthAside({ count: 6, sum_h: 568000 }))).toBe('6 účtenek · 5 680 Kč');
 });
 
 it('shows the line total after discount, else unit price times quantity', () => {

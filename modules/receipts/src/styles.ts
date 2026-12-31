@@ -15,7 +15,7 @@ export const receiptsStyles = `
 .rc-title h1{font-size:clamp(26px,4vw,34px);font-weight:700;letter-spacing:-.03em;line-height:1.15}
 .rc-badge{display:inline-flex;align-items:center;gap:4px;min-height:28px;padding:0 10px;border-radius:999px;
  background:var(--hb-s1);color:var(--hb-t2);font-size:13px;font-weight:600}
-.rc-summary{color:var(--hb-t2);margin-top:4px}
+.rc-page-head{min-height:44px;align-items:center}
 .rc-add{min-height:44px;min-width:44px}
 .rc-tabs{margin-top:4px}
 .rc-search{width:100%}
@@ -55,7 +55,8 @@ export const receiptsStyles = `
 .rc-list{display:grid;gap:8px;min-width:0}
 .rc-month{display:flex;justify-content:space-between;gap:8px;align-items:baseline;color:var(--hb-t2);padding:4px 2px}
 .rc-month-head{padding:20px 2px 6px}
-.rc-month strong{color:var(--hb-t1);font-size:16px}
+.rc-list:first-child .rc-month-head{padding-top:4px}
+.rc-month strong,.rc-month h3{color:var(--hb-t1);font-size:16px}
 .rc-rows{margin:0;padding:0;list-style:none;background:var(--hb-s1);border-radius:16px;overflow:hidden}
 .rc-row{display:grid;grid-template-columns:52px minmax(0,1fr) auto;gap:10px;width:100%;padding:12px 14px;
  border:0;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer;min-height:64px}

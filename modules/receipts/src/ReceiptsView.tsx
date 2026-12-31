@@ -29,7 +29,6 @@ import {
   dayNumber,
   itemLineTotal,
   monthAside,
-  monthSummary,
   monthTitle,
   parsePriceFilter,
   shopName,
@@ -164,7 +163,6 @@ export default function ReceiptsView({ connection, fetchWithAuth }: ModuleViewPr
 
   useBackClosable(() => setPhoneOpen(false), narrow && phoneOpen && view === 'receipts');
 
-  const newest = page?.months[0];
   const grouped = groupByMonth(rows);
   const chipShops = [...new Set([...catalogShops, ...shops])].sort((a, b) =>
     a.localeCompare(b, 'cs'),
@@ -182,7 +180,7 @@ export default function ReceiptsView({ connection, fetchWithAuth }: ModuleViewPr
     >
       <style>{receiptsStyles}</style>
       <main className="rc-main" aria-labelledby="rc-title">
-        <header className="rc-head">
+        <header className="rc-head rc-page-head">
           <div>
             <div className="rc-title">
               <h1 id="rc-title">Účtenky</h1>
@@ -190,11 +188,6 @@ export default function ReceiptsView({ connection, fetchWithAuth }: ModuleViewPr
                 <Icon name="lock" size={14} /> Rodiče
               </span>
             </div>
-            {newest && view === 'receipts' && status === 'ready' && (
-              <p className="rc-summary" data-testid="rc-summary">
-                {monthSummary(newest)}
-              </p>
-            )}
           </div>
           {view === 'receipts' && status !== 'noaccess' && (
             <Button
@@ -339,64 +332,61 @@ export default function ReceiptsView({ connection, fetchWithAuth }: ModuleViewPr
                       </p>
                     </div>
                   ) : (
-                    grouped.map((group, index) => (
-                      <section key={group.month} className="rc-list">
-                        {index > 0 && (
+                    grouped.map((group) => {
+                      const summary = page.months.find((month) => month.month === group.month);
+                      return (
+                        <section key={group.month} className="rc-list">
                           <div className="rc-month rc-month-head">
-                            <strong>{monthTitle(group.month)}</strong>
-                            {page.months.find((m) => m.month === group.month) && (
-                              <span>
-                                {monthAside(page.months.find((m) => m.month === group.month)!)}
-                              </span>
-                            )}
+                            <h3>{monthTitle(group.month)}</h3>
+                            {summary && <span data-testid="rc-summary">{monthAside(summary)}</span>}
                           </div>
-                        )}
-                        <ul className="rc-rows">
-                          {group.rows.map((row) => (
-                            <li key={row.id}>
-                              <button
-                                type="button"
-                                className="rc-row"
-                                data-testid="rc-row"
-                                aria-current={selected === row.id ? 'true' : undefined}
-                                onClick={() => {
-                                  setSelected(row.id);
-                                  setPhoneOpen(true);
-                                }}
-                              >
-                                <span className="rc-day">
-                                  <b>{dayNumber(row.day)}</b>
-                                  <span>{weekdayShort(row.day)}</span>
-                                </span>
-                                <span className="rc-row-main">
-                                  <span className="rc-shop" data-shop={shopName(row.shop)}>
-                                    {shopName(row.shop) || 'Bez obchodu'}
+                          <ul className="rc-rows">
+                            {group.rows.map((row) => (
+                              <li key={row.id}>
+                                <button
+                                  type="button"
+                                  className="rc-row"
+                                  data-testid="rc-row"
+                                  aria-current={!narrow && selected === row.id ? 'true' : undefined}
+                                  onClick={() => {
+                                    setSelected(row.id);
+                                    setPhoneOpen(true);
+                                  }}
+                                >
+                                  <span className="rc-day">
+                                    <b>{dayNumber(row.day)}</b>
+                                    <span>{weekdayShort(row.day)}</span>
                                   </span>
-                                  {row.has_warranty && (
-                                    <span className="rc-war">
-                                      <Icon name="lock" size={14} /> Záruka
+                                  <span className="rc-row-main">
+                                    <span className="rc-shop" data-shop={shopName(row.shop)}>
+                                      {shopName(row.shop) || 'Bez obchodu'}
                                     </span>
-                                  )}
-                                  {row.store && <span className="rc-store">{row.store}</span>}
-                                  {row.matched.map((match) => (
-                                    <span
-                                      className="rc-matched"
-                                      key={`${match.position}-${match.name}`}
-                                    >
-                                      {match.name}
-                                      {match.paid_h != null
-                                        ? ` · ${unitPriceLabel(match.paid_h, 'ks')}`
-                                        : ''}
-                                    </span>
-                                  ))}
-                                </span>
-                                <span className="rc-price">{czk(row.total_h)}</span>
-                              </button>
-                            </li>
-                          ))}
-                        </ul>
-                      </section>
-                    ))
+                                    {row.has_warranty && (
+                                      <span className="rc-war">
+                                        <Icon name="lock" size={14} /> Záruka
+                                      </span>
+                                    )}
+                                    {row.store && <span className="rc-store">{row.store}</span>}
+                                    {row.matched.map((match) => (
+                                      <span
+                                        className="rc-matched"
+                                        key={`${match.position}-${match.name}`}
+                                      >
+                                        {match.name}
+                                        {match.paid_h != null
+                                          ? ` · ${unitPriceLabel(match.paid_h, 'ks')}`
+                                          : ''}
+                                      </span>
+                                    ))}
+                                  </span>
+                                  <span className="rc-price">{czk(row.total_h)}</span>
+                                </button>
+                              </li>
+                            ))}
+                          </ul>
+                        </section>
+                      );
+                    })
                   )}
                   {page && rows.length < page.total && (
                     <div className="rc-more">

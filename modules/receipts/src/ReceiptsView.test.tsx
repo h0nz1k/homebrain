@@ -25,12 +25,17 @@ afterEach(() => {
   setReceiptsApiFactory(null);
 });
 
-it('shows the newest month summary, shop chips and a selected row detail', async () => {
+it('shows both month summaries, shop chips and a selected row detail', async () => {
   setup();
   await waitFor(() => expect(screen.getAllByTestId('rc-row').length).toBeGreaterThan(0));
-  expect(screen.getByTestId('rc-summary').textContent?.replace(/\u00a0/g, ' ')).toBe(
-    '6 účtenek · Prosinec 2026 · 5 680 Kč',
-  );
+  const december = screen.getByRole('heading', { name: 'Prosinec 2026' }).closest('section')!;
+  expect(
+    within(december)
+      .getByTestId('rc-summary')
+      .textContent?.replace(/\u00a0/g, ' '),
+  ).toBe('6 účtenek · 5 680 Kč');
+  expect(screen.getByRole('heading', { name: 'Listopad 2026' })).toBeTruthy();
+  expect(screen.getAllByTestId('rc-summary')).toHaveLength(2);
   expect(screen.getByRole('heading', { name: 'Účtenky' })).toBeTruthy();
   expect(screen.getByText('Rodiče')).toBeTruthy();
   fireEvent.click(screen.getAllByTestId('rc-row')[1]!);

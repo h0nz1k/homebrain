@@ -144,6 +144,11 @@ for (const viewport of VIEWPORTS) {
         path: `${SHOTS}/list-${viewport.width}-${theme}.png`,
         fullPage: true,
       });
+      const tabs = page.locator('.rc-tabs');
+      const receiptsTabPosition = (await tabs.boundingBox())!.y;
+      await page.getByRole('radio', { name: 'Záruky' }).click();
+      await expect(page.getByTestId('rc-warranties')).toBeVisible();
+      expect((await tabs.boundingBox())!.y).toBe(receiptsTabPosition);
     });
 
     test(`detail ${viewport.width} ${theme}`, async ({ page }) => {
@@ -161,6 +166,16 @@ for (const viewport of VIEWPORTS) {
         path: `${SHOTS}/detail-${viewport.width}-${theme}.png`,
         fullPage: true,
       });
+      await page.getByRole('button', { name: 'Hlídat záruku', exact: true }).click();
+      await expect(page.getByRole('dialog', { name: 'Které zboží?' })).toBeVisible();
+      await settle(page);
+      await page.screenshot({ path: `${SHOTS}/warranty-picker-${viewport.width}-${theme}.png` });
+      await page.getByRole('button', { name: 'Zavřít' }).click();
+      if (viewport.width === 360) {
+        await page.getByTestId('rc-detail').getByRole('button', { name: 'Zpět' }).click();
+        await expect(page.getByTestId('rc-row').nth(1)).toBeVisible();
+        await expect(page.getByTestId('rc-row').nth(1)).not.toHaveAttribute('aria-current');
+      }
     });
 
     test(`čárový kód ${viewport.width} ${theme}`, async ({ page }) => {

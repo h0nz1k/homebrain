@@ -111,12 +111,7 @@ export function monthTitle(month: string): string {
   return `${MONTHS_NOM[m - 1]} ${y}`;
 }
 
-/** Header summary of the newest month: „6 účtenek · Prosinec 2026 · 5 680 Kč“. */
-export function monthSummary(month: { month: string; count: number; sum_h: number }): string {
-  return `${receipts(month.count)} · ${monthTitle(month.month)} · ${czk(month.sum_h)}`;
-}
-
-/** Older month heading amount: „1 účtenka · 388 Kč“. */
+/** Count and amount for a month heading, for example „1 účtenka · 388 Kč“. */
 export function monthAside(month: { count: number; sum_h: number }): string {
   return `${receipts(month.count)} · ${czk(month.sum_h)}`;
 }
