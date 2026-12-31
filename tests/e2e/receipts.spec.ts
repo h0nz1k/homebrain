@@ -74,11 +74,11 @@ async function noClippedFormControls(page: Page, testId: string) {
   const clipped = await page.getByTestId(testId).evaluate((sheet) => {
     const body = sheet.querySelector('.hb-sheet-body')?.getBoundingClientRect();
     if (!body) return ['missing-body'];
-    return [
-      ...sheet.querySelectorAll(
+    return Array.from(
+      sheet.querySelectorAll(
         '.hb-sheet-body input, .hb-sheet-body select, .hb-sheet-body textarea, .hb-sheet-body button',
       ),
-    ]
+    )
       .filter((el) => {
         const box = el.getBoundingClientRect();
         return box.height > 8 && box.top < body.bottom - 1 && box.bottom > body.bottom + 1;
