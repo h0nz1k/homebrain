@@ -189,6 +189,9 @@ const C128 = [
   '1100011101011',
 ];
 
+const C128_START_B = 104;
+const C128_START_C = 105;
+
 function bits(pattern: string): number[] {
   return [...pattern].map((c) => (c === '1' ? 1 : 0));
 }
@@ -240,9 +243,12 @@ function encodeCode128(value: string): number[] | null {
     const code = ch.charCodeAt(0);
     if (code < 32 || code > 126) return null;
   }
-  const symbols = [104];
-  for (const ch of value) symbols.push(ch.charCodeAt(0) - 32);
-  let sum = 104;
+  // Digits only and an even count: set C packs two digits per symbol, about half the width.
+  const packed = digitsOnly(value) && value.length % 2 === 0;
+  const symbols = [packed ? C128_START_C : C128_START_B];
+  if (packed) for (let i = 0; i < value.length; i += 2) symbols.push(Number(value.slice(i, i + 2)));
+  else for (const ch of value) symbols.push(ch.charCodeAt(0) - 32);
+  let sum = symbols[0]!;
   for (let i = 1; i < symbols.length; i++) sum += symbols[i]! * i;
   symbols.push(sum % 103);
   symbols.push(106);
@@ -338,12 +344,16 @@ function decodeCode128(modules: number[]): string | null {
     if (idx < 0 || idx === 106) return null;
     symbols.push(idx);
   }
-  if (symbols[0] !== 104 || symbols.length < 3) return null;
+  const start = symbols[0]!;
+  if ((start !== C128_START_B && start !== C128_START_C) || symbols.length < 3) return null;
   const check = symbols[symbols.length - 1]!;
   const data = symbols.slice(1, -1);
-  let sum = 104;
+  let sum = start;
   for (let i = 0; i < data.length; i++) sum += data[i]! * (i + 1);
   if (sum % 103 !== check) return null;
+  if (start === C128_START_C) {
+    return data.every((s) => s < 100) ? data.map((s) => String(s).padStart(2, '0')).join('') : null;
+  }
   return data.map((s) => String.fromCharCode(s + 32)).join('');
 }
 
@@ -361,9 +371,11 @@ export function barcodeSvg(encoded: EncodedBarcode, modulePx = 2, height = 72): 
   const width = encoded.modules.length * modulePx + quiet * 2;
   const bars: string[] = [];
   let x = quiet;
-  for (const bit of encoded.modules) {
-    if (bit) bars.push(`<rect x="${x}" y="8" width="${modulePx}" height="${height}" fill="#000"/>`);
-    x += modulePx;
+  // One rect per bar, not per module: scaled down, neighbours would leave light seams inside a bar.
+  for (const { bit, n } of runLength(encoded.modules)) {
+    const w = n * modulePx;
+    if (bit) bars.push(`<rect x="${x}" y="8" width="${w}" height="${height}" fill="#000"/>`);
+    x += w;
   }
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height + 16}" width="${width}" height="${height + 16}" role="img" aria-label="Čárový kód ${encoded.value}"><rect width="100%" height="100%" fill="#fff"/>${bars.join('')}</svg>`;
 }

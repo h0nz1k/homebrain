@@ -1,6 +1,7 @@
 /**
  * Detail of one receipt (#296): shop, date, total, items, unexplained difference, barcode for
- * a claim, number and the actions „Fotka účtenky“ (only with a photo) and „Hlídat záruku“.
+ * a claim, number next to the shop and the actions „Fotka účtenky“ (only with a photo) and
+ * „Hlídat záruku“.
  * Line price on the right is the total after discount; `paid_h` is shown only as a unit
  * price. Upravit/Smazat sit behind one „Další akce“ button and only for manual receipts;
  * imported receipts cannot be edited or deleted here. Signed photo URLs are refreshed on error.
@@ -38,6 +39,19 @@ function shortDay(day: string): string {
 }
 
 /** Show one receipt and pass the chosen warranty target to the parent form. */
+/** A code too long for one line breaks in the middle, never with one digit left over. */
+function BarcodeDigits({ value }: { value: string | null }) {
+  if (!value) return null;
+  const half = value.length > 24 ? Math.ceil(value.length / 2) : value.length;
+  return (
+    <span className="rc-barcode-digits">
+      {value.slice(0, half)}
+      <wbr />
+      {value.slice(half)}
+    </span>
+  );
+}
+
 export function ReceiptDetail({
   api,
   receiptId,
@@ -121,15 +135,22 @@ export function ReceiptDetail({
       {phoneBar}
       <div className="rc-dbody">
         <div className="rc-dh">
-          <div className="rc-dh-main">
-            <h2 className="rc-detail-shop">
-              <ShopMark shop={detail.shop} size={36} />
-              <span>{shopName(detail.shop) || 'Bez obchodu'}</span>
-            </h2>
-            <p className="rc-dh-meta">
-              <span title={longDate(detail.day)}>{shortDay(detail.day)}</span>
-              {detail.store && <span>{detail.store}</span>}
-            </p>
+          <div className="rc-dh-id">
+            <ShopMark shop={detail.shop} size={36} />
+            <div className="rc-dh-main">
+              <div className="rc-dh-title">
+                <h2 className="rc-detail-shop">{shopName(detail.shop) || 'Bez obchodu'}</h2>
+                {detail.number && (
+                  <span className="rc-dh-number" data-testid="rc-number" title="Číslo účtenky">
+                    č. <span>{detail.number}</span>
+                  </span>
+                )}
+              </div>
+              <p className="rc-dh-meta">
+                <span title={longDate(detail.day)}>{shortDay(detail.day)}</span>
+                {detail.store && <span>{detail.store}</span>}
+              </p>
+            </div>
           </div>
           <div className="rc-dh-acts">
             <strong className="rc-total">{czk(detail.total_h)}</strong>
@@ -143,7 +164,7 @@ export function ReceiptDetail({
             )}
           </div>
         </div>
-        <div className="rc-dcols" data-aside={detail.number || detail.barcode ? '' : undefined}>
+        <div className="rc-dcols" data-aside={detail.barcode ? '' : undefined}>
           <div className="rc-dmain">
             {detail.unexplained_h ? (
               <p className="rc-warn rc-unexplained">{unexplainedLabel(detail.unexplained_h)}</p>
@@ -195,36 +216,26 @@ export function ReceiptDetail({
               </Button>
             </div>
           </div>
-          {(detail.number || detail.barcode) && (
+          {detail.barcode && (
             <aside className="rc-ident">
-              {detail.barcode && (
-                <>
-                  <button
-                    type="button"
-                    className="rc-barcode"
-                    data-testid="rc-barcode"
-                    onClick={() => setBarcodeOpen(true)}
-                  >
-                    {encoded ? (
-                      <span dangerouslySetInnerHTML={{ __html: barcodeSvg(encoded) }} />
-                    ) : (
-                      <>
-                        <span className="rc-barcode-digits">{detail.barcode}</span>
-                        <span>Typ kódu neznámý</span>
-                        <span>Ukažte číslo nebo fotku účtenky.</span>
-                      </>
-                    )}
-                    {encoded && <span className="rc-barcode-digits">{detail.barcode}</span>}
-                  </button>
-                  <p className="rc-cap">Kód pro reklamaci</p>
-                </>
-              )}
-              {detail.number && (
-                <dl className="rc-number">
-                  <dt>Číslo účtenky</dt>
-                  <dd>{detail.number}</dd>
-                </dl>
-              )}
+              <button
+                type="button"
+                className="rc-barcode"
+                data-testid="rc-barcode"
+                onClick={() => setBarcodeOpen(true)}
+              >
+                {encoded ? (
+                  <span dangerouslySetInnerHTML={{ __html: barcodeSvg(encoded) }} />
+                ) : (
+                  <>
+                    <BarcodeDigits value={detail.barcode} />
+                    <span>Typ kódu neznámý</span>
+                    <span>Ukažte číslo nebo fotku účtenky.</span>
+                  </>
+                )}
+                {encoded && <BarcodeDigits value={detail.barcode} />}
+              </button>
+              <p className="rc-cap">Kód pro reklamaci</p>
             </aside>
           )}
         </div>
@@ -264,12 +275,12 @@ export function ReceiptDetail({
           {encoded ? (
             <>
               <span dangerouslySetInnerHTML={{ __html: barcodeSvg(encoded, 3, 120) }} />
-              <span className="rc-barcode-digits">{detail.barcode}</span>
+              <BarcodeDigits value={detail.barcode} />
               <span>{formatLabel(detail.barcode_format)}</span>
             </>
           ) : (
             <>
-              <span className="rc-barcode-digits">{detail.barcode}</span>
+              <BarcodeDigits value={detail.barcode} />
               <span>Typ kódu neznámý</span>
               <span>Ukažte číslo nebo fotku účtenky.</span>
             </>
