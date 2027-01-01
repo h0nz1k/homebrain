@@ -170,6 +170,14 @@ export function focusFacts(id: string, st: FullState): Fact[] {
         ['Přepínání TUV / nádrž', st.dhwValve === 'unknown' ? null : VALVE[st.dhwValve]!],
         ['Nabíjení nádrže', pump('pump_sek')],
       ];
+    case 'solar':
+    case 'collector':
+      return [
+        ['Čerpadlo solár', pump('pump_solar')],
+        ['Kolektor', r.solar_temp ?? null],
+        ['AKN nahoře', r.tank_high ?? null],
+        ['AKN dole', r.tank_low ?? null],
+      ];
     case 'basin':
     case 'pit':
     case 'pool':
@@ -196,6 +204,7 @@ export function LegendPanel({ st, snap }: { st: FullState; snap: HeatingSnapshot
     ['TČ', HP[st.compressor]!],
     ['AKN nahoře', st.readings.tank_high ?? null],
     ['AKN dole', st.readings.tank_low ?? null],
+    ['Solár', RUN(st.pumps.pump_solar ?? null)],
     ['Ohřev bazénu', st.pool ? RUN(st.pool.heating) : null],
     ['Filtrace', st.pool ? RUN(st.pool.filter) : null],
     ['Rybárna', st.fish?.label ?? null],

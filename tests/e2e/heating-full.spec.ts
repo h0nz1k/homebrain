@@ -252,6 +252,23 @@ test('celé schéma: předvolby sedí na obsah, nic neořezávají, tablet ≥ 1
   expect(noScroll).toBeLessThanOrEqual(0);
 });
 
+test('celé schéma: běžící solár je hned vidět (kolektor, čerpadlo, průtok)', async ({ page }) => {
+  const sheet = await open(page, 'topeni=solar&theme=dark');
+  const narrow = (page.viewportSize()?.width ?? 0) < 700;
+  await expect(sheet).toHaveAttribute('data-preset', narrow ? 'collector' : 'all');
+  if (narrow) await expect(sheet.getByTestId('heating-full-facts')).toContainText('54,8 °C');
+  for (const r of ['solar_to_tank', 'tank_to_psol', 'psol_to_solar'])
+    await expect(sheet.locator(`path[data-route="${r}"]`)).toHaveAttribute('data-state', 'flow');
+  // the collector and the pump lie inside the visible frame, not just in the DOM
+  const port = (await sheet.getByTestId('heating-full-viewport').boundingBox())!;
+  for (const l of ['solar', 'pump_solar']) {
+    const b = (await sheet.locator(`[data-label="${l}"]`).boundingBox())!;
+    expect(b.x, l).toBeGreaterThanOrEqual(port.x);
+    expect(b.x + b.width, l).toBeLessThanOrEqual(port.x + port.width);
+    expect(b.y, l).toBeGreaterThanOrEqual(port.y);
+  }
+});
+
 test('celé schéma: legenda HTML (sbalitelná) se stavem', async ({ page }) => {
   const sheet = await open(page, 'topeni=heating&theme=dark');
   const toggle = sheet.getByTestId('heating-full-legend-toggle');

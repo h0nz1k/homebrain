@@ -22,8 +22,15 @@ import { fullSchematicStyles } from './styles.js';
 
 const WORLD = CONTENT;
 const NARROW = 700;
-/** Phone opens on the heat pump, wider screens on the whole drawing. */
-const firstPreset = (vw: number) => (vw < NARROW ? 'hp' : 'all');
+/**
+ * Wider screens open on the whole drawing, a phone on what is working: the solar circuit when only
+ * the sun charges the tank, else the heat pump.
+ */
+export function firstPreset(vw: number, snap: HeatingSnapshot): string {
+  if (vw >= NARROW) return 'all';
+  const st = fullState(snap);
+  return st.pumps.pump_solar === true && st.compressor !== 'on' ? 'collector' : 'hp';
+}
 
 export function FullSchematicSheet({
   snap,
@@ -147,14 +154,14 @@ function Viewer({
     return () => ro?.disconnect();
   }, []);
 
-  // First layout: phone on the heat pump, wide on the whole drawing. Every resize (rotation, dock
+  // First layout: see firstPreset. Every resize (rotation, dock
   // toggle) keeps the same place: the preset (or its equivalent on this size) or the free view.
   const started = useRef(false);
   useLayoutEffect(() => {
     if (!size.w) return;
     if (!started.current) {
       started.current = true;
-      goPreset(firstPreset(size.w));
+      goPreset(firstPreset(size.w, snap));
       return;
     }
     if (preset === null) {
