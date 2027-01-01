@@ -65,6 +65,25 @@ describe('FamilyView', () => {
     expect(api.log.some((e) => (e as { kind: string }).kind === 'claim')).toBe(true);
   });
 
+  it.each([
+    ['child', false],
+    ['kiosk', true],
+  ] as const)('%s: the shopping list offers only add and tick', async (role, kiosk) => {
+    await mount(role, 'full', kiosk);
+    const card = screen.getByTestId('family-shopping');
+    const rows = within(card).getAllByTestId('editable-list-item');
+    expect(rows.length).toBeGreaterThan(0);
+    expect(within(card).getAllByTestId('editable-list-toggle').length).toBe(rows.length);
+    expect(within(card).getByTestId('editable-list-add')).toBeTruthy();
+    expect(within(card).queryByRole('button', { name: /^(Smazat|Posunout) / })).toBeNull();
+    expect(within(card).queryByRole('button', { name: /^(Vymazat|Ručně|A–Z)/ })).toBeNull();
+    for (const row of rows) {
+      const name = row.querySelector('.hb-editable-list-name');
+      expect(name).toBeTruthy();
+      expect(name?.getAttribute('role')).toBeNull();
+    }
+  });
+
   it('kiosk accounts for hidden approvals and expands the shared shopping list', async () => {
     await mount('kiosk', 'busy', true);
     expect(screen.getByTestId('family-pending-badge').textContent).toBe('3 čekají na schválení');

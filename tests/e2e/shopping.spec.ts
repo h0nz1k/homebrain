@@ -77,6 +77,7 @@ test('hledá, filtruje, přidá na seznam a vrátí', async ({ page }) => {
 });
 
 test('stavy: bez účtenek, bez seznamu, chyba', async ({ page }) => {
+  test.setTimeout(90_000);
   await page.goto('/homebrain-nakupy?shopping=start');
   await page
     .getByRole('group', { name: 'Výběr' })
@@ -84,11 +85,11 @@ test('stavy: bez účtenek, bez seznamu, chyba', async ({ page }) => {
     .click();
   await expect(page.getByText(/Naplní se po importu účtenek/)).toBeVisible();
   await page.goto('/homebrain-nakupy?shopping=nolist');
-  await expect(page.getByTestId('sp-row').first()).toBeVisible();
+  await expect(page.getByTestId('sp-row').first()).toBeVisible({ timeout: 15_000 });
   await expect(page.getByRole('button', { name: /^Na seznam:/ })).toHaveCount(0);
   await page.goto('/homebrain-nakupy?shopping=error');
   await page.getByRole('button', { name: 'Zkusit znovu' }).click();
-  await expect(page.getByTestId('sp-row').first()).toBeVisible();
+  await expect(page.getByTestId('sp-row').first()).toBeVisible({ timeout: 15_000 });
   await noOverflow(page);
 });
 

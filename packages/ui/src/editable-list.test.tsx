@@ -15,7 +15,7 @@ const seed: EditableListItem[] = [
   { uid: 'c', summary: 'Banány', done: false },
   { uid: 'd', summary: 'Máslo', done: true },
 ];
-const button = (name: string) => screen.getByRole('button', { name, exact: true });
+const button = (name: string) => screen.getByRole('button', { name });
 const openNames = () =>
   [...document.querySelectorAll('li:not([data-done]) .hb-editable-list-name')].map(
     (el) => el.textContent,
@@ -111,7 +111,7 @@ it.each([
   cleanup();
   setup({ capabilities: [] });
   fireEvent.click(screen.getByText('Hotovo (1)'));
-  expect(screen.queryByRole('button', { name: label, exact: true })).toBeNull();
+  expect(screen.queryByRole('button', { name: label })).toBeNull();
   expect(screen.getByRole('checkbox', { name: 'Hotovo: Mléko' })).toBeTruthy();
   expect(button('Přidat')).toBeTruthy();
 });

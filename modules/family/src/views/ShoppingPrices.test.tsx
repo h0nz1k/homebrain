@@ -107,7 +107,7 @@ describe('Nákupy in the Family shopping card', () => {
     const first = card.getAllByTestId('editable-list-item')[0]!;
     const name = first.querySelector('.hb-editable-list-name')!.textContent!;
     const uid = first.dataset.listUid!;
-    fireEvent.click(card.getByRole('button', { name, exact: true }));
+    fireEvent.click(card.getByRole('button', { name }));
     expect(screen.queryByTestId('family-shop-detail')).toBeNull();
     const input = card.getByRole('textbox', { name: 'Upravit položku' });
     fireEvent.change(input, { target: { value: 'Rýžové vločky' } });
@@ -118,9 +118,7 @@ describe('Nákupy in the Family shopping card', () => {
       fireEvent.click(card.getByRole('button', { name: 'Smazat Rýžové vločky' })),
     );
     expect(api.log).toContainEqual({ kind: 'shopping-remove', uid });
-    await act(async () =>
-      fireEvent.click(card.getByRole('button', { name: 'Vrátit', exact: true })),
-    );
+    await act(async () => fireEvent.click(card.getByRole('button', { name: 'Vrátit' })));
     const restored = card.getByRole('button', { name: 'Rýžové vločky' }).closest('li')!;
     expect(card.getAllByTestId('editable-list-item')[0]).toBe(restored);
     const secondUid = card.getAllByTestId('editable-list-item')[1]!.dataset.listUid;
