@@ -8,16 +8,25 @@
 Nákupy page (#291, module ``shopping``, ``TIPS_COMMANDS``):
 
 * ``offers`` – owner + adult (like the reads above): paged offers, views, counts, leaflets.
-* ``list/add`` / ``list/undo`` – every mapped role (like ``family/shopping/add``): add one item
-  to the configured list and return its uid; undo removes only a uid this user added through
-  ``list/add`` in the last 10 minutes. Services: ``todo.add_item``, ``todo.remove_item`` and
-  ``todo.get_items`` (to learn the new uid), only on the configured entity.
+* ``list/add`` / ``list/undo`` – owner + adult: add one item to the configured list and
+  return its uid; undo removes only a uid this user added through ``list/add`` in the last
+  10 minutes.
+* ``list/update`` / ``list/remove`` / ``list/clear_done`` – owner + adult: tick, rename or
+  delete an item that is on the list right now, or remove the completed uids just read.
+  Services: ``todo.add_item``, ``todo.update_item``, ``todo.remove_item`` and
+  ``todo.get_items``, only on the configured entity.
+* ``list/move`` – owner + adult: reorder one open item. There is no todo service for
+  moving; the live entity is found through the entity registry platform and
+  ``entity_platform.async_get_platforms``, then ``async_move_todo_item`` runs only when
+  the entity supports ``MOVE_TODO_ITEM``.
 
 Why: purchases are private household data; child, kiosk, guest and the custom role get none
 of it (``roles.py``, role-bound like the other adult-only Rodina commands).
-Where it ends: HomeBrain makes no outgoing request here. Besides ``list/add`` / ``list/undo``
-the todo list is only read (``todo.get_items``, like ``family/get``). A missing or
-failing todo entity leaves history working and the overview says the list is unavailable.
+Where it ends: HomeBrain makes no outgoing request here. Besides the list writes above
+the todo list is only read (``todo.get_items``, like ``family/get``). ``family/shopping/*``
+is unchanged. A missing or failing todo entity leaves history working and the overview
+says the list is unavailable. ``on_list`` and usual-goods exclusion still count only open
+items; ``offers.list`` also returns completed ones (``done``) and ``can_move``.
 Logs carry counts only, never item names, stores, receipt ids or payloads.
 """
 
@@ -31,8 +40,11 @@ from typing import Any, Final
 
 import voluptuous as vol
 from homeassistant.components import websocket_api
+from homeassistant.components.todo import TodoListEntityFeature
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.entity_platform import async_get_platforms
 from homeassistant.util import dt as dt_util
 
 from ..const import DOMAIN
@@ -135,10 +147,37 @@ def _list_entity(hass: HomeAssistant) -> str | None:
     return eid
 
 
-async def _open_items(
+def _todo_entity(hass: HomeAssistant, eid: str) -> Any:
+    """The live todo entity for ``eid``, or ``None`` when it is not loaded.
+
+    Home Assistant has no public getter for a todo entity object. The lookup uses the
+    entity registry platform and ``async_get_platforms``; a missing registry entry,
+    platform or entity all count as „component missing“ and the caller treats the list
+    as unable to move. This does not read ``hass.data`` of the todo integration.
+    """
+    registry_entry = er.async_get(hass).async_get(eid)
+    if registry_entry is None:
+        return None
+    for platform in async_get_platforms(hass, registry_entry.platform):
+        entity = platform.entities.get(eid)
+        if entity is not None:
+            return entity
+    return None
+
+
+def _can_move(hass: HomeAssistant, eid: str | None) -> bool:
+    """True when the configured list can reorder items (``MOVE_TODO_ITEM``)."""
+    if not eid:
+        return False
+    entity = _todo_entity(hass, eid)
+    features = getattr(entity, "supported_features", 0) or 0
+    return bool(features & TodoListEntityFeature.MOVE_TODO_ITEM)
+
+
+async def _list_items(
     hass: HomeAssistant, connection: Any, msg: dict[str, Any]
 ) -> list[dict[str, Any]] | None:
-    """Open todo items, or ``None`` when the list is missing or fails (history still works)."""
+    """All todo items with ``done``, or ``None`` when the list is missing or fails."""
     if (eid := _list_entity(hass)) is None:
         return None
     try:
@@ -150,10 +189,24 @@ async def _open_items(
         return None
     items = (resp or {}).get(eid, {}).get("items", [])
     return [
-        {"uid": i.get("uid"), "summary": i.get("summary") or ""}
+        {
+            "uid": i.get("uid"),
+            "summary": i.get("summary") or "",
+            "done": i.get("status") == "completed",
+        }
         for i in items
-        if i.get("uid") and i.get("status") != "completed"
+        if i.get("uid")
     ]
+
+
+async def _open_items(
+    hass: HomeAssistant, connection: Any, msg: dict[str, Any]
+) -> list[dict[str, Any]] | None:
+    """Open todo items, or ``None`` when the list is missing or fails (history still works)."""
+    items = await _list_items(hass, connection, msg)
+    if items is None:
+        return None
+    return [{"uid": i["uid"], "summary": i["summary"]} for i in items if not i["done"]]
 
 
 @websocket_api.websocket_command(
@@ -389,8 +442,9 @@ async def websocket_shopping_recipe(
 async def websocket_shopping_offers(
     hass: HomeAssistant, connection: Any, msg: dict[str, Any]
 ) -> None:
-    items = await _open_items(hass, connection, msg)
+    items = await _list_items(hass, connection, msg)
     today = dt_util.now().date()
+    store = await async_get_store(hass)
 
     def job(store: ShoppingStore) -> dict[str, Any]:
         return store.offers(
@@ -404,7 +458,15 @@ async def websocket_shopping_offers(
             page_size=msg["page_size"],
         )
 
-    await _run(hass, connection, msg, job)
+    try:
+        result = await hass.async_add_executor_job(job, store)
+    except ShoppingError as err:
+        _error(connection, msg, err)
+        return
+    result["list"]["can_move"] = bool(
+        result["list"]["available"] and _can_move(hass, _list_entity(hass))
+    )
+    connection.send_result(msg["id"], result)
 
 
 def _added(hass: HomeAssistant) -> dict[str, tuple[str, float]]:
@@ -501,11 +563,181 @@ async def websocket_shopping_list_undo(
     connection.send_result(msg["id"], {"ok": True})
 
 
+async def _require_uid(
+    hass: HomeAssistant, connection: Any, msg: dict[str, Any], uid: str
+) -> dict[str, Any] | None:
+    """The current list row for ``uid``, or ``None`` after sending ``not_found``."""
+    items = await _list_items(hass, connection, msg)
+    if items is None:
+        connection.send_error(msg["id"], "service_failed", "Nákupní seznam je nedostupný")
+        return None
+    found = next((item for item in items if item["uid"] == uid), None)
+    if found is None:
+        connection.send_error(msg["id"], "not_found", "Položka na seznamu není")
+        return None
+    return found
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "homebrain/shopping/list/update",
+        vol.Required("uid"): vol.All(str, vol.Length(min=1, max=255)),
+        vol.Optional("summary"): vol.All(str, vol.Strip, vol.Length(min=1, max=120)),
+        vol.Optional("done"): bool,
+    }
+)
+@require_access
+@websocket_api.async_response
+async def websocket_shopping_list_update(
+    hass: HomeAssistant, connection: Any, msg: dict[str, Any]
+) -> None:
+    """Rename and/or tick one item that is on the configured list right now."""
+    if "summary" not in msg and "done" not in msg:
+        connection.send_error(msg["id"], "invalid_format", "Neplatné pole: summary")
+        return
+    if (eid := _list_entity(hass)) is None:
+        connection.send_error(msg["id"], "not_configured", "Nákupní seznam není nastaven")
+        return
+    if await _require_uid(hass, connection, msg, msg["uid"]) is None:
+        return
+    data: dict[str, Any] = {"item": msg["uid"]}
+    if "summary" in msg:
+        data["rename"] = msg["summary"]
+    if "done" in msg:
+        data["status"] = "completed" if msg["done"] else "needs_action"
+    try:
+        await _service(hass, connection, msg, "todo", "update_item", data, {"entity_id": eid})
+    except (HomeAssistantError, vol.Invalid):
+        _LOGGER.debug("Shopping list update failed")
+        connection.send_error(msg["id"], "service_failed", "Nákupní seznam je nedostupný")
+        return
+    connection.send_result(msg["id"], {"ok": True})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "homebrain/shopping/list/remove",
+        vol.Required("uid"): vol.All(str, vol.Length(min=1, max=255)),
+    }
+)
+@require_access
+@websocket_api.async_response
+async def websocket_shopping_list_remove(
+    hass: HomeAssistant, connection: Any, msg: dict[str, Any]
+) -> None:
+    """Delete one item that is on the configured list right now."""
+    if (eid := _list_entity(hass)) is None:
+        connection.send_error(msg["id"], "not_configured", "Nákupní seznam není nastaven")
+        return
+    if await _require_uid(hass, connection, msg, msg["uid"]) is None:
+        return
+    try:
+        await _service(
+            hass, connection, msg, "todo", "remove_item", {"item": [msg["uid"]]}, {"entity_id": eid}
+        )
+    except (HomeAssistantError, vol.Invalid):
+        _LOGGER.debug("Shopping list remove failed")
+        connection.send_error(msg["id"], "service_failed", "Nákupní seznam je nedostupný")
+        return
+    _added(hass).pop(msg["uid"], None)
+    connection.send_result(msg["id"], {"ok": True})
+
+
+@websocket_api.websocket_command({vol.Required("type"): "homebrain/shopping/list/clear_done"})
+@require_access
+@websocket_api.async_response
+async def websocket_shopping_list_clear_done(
+    hass: HomeAssistant, connection: Any, msg: dict[str, Any]
+) -> None:
+    """Remove exactly the completed uids read in this call, nothing added meanwhile."""
+    if (eid := _list_entity(hass)) is None:
+        connection.send_error(msg["id"], "not_configured", "Nákupní seznam není nastaven")
+        return
+    try:
+        items = await _list_items(hass, connection, msg)
+    except (HomeAssistantError, vol.Invalid):
+        items = None
+    if items is None:
+        connection.send_error(msg["id"], "service_failed", "Nákupní seznam je nedostupný")
+        return
+    uids = [item["uid"] for item in items if item["done"] and item["uid"]]
+    if uids:
+        try:
+            await _service(
+                hass, connection, msg, "todo", "remove_item", {"item": uids}, {"entity_id": eid}
+            )
+        except (HomeAssistantError, vol.Invalid):
+            _LOGGER.debug("Shopping list clear_done failed")
+            connection.send_error(msg["id"], "service_failed", "Nákupní seznam je nedostupný")
+            return
+        added = _added(hass)
+        for uid in uids:
+            added.pop(uid, None)
+    connection.send_result(msg["id"], {"ok": True, "removed": len(uids)})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "homebrain/shopping/list/move",
+        vol.Required("uid"): vol.All(str, vol.Length(min=1, max=255)),
+        vol.Optional("previous_uid"): vol.All(str, vol.Length(min=1, max=255)),
+    }
+)
+@require_access
+@websocket_api.async_response
+async def websocket_shopping_list_move(
+    hass: HomeAssistant, connection: Any, msg: dict[str, Any]
+) -> None:
+    """Move one open item after ``previous_uid``, or to the first place when it is omitted.
+
+    Both uids must be on the list right now and still open. The shopping_list platform
+    inserts the item immediately after ``previous_uid`` in the stored order, so a completed
+    item that sat between two open ones stays put relative to the rest of the list.
+    """
+    previous = msg.get("previous_uid")
+    if previous is not None and previous == msg["uid"]:
+        connection.send_error(msg["id"], "invalid_format", "Neplatné pole: previous_uid")
+        return
+    if (eid := _list_entity(hass)) is None:
+        connection.send_error(msg["id"], "not_configured", "Nákupní seznam není nastaven")
+        return
+    items = await _list_items(hass, connection, msg)
+    if items is None:
+        connection.send_error(msg["id"], "service_failed", "Nákupní seznam je nedostupný")
+        return
+    by_uid = {item["uid"]: item for item in items}
+    moved = by_uid.get(msg["uid"])
+    if moved is None or moved["done"]:
+        connection.send_error(msg["id"], "not_found", "Položka na seznamu není")
+        return
+    if previous is not None:
+        neighbour = by_uid.get(previous)
+        if neighbour is None or neighbour["done"]:
+            connection.send_error(msg["id"], "not_found", "Položka na seznamu není")
+            return
+    entity = _todo_entity(hass, eid)
+    features = getattr(entity, "supported_features", 0) or 0
+    if entity is None or not (features & TodoListEntityFeature.MOVE_TODO_ITEM):
+        connection.send_error(msg["id"], "not_supported", "Seznam neumí měnit pořadí")
+        return
+    try:
+        await entity.async_move_todo_item(uid=msg["uid"], previous_uid=previous)
+    except HomeAssistantError:
+        _LOGGER.debug("Shopping list move failed")
+        connection.send_error(msg["id"], "service_failed", "Nákupní seznam je nedostupný")
+        return
+    connection.send_result(msg["id"], {"ok": True})
+
+
 # Registered under the module ``shopping`` (the Nákupy page), not ``family``.
 TIPS_COMMANDS: Final = (
     websocket_shopping_offers,
     websocket_shopping_list_add,
     websocket_shopping_list_undo,
+    websocket_shopping_list_update,
+    websocket_shopping_list_remove,
+    websocket_shopping_list_clear_done,
+    websocket_shopping_list_move,
 )
 
 COMMANDS: Final = (

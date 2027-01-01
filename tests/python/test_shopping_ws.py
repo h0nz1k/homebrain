@@ -156,7 +156,16 @@ def test_adult_override_can_take_purchases_away():
         c
         for c in without
         if c.startswith("homebrain/shopping/")
-        and c.removeprefix("homebrain/shopping/") in {"offers", "list/add", "list/undo"}
+        and c.removeprefix("homebrain/shopping/")
+        in {
+            "offers",
+            "list/add",
+            "list/undo",
+            "list/update",
+            "list/remove",
+            "list/clear_done",
+            "list/move",
+        }
     }
     assert not shopping_page
     receipts_gone = role_ws_commands("adult", {"receipts": "none"})

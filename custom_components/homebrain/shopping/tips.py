@@ -2,7 +2,7 @@
 
 Why: the owner could not find the offers that matter to the household among ~2 000 leaflet
 items. One read returns a page of offers for a view (``all``, ``gluten_free``,
-``lactose_free``, ``usual``, ``for_you``) plus the counts every chip shows.
+``lactose_free``, ``soy_free``, ``usual``, ``for_you``) plus the counts every chip shows.
 
 Where it ends: pure computation over plain data the store loaded (no DB, no HA, no clock –
 ``today`` is passed in). Expired offers are never returned; offers that start later are
@@ -21,10 +21,10 @@ from datetime import date, timedelta
 from statistics import median
 from typing import Any, Final
 
-from . import diet, rules, sizes
+from . import allergens, diet, images, rules, sizes
 from .matching import CONFIRMED, REJECTED, SURE, analyse, fold, index_keys, match_analysed
 
-VIEWS: Final = ("for_you", "usual", "gluten_free", "lactose_free", "all")
+VIEWS: Final = ("for_you", "usual", "gluten_free", "lactose_free", "soy_free", "all")
 SORTS: Final = ("ending", "price", "name")
 USUAL_WINDOW_DAYS: Final = 180
 USUAL_MIN_DAYS: Final = 3
@@ -49,6 +49,9 @@ def _offer(row: Mapping[str, Any], today: date) -> dict[str, Any] | None:
     package = sizes.parse_size(row["name"], row["detail"])
     # Rows stored before the mixed / negation rules may still carry a label; the wording wins.
     labels = diet.labels(diet.decode(row["diet"]), row["name"], row["detail"])
+    stated = allergens.decode(row["allergens"] if "allergens" in row.keys() else None)
+    note = diet.note(labels, row["name"], row["detail"])
+    labels, note = allergens.apply_gluten_safety(labels, note, stated)
     return {
         "id": row["id"],
         "source": row["source"],
@@ -66,7 +69,8 @@ def _offer(row: Mapping[str, Any], today: date) -> dict[str, Any] | None:
         "starts_later": start is not None and start > today,
         "unit_price": sizes.unit_price(row["price_h"], package),
         "diet": labels,
-        "diet_note": diet.note(labels, row["name"], row["detail"]),
+        "diet_note": note,
+        "allergens": stated,
         "usual": None,
         "on_list": False,
         "_fold": fold(f"{row['name']} {row['detail'] or ''}"),
@@ -74,6 +78,8 @@ def _offer(row: Mapping[str, Any], today: date) -> dict[str, Any] | None:
         "_package": package,
         "_sizes": sizes.printed(row["name"]) | sizes.printed(row["detail"]),
         "_variant": _variant(row["detail"]),
+        # Column text; decoded only for the returned page (#303), the listing stays as fast.
+        "_image": row["image"] if "image" in row.keys() else None,
     }
 
 
@@ -91,6 +97,9 @@ def _dedupe(offers: list[dict[str, Any]]) -> list[dict[str, Any]]:
     twice is harmless, a label handed to another product is not. For the same reason a label
     only the import states is dropped when a row of the same name, price and validity says
     „není bez lepku“ or „jen některé druhy“.
+
+    Pictures (#303): the shown row keeps its own; without one it takes the first picture of a
+    merged row. Merged rows always share the shop, so a picture never crosses shops.
     """
 
     def group(offer: Mapping[str, Any]) -> tuple[Any, ...]:
@@ -118,7 +127,16 @@ def _dedupe(offers: list[dict[str, Any]]) -> list[dict[str, Any]]:
         first = kept.setdefault((group(offer), size, offer["_variant"], frozenset(said)), offer)
         found = {*first["diet"], *offer["diet"]}
         first["diet"] = [d for d in diet.DIETS if d in found]
-        first["diet_note"] = diet.note(first["diet"], first["name"], first["detail"])
+        if first["_image"] is None and offer["shop"] == first["shop"]:
+            first["_image"] = offer["_image"]
+        first["allergens"] = allergens.merge(first.get("allergens"), offer.get("allergens"))
+        labels, note = allergens.apply_gluten_safety(
+            first["diet"],
+            diet.note(first["diet"], first["name"], first["detail"]),
+            first["allergens"],
+        )
+        first["diet"] = labels
+        first["diet_note"] = note
     return sorted(kept.values(), key=lambda o: o["id"])
 
 
@@ -214,6 +232,8 @@ def _in_view(offer: Mapping[str, Any], view: str) -> bool:
         return offer["usual"] is not None
     if view == "for_you":
         return offer["usual"] is not None or bool(offer["diet"])
+    if view == "soy_free":
+        return allergens.stated_soy_free(offer.get("allergens"))
     return view in offer["diet"]
 
 
@@ -306,23 +326,44 @@ def compute(
     """
     if offers is None:
         offers = prepare(data, today)
-    open_items = items or []
+    listed = items or []
+    open_items = [item for item in listed if not item.get("done")]
     texts = list_texts(open_items)
 
     words = fold(text).split() if text else []
     wanted = set(shops or ())
     texted = [o for o in offers if _matches_text(o, words)]
     shopped = [o for o in texted if not wanted or o["shop"] in wanted]
-    view_counts = {v: sum(1 for o in shopped if _in_view(o, v)) for v in VIEWS}
+    # One pass over the filtered offers: six separate `_in_view` scans made `soy_free` slower.
+    view_counts = dict.fromkeys(VIEWS, 0)
+    selected_src: list[dict[str, Any]] = []
+    for offer in shopped:
+        diet_labels = offer["diet"]
+        usual = offer["usual"] is not None
+        soy_free = allergens.stated_soy_free(offer.get("allergens"))
+        view_counts["all"] += 1
+        if usual:
+            view_counts["usual"] += 1
+        if usual or diet_labels:
+            view_counts["for_you"] += 1
+        if "gluten_free" in diet_labels:
+            view_counts["gluten_free"] += 1
+        if "lactose_free" in diet_labels:
+            view_counts["lactose_free"] += 1
+        if soy_free:
+            view_counts["soy_free"] += 1
+        if _in_view(offer, view):
+            selected_src.append(offer)
     shop_counts: dict[str, int] = dict.fromkeys(sorted({o["shop"] for o in offers}), 0)
     for offer in texted:
         if _in_view(offer, view):
             shop_counts[offer["shop"]] += 1
-    selected = sorted((o for o in shopped if _in_view(o, view)), key=_sort_key(sort, view))
+    selected = sorted(selected_src, key=_sort_key(sort, view))
     start = page * page_size
     rows = [
         {
             **{k: v for k, v in o.items() if not k.startswith("_")},
+            "image": images.decode(o["_image"]),
             "on_list": on_list(o, texts),
             "group": None if view != "for_you" else ("usual" if o["usual"] else "diet"),
         }
@@ -344,8 +385,9 @@ def compute(
                     "uid": item.get("uid"),
                     "summary": item.get("summary") or "",
                     "diet": diet.item_labels(item.get("summary")),
+                    "done": bool(item.get("done")),
                 }
-                for item in open_items
+                for item in listed
             ],
         },
     }

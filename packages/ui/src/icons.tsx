@@ -66,6 +66,17 @@ const PATHS = {
       <circle cx="18" cy="12" r="1.4" fill="currentColor" stroke="none" />
     </>
   ),
+  // Two columns of dots: a drag grip, not the overflow „more“ menu.
+  grip: (
+    <>
+      <circle cx="9" cy="7" r="1.35" fill="currentColor" stroke="none" />
+      <circle cx="15" cy="7" r="1.35" fill="currentColor" stroke="none" />
+      <circle cx="9" cy="12" r="1.35" fill="currentColor" stroke="none" />
+      <circle cx="15" cy="12" r="1.35" fill="currentColor" stroke="none" />
+      <circle cx="9" cy="17" r="1.35" fill="currentColor" stroke="none" />
+      <circle cx="15" cy="17" r="1.35" fill="currentColor" stroke="none" />
+    </>
+  ),
   swap: <path d="M4.5 8.5h14m-3.5-4 4 4-4 4M19.5 15.5h-14m3.5-4-4 4 4 4" />,
   check: <path d="M5 12.5l4.5 4.5L19 7.5" />,
   clock: (

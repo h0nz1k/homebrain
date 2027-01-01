@@ -10,7 +10,9 @@
  * answers), `stale` (every leaflet without valid offers), `noaccess` (offers for adults only).
  */
 import type {
+  AllergenList,
   DietValue,
+  OfferImage,
   Leaflet,
   ListItem,
   OfferRow,
@@ -23,6 +25,7 @@ import type {
 } from './api.js';
 import { listCoversUsual } from '@homebrain/module-family';
 import { KUPI_SOURCE, fold, listKey } from './format.js';
+import { MOCK_PICTURES } from './mockPictures.js';
 
 const GF: DietValue = 'gluten_free';
 const LF: DietValue = 'lactose_free';
@@ -119,12 +122,19 @@ type Seed = {
   usual?: [number, number, number];
   /** Found only by the importer's Kupi search (source `letaky-kupi`). */
   kupi?: true;
+  allergens?: AllergenList | null;
+  max?: number;
+  /** #303: generated picture (product photo, leaflet cut-out, broken). */
+  image?: OfferImage;
+  url?: string;
 };
 
 /** Curated rows: „Co kupujete“, both diet groups, card prices, upcoming, K-Free and a mixed offer. */
 const SEEDS: Seed[] = [
   {
     name: 'Polotučné mléko 1,5 %',
+    image: MOCK_PICTURES.product,
+    url: 'https://example.org/akce/mleko',
     detail: 'Modrý vrch · 1 l',
     shop: 'albert',
     price: 17.9,
@@ -162,6 +172,7 @@ const SEEDS: Seed[] = [
   },
   {
     name: 'Mletá káva',
+    image: MOCK_PICTURES.portrait,
     detail: 'Zrnko · 250 g',
     shop: 'kaufland',
     price: 89.9,
@@ -171,6 +182,7 @@ const SEEDS: Seed[] = [
   },
   {
     name: 'Bílý jogurt',
+    image: MOCK_PICTURES.landscape,
     detail: 'Bělka · 4 × 150 g',
     shop: 'kaufland',
     price: 32.9,
@@ -209,6 +221,7 @@ const SEEDS: Seed[] = [
   },
   {
     name: 'Eidam 30 % plátky bez laktózy',
+    image: MOCK_PICTURES.broken,
     detail: 'Sýrárna Hora · 100 g',
     shop: 'penny',
     price: 26.9,
@@ -315,6 +328,73 @@ const SEEDS: Seed[] = [
     ends: 2,
     unit: [64.95, 'kg'],
   },
+  {
+    name: 'Tofu natural',
+    detail: 'Sójka · 180 g',
+    shop: 'albert',
+    price: 29.9,
+    ends: 4,
+    allergens: { contains: ['soy'], may: [] },
+  },
+  {
+    name: 'Zeleninová omáčka',
+    detail: 'Kotlík · 350 g',
+    shop: 'penny',
+    price: 34.9,
+    ends: 3,
+    allergens: { contains: [], may: ['soy'] },
+  },
+  {
+    name: 'Rýže jasmínová',
+    detail: 'Pole · 1 kg',
+    shop: 'kaufland',
+    price: 49.9,
+    ends: 5,
+    allergens: { contains: [], may: [] },
+  },
+  {
+    name: 'Jablka Gala výběr',
+    detail: '1 kg',
+    shop: 'albert',
+    price: 32.9,
+    ends: 4,
+    allergens: null,
+  },
+  {
+    name: 'Chléb bez lepku světlý',
+    detail: 'Pekárna Ráno · 400 g',
+    shop: 'albert',
+    price: 54.9,
+    ends: 2,
+    allergens: { contains: ['gluten'], may: [] },
+  },
+  {
+    name: 'Mléko bez laktózy 1,5 % extra dlouhý název pro zalomení na dva řádky v úzkém sloupci',
+    detail: 'Modrý vrch · 1 l',
+    shop: 'albert',
+    price: 22.9,
+    ends: 3,
+    diet: [LF],
+    allergens: { contains: ['milk'], may: [] },
+  },
+  {
+    name: 'Dezert bez lepku a laktózy se sójou',
+    detail: 'Bělka · 4 × 100 g',
+    shop: 'kaufland',
+    price: 52.9,
+    ends: 4,
+    diet: [GF, LF],
+    allergens: { contains: ['soy', 'milk'], may: [] },
+  },
+  {
+    name: 'Sýr eidam 250 g limit',
+    detail: 'Polabí · 250 g',
+    shop: 'penny',
+    price: 47.9,
+    ends: 2,
+    max: 2,
+    allergens: { contains: ['milk'], may: [] },
+  },
 ];
 
 const FILLER = [
@@ -376,9 +456,9 @@ function makeOffers(base: Date): OfferRow[] {
       price_h: Math.round(s.price * 100),
       price_without_card_h: typeof s.card === 'number' ? Math.round(s.card * 100) : null,
       needs_card: s.card !== undefined,
-      max_qty: null,
       kind: 'promo',
-      url: null,
+      url: s.url ?? null,
+      image: s.image ?? null,
       valid_from: s.starts ? isoDay(base, s.starts) : isoDay(base, -2),
       valid_to: s.ends === null ? null : isoDay(base, s.ends ?? 5),
       starts_later: Boolean(s.starts),
@@ -387,6 +467,8 @@ function makeOffers(base: Date): OfferRow[] {
         : null,
       diet: s.diet ?? [],
       diet_note: s.note ?? null,
+      allergens: s.allergens === undefined ? null : s.allergens,
+      max_qty: s.max ?? null,
       usual,
       on_list: false,
       group: null,
@@ -413,6 +495,10 @@ function makeOffers(base: Date): OfferRow[] {
         unit_price: null,
         diet: [],
         diet_note: null,
+        allergens: null,
+        image: null,
+        url: null,
+        max_qty: null,
         usual: null,
       });
     });
@@ -424,7 +510,12 @@ function inView(row: OfferRow, view: View): boolean {
   if (view === 'all') return true;
   if (view === 'usual') return row.usual !== null;
   if (view === 'for_you') return row.usual !== null || row.diet.length > 0;
-  return row.diet.includes(view);
+  if (view === 'soy_free') {
+    if (!row.allergens) return false;
+    const listed = new Set([...row.allergens.contains, ...row.allergens.may]);
+    return !listed.has('soy');
+  }
+  return row.diet.includes(view as DietValue);
 }
 
 export interface MockShoppingApi extends ShoppingApi {
@@ -445,11 +536,12 @@ export function createMockShoppingApi(
     kind === 'start'
       ? []
       : [
-          { uid: 'm1', summary: 'Mléko', diet: [] },
-          { uid: 'm2', summary: 'Chléb bez lepku', diet: [GF] },
-          { uid: 'm3', summary: 'Banány', diet: [] },
-          { uid: 'm4', summary: 'Prací gel', diet: [] },
-          { uid: 'm5', summary: 'Dárek pro babičku', diet: [] },
+          { uid: 'm1', summary: 'Mléko', diet: [], done: false },
+          { uid: 'm2', summary: 'Chléb bez lepku', diet: [GF], done: false },
+          { uid: 'm3', summary: 'Banány', diet: [], done: false },
+          { uid: 'm4', summary: 'Prací gel', diet: [], done: false },
+          { uid: 'm5', summary: 'Dárek pro babičku', diet: [], done: false },
+          { uid: 'm6', summary: 'Máslo', diet: [], done: true },
         ];
   const listAvailable = kind !== 'nolist';
   let failedOnce = false;
@@ -472,7 +564,9 @@ export function createMockShoppingApi(
       ]
     : [];
   const frequentNow = () =>
-    usualSeed.filter((row) => !list.some((item) => listCoversUsual(item.summary, row.name)));
+    usualSeed.filter(
+      (row) => !list.some((item) => !item.done && listCoversUsual(item.summary, row.name)),
+    );
   const leaflets = (): Leaflet[] => {
     const per = (shop: string, fetchedDays: number, stale = false): Leaflet => ({
       source: `letaky-${shop}`,
@@ -491,7 +585,8 @@ export function createMockShoppingApi(
       per('penny', 1, allStale),
     ];
   };
-  const onList = (row: OfferRow) => list.some((item) => listKey(item.summary) === fold(row.name));
+  const onList = (row: OfferRow) =>
+    list.some((item) => !item.done && listKey(item.summary) === fold(row.name));
 
   return {
     calls,
@@ -513,10 +608,9 @@ export function createMockShoppingApi(
       });
       const shopped = texted.filter((o) => !wanted.size || wanted.has(o.shop));
       const views = Object.fromEntries(
-        (['for_you', 'usual', 'gluten_free', 'lactose_free', 'all'] as View[]).map((v) => [
-          v,
-          shopped.filter((o) => inView(o, v)).length,
-        ]),
+        (['for_you', 'usual', 'gluten_free', 'lactose_free', 'soy_free', 'all'] as View[]).map(
+          (v) => [v, shopped.filter((o) => inView(o, v)).length],
+        ),
       ) as Record<View, number>;
       const shops: Record<string, number> = {};
       for (const o of offers) shops[o.shop] = 0;
@@ -556,7 +650,11 @@ export function createMockShoppingApi(
         counts: { views, shops },
         leaflets: leaflets(),
         has_receipts: receipts,
-        list: { available: listAvailable, items: listAvailable ? [...list] : [] },
+        list: {
+          available: listAvailable,
+          items: listAvailable ? [...list] : [],
+          can_move: listAvailable,
+        },
       };
     },
     async overview() {
@@ -574,7 +672,7 @@ export function createMockShoppingApi(
         ? `${name} (${missing.map((d) => (d === GF ? 'bez lepku' : 'bez laktózy')).join(', ')})`
         : name;
       const diet = itemDiet(summary);
-      const item = { uid: `m${next++}`, summary, diet };
+      const item = { uid: `m${next++}`, summary, diet, done: false };
       list = [...list, item];
       return item;
     },
@@ -584,6 +682,45 @@ export function createMockShoppingApi(
         throw { code: 'not_found', message: 'Položku už nejde vrátit' };
       }
       list = list.filter((item) => item.uid !== uid);
+      return { ok: true as const };
+    },
+    async update(uid: string, patch: { summary?: string; done?: boolean }) {
+      calls.push({ type: 'update', payload: { uid, ...patch } });
+      const item = list.find((row) => row.uid === uid);
+      if (!item) throw { code: 'not_found', message: 'Položka na seznamu není' };
+      if (patch.summary !== undefined) {
+        item.summary = patch.summary;
+        item.diet = itemDiet(patch.summary);
+      }
+      if (patch.done !== undefined) item.done = patch.done;
+      return { ok: true as const };
+    },
+    async remove(uid: string) {
+      calls.push({ type: 'remove', payload: uid });
+      if (!list.some((item) => item.uid === uid)) {
+        throw { code: 'not_found', message: 'Položka na seznamu není' };
+      }
+      list = list.filter((item) => item.uid !== uid);
+      return { ok: true as const };
+    },
+    async clearDone() {
+      calls.push({ type: 'clear_done', payload: {} });
+      const removed = list.filter((item) => item.done).length;
+      list = list.filter((item) => !item.done);
+      return { ok: true as const, removed };
+    },
+    async move(uid: string, previousUid?: string | null) {
+      calls.push({ type: 'move', payload: { uid, previousUid } });
+      const index = list.findIndex((item) => item.uid === uid);
+      if (index < 0 || list[index]!.done)
+        throw { code: 'not_found', message: 'Položka na seznamu není' };
+      if (previousUid) {
+        const prev = list.find((item) => item.uid === previousUid);
+        if (!prev || prev.done) throw { code: 'not_found', message: 'Položka na seznamu není' };
+      }
+      const [item] = list.splice(index, 1);
+      const dest = previousUid ? list.findIndex((row) => row.uid === previousUid) + 1 : 0;
+      list.splice(dest, 0, item!);
       return { ok: true as const };
     },
   };

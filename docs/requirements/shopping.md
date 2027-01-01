@@ -177,17 +177,25 @@ Stránka je jen pro dospělé (owner, adult). Dítě, kiosk a host nevidí žád
 | Příkaz `homebrain/shopping/…` | owner | adult | child | kiosk | guest | custom |
 | --- | :-: | :-: | :-: | :-: | :-: | :-: |
 | `offers` | ✓ | ✓ | – | – | – | – |
-| `list/add`, `list/undo` | ✓ | ✓ | – | – | – | – |
+| `list/add`, `list/undo`, `list/update`, `list/remove`, `list/clear_done`, `list/move` | ✓ | ✓ | – | – | – | – |
 
 ### Import: dietní štítky a cena bez karty
 
 Nabídka smí nést `diet` (seznam z `gluten_free`, `lactose_free`) a `price_without_card` (Kč, > 0). Obě pole jsou volitelná, staré payloady zůstávají platné. Schéma DB v2 přidává `offers.diet` a `offers.price_without_card_h`; migrace štítky stávajících nabídek doplní ze znění, downgrade sloupce odebere.
 
-Štítek = sjednocení importovaného `diet` a výslovného znění v názvu + `detail`: „bez lepku“, „bezlepkový“, „gluten free“, „bez laktózy“, „bezlaktózový“, „lactose free“ a spojení („bez lepku a laktózy“, „bez laktózy a lepku“). Nikdy: „se sníženým obsahem laktózy“, „bez cukru“, krmivo pro zvířata (ani s importovaným štítkem). Složení se nikdy neodvozuje. Řada „K-Free“ bez výslovného znění dostane jen textový štítek „řada K-Free, ověř na obalu“ (`diet_note: "k_free"`), žádný symbol. Smíšená nabídka („klasické i bezlepkové“, „běžný nebo bezlepkový“, „i bez laktózy“, „s laktózou i bez laktózy“, „v nabídce také bez lepku“, „bezlepkové i klasické“, „klasický/bezlepkový“, „vybrané druhy bez lepku“, „také v bezlepkové variantě“) nedostane symbol ani s importovaným `diet`, jen textový štítek „možná jen některé druhy, ověř na obalu“; stejný štítek má každá nabídka, která dietu zmiňuje, ale symbol nedostala (`diet_note: "mixed"`); „bez lepku a/i laktózy“ a „bezlepkový i bezlaktózový“ zůstávají označené oběma. Zápor („není bez lepku“, „není bezlepkový“, „nevhodné pro bezlepkovou dietu“) nedostane symbol ani textový štítek. Pravidlo je uzavřené: symbol je jen u znění, o kterém se ví, že je bezpečné, cokoli jiného ho zruší. **Název** musí popisovat jeden výrobek: žádný výčet ani spojka („pšeničný a bezlepkový“, čárka, lomítko, pomlčka, závorka, odrážka, nový řádek), dieta nesmí patřit jen části, příloze nebo účelu („s bezlepkovou omáčkou“, „v kornoutu bez lepku“, „koření na bezlepkový chléb“; použití výrobku jako „na vaření“ nevadí), žádná zkratka („vč.“, „např.“), žádný jiný tvar („včetně bezlepkových“). **`detail`**: říká-li dietu jen on, smí vedle ní být pouze velikost, cena, „různé druhy“ / „2 druhy“, stav („baleno“, „mražené“) a údaj o prodejně („jen hypermarket“); jakékoli jiné slovo může být další varianta („vaječné, bezlepkové“). Pochybné slovo („jen“, „nebo“, „vybrané“, „běžný“, zápor …) ruší symbol kdekoli, obilovina s lepkem („pšeničný“, „žitný“, „lepkový“) ruší „bez lepku“. Některé opravdu bezlepkové výrobky symbol tím ztratí; chybný symbol je horší než žádný. Chybějící symbol znamená jen „neoznačeno“.
+Nabídka smí nést volitelné `allergens`: `null` nebo `{"contains": [kód…], "may": [kód…]}`. Kódy: `gluten`, `milk`, `soy`, `egg`, `mustard`, `sulphites`, `nuts`, `celery`, `fish`, `sesame`, `peanut`, `crustaceans`, `molluscs`, `lupin`, `other`. Validace je uzavřená (žádné duplicity, nejvýše 15 v každém seznamu, kód v obou zůstane jen v `contains`). Chybějící nebo `null` = neuvedeno; staré payloady zůstávají platné. Schéma v4 přidává nullable sloupec `offers.allergens` (NULL ≠ uvedený prázdný objekt), s downgrade. Řádky `offers` vrací `allergens`. Sloučení duplicit sjednocuje alergeny a nikdy je nepřenese na jiný výrobek; `null` zůstane jen když jsou všechny `null`.
+
+Nabídka smí nést volitelné `image` (#303): `null` nebo `{"url", "kind": "product" | "leaflet", "box"}`. `product` = fotka od obchodu, `box` musí být `null`. `leaflet` = stránka letáku, `box` je povinný výřez `[x, y, w, h]` v podílech 0–1 (konečná čísla, ne `bool`, `w` a `h` > 0, `x + w` ≤ 1 a `y + h` ≤ 1 s tolerancí 0,001). `url` jen `https://`, nejvýše 500 znaků, bez mezer, uvozovek, zpětného lomítka, uživatele a portu, host přesně jeden z: `cdn.rohlik.cz`, `kaufland.media.schwarz`, `images.cdn.europe-west1.gcp.commercetools.com`, `view.publitas.com`, `files.rewe.co.at`, `imgproxy.leaflets.schwarz`. Chybný obrázek odmítne celé volání jako jiné chybné pole; chybějící nebo `null` = bez obrázku, staré payloady zůstávají platné. Schéma v5 přidává nullable sloupec `offers.image` (JSON), s downgrade. Řádky `offers` vrací `image`; dekóduje se jen pro vrácenou stránku, výpis tím nezpomalí. Při sloučení duplicit si zobrazený řádek nechá svůj obrázek, bez něj převezme obrázek sloučeného řádku téhož obchodu. HomeBrain obrázek nikdy nestahuje; načte ho prohlížeč až v detailu nabídky.
+
+Bezpečnost: nabídka, jejíž `contains` nebo `may` obsahuje `gluten`, nikdy nedostane štítek `gluten_free` ani poznámku, ať název říká cokoli. `milk` štítek `lactose_free` neruší. Štítky se z alergenů nikdy neodvozují.
+
+Pohled `soy_free` („Bez sóji“): jen nabídky s uvedenými alergeny, kde sója není v žádném seznamu. Neuvedené složení v něm nikdy není. Nad výsledky: „Jen zboží, u kterého obchod uvádí alergeny a sója mezi nimi není. U letáků složení neznáme.“ UI nikdy netvrdí, že výrobek je bez sóji.
+
+Štítek = sjednocení importovaného `diet` a výslovného znění v názvu + `detail`: „bez lepku“, „bezlepkový“, „gluten free“, „bez laktózy“, „bezlaktózový“, „lactose free“ a spojení („bez lepku a laktózy“, „bez laktózy a lepku“). Nikdy: „se sníženým obsahem laktózy“, „bez cukru“, krmivo pro zvířata (ani s importovaným štítkem). Složení se nikdy neodvozuje. Řada „K-Free“ bez výslovného znění dostane `diet_note: "k_free"` a na Nákupy ikonu bez lepku s otazníkem („možná bez lepku, ověř na obalu“), žádný jistý symbol. Smíšená nabídka („klasické i bezlepkové“, „běžný nebo bezlepkový“, „i bez laktózy“, „s laktózou i bez laktózy“, „v nabídce také bez lepku“, „bezlepkové i klasické“, „klasický/bezlepkový“, „vybrané druhy bez lepku“, „také v bezlepkové variantě“) nedostane jistý symbol ani s importovaným `diet`, jen `diet_note: "mixed"` a na Nákupy ikonu s otazníkem („možná jen některé druhy, ověř na obalu“); stejnou poznámku má každá nabídka, která dietu zmiňuje, ale symbol nedostala; „bez lepku a/i laktózy“ a „bezlepkový i bezlaktózový“ zůstávají označené oběma. Zápor („není bez lepku“, „není bezlepkový“, „nevhodné pro bezlepkovou dietu“) nedostane symbol ani textový štítek. Pravidlo je uzavřené: symbol je jen u znění, o kterém se ví, že je bezpečné, cokoli jiného ho zruší. **Název** musí popisovat jeden výrobek: žádný výčet ani spojka („pšeničný a bezlepkový“, čárka, lomítko, pomlčka, závorka, odrážka, nový řádek), dieta nesmí patřit jen části, příloze nebo účelu („s bezlepkovou omáčkou“, „v kornoutu bez lepku“, „koření na bezlepkový chléb“; použití výrobku jako „na vaření“ nevadí), žádná zkratka („vč.“, „např.“), žádný jiný tvar („včetně bezlepkových“). **`detail`**: říká-li dietu jen on, smí vedle ní být pouze velikost, cena, „různé druhy“ / „2 druhy“, stav („baleno“, „mražené“) a údaj o prodejně („jen hypermarket“); jakékoli jiné slovo může být další varianta („vaječné, bezlepkové“). Pochybné slovo („jen“, „nebo“, „vybrané“, „běžný“, zápor …) ruší symbol kdekoli, obilovina s lepkem („pšeničný“, „žitný“, „lepkový“) ruší „bez lepku“. Některé opravdu bezlepkové výrobky symbol tím ztratí; chybný symbol je horší než žádný. Chybějící symbol znamená jen „neoznačeno“.
 
 ### `offers` `{text?, shops?: [..], view?: "for_you", sort?: "ending", page?: 0, page_size?: 20 (max 100)}`
 
-`view`: `all`, `gluten_free`, `lactose_free`, `usual` („Co kupujete“), `for_you` (= `usual` ∪ obě dietní skupiny, bez duplicit, `usual` první). `sort`: `ending` (končí nejdřív), `price`, `name`. `text` hledá bez ohledu na velikost písmen a diakritiku v názvu + `detail`. Táž nabídka ze dvou zdrojů je jeden řádek, jen když se shoduje obchod, název bez diakritiky, cena, platnost, velikost balení, zbytek `detail` i dietní znění; přednost má leták řetězce (`letaky-<řetězec>`) před hledáním Kupi (`letaky-kupi`) a štítky se sjednotí. Jakýkoli rozdíl nechá oba řádky: výrobek zobrazený dvakrát nevadí, štítek předaný jinému výrobku ano. Říká-li řádek se stejným názvem, cenou a platností „není bez lepku“ nebo „jen některé druhy“, štítek pouze z importu se zahodí. Řádek jen z Kupi má v řádku údajů „zdroj Kupi“.
+`view`: `all`, `gluten_free`, `lactose_free`, `soy_free`, `usual` („Co kupujete“), `for_you` (= `usual` ∪ obě dietní skupiny, bez duplicit, `usual` první). `sort`: `ending` (končí nejdřív), `price`, `name`. `text` hledá bez ohledu na velikost písmen a diakritiku v názvu + `detail`. Táž nabídka ze dvou zdrojů je jeden řádek, jen když se shoduje obchod, název bez diakritiky, cena, platnost, velikost balení, zbytek `detail` i dietní znění; přednost má leták řetězce (`letaky-<řetězec>`) před hledáním Kupi (`letaky-kupi`) a štítky se sjednotí. Jakýkoli rozdíl nechá oba řádky: výrobek zobrazený dvakrát nevadí, štítek předaný jinému výrobku ano. Říká-li řádek se stejným názvem, cenou a platností „není bez lepku“ nebo „jen některé druhy“, štítek pouze z importu se zahodí. Řádek jen z Kupi má v řádku údajů „zdroj Kupi“.
 
 ```json
 {
@@ -195,17 +203,17 @@ Nabídka smí nést `diet` (seznam z `gluten_free`, `lactose_free`) a `price_wit
             "price_h": 1790, "price_without_card_h": null, "needs_card": false, "max_qty": null,
             "kind": "promo", "url": null, "valid_from": "2026-03-10", "valid_to": "2026-03-16",
             "starts_later": false, "unit_price": {"value_h": 1790, "per": "l", "reason": null},
-            "diet": [], "diet_note": null,
+            "diet": [], "diet_note": null, "allergens": null, "image": null,
             "usual": {"product_id": 7, "price_h": 2490, "saving_h": 700, "days": 3,
                       "unit_price": {"value_h": 2490, "per": "l", "reason": null}},
             "on_list": false, "group": "usual"}],
   "total": 16, "page": 0, "page_size": 20, "offers_total": 1745,
-  "counts": {"views": {"for_you": 16, "usual": 6, "gluten_free": 6, "lactose_free": 5, "all": 1745},
+  "counts": {"views": {"for_you": 16, "usual": 6, "gluten_free": 6, "lactose_free": 5, "soy_free": 0, "all": 1745},
              "shops": {"albert": 571, "kaufland": 812, "penny": 362}},
   "leaflets": [{"source": "lidl", "fetched_at": "2026-03-01T06:00:00Z", "valid_to": "2026-03-08",
                 "valid": 0, "upcoming": 0, "shops": ["lidl"], "stale": true}],
   "has_receipts": true,
-  "list": {"available": true, "items": [{"uid": "u1", "summary": "Chléb bez lepku", "diet": ["gluten_free"]}]}
+  "list": {"available": true, "can_move": true, "items": [{"uid": "u1", "summary": "Chléb bez lepku", "diet": ["gluten_free"], "done": false}]}
 }
 ```
 
@@ -221,6 +229,36 @@ Nabídka smí nést `diet` (seznam z `gluten_free`, `lactose_free`) a `price_wit
 
 `diet` jsou štítky nabídky: co název neříká, přibude do textu („Těstoviny (bez lepku)“), takže symbol zůstane i v seznamu a „už na seznamu“ porovnává text bez té přípony. `list/add` přidá jednu položku do NASTAVENÉHO seznamu (`todo.add_item`) a uid zjistí rozdílem `todo.get_items` před a po: `{"uid", "summary", "diet"}` (`uid: null`, když ho nejde určit – pak bez „Vrátit“). `list/undo` odebere (`todo.remove_item`) jen uid, které TENTÝŽ uživatel přidal přes `list/add` v posledních 10 minutách; cizí, prošlé nebo neznámé uid = `not_found`. Jiné služby ani entity se nevolají. Chybějící seznam = `not_configured`, selhání služby = `service_failed`; akce fungují dál a UI hlásí nedostupný seznam.
 
+### Úpravy seznamu (#302)
+
+`list/update` `{uid, summary?, done?}` (aspoň jedno), `list/remove` `{uid}`, `list/clear_done` `{}`. Jen nastavená entita, jen `todo.update_item` / `todo.remove_item`. Uid musí být na seznamu právě teď, jinak `not_found`. `clear_done` smaže přesně ta dokončená uid, která právě načetl. `offers.list` vrací i dokončené položky (`done`); `on_list` a vynechání z Obvyklé počítají jen otevřené. `list/move` `{uid, previous_uid?}` (bez `previous_uid` = první). Obě uid musí být právě teď na seznamu a otevřená a musí se lišit. Přesun jde přes `async_move_todo_item` entity, jen když podporuje `MOVE_TODO_ITEM`; jinak `not_supported` a `offers.list` hlásí `can_move: false`. Platforma `shopping_list` vloží položku hned za `previous_uid` v uloženém pořadí (dokončené mezi otevřenými zůstanou). UI: ikony 18 px za názvem místo textových štítků, sheet se složením, upravitelný seznam, řazení Ručně / A–Z (A–Z jen pohled, české řazení).
+
+### Detail akce a loga obchodů (#303)
+
+Název akce i s ikonami je jedno tlačítko („Detail akce: <název>, <ikony>“) s tichým podtržením; otevře jediný sheet detailu (na telefonu a tabletu zespodu). Otevře ho i klepnutí na řádek s balením. Ikony alergenů už nemají vlastní sheet, otevírají tentýž detail. „Na seznam“ v řádku funguje samo a detail nikdy neotevře. Po zavření se fokus vrátí na tlačítko názvu. Řádek nemá nový sloupec a není vyšší.
+
+Detail v tomto pořadí: obrázek, celý název, cena (s kartou / bez karty), balení a jednotková cena, max. N ks, obchod s logem, platnost, obvyklá cena (když je známá), symboly a alergeny stejně jako dřív, „Na seznam“ a „Otevřít u obchodu“ (když je `url`, nová karta, `noopener noreferrer`).
+
+- Obrázek se načte až po otevření detailu, v seznamu nikdy; `referrerPolicy="no-referrer"`, `decoding="async"`. Pevná výška (220 px na telefonu, 260 px od 600 px) na světlém podkladu v obou motivech, celý výrobek (contain), při načítání tichý zástupce.
+- `product`: popisek „Fotka od obchodu“. `leaflet`: jen část `box`, zmenšená do plochy ve správném poměru stran podle skutečné velikosti stránky; popisek „Výřez z letáku, může být vidět i vedlejší zboží.“ je povinný (asi každý dvanáctý výřez ukazuje hlavně souseda). Klepnutí ukáže výřez s okolím a orámuje původní výřez, další klepnutí vrátí zpět; žádný prohlížeč celé stránky.
+- Bez obrázku žádný prázdný rámeček, detail začíná názvem. Chyba načtení: jeden řádek „Obrázek se nepodařilo načíst.“ a plocha zmizí.
+- Alt: název výrobku, u letáku „Výřez z letáku: <název>“.
+
+**Vlastní loga obchodů.** Loga se nikdy neskládají do panelu ani do repozitáře.
+
+1. V Home Assistantu vytvoř složku `www/homebrain/shops/` (typicky `/config/www/homebrain/shops/`).
+2. Nahraj soubory log (SVG, PNG nebo WebP), jen **prosté názvy souborů** bez cest.
+3. Přidej `manifest.json`; klíč je ID obchodu z importu (`[a-z0-9_-]{1,32}`):
+
+```json
+{
+  "schema": 1,
+  "logos": {"albert": "albert.svg", "kaufland": "kaufland.png"}
+}
+```
+
+Panel načte `/local/homebrain/shops/manifest.json` jednou (sdílené `loadAssetManifest`, zod schéma). Logo stojí před názvem obchodu (název zůstává textem) v řádku akce (plocha 36 × 20 px), v detailu (50 × 28 px) a v čipech obchodů, na malé světlé destičce, aby tmavá loga byla čitelná i v tmavém motivu, `alt=""`. Výsledky čekají na manifest nejvýš 1,5 s, takže řádky při jeho příchodu neposkočí. Destička má pevnou velikost a v řádku se ukáže jen tam, kde řádek nezvýší (úzký sloupec údajů na tabletu ji u delší platnosti vynechá, změří se před vykreslením a znovu při změně šířky). Bez manifestu, u neznámého obchodu nebo při rozbitém souboru je jen název, bez mezery. Karta Nákup v Rodině loga nemá. Pro vývoj: `HB_SHOP_LOGOS_DIR=<složka> pnpm dev` servíruje místní složku na stejné adrese.
+
 ### Akceptace
 
 | ID | Požadavek | Akceptace (test) |
@@ -232,6 +270,10 @@ Nabídka smí nést `diet` (seznam z `gluten_free`, `lactose_free`) a `price_wit
 | SHP-024 | Přidání a vrácení | uid vrácené, vrácení jen vlastní položky do 10 minut, selhání služby, chybějící seznam. |
 | SHP-025 | UI stránky | Pohledy, hledání, přidání/vrácení, „už na seznamu“, symboly s názvy, stavy načítání / chyby / bez výsledku / bez seznamu / bez účtenek / starý leták (`ShoppingView.test.tsx`, `shopping.spec.ts`). |
 | SHP-026 | Symboly v kartě Nákup | Akce v Rodině mají stejné symboly a jejich text v aria-label řádku (`ShoppingPrices.test.tsx`). |
+| SHP-027 | Alergeny a sója | Import, schéma v4, gluten safety, `soy_free`, ikony a sheet (`test_shopping_allergens.py`, `ShoppingView.test.tsx`). |
+| SHP-028 | Upravitelný seznam | Přidat, odškrtnout, přejmenovat, smazat s Vrátit, přesun, oprávnění (`test_shopping_allergens.py`). |
+| SHP-029 | Obrázek nabídky | Import všech tvarů včetně odmítnutých, schéma v5 tam i zpět, sloučení duplicit bez přenosu mezi obchody (`test_shopping_images.py`). |
+| SHP-030 | Detail akce a loga | Obrázek až po otevření, výřez na výšku i na šířku, zvětšení, chyba, bez obrázku, jeden sheet pro ikony i řádek, klávesnice a fokus zpět, bez manifestu jen názvy, řádky se s logy nezvýší (`OfferDetail.test.tsx`, `crop.test.ts`, `shopping-pictures.spec.ts`). |
 
 ## Rychlost výpisu akcí (#300)
 

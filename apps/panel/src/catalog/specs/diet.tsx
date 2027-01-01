@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Chip, DIET_LABELS, DIET_TEXT, DietIcon, DietSymbols, SearchField } from '@homebrain/ui';
 import type { Spec } from '../types';
 
-/** Rows of a list: fixed slots before the name (narrow / wide) and pills after it (Nákupy). */
+/** Rows of a list: fixed slots before the name (Rodina) and inline icons after it (Nákupy). */
 function DietDemo() {
   const rows: Array<[string, string[]]> = [
     ['Těstoviny penne bez lepku', ['gluten_free']],
@@ -27,10 +27,24 @@ function DietDemo() {
       <ul className="cat-diet-list" style={{ width: 320 }}>
         {rows.map(([name, diet]) => (
           <li key={name}>
-            <span>{name}</span>
-            <DietSymbols diet={diet} look="pills" />
+            <span>
+              {name}
+              <DietSymbols diet={diet} look="inline" />
+            </span>
           </li>
         ))}
+        <li>
+          <span>
+            Tofu
+            <DietSymbols look="inline" marks={['soy']} />
+          </span>
+        </li>
+        <li>
+          <span>
+            Omáčka
+            <DietSymbols look="inline" marks={['soy_may']} />
+          </span>
+        </li>
       </ul>
       <div className="cat-row">
         {DIET_LABELS.map((label) => (
@@ -64,7 +78,7 @@ function SearchDemo() {
   );
 }
 
-/** Nákupy (#291): dietní symboly a vyhledávací pole. */
+/** Nákupy (#291, #302): dietní symboly a vyhledávací pole. */
 export const dietSpecs: Spec[] = [
   {
     id: 'diet-symbols',
@@ -78,14 +92,14 @@ export const dietSpecs: Spec[] = [
       'stack (sloty pod sebou před víceřádkovým názvem)',
       'text = never | wide (≥ 520 px kontejneru hb-diet-host)',
       'DietIcon v chipu filtru (vždy s textem)',
-      'look = pills (symbol 20 px + text, bez slotů, štítky pod informacemi o výrobku: Nákupy)',
+      'look = inline (ikony 18 px hned za posledním slovem názvu: Nákupy)',
     ],
     doText:
-      'Pevné sloty před názvem (lepek vždy první), ať symboly při projíždění seznamu lícují. Na stránce krátká legenda „Symbol znamená, že to píše leták nebo název výrobku. Bez symbolu nevíme. Rozhoduje obal.“',
+      'Pevné sloty před názvem (lepek vždy první) v Rodině. Na Nákupy ikony za názvem, sója jen podle údajů obchodu.',
     dontText:
-      'Symbol „nevhodné“, odvozování ze složení, barva jako jediné rozlišení, kopie certifikační značky přeškrtnutého klasu.',
+      'Symbol „nevhodné“, odvozování ze složení, tvrzení že výrobek je bez sóji, barva jako jediné rozlišení.',
     notes:
-      'Každý symbol má role="img" a název „bez lepku“ / „bez laktózy“; prázdný slot je aria-hidden. Vlastní kresby 24 px mřížky (klas, láhev) se stejnou šikmou čarou, min. 20 px.',
+      'Každý symbol má role="img" a český název. Sója je lusk: plný = obchod uvádí sóju, obrys s otazníkem = může obsahovat. Rodina nechává sloty.',
     render: () => <DietDemo />,
   },
   {

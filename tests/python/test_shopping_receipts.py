@@ -8,7 +8,12 @@ from unittest.mock import patch
 import pytest
 
 from custom_components.homebrain.shopping import receipt_input, validate
-from custom_components.homebrain.shopping.store import ShoppingStore, downgrade, migrate
+from custom_components.homebrain.shopping.store import (
+    CURRENT_SCHEMA_VERSION,
+    ShoppingStore,
+    downgrade,
+    migrate,
+)
 
 DAY = date(2026, 2, 1)
 
@@ -92,7 +97,7 @@ def test_migrate_filled_v2_and_back(tmp_path):
         conn.execute("PRAGMA foreign_keys=ON")
         tables = ("receipts", "lines", "products", "offers")
         before = {table: conn.execute(f"SELECT * FROM {table}").fetchall() for table in tables}
-        assert migrate(conn) == 3
+        assert migrate(conn) == CURRENT_SCHEMA_VERSION
         assert conn.execute("SELECT origin, number FROM receipts").fetchone() == ("import", None)
         assert conn.execute("SELECT code_fold FROM lines").fetchone() == ("c42",)
         conn.execute(

@@ -257,7 +257,18 @@ _TABLE: Final[dict[str, tuple[str, str, frozenset[str]]]] = {
     # Nákupy page (#291): adults only, like the purchase reads. Child and kiosk keep only
     # ``family/shopping/add`` in Rodina; overrides cannot open these to them (role-bound).
     **_rows("shopping", "read", _A, "shopping/", "offers"),
-    **_rows("shopping", "write", _A, "shopping/", "list/add", "list/undo"),
+    **_rows(
+        "shopping",
+        "write",
+        _A,
+        "shopping/",
+        "list/add",
+        "list/undo",
+        "list/update",
+        "list/remove",
+        "list/clear_done",
+        "list/move",
+    ),
     # Účtenky (#296): same owner + adult rows as the receipt commands, classified on the
     # receipts panel so an adult override can hide Účtenky without hiding Nákupy.
     **_rows(

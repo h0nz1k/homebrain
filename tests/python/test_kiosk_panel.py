@@ -268,6 +268,10 @@ PAYLOADS: dict[str, dict] = {
     "homebrain/shopping/offers": {},
     "homebrain/shopping/list/add": {"summary": "Mléko"},
     "homebrain/shopping/list/undo": {"uid": "u1"},
+    "homebrain/shopping/list/update": {"uid": "u1", "done": True},
+    "homebrain/shopping/list/remove": {"uid": "u1"},
+    "homebrain/shopping/list/clear_done": {},
+    "homebrain/shopping/list/move": {"uid": "u1"},
     **{f"homebrain/shopping/{name}": payload for name, payload in RECEIPT_PAYLOADS.items()},
     "homebrain/family/swap/options": {"direction": "give"},
     "homebrain/family/swap/request": {
