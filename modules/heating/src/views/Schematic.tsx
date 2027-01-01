@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 import { HEATING_LOGO_ROOT, useHeatingLogoManifest, type HeatingLogoManifest } from '../logo.js';
 import { fmtDuration, fmtHpPower, fmtT, heroScene } from '../model.js';
 import { solarConfigured } from '../solar.js';
@@ -259,50 +259,6 @@ function Pump({
 }
 
 export function HeatingSchematic({ snap }: { snap: HeatingSnapshot }) {
-  const root = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!root.current || typeof matchMedia === 'undefined') return;
-    const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-    const particles = Array.from(
-      root.current.querySelectorAll<SVGCircleElement>('.ht-c3-particle'),
-    );
-    let animations: Animation[] = [];
-    const update = () => {
-      animations.forEach((animation) => animation.cancel());
-      animations = [];
-      if (reduced.matches) return;
-      for (const particle of particles) {
-        const path = particle.parentElement?.querySelector('path');
-        if (
-          !path ||
-          typeof path.getTotalLength !== 'function' ||
-          typeof particle.animate !== 'function'
-        )
-          continue;
-        const length = path.getTotalLength();
-        const frames = Array.from({ length: 100 }, (_, i) => {
-          const point = path.getPointAtLength((length * i) / 99);
-          return { transform: `translate(${point.x}px, ${point.y}px)`, opacity: 1, offset: i / 99 };
-        });
-        animations.push(
-          particle.animate(frames, { duration: Math.max(2400, length * 25), iterations: Infinity }),
-        );
-      }
-    };
-    update();
-    reduced.addEventListener('change', update);
-    return () => {
-      animations.forEach((animation) => animation.cancel());
-      reduced.removeEventListener('change', update);
-    };
-  }, [
-    snap.activity,
-    snap.heat_pump.compressor_on,
-    snap.pumps.heating,
-    snap.pumps.secondary,
-    snap.extras.solar?.state,
-    snap.extras.solar?.pump,
-  ]);
   const uid = useId().replace(/:/g, '');
   const scene = heroScene(snap);
   const showSolar = solarConfigured(snap);
@@ -329,7 +285,6 @@ export function HeatingSchematic({ snap }: { snap: HeatingSnapshot }) {
 
   return (
     <div
-      ref={root}
       className="ht-c3"
       data-testid="heating-schematic"
       data-state={off ? 'off' : 'on'}
@@ -535,7 +490,10 @@ export function HeatingSchematic({ snap }: { snap: HeatingSnapshot }) {
               {!off && <Directions id={id} />}
               {scene.activePipes.includes(id) &&
                 (id.startsWith('solar-') ? solar?.state === 'heating' : true) && (
-                  <circle r="2.4" className="ht-c3-particle" />
+                  <g className="ht-c3-flow" aria-hidden="true">
+                    <path d={d} className="ht-c3-flow-key" />
+                    <path d={d} className="ht-c3-flow-bead" />
+                  </g>
                 )}
             </g>
           ))}

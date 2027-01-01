@@ -319,3 +319,35 @@ test('běžící čerpadlo se točí v malém i celém schématu, stojící ne',
     .poll(() => angle('[data-testid="heating-full-svg"] .fs-pump-on .fs-rotor'))
     .toBe('none');
 });
+
+test('tok vody je vidět v malém i celém schématu a teče jen tam, kde má', async ({ page }) => {
+  const look = (selector: string) =>
+    page
+      .locator(selector)
+      .first()
+      .evaluate((el) => {
+        const css = getComputedStyle(el);
+        return {
+          offset: css.strokeDashoffset,
+          width: parseFloat(css.strokeWidth),
+          opacity: Number(css.strokeOpacity) * Number(css.opacity),
+        };
+      });
+  const flows = async (selector: string) => {
+    const before = await look(selector);
+    expect(before.width).toBeGreaterThanOrEqual(4);
+    expect(before.opacity).toBe(1);
+    await expect.poll(async () => (await look(selector)).offset).not.toBe(before.offset);
+  };
+  await page.goto('/homebrain-topeni?topeni=solar&theme=dark');
+  const small = page.getByTestId('heating-schematic');
+  await expect(small).toBeVisible({ timeout: 20_000 });
+  for (const id of ['solar-supply', 'solar-return'])
+    await flows(`[data-testid="heating-schematic"] [data-pipe-id="${id}"] .ht-c3-flow-bead`);
+  await expect(small.locator('.ht-c3-route:not([data-active]) .ht-c3-flow')).toHaveCount(0);
+  await open(page, 'topeni=solar&theme=dark');
+  for (const id of ['solar_to_tank', 'psol_to_solar'])
+    await flows(
+      `[data-testid="heating-full-svg"] path[data-route="${id}"][data-state="flow"] ~ .fs-flow-anim`,
+    );
+});

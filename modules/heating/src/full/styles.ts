@@ -185,9 +185,11 @@ ${COLOURS.map((c) => `.ht-fs .fs-c-${c}{stroke:var(--fs-${c})} .ht-fs .fs-f-${c}
 .ht-fs .fs-swatch { stroke-width:7; }
 .ht-fs .fs-neutral-pipe { stroke:var(--fs-neutral); }
 .ht-fs .fs-halo { fill:none; stroke-width:10; stroke-linecap:butt; }
-.ht-fs .fs-flow-anim { fill:none; stroke:#fff; stroke-opacity:.32; stroke-width:2.2; stroke-linecap:round; stroke-dasharray:1.5 34; animation:fs-flow 2.4s linear infinite; pointer-events:none; }
-[data-theme='light'] .ht-fs .fs-flow-anim, .ht-fs[data-theme='light'] .fs-flow-anim { stroke-opacity:.55; }
-@keyframes fs-flow { to { stroke-dashoffset:-35.5; } }
+/* Flow: white beads with a dark outline, wider than the pipe so they show on a phone (#308). */
+.ht-fs .fs-flow-key, .ht-fs .fs-flow-anim { fill:none; stroke-linecap:round; stroke-dasharray:7 29; animation:fs-flow 1.2s linear infinite; pointer-events:none; }
+.ht-fs .fs-flow-key { stroke:#0d1520; stroke-width:8.4; }
+.ht-fs .fs-flow-anim { stroke:#fff; stroke-width:5; }
+@keyframes fs-flow { to { stroke-dashoffset:-36; } }
 .ht-fs .fs-chev { fill:none; stroke:#fff; stroke-width:2.8; stroke-linecap:round; stroke-linejoin:round; }
 .ht-fs .fs-chev-keyline { stroke:#0d1520; stroke-width:5.6; }
 .ht-fs .fs-dot { fill:var(--fs-dot); stroke-width:2; }
@@ -331,9 +333,9 @@ ${COLOURS.map((c) => `.ht-fs .fs-c-${c}{stroke:var(--fs-${c})} .ht-fs .fs-f-${c}
 .ht-fs .fs-nodata, .ht-fs .fs-nodata-card { fill:var(--fs-muted); font-style:italic; font-weight:500; }
 .ht-fs .fs-tank-detail .fs-nodata, .ht-fs .fs-nodata-card { fill:var(--fs-card-ink); }
 @media (prefers-reduced-motion: reduce) {
-  .ht-fs .fs-flow-anim { display:none; }
+  .ht-fs .fs-flow-anim, .ht-fs .fs-flow-key { display:none; }
   .ht-fs .fs-comp-halo, .ht-fs .fs-pump-halo, .ht-fs .fs-rotor, .ht-fs .fs-hp-led-on[data-pulse] { animation:none; }
 }
-${MOTION_OFF} .fs-flow-anim, .ht-fs.calm .fs-flow-anim, .ht-fs[data-motion='calm'] .fs-flow-anim { display:none; }
+${MOTION_OFF} :is(.fs-flow-anim, .fs-flow-key), .ht-fs.calm :is(.fs-flow-anim, .fs-flow-key), .ht-fs[data-motion='calm'] :is(.fs-flow-anim, .fs-flow-key) { display:none; }
 ${MOTION_OFF} :is(.fs-comp-halo, .fs-pump-halo, .fs-rotor, .fs-hp-led-on), .ht-fs.calm :is(.fs-comp-halo, .fs-pump-halo, .fs-rotor, .fs-hp-led-on), .ht-fs[data-motion='calm'] :is(.fs-comp-halo, .fs-pump-halo, .fs-rotor, .fs-hp-led-on) { animation:none; }
 `;

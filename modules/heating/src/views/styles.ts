@@ -187,7 +187,7 @@ export const heatingStyles = `
 .ht-c3-solar-temp { font-weight: 600; }
 .ht-c3-solar-coil { fill: none; stroke: var(--ht-c3-solar); stroke-width: 3.5; stroke-linecap: round; stroke-linejoin: round; opacity: .9; }
 .ht-c3-route.ht-c3-solar-return > path { stroke-dasharray: 8 6; }
-.ht-c3-route.ht-c3-solar-return[data-active] > path { stroke: color-mix(in srgb, var(--ht-c3-solar) 72%, #1a1208); }
+.ht-c3-route.ht-c3-solar-return[data-active] > path { stroke-dasharray:none; stroke: color-mix(in srgb, var(--ht-c3-solar) 72%, #1a1208); }
 .ht-c3-route.ht-c3-solar:not([data-active]) > path { stroke: color-mix(in srgb, var(--ht-c3-solar) 38%, var(--ht-c3-inactive)); }
 .ht-c3-route.ht-c3-solar-return:not([data-active]) > path { stroke-dasharray: 8 6; }
 [data-theme='light'] .ht-c3-solar-collector { fill: #1c1912; stroke: #c2920a; }
@@ -441,7 +441,10 @@ export const heatingStyles = `
 .ht-c3-route[data-active].ht-c3-ground > path { stroke:var(--ht-c3-ground); }
 .ht-c3-route.ht-c3-bypass > path { stroke-width:2.5; }
 .ht-c3-direction { fill:none; stroke:#fff; stroke-width:1.3; stroke-linecap:round; stroke-linejoin:round; filter:drop-shadow(0 0 .7px #17212c); }
-.ht-c3-particle { fill:#fff; opacity:0; }
+.ht-c3-flow path { fill:none; stroke-linecap:round; stroke-dasharray:3 21; animation:ht-c3-flow 1.1s linear infinite; pointer-events:none; }
+.ht-c3-flow .ht-c3-flow-key { stroke:#0d1520; stroke-width:6.6; }
+.ht-c3-flow .ht-c3-flow-bead { stroke:#fff; stroke-width:4; }
+@keyframes ht-c3-flow { to { stroke-dashoffset:-24; } }
 .ht-c3-shell, .ht-c3-rim { stroke:#939ca8; stroke-width:1.5; }
 .ht-c3-window { stroke:#171c22; stroke-width:2; filter:drop-shadow(0 0 1px #a0a9ae); }
 [data-theme='light'] .ht-c3-window { stroke:#535d68; }
@@ -536,7 +539,7 @@ export const heatingStyles = `
 }
 @media(prefers-reduced-motion:reduce) {
   .ht-c3 *, .ht-c3 *::before, .ht-c3 *::after { animation:none!important; transition:none!important; }
-  .ht-c3-particle { display:none; }
+  .ht-c3-flow { display:none; }
 }
 
 /* Landscape dashboard – portrait first; enriched layout when wide enough. */
