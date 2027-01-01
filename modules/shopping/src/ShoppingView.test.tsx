@@ -6,6 +6,7 @@ import { afterEach, expect, it } from 'vitest';
 import { setShoppingApiFactory } from './api.js';
 import { createMockShoppingApi } from './mock.js';
 import ShoppingView from './ShoppingView.js';
+import { MarksDetails } from './MarksButton.js';
 
 function setup(scenario?: string) {
   const api = createMockShoppingApi(scenario);
@@ -149,8 +150,27 @@ it('opens the offer detail with the composition from the icon group', async () =
   fireEvent.click(within(row('Tofu natural')).getByRole('img', { name: 'obsahuje sóju' }));
   const sheet = await screen.findByTestId('sp-offer-sheet');
   expect(screen.queryByTestId('sp-marks-sheet')).toBeNull();
-  expect(sheet.textContent).toContain('Obsahuje: sója');
-  expect(sheet.textContent).toContain('Podle údajů obchodu. Rozhoduje obal.');
+  expect(sheet.textContent).toContain('obsahuje sóju');
+  expect(sheet.textContent).not.toContain('Obsahuje: sója');
+  expect(sheet.querySelector('.sp-marks-lines li .hb-soy-icon')).toBeTruthy();
+  expect(sheet.querySelector('.sp-marks-note')?.textContent).toBe(
+    'Podle údajů obchodu. Rozhoduje obal.',
+  );
+});
+
+it('composition details say each fact once and keep allergens no symbol names', () => {
+  const { container } = render(
+    <MarksDetails
+      marks={['lactose_free', 'soy']}
+      allergens={{ contains: ['soy', 'milk'], may: ['soy', 'nuts'] }}
+    />,
+  );
+  const lines = Array.from(container.querySelectorAll('.sp-marks-lines li'));
+  expect(lines.map((li) => li.textContent)).toEqual(['bez laktózy', 'obsahuje sóju']);
+  lines.forEach((li) => expect(li.querySelector('[aria-hidden=true] svg')).toBeTruthy());
+  expect(container.textContent).toContain('Obsahuje: mléko');
+  expect(container.textContent).not.toContain('Obsahuje: sója');
+  expect(container.textContent).toContain('Může obsahovat: sója, skořápkové plody');
 });
 
 it('says „zdroj Kupi“ only on rows from the Kupi search', async () => {
@@ -506,8 +526,15 @@ it('reorders by the handle buttons and by drag, and closes the nudge menu', asyn
   fireEvent.pointerUp(handle, { pointerId: 1, clientY: 12 });
   expect(within(panel).queryByRole('button', { name: 'Posunout dolů', hidden: true })).toBeNull();
 
+  // Keyboard / screen reader activation has no pointer: click with detail 0 toggles the menu.
+  fireEvent.click(handle, { detail: 0 });
+  expect(within(panel).getByRole('button', { name: 'Posunout nahoru', hidden: true })).toBeTruthy();
+  fireEvent.click(handle, { detail: 0 });
+  expect(within(panel).queryByRole('button', { name: 'Posunout nahoru', hidden: true })).toBeNull();
+  // A tap's own click (detail 1) after pointerup must not toggle it a second time.
   fireEvent.pointerDown(handle, { pointerId: 1, clientY: 12 });
   fireEvent.pointerUp(handle, { pointerId: 1, clientY: 12 });
+  fireEvent.click(handle, { detail: 1 });
   fireEvent.click(within(panel).getByRole('button', { name: 'Posunout dolů', hidden: true }));
   await waitFor(() =>
     expect(api.calls.filter((c) => c.type === 'move').at(-1)?.payload).toEqual({

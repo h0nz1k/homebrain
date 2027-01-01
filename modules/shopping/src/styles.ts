@@ -44,6 +44,8 @@ export const shoppingStyles = `
    inline-grid also undoes .hb-svg-icon's display:block, which put the soy icon on its own line. */
 .sp-legend .hb-diet-icon,.sp-legend .hb-soy-icon{display:inline-grid;width:20px;height:20px;margin-right:4px;vertical-align:-5px}
 .sp-legend-pair{white-space:nowrap}
+/* The soy pod sits in the same warm tile as in the rows; the glyph itself keeps its own size. */
+.sp-legend .hb-diet-soy .hb-soy-icon{display:block;width:16px;height:16px;margin:0}
 
 .sp-results-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:8px}
 .sp-results-head h2{font-size:20px;letter-spacing:-.02em;display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
@@ -134,8 +136,12 @@ export const shoppingStyles = `
 .sp-od-link{display:inline-flex;align-items:center;min-height:44px;font-weight:600;color:var(--hb-ac);text-underline-offset:3px}
 @media (min-width:600px){.sp-pic-frame{--sp-pic-h:260px}.sp-pic[data-zoom] .sp-pic-frame{--sp-pic-h:clamp(300px,44vh,400px)}}
 .sp-soy-note{font-size:13px;line-height:1.45;color:var(--hb-t2)}
-.sp-marks-sheet{display:grid;gap:8px;outline:none}
-.sp-marks-sheet ul{margin:0;padding:0 0 0 18px}
+.sp-marks-sheet{display:grid;gap:8px;outline:none;color:var(--hb-t1)}
+/* MarksDetails: each symbol line starts with the same icon as the row, no bullets. */
+.sp-marks-lines{display:grid;gap:6px;margin:0;padding:0;list-style:none}
+.sp-marks-lines li{display:flex;align-items:center;gap:8px}
+.sp-marks-lines .hb-diet-inline{margin-left:0;vertical-align:0}
+.sp-marks-note{font-size:13px;font-weight:400;line-height:1.4;color:var(--hb-t2)}
 .sp-row-detail{font-size:13px;color:var(--hb-t2);overflow-wrap:anywhere}
 .sp-row-detail .sp-dots>*{white-space:normal;min-width:0}
 /* „a · b · c“ that wraps between parts; the dot at a line start is clipped away. */
@@ -215,29 +221,41 @@ export const shoppingStyles = `
 .sp-panel-body{min-height:0}
 .sp-panel-count{font-size:13px;font-weight:500;color:var(--hb-t2)}
 .sp-list-add,.sp-list-edit{display:flex;gap:8px;align-items:center}
-.sp-list-edit{display:contents}
+.sp-list-edit{flex:1;min-width:0;flex-wrap:wrap;padding-bottom:6px}
 .sp-list-add input,.sp-list-edit input{flex:1;min-width:0;min-height:44px;padding:0 12px;border:1px solid var(--sp-field-edge);border-radius:12px;font:inherit;font-size:16px;background:var(--hb-s1);color:var(--hb-t1)}
-.sp-list-edit input{flex:1 1 8rem}
+.sp-list-edit input{flex:1 0 100%;box-sizing:border-box}
+/* The form wraps on its own, so Uložit / Zrušit start under the input, not under the handle. */
 .sp-list-edit-actions{display:flex;gap:8px;flex:1 0 100%}
+.sp-list-items li:has(> .sp-list-edit){align-items:flex-start}
 .sp-list-add button,.sp-list-edit button,.sp-list-sort button,.sp-list-clear,.sp-list-nudge button,.sp-list-confirm button,.sp-list-undo button{min-height:44px;padding:0 12px;border:0;border-radius:12px;background:var(--hb-sel);color:var(--hb-t1);font:inherit;cursor:pointer}
 .sp-list-sort{display:flex;gap:8px;margin:8px 0}
-.sp-list-sort button[aria-pressed=true]{background:var(--hb-ac);color:var(--hb-ac-ink,#fff)}
+.sp-list-sort button[aria-pressed=true],.sp-list-edit .sp-list-save{background:var(--hb-ac);color:var(--hb-ac-ink,#fff)}
 .sp-list-items{display:grid;margin:0;padding:0;list-style:none;min-width:0}
 .sp-list-items li{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-width:0;max-width:100%;min-height:44px;padding:4px 0;overflow-wrap:anywhere}
-.sp-list-text{display:flex;flex-wrap:wrap;align-items:center;gap:4px 0;min-width:0;flex:1}
-.sp-list-name{display:inline-flex;align-items:center;min-height:44px;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+/* Inline flow. Chrome breaks before an inline-flex button unless the box right before it is
+   nowrap: the last characters of the name are nowrap, its head (.sp-list-head) wraps anywhere.
+   So the end of the name and the icon button wrap together and stay siblings. */
+.sp-list-text{display:block;min-width:0;flex:1;white-space:nowrap;line-height:1.4}
+.sp-list-name{display:inline;padding:12px 0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.sp-list-head{white-space:normal}
 .sp-list-name[aria-disabled=true]{cursor:default;opacity:.6}
-.sp-list-last{white-space:nowrap}
 .sp-list-items li+li{border-top:1px solid var(--sp-hair)}
 .sp-list-check{display:grid;place-items:center;width:44px;height:44px;flex:none}
 .sp-list-check input{width:20px;height:20px}
 .sp-list-handle,.sp-list-bin{display:grid;place-items:center;width:44px;height:44px;flex:none;border:0;background:none;color:var(--hb-t2);cursor:pointer}
 .sp-list-handle{touch-action:none;cursor:grab}
+/* Grip at the handle's right edge, no row gap after it: still two 44 px targets, closer together. */
+.sp-list-handle{justify-items:end;box-sizing:border-box;padding:0 2px 0 0}
+.sp-list-handle+.sp-list-check{margin-left:-6px}
 .sp-list-nudge,.sp-list-error,.sp-list-undo,.sp-list-confirm{flex:1 0 100%;font-size:13px}
 .sp-list-error{color:var(--hb-crit)}
 .sp-list-new{background:color-mix(in srgb,var(--hb-ac) 12%,transparent)}
 .sp-list-done{margin-top:8px}
-.sp-list-done summary{min-height:44px;display:flex;align-items:center;cursor:pointer}
+.sp-list-done summary{min-height:44px;display:flex;align-items:center;gap:6px;cursor:pointer;list-style:none;width:fit-content}
+.sp-list-done summary::-webkit-details-marker{display:none}
+.sp-list-done summary>.hb-svg-icon{color:var(--hb-t2);transition:transform var(--hb-dur-fast) var(--hb-ease-out)}
+.sp-list-done[open] summary>.hb-svg-icon{transform:rotate(90deg)}
+.sp-list-done summary:focus-visible{outline:2px solid var(--hb-ac);outline-offset:2px;border-radius:6px}
 .sp-list-note{font-size:13px;line-height:1.5;color:var(--hb-t2)}
 .sp-sheet-body{display:grid;gap:8px;outline:none}
 
@@ -272,6 +290,6 @@ export const shoppingStyles = `
  .sp-bar{display:none}
 }
 @media (prefers-reduced-motion:reduce){
- .sp-results[aria-busy=true],.sp-leaflets summary>.hb-svg-icon:last-child{transition:none}
+ .sp-results[aria-busy=true],.sp-leaflets summary>.hb-svg-icon:last-child,.sp-list-done summary>.hb-svg-icon{transition:none}
 }
 `;

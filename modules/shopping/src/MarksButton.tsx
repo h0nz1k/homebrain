@@ -64,6 +64,9 @@ export function MarksButton({
 /**
  * Marks and stated allergens of one offer or list item (#302), shared by the list's icon sheet
  * and the offer detail (#303) so both say exactly the same.
+ *
+ * Each fact is said once: a symbol line (with its icon) covers soy, so the „Obsahuje:“ /
+ * „Může obsahovat:“ lines list only allergens no symbol line names.
  */
 export function MarksDetails({
   marks,
@@ -72,31 +75,38 @@ export function MarksDetails({
   marks: readonly InlineMark[];
   allergens?: AllergenList | null;
 }) {
+  const contains = (allergens?.contains ?? []).filter(
+    (code) => !(code === 'soy' && marks.includes('soy')),
+  );
+  const may = (allergens?.may ?? []).filter(
+    (code) => !(code === 'soy' && marks.includes('soy_may')),
+  );
   return (
     <>
-      <ul>
+      <ul className="sp-marks-lines">
         {marks
           .filter((mark) => mark !== 'info')
           .map((mark: InlineMark) => (
-            <li key={mark}>{INLINE_TEXT[mark]}</li>
+            <li key={mark}>
+              <span aria-hidden="true">
+                <DietSymbols look="inline" marks={[mark]} />
+              </span>
+              {INLINE_TEXT[mark]}
+            </li>
           ))}
       </ul>
       {allergens ? (
         <>
-          {allergens.contains.length > 0 && (
-            <p>
-              Obsahuje: {allergens.contains.map((code) => ALLERGEN_TEXT[code] ?? code).join(', ')}
-            </p>
+          {contains.length > 0 && (
+            <p>Obsahuje: {contains.map((code) => ALLERGEN_TEXT[code] ?? code).join(', ')}</p>
           )}
-          {allergens.may.length > 0 && (
-            <p>
-              Může obsahovat: {allergens.may.map((code) => ALLERGEN_TEXT[code] ?? code).join(', ')}
-            </p>
+          {may.length > 0 && (
+            <p>Může obsahovat: {may.map((code) => ALLERGEN_TEXT[code] ?? code).join(', ')}</p>
           )}
           {allergens.contains.length === 0 && allergens.may.length === 0 && (
             <p>Obchod u této nabídky neuvedl žádný alergen ze seznamu.</p>
           )}
-          <p>Podle údajů obchodu. Rozhoduje obal.</p>
+          <p className="sp-marks-note">Podle údajů obchodu. Rozhoduje obal.</p>
         </>
       ) : (
         <p>Složení u této nabídky neznáme.</p>

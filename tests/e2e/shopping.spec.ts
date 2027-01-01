@@ -366,7 +366,8 @@ test('alergeny: sója, Bez sóji, sheet a název bez lepku s lepkem', async ({ p
   const tofu = page.getByTestId('sp-row').filter({ hasText: 'Tofu natural' });
   await expect(tofu.getByRole('img', { name: 'obsahuje sóju' })).toBeVisible();
   await tofu.getByRole('img', { name: 'obsahuje sóju' }).click();
-  await expect(page.getByTestId('sp-offer-sheet')).toContainText('Obsahuje: sója');
+  await expect(page.getByTestId('sp-offer-sheet')).toContainText('obsahuje sóju');
+  await expect(page.getByTestId('sp-offer-sheet')).not.toContainText('Obsahuje: sója');
   await page.getByRole('button', { name: 'Zavřít' }).click();
   await page.getByRole('searchbox', { name: 'Hledat v akcích' }).fill('omáčka');
   await expect(
@@ -447,9 +448,161 @@ test('úprava řádku: vstup nahoře, Uložit a Zrušit spolu, koš schovaný', 
     expect(Math.abs(mid(checkBox) - mid(inputBox))).toBeLessThan(8);
     expect(saveBox.y).toBeGreaterThan(inputBox.y + inputBox.height - 4);
     expect(Math.abs(saveBox.y - cancelBox.y)).toBeLessThan(4);
+    // Buttons start at the input's left edge, clear of the row divider below.
+    expect(Math.abs(saveBox.x - inputBox.x)).toBeLessThanOrEqual(1);
+    const rowBox = (await root
+      .locator('li[data-list-uid]:has(input[aria-label="Upravit položku"])')
+      .boundingBox())!;
+    expect(rowBox.y + rowBox.height - (saveBox.y + saveBox.height)).toBeGreaterThanOrEqual(8);
+    // The input stays inside its row: nothing scrolls the list sideways.
+    expect(inputBox.x + inputBox.width).toBeLessThanOrEqual(rowBox.x + rowBox.width + 1);
+    const sideways = await root
+      .locator('.sp-list-edit-root')
+      .evaluate((el) => el.scrollWidth - el.clientWidth);
+    expect(sideways).toBeLessThanOrEqual(1);
+    const saveBg = await save.evaluate((el) => getComputedStyle(el).backgroundColor);
+    const cancelBg = await cancel.evaluate((el) => getComputedStyle(el).backgroundColor);
+    expect(saveBg).not.toBe(cancelBg);
     await cancel.click();
   }
 });
+
+test('legenda: slova na účaří věty, sója v dlaždici jako v řádcích', async ({ page }) => {
+  await page.goto('/homebrain-nakupy?shopping=full');
+  await page.getByRole('group', { name: 'Výběr' }).getByRole('button', { name: /^Vše/ }).click();
+  await page.getByRole('searchbox', { name: 'Hledat v akcích' }).fill('tofu');
+  const legend = page.locator('.sp-legend');
+  await expect(legend).toBeVisible();
+  // Each label against the sentence text right beside it (on phones the legend wraps).
+  const offsets = await legend.evaluate((el) => {
+    const rects = (node: Node) => {
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      return Array.from(range.getClientRects()).filter((rect) => rect.width > 0);
+    };
+    const isText = (node: Node | null): node is Text => node?.nodeType === Node.TEXT_NODE;
+    return Array.from(el.querySelectorAll('.sp-legend-pair')).map((pair) => {
+      const label = rects(Array.from(pair.childNodes).find(isText)!);
+      const before = isText(pair.previousSibling) ? rects(pair.previousSibling).at(-1) : null;
+      const after = isText(pair.nextSibling) ? rects(pair.nextSibling)[0] : null;
+      const near = [before?.top, after?.top]
+        .filter((top): top is number => top !== undefined)
+        .map((top) => Math.abs(top - label.at(-1)!.top));
+      return Math.min(...near);
+    });
+  });
+  expect(offsets).toHaveLength(3);
+  for (const offset of offsets) expect(offset).toBeLessThanOrEqual(1);
+  const tile = (locator: Locator) =>
+    locator.evaluate((el) => [getComputedStyle(el).backgroundColor, getComputedStyle(el).color]);
+  const rowTile = page
+    .getByTestId('sp-row')
+    .filter({ hasText: 'Tofu natural' })
+    .locator('.hb-diet-soy');
+  expect(await tile(legend.locator('.hb-diet-soy'))).toEqual(await tile(rowTile));
+});
+
+test('seznam 1280: poslední slovo a ikona se zalomí spolu, Koupeno má šipku', async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', 'panel jen na počítači');
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/homebrain-nakupy?shopping=full');
+  const panel = page.getByTestId('sp-panel');
+  const name = panel.getByRole('button', { name: 'Chléb bez lepku', exact: true });
+  await expect(name).toBeVisible();
+  const marks = panel.getByRole('button', { name: 'Chléb bez lepku: bez lepku' });
+  // Siblings: the icon button is not inside the name that starts editing.
+  await expect(name.locator('.sp-marks')).toHaveCount(0);
+  const lastWord = await name.evaluate((el) => {
+    const range = document.createRange();
+    const [head, tail] = [el.querySelector('.sp-list-head')!.firstChild!, el.lastChild!];
+    range.setStart(head, head.textContent!.lastIndexOf('le'));
+    range.setEnd(tail, tail.textContent!.length);
+    const boxes = Array.from(range.getClientRects()).filter((box) => box.width > 0);
+    // One line: the word itself is not broken.
+    return {
+      top: Math.max(...boxes.map((box) => box.top)),
+      bottom: Math.min(...boxes.map((box) => box.bottom)),
+    };
+  });
+  const icon = (await marks.locator('svg').boundingBox())!;
+  const mid = icon.y + icon.height / 2;
+  expect(mid).toBeGreaterThan(lastWord.top);
+  expect(mid).toBeLessThan(lastWord.bottom);
+  await marks.click();
+  await expect(page.getByTestId('sp-marks-sheet')).toBeVisible();
+  await page.getByRole('button', { name: 'Zavřít' }).click();
+  await expect(panel.getByRole('textbox', { name: 'Upravit položku' })).toHaveCount(0);
+
+  const handle = (await panel.getByRole('button', { name: 'Posunout Mléko' }).boundingBox())!;
+  const check = (await panel.getByRole('checkbox', { name: 'Koupeno: Mléko' }).boundingBox())!;
+  const label = (await panel.locator('.sp-list-check').first().boundingBox())!;
+  expect(handle.width).toBeGreaterThanOrEqual(44);
+  expect(label.width).toBeGreaterThanOrEqual(44);
+  expect(check.x - (handle.x + handle.width)).toBeLessThan(16);
+
+  const summary = panel.locator('.sp-list-done summary');
+  const turn = () => summary.locator('svg').evaluate((el) => getComputedStyle(el).transform);
+  const closed = await turn();
+  await summary.click();
+  await expect(panel.locator('.sp-list-done')).toHaveAttribute('open', '');
+  await expect.poll(turn).not.toBe(closed);
+});
+
+for (const width of [360, 1280]) {
+  test(`seznam ${width}: dlouhé slovo nezasahuje do koše a ikona drží u názvu`, async ({
+    page,
+  }, testInfo) => {
+    test.skip(testInfo.project.name !== 'desktop', 'obě šířky stačí jednou');
+    test.setTimeout(90_000);
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/homebrain-nakupy?shopping=full');
+    await expect(page.getByTestId('sp-row').first()).toBeVisible();
+    if (width < 900) await page.getByTestId('sp-bar').click();
+    const root =
+      width < 900
+        ? page.getByRole('dialog', { name: 'Nákupní seznam' })
+        : page.getByTestId('sp-panel');
+    const names = [
+      'Pomeranče/mandarinky',
+      'Pomeranče/mandarinky (bez lepku)',
+      'Jogurt pomerančovomandarinkový bezlaktózový',
+      'Mouka bezlepková bezlaktózová',
+      'Sušenky bezlepkové WWWWWWWWWWWWWWWW',
+    ];
+    for (const name of names) {
+      await root.getByRole('textbox', { name: 'Přidat položku' }).fill(name);
+      await root.getByRole('button', { name: 'Přidat', exact: true }).click();
+      const row = root.locator('li').filter({
+        has: page.getByRole('button', { name: `Smazat ${name}`, exact: true }),
+      });
+      await expect(row).toBeVisible();
+      const box = await row.evaluate((li) => {
+        const range = document.createRange();
+        range.selectNodeContents(li.querySelector('.sp-list-name')!);
+        const text = Array.from(range.getClientRects()).filter((r) => r.width > 0);
+        const icons = Array.from(li.querySelectorAll('.sp-marks svg'), (svg) =>
+          svg.getBoundingClientRect(),
+        );
+        const last = text[text.length - 1]!;
+        return {
+          right: Math.max(...[...text, ...icons].map((r) => r.right)),
+          bin: li.querySelector('.sp-list-bin')!.getBoundingClientRect().left,
+          icons: icons.length,
+          together: icons.every((r) => {
+            const mid = (r.top + r.bottom) / 2;
+            return mid > last.top && mid < last.bottom;
+          }),
+        };
+      });
+      expect(box.right, name).toBeLessThanOrEqual(box.bin);
+      expect(box.together, name).toBe(true);
+      if (name !== names[0]) expect(box.icons, name).toBeGreaterThan(0);
+    }
+    await root.screenshot({ path: `${SHOTS}/list-long-${width}.png`, animations: 'disabled' });
+  });
+}
 
 for (const theme of ['light', 'dark']) {
   test(`snímky Nákupů – ${theme}`, async ({ page }, testInfo) => {

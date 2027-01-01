@@ -103,7 +103,9 @@ function Legend() {
       </span>
       {' píše leták nebo název. '}
       <span className="sp-legend-pair">
-        <SoyIcon size={16} />
+        <span className="hb-diet-icon hb-diet-soy" aria-hidden="true">
+          <SoyIcon size={16} />
+        </span>
         obsahuje sóju
       </span>
       {`. ${LEGEND}`}

@@ -12,6 +12,8 @@ import {
 import { MarksButton } from './MarksButton.js';
 
 const UNDO_MS = 10_000;
+/** End of an item name that never separates from the icon button after it. */
+const TAIL_CHARS = 3;
 
 /**
  * Nearest preceding open uid in the stored Home Assistant order, or `null` for the top.
@@ -263,6 +265,10 @@ function ListBody({
             onPointerDown={(event) => onPointerDown(event, item.uid!)}
             onPointerMove={onPointerMove}
             onPointerUp={(event) => void onPointerUp(event)}
+            onClick={(event) => {
+              // Enter, Space or a screen reader's activation: no pointer, so toggle here.
+              if (event.detail === 0) setMenuUid((open) => (open === item.uid ? null : item.uid));
+            }}
           >
             <Icon name="grip" size={18} />
           </button>
@@ -300,7 +306,7 @@ function ListBody({
               }}
             />
             <span className="sp-list-edit-actions">
-              <button type="submit" disabled={disabled}>
+              <button type="submit" className="sp-list-save" disabled={disabled}>
                 Uložit
               </button>
               <button type="button" onClick={() => setEditUid(null)}>
@@ -400,7 +406,10 @@ function ListBody({
           open={doneOpen}
           onToggle={(event) => setDoneOpen((event.target as HTMLDetailsElement).open)}
         >
-          <summary>Koupeno ({shownDone.length})</summary>
+          <summary>
+            Koupeno ({shownDone.length})
+            <Icon name="chevron" size={18} />
+          </summary>
           <ul className="sp-list-items">
             {shownDone.map((item, index) => row(item, index, shownDone, false))}
           </ul>
@@ -435,7 +444,8 @@ function ListBody({
 
 /**
  * Tappable item name that starts inline edit. Marks and their sheet sit beside it, so a
- * click on Zavřít or Enter on the icon button cannot bubble into edit.
+ * click on Zavřít or Enter on the icon button cannot bubble into edit. The end of the
+ * name is kept apart from the wrapping head so it wraps together with the icon button (styles.ts).
  */
 function ListName({
   summary,
@@ -448,6 +458,11 @@ function ListName({
   disabled: boolean;
   onEdit(): void;
 }) {
+  // The head may wrap anywhere, at a space first. Only the last few characters are held to the
+  // icon button, so neither a long word nor a second icon can push the row out of the panel.
+  const chars = Array.from(display);
+  const head = chars.slice(0, -TAIL_CHARS).join('');
+  const last = chars.slice(-TAIL_CHARS).join('');
   return (
     <span
       className="sp-list-name"
@@ -466,7 +481,8 @@ function ListName({
         }
       }}
     >
-      {display}
+      {head && <span className="sp-list-head">{head}</span>}
+      {last}
     </span>
   );
 }
