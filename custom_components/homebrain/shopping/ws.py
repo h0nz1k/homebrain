@@ -16,8 +16,9 @@ Nákupy page (#291, module ``shopping``, ``TIPS_COMMANDS``):
   Services: ``todo.add_item``, ``todo.update_item``, ``todo.remove_item`` and
   ``todo.get_items``, only on the configured entity.
 * ``list/move`` – owner + adult: reorder one open item. There is no todo service for
-  moving; the call uses the entity the same way as Home Assistant's ``todo/item/move``
-  (``async_move_todo_item``), and only when the entity supports ``MOVE_TODO_ITEM``.
+  moving; the live entity is found through the entity registry platform and
+  ``entity_platform.async_get_platforms``, then ``async_move_todo_item`` runs only when
+  the entity supports ``MOVE_TODO_ITEM``.
 
 Why: purchases are private household data; child, kiosk, guest and the custom role get none
 of it (``roles.py``, role-bound like the other adult-only Rodina commands).
@@ -39,9 +40,11 @@ from typing import Any, Final
 
 import voluptuous as vol
 from homeassistant.components import websocket_api
-from homeassistant.components.todo.const import DATA_COMPONENT, TodoListEntityFeature
+from homeassistant.components.todo import TodoListEntityFeature
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.entity_platform import async_get_platforms
 from homeassistant.util import dt as dt_util
 
 from ..const import DOMAIN
@@ -145,11 +148,21 @@ def _list_entity(hass: HomeAssistant) -> str | None:
 
 
 def _todo_entity(hass: HomeAssistant, eid: str) -> Any:
-    """The live todo entity for ``eid``, or ``None`` when the component is missing."""
-    component = hass.data.get(DATA_COMPONENT)
-    if component is None:
+    """The live todo entity for ``eid``, or ``None`` when it is not loaded.
+
+    Home Assistant has no public getter for a todo entity object. The lookup uses the
+    entity registry platform and ``async_get_platforms``; a missing registry entry,
+    platform or entity all count as „component missing“ and the caller treats the list
+    as unable to move. This does not read ``hass.data`` of the todo integration.
+    """
+    registry_entry = er.async_get(hass).async_get(eid)
+    if registry_entry is None:
         return None
-    return component.get_entity(eid)
+    for platform in async_get_platforms(hass, registry_entry.platform):
+        entity = platform.entities.get(eid)
+        if entity is not None:
+            return entity
+    return None
 
 
 def _can_move(hass: HomeAssistant, eid: str | None) -> bool:

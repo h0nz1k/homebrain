@@ -334,12 +334,31 @@ def compute(
     wanted = set(shops or ())
     texted = [o for o in offers if _matches_text(o, words)]
     shopped = [o for o in texted if not wanted or o["shop"] in wanted]
-    view_counts = {v: sum(1 for o in shopped if _in_view(o, v)) for v in VIEWS}
+    # One pass over the filtered offers: six separate `_in_view` scans made `soy_free` slower.
+    view_counts = dict.fromkeys(VIEWS, 0)
+    selected_src: list[dict[str, Any]] = []
+    for offer in shopped:
+        diet_labels = offer["diet"]
+        usual = offer["usual"] is not None
+        soy_free = allergens.stated_soy_free(offer.get("allergens"))
+        view_counts["all"] += 1
+        if usual:
+            view_counts["usual"] += 1
+        if usual or diet_labels:
+            view_counts["for_you"] += 1
+        if "gluten_free" in diet_labels:
+            view_counts["gluten_free"] += 1
+        if "lactose_free" in diet_labels:
+            view_counts["lactose_free"] += 1
+        if soy_free:
+            view_counts["soy_free"] += 1
+        if _in_view(offer, view):
+            selected_src.append(offer)
     shop_counts: dict[str, int] = dict.fromkeys(sorted({o["shop"] for o in offers}), 0)
     for offer in texted:
         if _in_view(offer, view):
             shop_counts[offer["shop"]] += 1
-    selected = sorted((o for o in shopped if _in_view(o, view)), key=_sort_key(sort, view))
+    selected = sorted(selected_src, key=_sort_key(sort, view))
     start = page * page_size
     rows = [
         {

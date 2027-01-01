@@ -10,9 +10,11 @@ from datetime import date, timedelta
 from unittest.mock import patch
 
 import pytest
-from homeassistant.components.todo.const import DATA_COMPONENT, TodoListEntityFeature
+from homeassistant.components.todo.const import TodoListEntityFeature
 from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.entity_platform import DATA_ENTITY_PLATFORM
 from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import MockConfigEntry
@@ -1041,6 +1043,11 @@ def todo(hass: HomeAssistant):
     hass.services.async_register("todo", "add_item", add_item)
     hass.services.async_register("todo", "remove_item", remove_item)
     hass.services.async_register("todo", "update_item", update_item)
+    registry = er.async_get(hass)
+    if registry.async_get(TODO) is None:
+        registry.async_get_or_create(
+            "todo", "shopping_list", "test_list", suggested_object_id="test_list"
+        )
     hass.states.async_set(TODO, "1", {"friendly_name": "Seznam test"})
 
     # shopping_list move: insert immediately after previous_uid (or at 0). Completed items
@@ -1070,25 +1077,15 @@ def todo(hass: HomeAssistant):
                 dst -= 1
             items.insert(dst, moved)
 
-    class _Component:
-        def __init__(self, entity: _ListEntity) -> None:
-            self.entity = entity
+    class _Platform:
+        """Stand-in entity platform so the public registry lookup finds the mock list."""
 
-        def get_entity(self, eid: str):
-            return self.entity if eid == TODO else None
+        def __init__(self, entity: _ListEntity) -> None:
+            self.entities = {TODO: entity}
 
     entity = _ListEntity()
     state["entity"] = entity
-    existing = hass.data.get(DATA_COMPONENT)
-    if existing is None:
-        hass.data[DATA_COMPONENT] = _Component(entity)
-    else:
-        original = existing.get_entity
-
-        def get_entity(eid: str, _original=original, _entity=entity):
-            return _entity if eid == TODO else _original(eid)
-
-        existing.get_entity = get_entity  # type: ignore[method-assign]
+    hass.data.setdefault(DATA_ENTITY_PLATFORM, {})["shopping_list"] = [_Platform(entity)]
     return state
 
 
