@@ -53,37 +53,53 @@ export function MarksButton({
           data-testid="sp-marks-sheet"
         >
           <div className="sp-marks-sheet" data-autofocus tabIndex={-1}>
-            <ul>
-              {marks
-                .filter((mark) => mark !== 'info')
-                .map((mark: InlineMark) => (
-                  <li key={mark}>{INLINE_TEXT[mark]}</li>
-                ))}
-            </ul>
-            {allergens ? (
-              <>
-                {allergens.contains.length > 0 && (
-                  <p>
-                    Obsahuje:{' '}
-                    {allergens.contains.map((code) => ALLERGEN_TEXT[code] ?? code).join(', ')}
-                  </p>
-                )}
-                {allergens.may.length > 0 && (
-                  <p>
-                    Může obsahovat:{' '}
-                    {allergens.may.map((code) => ALLERGEN_TEXT[code] ?? code).join(', ')}
-                  </p>
-                )}
-                {allergens.contains.length === 0 && allergens.may.length === 0 && (
-                  <p>Obchod u této nabídky neuvedl žádný alergen ze seznamu.</p>
-                )}
-                <p>Podle údajů obchodu. Rozhoduje obal.</p>
-              </>
-            ) : (
-              <p>Složení u této nabídky neznáme.</p>
-            )}
+            <MarksDetails marks={marks} allergens={allergens} />
           </div>
         </Sheet>
+      )}
+    </>
+  );
+}
+
+/**
+ * Marks and stated allergens of one offer or list item (#302), shared by the list's icon sheet
+ * and the offer detail (#303) so both say exactly the same.
+ */
+export function MarksDetails({
+  marks,
+  allergens,
+}: {
+  marks: readonly InlineMark[];
+  allergens?: AllergenList | null;
+}) {
+  return (
+    <>
+      <ul>
+        {marks
+          .filter((mark) => mark !== 'info')
+          .map((mark: InlineMark) => (
+            <li key={mark}>{INLINE_TEXT[mark]}</li>
+          ))}
+      </ul>
+      {allergens ? (
+        <>
+          {allergens.contains.length > 0 && (
+            <p>
+              Obsahuje: {allergens.contains.map((code) => ALLERGEN_TEXT[code] ?? code).join(', ')}
+            </p>
+          )}
+          {allergens.may.length > 0 && (
+            <p>
+              Může obsahovat: {allergens.may.map((code) => ALLERGEN_TEXT[code] ?? code).join(', ')}
+            </p>
+          )}
+          {allergens.contains.length === 0 && allergens.may.length === 0 && (
+            <p>Obchod u této nabídky neuvedl žádný alergen ze seznamu.</p>
+          )}
+          <p>Podle údajů obchodu. Rozhoduje obal.</p>
+        </>
+      ) : (
+        <p>Složení u této nabídky neznáme.</p>
       )}
     </>
   );
