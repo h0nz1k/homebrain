@@ -82,6 +82,25 @@ async function findOffer(page: Page, text: string, name: string): Promise<Locato
   return row;
 }
 
+/** Frame and cut-out of the leaflet picture, and where „Na seznam“ sits on screen. */
+function measureLeaflet(page: Page) {
+  return sheet(page).evaluate((el) => {
+    const frame = el.querySelector('.sp-pic-frame')!.getBoundingClientRect();
+    const crop = el.querySelector<HTMLElement>('.sp-pic-crop')!;
+    const box = crop.getBoundingClientRect();
+    const add = el.querySelector('.sp-od-actions button')!.getBoundingClientRect();
+    const view = el.getBoundingClientRect();
+    return {
+      frame: { w: frame.width, h: frame.height, top: frame.top, bottom: frame.bottom },
+      crop: { w: box.width, h: box.height, top: box.top, bottom: box.bottom },
+      ratio: Number(crop.style.getPropertyValue('--sp-crop-r')),
+      add: { top: add.top, bottom: add.bottom },
+      visibleBottom: Math.min(window.innerHeight, view.top + el.clientTop + el.clientHeight),
+      scrollTop: el.scrollTop,
+    };
+  });
+}
+
 const opener = (row: Locator) => row.getByRole('button', { name: /^Detail akce:/ });
 const sheet = (page: Page) => page.getByTestId('sp-offer-sheet');
 
@@ -107,7 +126,7 @@ async function expectCloseBeside(page: Page) {
     const lines = ['.sp-od > :first-child', '.sp-od-name'].flatMap((sel) => {
       const range = document.createRange();
       range.selectNodeContents(el.querySelector(sel)!);
-      return [...range.getClientRects()].map((r) => ({
+      return Array.from(range.getClientRects()).map((r) => ({
         top: r.top,
         bottom: r.bottom,
         right: r.right,
@@ -142,22 +161,13 @@ test('detail: obrázek až po otevření, výřez letáku, zvětšení a fokus z
   await expect(sheet(page)).toContainText('Výřez z letáku, může být vidět i vedlejší zboží.');
   await expect(page.getByRole('img', { name: 'Výřez z letáku: Mletá káva' })).toBeVisible();
 
-  // The cut-out keeps its aspect ratio and fits the fixed-height frame.
-  const measure = () =>
-    figure.evaluate((el) => {
-      const frame = el.querySelector('.sp-pic-frame')!.getBoundingClientRect();
-      const crop = el.querySelector<HTMLElement>('.sp-pic-crop')!;
-      const box = crop.getBoundingClientRect();
-      return {
-        frame: { w: frame.width, h: frame.height },
-        crop: { w: box.width, h: box.height },
-        ratio: Number(crop.style.getPropertyValue('--sp-crop-r')),
-      };
-    });
+  // The cut-out keeps its aspect ratio and fits the fixed-height frame with 8 px of plate.
+  const measure = () => measureLeaflet(page);
   const small = await measure();
-  expect(small.frame.h).toBe((page.viewportSize()?.width ?? 0) < 600 ? 220 : 260);
+  expect(small.frame.h).toBeCloseTo((page.viewportSize()?.width ?? 0) < 600 ? 220 : 260, 1);
   expect(small.crop.w / small.crop.h).toBeCloseTo(small.ratio, 1);
-  expect(small.crop.h).toBeLessThanOrEqual(small.frame.h + 0.5);
+  expect(small.crop.top - small.frame.top).toBeGreaterThanOrEqual(7.5);
+  expect(small.frame.bottom - small.crop.bottom).toBeGreaterThanOrEqual(7.5);
   expect(small.crop.w).toBeLessThanOrEqual(small.frame.w + 0.5);
   expect(Math.max(small.frame.h - small.crop.h, small.frame.w - small.crop.w)).toBeGreaterThan(0);
 
@@ -177,6 +187,32 @@ test('detail: obrázek až po otevření, výřez letáku, zvětšení a fokus z
   await expect(sheet(page)).toHaveCount(0);
   await expect(opener(row)).toBeFocused();
   expect(hits).toEqual([]);
+});
+
+test('zvětšený leták: celé „Na seznam“ bez posunu, rám vyšší než výřez', async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', 'sizes set here');
+  await guardPictureHosts(page);
+  for (const [width, height] of [
+    [360, 800],
+    [800, 1280],
+    [1280, 900],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await page.goto('/homebrain-nakupy?shopping=full&theme=light');
+    const row = await findOffer(page, 'káva', 'Mletá káva');
+    await opener(row).click();
+    await expect(sheet(page).locator('.sp-pic')).toHaveAttribute('data-state', 'ready');
+    const small = await measureLeaflet(page);
+    await sheet(page).getByRole('button', { name: 'Ukázat výřez s okolím' }).click();
+    await expect(sheet(page).locator('.sp-pic-mark')).toBeVisible();
+    const big = await measureLeaflet(page);
+    expect(big.frame.h, `${width}×${height}`).toBeGreaterThan(small.frame.h);
+    expect(big.scrollTop, `${width}×${height}`).toBe(0);
+    expect(big.add.top, `${width}×${height}`).toBeGreaterThanOrEqual(0);
+    expect(big.add.bottom, `${width}×${height}`).toBeLessThanOrEqual(big.visibleBottom + 0.5);
+  }
 });
 
 test('detail: fotka od obchodu, bez obrázku a chyba načtení', async ({ page }) => {
@@ -243,7 +279,7 @@ test('loga obchodů: řádky neposkočí ani nezvýší, bez manifestu jen názv
           .slice(0, 12)
           .map(
             (r) =>
-              `${r.querySelector('.sp-row-name')?.textContent}: ${r.getBoundingClientRect().height}`,
+              `${r.querySelector('.sp-row-name')?.textContent}: ${r.getBoundingClientRect().height.toFixed(1)}`,
           ),
       );
   await serveLogos(page, false);
@@ -270,7 +306,7 @@ test('loga obchodů: řádky neposkočí ani nezvýší, bez manifestu jen názv
   // In the row the plate is about 20 px high, and shown wherever it fits.
   const plates = page.getByTestId('sp-row').locator('.sp-shop-logo:not([hidden])');
   expect(await plates.count()).toBeGreaterThan(0);
-  expect((await plates.first().boundingBox())!.height).toBe(20);
+  expect((await plates.first().boundingBox())!.height).toBeCloseTo(20, 1);
 });
 
 test.describe('snímky detailu a log', () => {

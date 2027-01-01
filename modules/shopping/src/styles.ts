@@ -105,7 +105,8 @@ export const shoppingStyles = `
 .sp-pic figcaption,.sp-pic-error{font-size:13px;line-height:1.4;color:var(--hb-t2)}
 .sp-page .sp-pic-error{margin-top:4px}
 .sp-pic-frame{--sp-pic-h:220px;position:relative;display:flex;align-items:center;justify-content:center;height:var(--sp-pic-h);overflow:hidden;border-radius:12px;background:#fff;box-shadow:inset 0 0 0 1px rgb(0 0 0/.08)}
-.sp-pic[data-zoom] .sp-pic-frame{--sp-pic-h:min(400px,56vh)}
+/* Zoomed: taller than the cut-out, yet „Na seznam“ stays on screen in the 92dvh phone sheet. */
+.sp-pic[data-zoom] .sp-pic-frame{--sp-pic-h:clamp(260px,44vh,400px)}
 .sp-pic-wait{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:rgb(0 0 0/.16);pointer-events:none}
 .sp-pic[data-state=loading] .sp-pic-img{opacity:0}
 .sp-pic[data-kind=product] .sp-pic-img{display:block;box-sizing:border-box;width:100%;height:100%;padding:10px;object-fit:contain}
@@ -113,7 +114,8 @@ export const shoppingStyles = `
 .sp-pic[data-zoom] .sp-pic-zoom{cursor:zoom-out}
 .sp-pic-zoom:focus-visible{outline:2px solid var(--hb-ac);outline-offset:-2px}
 .sp-pic-crop{position:relative;display:block;width:100%;height:100%;overflow:hidden}
-.sp-pic-crop[style]{width:min(100%,calc(var(--sp-pic-h) * var(--sp-crop-r)));height:auto;aspect-ratio:var(--sp-crop-r)}
+/* The cut-out keeps 8 px of plate on every side, clear of the frame's hairline. */
+.sp-pic-crop[style]{width:min(100% - 16px,calc((var(--sp-pic-h) - 16px) * var(--sp-crop-r)));height:auto;aspect-ratio:var(--sp-crop-r)}
 .sp-pic[data-kind=leaflet] .sp-pic-img{position:absolute;left:0;top:0;width:100%;max-width:none;height:auto}
 .sp-pic-mark{position:absolute;box-sizing:border-box;border:2px solid var(--hb-ac);border-radius:4px;box-shadow:0 0 0 100vmax rgb(255 255 255/.4);pointer-events:none}
 .sp-od-name{font-size:18px;font-weight:700;line-height:1.3;color:var(--hb-t1);overflow-wrap:anywhere}
@@ -130,7 +132,7 @@ export const shoppingStyles = `
 .sp-page .sp-od-marks{margin-top:8px;padding-top:12px;border-top:1px solid var(--sp-hair);font-size:14px;line-height:1.45}
 .sp-od-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px;margin-top:12px}
 .sp-od-link{display:inline-flex;align-items:center;min-height:44px;font-weight:600;color:var(--hb-ac);text-underline-offset:3px}
-@media (min-width:600px){.sp-pic-frame{--sp-pic-h:260px}}
+@media (min-width:600px){.sp-pic-frame{--sp-pic-h:260px}.sp-pic[data-zoom] .sp-pic-frame{--sp-pic-h:clamp(300px,44vh,400px)}}
 .sp-soy-note{font-size:13px;line-height:1.45;color:var(--hb-t2)}
 .sp-marks-sheet{display:grid;gap:8px;outline:none}
 .sp-marks-sheet ul{margin:0;padding:0 0 0 18px}
