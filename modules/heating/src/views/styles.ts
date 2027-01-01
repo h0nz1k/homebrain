@@ -486,8 +486,6 @@ export const heatingStyles = `
 .ht-c3-cabinet { fill:color-mix(in srgb, var(--hb-s2) 70%, #7b858f); stroke:#78828c; }
 .ht-c3-cutaway { fill:#202a30; stroke:#77828c; }
 .ht-c3-compressor { fill:#74808b; stroke:#a2abb3; }
-.ht-c3-led { fill:#879099; }
-.ht-c3-led-on { fill:#6aefac; filter:drop-shadow(0 0 2px #6aefac); }
 @keyframes ht-c3-comp-led { 0%,100%{opacity:1} 50%{opacity:.42} }
 .ht-c3-comp-led-on { fill:var(--hb-ok); filter:drop-shadow(0 0 3px color-mix(in srgb,var(--hb-ok) 55%,transparent)); }
 .ht-c3-comp-led-on[data-pulse] { animation:ht-c3-comp-led 2s ease-in-out infinite; }
@@ -496,6 +494,14 @@ export const heatingStyles = `
 .ht-c3-plates { stroke:#b7aa82; stroke-width:4; }
 .ht-c3-metal { fill:#89979d; stroke:#b4bec3; stroke-width:1; }
 .ht-c3-motor { fill:#586775; stroke:#a8b4be; }
+.ht-c3-pump-ring { fill:#89979d; stroke:#b4bec3; stroke-width:1; }
+.ht-c3-pump-body { fill:#586775; }
+.ht-c3-pump-tri { fill:#aab4be; }
+[data-pump][data-state='unknown'] .ht-c3-pump-tri { fill:none; stroke:#c3cad1; stroke-width:1.2; }
+[data-pump][data-state='on'] .ht-c3-pump-ring { fill:#2fbf71; stroke:#d6ffe6; stroke-width:1.5; }
+[data-pump][data-state='on'] .ht-c3-pump-body { fill:#12803f; }
+[data-pump][data-state='on'] .ht-c3-pump-tri { fill:#fff; }
+.ht-c3-pump-halo { fill:#3ecf8e; fill-opacity:.38; animation:ht-c3-comp-led 2.4s ease-in-out infinite; }
 .ht-c3-metal-pipe { fill:none; stroke:#94a3ab; stroke-width:5; }
 .ht-c3-indicator { fill:none; stroke:var(--ht-c3-hot); stroke-width:3; stroke-linecap:round; }
 .ht-c3-servo-mark { stroke:#b8d4ca; stroke-width:1.5; }

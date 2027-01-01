@@ -67,6 +67,18 @@ describe('C3 measured state and routes', () => {
     }
   });
 
+  it('a running pump is marked, stopped and unknown ones are not', () => {
+    const snap = buildMockSnapshot('solar', 0);
+    snap.extras.solar!.pump = true;
+    snap.pumps.heating = false;
+    snap.pumps.secondary = null;
+    const { container } = render(<HeatingSchematic snap={snap} />);
+    const state = (id: string) =>
+      container.querySelector(`[data-pump="${id}"]`)?.getAttribute('data-state');
+    expect([state('solar'), state('house'), state('charge')]).toEqual(['on', 'off', 'unknown']);
+    expect(container.querySelectorAll('.ht-c3-pump-halo')).toHaveLength(1);
+  });
+
   it('null values stay unknown with muted cards', () => {
     const snap = buildMockSnapshot('heating', 0);
     snap.heat_pump.compressor_on = null;

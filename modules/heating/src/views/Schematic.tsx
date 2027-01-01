@@ -203,39 +203,40 @@ function Label({
   );
 }
 
+/** Circulation pump, same mark as the full schematic: green disc with a halo = runs. */
 function Pump({
   x,
   y,
   on,
   id,
-  horizontal = false,
+  rot,
 }: {
   x: number;
   y: number;
   on: boolean | null;
   id: string;
-  horizontal?: boolean;
+  /** Flow direction of the pipe under the pump, degrees clockwise from right. */
+  rot: number;
 }) {
   const names: Record<string, string> = {
     charge: 'nabíjení',
     solar: 'solár',
     house: 'topení',
   };
+  const state = on === true ? 'on' : on === false ? 'off' : 'unknown';
   return (
     <g
       transform={`translate(${x} ${y})`}
       data-pump={id}
+      data-state={state}
       data-on={on === true ? '' : undefined}
       role="img"
       aria-label={`Čerpadlo ${names[id] ?? id}: ${on === null ? '—' : on ? 'běží' : 'stojí'}`}
     >
-      <g transform={horizontal ? 'scale(.72) rotate(90)' : 'scale(.7)'}>
-        <path d="M0 -18V18" className="ht-c3-metal-pipe" />
-        <path d="M0 -12C-16 -12 -16 15 -1 16Q12 16 12 2Q12 -12 0 -12Z" className="ht-c3-metal" />
-        <path d="M-5 -9L6 -13L15 -7V7L5 12L-5 7Z" className="ht-c3-motor" />
-        <ellipse cx="-2" cy="0" rx="8" ry="10" className="ht-c3-metal" />
-        <circle cx="-2" cy="5" r="1.8" className={on === true ? 'ht-c3-led-on' : 'ht-c3-led'} />
-      </g>
+      {on === true && <circle r="14" className="ht-c3-pump-halo" />}
+      <circle r="11" className="ht-c3-pump-ring" />
+      <circle r="8" className="ht-c3-pump-body" />
+      <path d="M-3.2 -4.6L5 0L-3.2 4.6Z" transform={`rotate(${rot})`} className="ht-c3-pump-tri" />
     </g>
   );
 }
@@ -647,11 +648,11 @@ export function HeatingSchematic({ snap }: { snap: HeatingSnapshot }) {
                   </tspan>
                 )}
               </Label>
-              <Pump x={306} y={COIL_OUT_Y} on={solar?.pump ?? null} id="solar" horizontal />
+              <Pump x={306} y={COIL_OUT_Y} on={solar?.pump ?? null} id="solar" rot={0} />
             </>
           )}
-          <Pump x={110} y={383} on={snap.pumps.secondary} id="charge" />
-          <Pump x={RAD_RETURN[0]} y={255} on={snap.pumps.heating} id="house" />
+          <Pump x={110} y={383} on={snap.pumps.secondary} id="charge" rot={-90} />
+          <Pump x={RAD_RETURN[0]} y={255} on={snap.pumps.heating} id="house" rot={90} />
         </g>
         <Label x={69} y={556.3} id="collector" muted={groundTemp === null}>
           Zemní kolektor
