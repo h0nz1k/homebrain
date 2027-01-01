@@ -84,7 +84,7 @@ GROUPS: Final[tuple[Group, ...]] = (
         rf"\brohlik|\bhousk(?:a|y|u|ou|am|ach|ami)?{_END}|\bhousk\.",
         r"\bknedlik",
     ),
-    _g("nanuky", "Nanuky", r"\bnanuk", r"dort|polev|forma"),
+    _g("nanuky", "Nanuky", r"\bnanuk(?!ovac)", r"dort|polev|forma"),
     _g(
         "jogurt",
         "Jogurt",
@@ -96,7 +96,7 @@ GROUPS: Final[tuple[Group, ...]] = (
         "Minerálka",
         rf"\b(?:mineral|mineralk)|"
         rf"(?:\b(?:mgn|bilinsk\w*|korunn\w*|mattoni|magnesia|gemerk\w*|rajec){_END})",
-        r"\b(?:make-?up|tablet|hnojiv)",
+        r"\b(?:make-?up|tablet|hnojiv|zubni|koreni|sirup|sklenic)|(?<![a-z])tbl",
     ),
     _g("ledovy_caj", "Ledový čaj", r"\bledov\w*\s+caj|\bicetea|\bice\s*tea"),
     _g("cottage", "Cottage", r"\bcottage"),
@@ -122,6 +122,8 @@ GROUPS: Final[tuple[Group, ...]] = (
         "mlecny_dezert",
         "Mléčný dezert",
         rf"\b(?:termix|pribinacek|lipanek|tvarohacek){_END}",
+        # Sliced cheese and chocolate bars sold under the same brands.
+        r"\b(?:platk|pl\.|tyc)",
     ),
     _g(
         "smetana",
@@ -148,8 +150,20 @@ GROUPS: Final[tuple[Group, ...]] = (
         r"\bokurk",
         r"\b(?:naklad|steril|kvasen|salatov)",
     ),
-    _g("paprika", "Paprika", rf"\bpaprik(?:a|y|u|ou)?{_END}", r"\b(?:koreni|mlet|susen|chips)"),
-    _g("slanina", "Slanina", rf"\bslanin(?:a|y|e|u|ou)?{_END}", r"\b(?:chips|syr)"),
+    # Paprika and bacon are also flavours of snacks, cheese and meat; 10–99 g is the spice.
+    _g(
+        "paprika",
+        "Paprika",
+        rf"\bpaprik(?:a|y|u|ou)?{_END}",
+        r"\b(?:koreni|mlet|susen|chip|krouzk|tyc|arasid|pringles|syr|klob|krk|prichut)"
+        r"|\bsladka\s+\d{2}\s*g\b",
+    ),
+    _g(
+        "slanina",
+        "Slanina",
+        rf"\bslanin(?:a|y|e|u|ou)?{_END}",
+        r"\b(?:chip|syr|cras+h|krouzk|tyc|arasid|prichut)",
+    ),
     _g(
         "platkovy_syr",
         "Plátkový sýr",
@@ -209,14 +223,26 @@ GROUPS: Final[tuple[Group, ...]] = (
         rf"\b(?:pivo|lezak|radegast|gambrinus){_END}",
         r"\b(?:syr|sunk|klobas)",
     ),
-    _g("vino", "Víno", rf"\b(?:vino|cabernet){_END}", r"\b(?:ocet|syr)"),
-    _g("tycinky", "Tyčinky", rf"\btycink(?:a|y|u|ou|am|ach)?{_END}", r"\b(?:mixer|vysavac)"),
-    _g("piskoty", "Piškoty", rf"\bpiskot(?:y|u|um|ech|ama)?{_END}"),
+    _g("vino", "Víno", rf"\b(?:vino|cabernet){_END}", r"\b(?:ocet|syr|hrozn|hroz\.)"),
+    # Salted sticks only: not cotton buds, glue, incense, surimi, cereal bars or pet treats.
+    _g(
+        "tycinky",
+        "Tyčinky",
+        rf"\btycink(?:a|y|u|ou|am|ach)?{_END}",
+        r"\b(?:mixer|vysavac|vat\.|vatov|vonn|surimi|musli|sojov|protein|ovocn|cokolad)"
+        r"|(?<![a-z])lep(?:\.|ic)|\bdo\s+usi\b|\bpro\s+(?:psy|kocky)\b",
+    ),
+    _g(
+        "piskoty",
+        "Piškoty",
+        rf"\bpiskot(?:y|u|um|ech|ama)?{_END}",
+        r"\bpro\s+(?:psy|kocky)\b",
+    ),
     _g(
         "testoviny",
         "Těstoviny",
         rf"\b(?:testovin\w*|fusilli|spaget(?:y|u|ami)?|penne){_END}",
-        r"\b(?:dyn|salat)",
+        r"\b(?:dyn|salat|omack|koren|hotov)",
     ),
 )
 
