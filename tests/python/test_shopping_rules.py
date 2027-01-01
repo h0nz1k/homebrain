@@ -1,4 +1,4 @@
-"""Nákupy (#288): pure rules – sizes, matching, suggestions, item prices, shop totals.
+"""Nákupy (#288): pure rules – sizes, matching, purchase days, item prices, shop totals.
 
 Synthetic product names only; shop ids are chain ids.
 """
@@ -195,36 +195,17 @@ def test_paid_unit_price_and_returns():
     assert rules.paid_unit_price(1, 500, 500, None) is None  # free line
 
 
-# --- rule 4: suggestions --------------------------------------------------------------------
+# --- purchase days (used by frequent / usual) -----------------------------------------------
 
 
 def _days(*offsets):
     return [TODAY - timedelta(days=o) for o in offsets]
 
 
-def test_suggestion_due():
-    days = rules.purchase_days((d, 1) for d in _days(29, 22, 15, 8))
-    assert rules.suggestion(days, TODAY) == {"every_days": 7, "last_days_ago": 8, "times": 4}
-
-
 def test_two_receipts_on_one_day_are_one_purchase():
     rows = [(d, 1) for d in _days(22, 15, 15, 8)]
     days = rules.purchase_days(rows)
     assert len(days) == 3
-    assert rules.suggestion(days, TODAY)["times"] == 3
-
-
-@pytest.mark.parametrize(
-    "offsets",
-    [
-        (15, 8),  # only two days
-        (21, 14, 7, 2),  # bought recently: 2 < 0.8 * 7
-        (100, 93, 86, 79),  # stopped buying: 79 > 3 * 7
-        (300, 200, 100, 70),  # median gap > 60 days
-    ],
-)
-def test_no_suggestion(offsets):
-    assert rules.suggestion(rules.purchase_days((d, 1) for d in _days(*offsets)), TODAY) is None
 
 
 def test_return_is_subtracted_from_history():

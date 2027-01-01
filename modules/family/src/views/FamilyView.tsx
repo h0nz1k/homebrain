@@ -25,7 +25,7 @@ import {
 } from '@homebrain/ui';
 import { nameGenitive } from '../czech.js';
 import { getFamilyApi, type FamilyApi } from '../api.js';
-import { canSeeShopping, type ShoppingMatchInput } from '../shopping.js';
+import { canSeeShopping, listCoversUsual, type ShoppingMatchInput } from '../shopping.js';
 import { choreManagementError } from '../errors.js';
 import { newRequestId } from '../uid.js';
 import {
@@ -65,12 +65,11 @@ import {
   ShoppingHistorySheet,
   ShoppingItemSheet,
   ShoppingLinks,
-  ShoppingSuggestions,
   hasPriceData,
   shoppingStyles,
   useShoppingOverview,
-  visibleSuggestions,
 } from './ShoppingPrices.js';
+import { UsualChips } from '../UsualChips.js';
 import { FreeTasks, PersonsRow, PersonView, personColor } from './PersonView.js';
 import { PersonsSettings } from './PersonsSettings.js';
 import {
@@ -1228,14 +1227,16 @@ function ShoppingCard({
   api,
   prices,
   onAdd,
+  onAddUsual,
   onToggle,
   busy,
 }: {
   snap: FamilySnapshot;
   api: FamilyApi;
-  /** Nákupy (#288): prices, match feedback, suggestions and history for parents only. */
+  /** Nákupy (#288): prices, match feedback, usual goods and history for parents only. */
   prices: boolean;
   onAdd(s: string): Promise<void>;
+  onAddUsual?(name: string): Promise<void>;
   onToggle(uid: string, done: boolean): void;
   busy: string | null;
 }) {
@@ -1351,13 +1352,13 @@ function ShoppingCard({
         </>
       )}
       {overview && (
-        <ShoppingSuggestions
-          suggestions={visibleSuggestions(
-            overview.suggestions,
-            [...open, ...shownDone].map((i) => i.summary),
+        <UsualChips
+          items={overview.frequent.filter(
+            (row) =>
+              ![...open, ...shownDone].some((item) => listCoversUsual(item.summary, row.name)),
           )}
           busy={busy === 'add'}
-          onAdd={(name) => void onAdd(name)}
+          onAdd={(name) => void (onAddUsual ?? onAdd)(name)}
         />
       )}
       {overview && (
@@ -1715,6 +1716,20 @@ export default function FamilyView({ connection, kiosk }: ModuleViewProps) {
       prices={canSeeShopping(snap.role, !!kiosk)}
       busy={busy}
       onAdd={(s) => run('add', () => api.addItem(s))}
+      onAddUsual={async (name) => {
+        if (!api.shoppingListAdd) {
+          await run('add', () => api.addItem(name));
+          return;
+        }
+        await run('add', async () => {
+          const added = await api.shoppingListAdd!(name);
+          if (added.uid && api.shoppingListUndo) {
+            notify.undo(`Přidáno na seznam: ${added.summary}`, () => {
+              void run('add', () => api.shoppingListUndo!(added.uid!));
+            });
+          }
+        });
+      }}
       onToggle={(uid, done) => void run(uid, () => api.setItemDone(uid, done))}
     />,
   );

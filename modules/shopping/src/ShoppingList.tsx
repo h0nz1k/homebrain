@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { DietSymbols, Icon, Sheet } from '@homebrain/ui';
+import { UsualChips, type FrequentItem } from '@homebrain/module-family';
 import type { ListItem } from './api.js';
 import { items as itemsLabel, keepUnits } from './format.js';
 
@@ -47,9 +48,23 @@ function subline(items: ListItem[], available: boolean): string {
     .join(', ');
 }
 
-export function ShoppingList({ items, available }: { items: ListItem[]; available: boolean }) {
+export function ShoppingList({
+  items,
+  available,
+  frequent = [],
+  busy = false,
+  onAddUsual,
+}: {
+  items: ListItem[];
+  available: boolean;
+  frequent?: FrequentItem[];
+  busy?: boolean;
+  onAddUsual?(name: string): void;
+}) {
   const [open, setOpen] = useState(false);
   const count = available ? items.length : 0;
+  const usual =
+    available && onAddUsual ? <UsualChips items={frequent} busy={busy} onAdd={onAddUsual} /> : null;
   return (
     <>
       <aside className="sp-panel" aria-labelledby="sp-panel-title" data-testid="sp-panel">
@@ -59,6 +74,7 @@ export function ShoppingList({ items, available }: { items: ListItem[]; availabl
           {available && <span className="sp-panel-count">{itemsLabel(items.length)}</span>}
         </h2>
         <ListBody items={items} available={available} />
+        {usual}
       </aside>
       <button
         type="button"
@@ -88,6 +104,7 @@ export function ShoppingList({ items, available }: { items: ListItem[]; availabl
           <div data-autofocus tabIndex={-1} className="sp-sheet-body">
             {available && <p className="sp-panel-count">{itemsLabel(items.length)}</p>}
             <ListBody items={items} available={available} />
+            {usual}
           </div>
         </Sheet>
       )}

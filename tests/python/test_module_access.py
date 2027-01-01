@@ -199,7 +199,8 @@ COFFEE_COMMANDS = {
 }
 
 
-# Nákupy (#288, #291, #296): purchase history, prices, receipts and warranties are adult-only.
+# Nákupy (#288, #291, #292, #296): history, prices, usual goods, receipts and warranties
+# are adult-only.
 SHOPPING_ADULT_COMMANDS = {
     f"homebrain/shopping/{command}"
     for command in (

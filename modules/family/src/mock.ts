@@ -758,6 +758,18 @@ export function createMockFamilyApi(opts: FamilyMockOptions = {}): FamilyApi & {
       log.push({ kind: 'add', summary });
       state.items.unshift({ uid: `i${state.seq++}`, summary, done: false });
     },
+    shoppingListAdd: (summary) =>
+      parentOnly(() => {
+        log.push({ kind: 'add', summary });
+        const uid = `i${state.seq++}`;
+        state.items.unshift({ uid, summary, done: false });
+        return { uid, summary };
+      }),
+    shoppingListUndo: (uid) =>
+      parentOnly(() => {
+        log.push({ kind: 'undo', uid });
+        state.items = state.items.filter((item) => item.uid !== uid);
+      }),
     setItemDone: async (uid, done) => {
       log.push({ kind: 'update', uid, done });
       const item = state.items.find((i) => i.uid === uid);

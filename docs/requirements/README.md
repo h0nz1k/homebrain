@@ -49,7 +49,7 @@ Moduly mimo sklizeň #13: krátký kontrakt entit / vazeb (syntetická data).
 | Infrastruktura / Proxmox | [server-proxmox.md](./server-proxmox.md) |
 | Infrastruktura / NAS | [server-nas.md](./server-nas.md) |
 | Infrastruktura / cloudové zálohy (#265) | [server-cloud.md](./server-cloud.md) |
-| Nákupy: historie, nabídky, návrhy (#288), stránka Nákupy s dietními symboly (#291) | [shopping.md](./shopping.md) |
+| Nákupy: historie, nabídky, obvyklé (#288, #292), stránka Nákupy s dietními symboly (#291) | [shopping.md](./shopping.md) |
 | Účtenky a záruky (#296) | [receipts.md](./receipts.md) |
 
 ## Zdroje (harvest)
