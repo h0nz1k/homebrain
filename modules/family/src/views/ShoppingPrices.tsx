@@ -137,26 +137,21 @@ function rowLabel(item: OverviewItem, offer: ShoppingOffer | null): string {
   return `${parts.join('. ')}. Podrobnosti`;
 }
 
-/**
- * The tappable part of a priced list row (SHP-016): always two lines – name with the last
- * price, then the offer – and opens the detail sheet. The checkbox stays outside, in the card;
- * this row never asks or answers anything itself.
- */
-export function PricedRow({ item, onOpen }: { item: OverviewItem; onOpen(): void }) {
+/** The price and offer hit target opens shopping details alongside the editable item name. */
+export function PriceCell({ item, onOpen }: { item: OverviewItem; onOpen(): void }) {
   const last = item.last_paid;
   const offer = bestOffer(item.offers);
   const note = offerNote(item, offer);
   return (
     <button
       type="button"
-      className="fam-sp-row"
+      className="fam-sp-price"
       aria-label={rowLabel(item, offer)}
       aria-haspopup="dialog"
       data-testid="family-shop-price"
       onClick={onOpen}
     >
       <span className="fam-sp-l1">
-        <span className="fam-sp-name">{item.summary}</span>
         {last && (
           <span className="fam-sp-last" data-testid="family-shop-last">
             {last.match === 'maybe' && `asi${NBSP}`}
@@ -682,35 +677,32 @@ export function ShoppingHistorySheet({
 
 /** Priced rows, detail sheet, chips, shop rows and history styles (44 px targets, 360 px). */
 export const shoppingStyles = `
-.fam:not([data-kiosk]) .fam-item:not([data-done]) .fam-shop-name { font-weight: 600; }
-/* Column heads above the priced rows; right edge = the price column (chevron 16 + gap 6). */
-.fam-sp-colh { display: flex; justify-content: space-between; gap: 8px; padding: 2px 22px 2px 36px; color: var(--hb-t2); font-size: var(--hb-type-caption); line-height: 18px; }
-/* Priced row (SHP-016): exactly two lines, 60 px; checkbox, name, price and chevron on line 1. */
-.fam-item[data-priced] { align-items: flex-start; }
-.fam-item[data-priced] > .fam-box { margin-top: 8px; }
-.fam-sp-row { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) 16px; grid-template-rows: 22px minmax(20px, auto); column-gap: 6px; align-items: center; min-height: 60px; margin: 0; padding: 9px 0; border: 0; border-radius: 10px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
-.fam-sp-row:focus-visible { outline: 2px solid var(--hb-ac); outline-offset: 2px; }
-.fam-item .fam-sp-l1, .fam-item .fam-sp-l2 { grid-column: 1; flex: none; display: flex; align-items: baseline; min-width: 0; overflow-wrap: normal; }
-.fam-item .fam-sp-l1 { grid-row: 1; gap: 8px; line-height: 22px; }
-/* The shop never gets cut: when it does not fit after the price it moves to its own line, where
-   the clip hides its leading dot (the 14px start edge). */
-.fam-item .fam-sp-l2 { grid-row: 2; flex-wrap: wrap; margin-left: -14px; clip-path: inset(-4px -4px -4px 14px); line-height: 20px; color: var(--hb-t2); font-size: var(--hb-font-body); }
-/* Ellipsis only on text (name, shop); prices and the offer lead never shrink. */
-.fam-item .fam-sp-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
-.fam-item .fam-sp-last { flex: none; white-space: nowrap; color: var(--hb-t2); font-weight: 400; font-variant-numeric: tabular-nums; }
-.fam-item .fam-sp-lead { flex: none; white-space: nowrap; }
-.fam-item .fam-sp-lead b { font-size: var(--hb-type-body); font-weight: 700; font-variant-numeric: tabular-nums; }
-.fam-item .fam-sp-l2 > :first-child { margin-left: 14px; }
-.fam-item .fam-sp-tail { flex: 0 1 auto; min-width: 0; overflow-wrap: anywhere; }
-.fam-item .fam-sp-dot { display: inline-block; width: 14px; text-align: center; white-space: pre; }
-.fam-sp-chev { grid-column: 2; grid-row: 1; color: var(--hb-t2); opacity: .7; }
+.fam:not([data-kiosk]) .fam-shopping .hb-editable-list-text { font-weight: 600; }
+.fam-sp-colh { display: flex; justify-content: space-between; gap: 8px; padding: 2px 20px 2px 50px; color: var(--hb-t2); font-size: var(--hb-type-caption); line-height: 18px; }
+.fam-shopping:has(.hb-editable-list-handle) .fam-sp-colh { padding-inline-start: 94px; }
+/* The price cell wraps below the name to give both targets room on a phone. */
+.fam-shopping li:has(> .fam-sp-price) { display: grid; grid-template: 'check name bin' auto 'check price price' auto / 44px minmax(0, 1fr) 44px; column-gap: 6px; row-gap: 0; }
+.fam-shopping li:has(> .fam-sp-price):has(> .hb-editable-list-handle) { grid-template: 'grip check name bin' auto 'grip check price price' auto / 38px 44px minmax(0, 1fr) 44px; }
+.fam-shopping li:has(> .fam-sp-price) > .hb-editable-list-handle { grid-area: grip; align-self: start; }
+.fam-shopping li:has(> .fam-sp-price) > .hb-editable-list-check { grid-area: check; align-self: start; margin: 0; }
+.fam-shopping li:has(> .fam-sp-price) > .hb-editable-list-text { grid-area: name; }
+.fam-shopping li:has(> .fam-sp-price) > .hb-editable-list-bin { grid-area: bin; }
+.fam-shopping li:has(> .fam-sp-price) > :is(.hb-editable-list-error, .hb-editable-list-nudge) { grid-column: 1 / -1; }
+.fam-sp-price { grid-area: price; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto 16px; column-gap: 4px; align-items: center; min-height: 44px; margin: 0; padding: 4px 0; border: 0; border-radius: var(--hb-radius-nested); background: none; color: inherit; font: inherit; text-align: right; cursor: pointer; }
+.fam-sp-price:focus-visible { outline: 2px solid var(--hb-ac); outline-offset: 2px; }
+.fam-sp-l1 { grid-column: 2; grid-row: 1; }
+.fam-sp-l2 { grid-column: 1; grid-row: 1; display: flex; flex-wrap: wrap; min-width: 0; overflow-wrap: anywhere; text-align: start; line-height: 20px; color: var(--hb-t2); font-size: var(--hb-type-caption); }
+.fam-sp-last { white-space: nowrap; color: var(--hb-t2); font-size: var(--hb-type-caption); font-variant-numeric: tabular-nums; }
+.fam-sp-lead { min-width: 0; }
+.fam-sp-lead b { font-weight: 700; font-variant-numeric: tabular-nums; }
+.fam-sp-tail { min-width: 0; }
+.fam-sp-dot { display: inline-block; width: 10px; text-align: center; white-space: pre; }
+.fam-sp-chev { grid-column: 3; grid-row: 1; color: var(--hb-t2); opacity: .7; }
 .fam-sp-l2[data-tone='offer'] { color: var(--hb-ok); }
 /* Not started yet: amber, never the green of a live deal. Uncertain: accent, never green. */
 .fam-sp-l2[data-tone='upcoming'] { color: var(--hb-warn); }
 .fam-sp-l2[data-tone='maybe'], .fam-sp-l2[data-tone='verify'] { color: var(--hb-ac); }
-@media (hover: hover) { .fam-sp-row:hover .fam-sp-chev { opacity: 1; } }
-/* Bought items stay readable in dark theme (box fill ≥ 3:1 against the card). */
-.fam-card[data-prices] .fam-item[data-done] .fam-box { background: color-mix(in srgb, var(--hb-t2) 45%, transparent); }
+@media (hover: hover) { .fam-sp-price:hover .fam-sp-chev { opacity: 1; } }
 /* Detail sheet: filled offer block, outlined quieter last-purchase block. */
 .fam-sd { display: flex; flex-direction: column; gap: 10px; color: var(--hb-t1); line-height: 1.35; outline: none; }
 .fam-sd p { margin: 0; }
@@ -744,8 +736,6 @@ export const shoppingStyles = `
 .fam-sp-nav { margin-top: 20px; border-top: 1px solid var(--hb-edge); }
 .fam-sp-nav-row { display: grid; grid-template-columns: minmax(0, 1fr) 16px; column-gap: 8px; row-gap: 1px; align-items: center; width: 100%; min-height: 56px; padding: 8px 0; border: 0; border-radius: 8px; background: none; color: var(--hb-t1); font: inherit; text-align: left; cursor: pointer; }
 .fam-sp-nav .fam-totals + .fam-sp-nav-row { border-top: 1px solid var(--hb-edge); border-radius: 0; }
-/* Koupeno after the shop rows: hairline + 16 px, as between the rows above (\`.fam p\` resets it). */
-.fam-card[data-prices] .fam-done-h { margin-top: 0; padding: 16px 0 4px; }
 .fam-sp-nav-row:focus-visible { outline: 2px solid var(--hb-ac); outline-offset: 2px; }
 .fam-sp-nav-t { grid-column: 1; font-size: var(--hb-type-body); font-weight: 600; }
 .fam-sp-nav-sub { grid-column: 1; grid-row: 2; color: var(--hb-t2); font-size: var(--hb-type-caption); }

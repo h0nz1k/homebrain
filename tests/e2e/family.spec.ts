@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { join } from 'node:path';
+import { editShoppingList, expectListLayout } from './editable-list';
 
 // Rodina (dev mock: synthetic household „Ema“ + „Kuba“, `?role=` role, `?rodina=empty`).
 
@@ -127,6 +128,28 @@ async function noSidewaysScroll(page: Page) {
   expect(overflow).toBeLessThanOrEqual(0);
 }
 
+test('dospělý upraví, přesune, smaže a vrátí položku sdíleného seznamu', async ({ page }) => {
+  await open(page, '?role=adult');
+  await editShoppingList(page, page.getByTestId('family-shopping'));
+});
+
+for (const query of ['role=child', 'kiosk=1']) {
+  test(`Rodina (${query}) nabízí pouze přidání a odškrtnutí`, async ({ page }) => {
+    await open(page, `?${query}`);
+    const card = page.getByTestId('family-shopping');
+    await expect(card.getByTestId('editable-list-add')).toBeVisible();
+    await expect(card.getByRole('checkbox').first()).toBeVisible();
+    await expect(card.locator('.hb-editable-list-name[role="button"]')).toHaveCount(0);
+    await expect(card.getByRole('button', { name: /^(Smazat|Posunout|Vymazat)/ })).toHaveCount(0);
+    if (query === 'kiosk=1') {
+      await card.evaluate((el) => el.scrollIntoView({ block: 'start' }));
+      await expect(card.getByTestId('editable-list-input')).toBeInViewport({ ratio: 1 });
+      await expect(card.getByTestId('family-shop-more')).toBeInViewport({ ratio: 1 });
+    }
+    await expectListLayout(card);
+  });
+}
+
 test.describe('Rodina', () => {
   test('rodič: dnešek, 7 dní, povinnosti obou dětí a nákup', async ({ page }) => {
     await open(page);
@@ -140,7 +163,7 @@ test.describe('Rodina', () => {
     );
     // The handover wait shows on its row only (not repeated in the kid header).
     await expect(page.getByTestId('family-pending-swaps')).toHaveCount(0);
-    await expect(page.getByTestId('family-shop-item')).toHaveCount(6);
+    await expect(page.getByTestId('editable-list-item')).toHaveCount(6);
     await noSidewaysScroll(page);
   });
 
@@ -150,13 +173,13 @@ test.describe('Rodina', () => {
     await expect(claimed).toHaveCount(1);
     await page.getByTestId('family-approve').first().click();
     await expect(page.locator('[data-testid="family-chore"][data-state="claimed"]')).toHaveCount(0);
-    await page.getByTestId('family-shop-input').fill('Chleba');
-    await page.getByTestId('family-shop-add').click();
+    await page.getByTestId('editable-list-input').fill('Chleba');
+    await page.getByTestId('editable-list-add').click();
     await expect(page.getByTestId('family-shopping')).toContainText('Chleba');
-    await expect(page.getByTestId('family-shop-input')).toHaveValue('');
-    const first = page.getByTestId('family-shop-item').first();
-    await first.getByTestId('family-shop-toggle').click();
-    await expect(page.locator('[data-testid="family-shop-item"][data-done]')).toHaveCount(3);
+    await expect(page.getByTestId('editable-list-input')).toHaveValue('');
+    const first = page.getByTestId('editable-list-item').first();
+    await first.getByTestId('editable-list-toggle').click();
+    await expect(page.locator('[data-testid="editable-list-item"][data-done]')).toHaveCount(3);
   });
 
   test('dítě: jen vlastní povinnosti, bez schvalování a detailů událostí', async ({ page }) => {
@@ -199,11 +222,11 @@ test.describe('Rodina', () => {
     expect(Math.max(...bottoms) - Math.min(...bottoms)).toBeLessThanOrEqual(1);
     const check = await page.getByTestId('family-chore-check').first().boundingBox();
     expect(check!.width).toBeGreaterThanOrEqual(48);
-    const box = await page.getByTestId('family-shop-toggle').first().boundingBox();
+    const box = await page.locator('.hb-editable-list-check').first().boundingBox();
     expect(box!.height).toBeGreaterThanOrEqual(44);
     const shopping = page.getByTestId('family-shopping');
     await expect(shopping).toContainText('4 položky');
-    await expect(shopping.getByTestId('family-shop-item')).toHaveCount(3);
+    await expect(shopping.getByTestId('editable-list-item')).toHaveCount(3);
     const more = shopping.getByTestId('family-shop-more');
     await expect(more).toHaveText('Další 1 položka');
     const week = page.getByTestId('family-week');
@@ -218,7 +241,7 @@ test.describe('Rodina', () => {
     }
     await more.click();
     await expect(more).toHaveAttribute('aria-expanded', 'true');
-    await expect(shopping.getByTestId('family-shop-item')).toHaveCount(4);
+    await expect(shopping.getByTestId('editable-list-item')).toHaveCount(4);
     await noSidewaysScroll(page);
   });
 
@@ -1559,7 +1582,7 @@ test.describe('Rodina – detail osoby P1', () => {
       const school = week.locator('.fam-category-icon[data-category="school"]');
       expect(await school.evaluate((el) => getComputedStyle(el).color)).not.toBe(colors[0]);
 
-      const [placeholder] = await contrastOf(page, '.fam-add input', 'placeholder');
+      const [placeholder] = await contrastOf(page, '.hb-editable-list-add input', 'placeholder');
       expect(placeholder!.ratio).toBeGreaterThanOrEqual(4.5);
       expect(placeholder!.fontSize).toBeGreaterThanOrEqual(18);
       const verify = async (selectors: string[], minSize = 18) => {
@@ -1588,7 +1611,7 @@ test.describe('Rodina – detail osoby P1', () => {
         '.fam-person-wait',
         '.fam-card-h .fam-meta',
         '.fam-kid-done',
-        '.fam-add button',
+        '.hb-editable-list-add button',
         '.fam-event-state[data-kind="now"]',
         '.fam-event-state[data-kind="next"]',
         '.fam-ev[data-past] b',
@@ -1609,7 +1632,7 @@ test.describe('Rodina – detail osoby P1', () => {
           '.fam-chore-t b',
           '.fam-upcoming-name',
           '.fam-free-card .fam-person-task-text strong',
-          '.fam-item > span',
+          '.hb-editable-list-text',
         ],
         20,
       );

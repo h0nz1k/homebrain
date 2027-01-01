@@ -1,17 +1,9 @@
-import {
-  useCallback,
-  useEffect,
-  useId,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type FormEvent,
-} from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { hostWindow, usePeople, type ModuleViewProps } from '@homebrain/ha-client';
 import {
   Button,
   Card,
+  EditableList,
   EmptyState,
   ErrorState,
   Icon,
@@ -25,7 +17,12 @@ import {
 } from '@homebrain/ui';
 import { nameGenitive } from '../czech.js';
 import { getFamilyApi, type FamilyApi } from '../api.js';
-import { canSeeShopping, listCoversUsual, type ShoppingMatchInput } from '../shopping.js';
+import {
+  canSeeShopping,
+  listCoversUsual,
+  shoppingListLabels,
+  type ShoppingMatchInput,
+} from '../shopping.js';
 import { choreManagementError } from '../errors.js';
 import { newRequestId } from '../uid.js';
 import {
@@ -61,7 +58,7 @@ import type {
 } from '../types.js';
 import { familyStyles } from './familyStyles.js';
 import {
-  PricedRow,
+  PriceCell,
   ShoppingHistorySheet,
   ShoppingItemSheet,
   ShoppingLinks,
@@ -1222,26 +1219,19 @@ function ChoresCard({
   );
 }
 
+/** Family card around the shared list. Shopping details stay here; role checks select the API. */
 function ShoppingCard({
   snap,
   api,
-  prices,
-  onAdd,
-  onAddUsual,
-  onToggle,
-  busy,
+  refresh,
 }: {
   snap: FamilySnapshot;
   api: FamilyApi;
-  /** Nákupy (#288): prices, match feedback, usual goods and history for parents only. */
-  prices: boolean;
-  onAdd(s: string): Promise<void>;
-  onAddUsual?(name: string): Promise<void>;
-  onToggle(uid: string, done: boolean): void;
-  busy: string | null;
+  refresh(): Promise<void>;
 }) {
-  const [text, setText] = useState('');
-  const [expanded, setExpanded] = useState(false);
+  const kiosk = snap.role === 'kiosk';
+  const prices = canSeeShopping(snap.role, kiosk);
+  const [usualBusy, setUsualBusy] = useState(false);
   const [history, setHistory] = useState(false);
   const [detail, setDetail] = useState<string | null>(null);
   const [matching, setMatching] = useState<string | null>(null);
@@ -1264,130 +1254,134 @@ function ShoppingCard({
       .catch(() => notify.error('Párování se nepodařilo uložit.'))
       .finally(() => setMatching(null));
   };
-  const moreId = useId();
-  const moreItems = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    if (expanded) moreItems.current?.scrollIntoView?.({ block: 'nearest' });
-  }, [expanded]);
   if (!snap.shopping) return null;
-  const open = snap.shopping.items.filter((i) => !i.done);
-  const done = snap.shopping.items.filter((i) => i.done);
-  const kiosk = snap.role === 'kiosk';
-  const visibleOpen = kiosk ? open.slice(0, 3) : open;
-  const hiddenCount = open.length - visibleOpen.length;
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    const value = text.trim();
-    if (!value) return;
-    await onAdd(value);
-    setText('');
+  const { items, can_move: canMove } = snap.shopping;
+  const openCount = items.filter((item) => !item.done).length;
+  const purchase = async <T,>(command: () => Promise<T>): Promise<T | null> => {
+    try {
+      const result = await command();
+      await refresh();
+      return result;
+    } catch {
+      return null;
+    }
   };
-  const row = (i: (typeof open)[number]) => {
-    const info = i.done ? undefined : priced.get(i.uid);
-    const withPrice = hasPriceData(info);
-    return (
-      <li
-        key={i.uid}
-        className="fam-item"
-        data-done={i.done || undefined}
-        data-priced={withPrice || undefined}
-        data-testid="family-shop-item"
-      >
-        <button
-          type="button"
-          className="fam-box"
-          data-testid="family-shop-toggle"
-          disabled={busy === i.uid}
-          aria-label={i.done ? `Vrátit: ${i.summary}` : `Koupeno: ${i.summary}`}
-          onClick={() => onToggle(i.uid, !i.done)}
-        >
-          <Check />
-        </button>
-        {withPrice ? (
-          <PricedRow item={info} onOpen={() => setDetail(i.uid)} />
-        ) : (
-          <span className="fam-shop-name">{i.summary}</span>
-        )}
-      </li>
-    );
+  const change = async (command: () => Promise<void>) =>
+    (await purchase(async () => {
+      await command();
+      return true;
+    })) === true;
+  const addUsual = async (name: string) => {
+    setUsualBusy(true);
+    try {
+      const added = await purchase(() => api.shoppingListAdd(name));
+      if (!added) {
+        notify.error('Položku se nepodařilo přidat.');
+        return;
+      }
+      const uid = added.uid;
+      if (uid) {
+        notify.undo(`Přidáno na seznam: ${added.summary}`, async () => {
+          if (!(await change(() => api.shoppingListUndo(uid)))) {
+            notify.error('Položku se nepodařilo vrátit.');
+          }
+        });
+      }
+    } finally {
+      setUsualBusy(false);
+    }
   };
-  const shownDone = kiosk ? [] : done.slice(0, 6);
   const detailItem = detail ? priced.get(detail) : undefined;
   return (
-    <Card
-      className="fam-card"
-      data-prices={overview ? '' : undefined}
-      data-testid="family-shopping"
-    >
+    <Card className="fam-card fam-shopping" data-testid="family-shopping">
       <div className="fam-card-h">
         <h2>Nákup</h2>
         <span className="fam-meta">
-          {open.length ? czCount(open.length, 'položka', 'položky', 'položek') : ''}
+          {openCount ? czCount(openCount, 'položka', 'položky', 'položek') : ''}
         </span>
       </div>
-      <form className="fam-add" onSubmit={(e) => void submit(e)}>
-        <input
-          value={text}
-          maxLength={120}
-          onChange={(e) => setText(e.target.value)}
-          placeholder="Přidat položku…"
-          aria-label="Nová položka nákupu"
-          data-testid="family-shop-input"
-        />
-        <button type="submit" data-testid="family-shop-add">
-          Přidat
-        </button>
-      </form>
-      {open.length === 0 ? (
-        <p className="fam-empty">Nic k nákupu</p>
-      ) : (
-        <>
-          {visibleOpen.some((i) => priced.get(i.uid)?.last_paid) && (
+      <EditableList
+        items={items}
+        busy={usualBusy}
+        labels={{
+          ...shoppingListLabels,
+          addPlaceholder: 'Přidat položku…',
+          addLabel: 'Nová položka nákupu',
+          empty: 'Nic k nákupu',
+        }}
+        sortKey="homebrain.shopping.listSort"
+        showDone={!kiosk}
+        overflow={
+          kiosk
+            ? {
+                limit: 3,
+                label: (hidden) => `Další ${czCount(hidden, 'položka', 'položky', 'položek')}`,
+                testId: 'family-shop-more',
+              }
+            : undefined
+        }
+        handlers={{
+          onAdd: (summary) =>
+            purchase(async () => {
+              if (prices) return api.shoppingListAdd(summary);
+              await api.addItem(summary);
+              return { uid: null };
+            }),
+          onUpdate: (uid, patch) => {
+            if (prices) return change(() => api.shoppingListUpdate(uid, patch));
+            const done = patch.done;
+            return done === undefined
+              ? Promise.resolve(false)
+              : change(() => api.setItemDone(uid, done));
+          },
+        }}
+        capabilities={
+          prices
+            ? {
+                edit: true,
+                remove: (uid) => change(() => api.shoppingListRemove(uid)),
+                reorder: canMove
+                  ? (uid, previousUid) => change(() => api.shoppingListMove(uid, previousUid))
+                  : undefined,
+                clear: () => change(api.shoppingListClear),
+              }
+            : undefined
+        }
+        header={
+          items.some((item) => !item.done && priced.get(item.uid)?.last_paid) && (
             <div className="fam-sp-colh" aria-hidden="true" data-testid="family-shop-colh">
               <span>Položka a akce</span>
               <span>Naposledy</span>
             </div>
-          )}
-          <ul className="fam-items">{visibleOpen.map(row)}</ul>
-        </>
-      )}
-      {overview && (
-        <UsualChips
-          items={overview.frequent.filter(
-            (row) =>
-              ![...open, ...shownDone].some((item) => listCoversUsual(item.summary, row.name)),
-          )}
-          busy={busy === 'add'}
-          onAdd={(name) => void (onAddUsual ?? onAdd)(name)}
-        />
-      )}
-      {overview && (
-        <ShoppingLinks overview={overview} count={open.length} onHistory={() => setHistory(true)} />
-      )}
-      {shownDone.length > 0 && (
-        <>
-          <p className="fam-done-h">Koupeno · {done.length}</p>
-          <ul className="fam-items">{shownDone.map(row)}</ul>
-        </>
-      )}
-      {hiddenCount > 0 && (
-        <>
-          <OverflowChip
-            label={
-              expanded
-                ? 'Skrýt další položky'
-                : `Další ${czCount(hiddenCount, 'položka', 'položky', 'položek')}`
-            }
-            testId="family-shop-more"
-            expanded={expanded}
-            controls={moreId}
-            onClick={() => setExpanded((value) => !value)}
-          />
-          <div id={moreId} ref={moreItems} hidden={!expanded}>
-            {expanded && <ul className="fam-items">{open.slice(visibleOpen.length).map(row)}</ul>}
-          </div>
-        </>
-      )}
+          )
+        }
+        renderCell={(item) => {
+          const info = item.done ? undefined : priced.get(item.uid);
+          return hasPriceData(info) && info.summary === item.summary ? (
+            <PriceCell item={info} onOpen={() => setDetail(item.uid)} />
+          ) : null;
+        }}
+        usual={
+          overview && (
+            <UsualChips
+              items={overview.frequent.filter(
+                (row) => !items.some((item) => listCoversUsual(item.summary, row.name)),
+              )}
+              busy={usualBusy}
+              onAdd={(name) => void addUsual(name)}
+            />
+          )
+        }
+        footer={
+          overview && (
+            <ShoppingLinks
+              overview={overview}
+              count={openCount}
+              onHistory={() => setHistory(true)}
+            />
+          )
+        }
+      />
       {history && (
         <ShoppingHistorySheet
           api={api}
@@ -1708,31 +1702,7 @@ export default function FamilyView({ connection, kiosk }: ModuleViewProps) {
       onPerson={snap.members ? setPersonId : undefined}
     />,
   );
-  const shop = slot(
-    'shop',
-    <ShoppingCard
-      snap={activeSnapshot}
-      api={api}
-      prices={canSeeShopping(snap.role, !!kiosk)}
-      busy={busy}
-      onAdd={(s) => run('add', () => api.addItem(s))}
-      onAddUsual={async (name) => {
-        if (!api.shoppingListAdd) {
-          await run('add', () => api.addItem(name));
-          return;
-        }
-        await run('add', async () => {
-          const added = await api.shoppingListAdd!(name);
-          if (added.uid && api.shoppingListUndo) {
-            notify.undo(`Přidáno na seznam: ${added.summary}`, () => {
-              void run('add', () => api.shoppingListUndo!(added.uid!));
-            });
-          }
-        });
-      }}
-      onToggle={(uid, done) => void run(uid, () => api.setItemDone(uid, done))}
-    />,
-  );
+  const shop = slot('shop', <ShoppingCard snap={activeSnapshot} api={api} refresh={load} />);
   const menuKid = menu && snap.kids.find((k) => k.id === menu.kid);
   const menuToday = menuKid && menuKid.chores.find((c) => c.id === menu.chore);
   const menuChore = menuToday || (menuKid && menuKid.upcoming?.find((c) => c.id === menu.chore));

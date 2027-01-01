@@ -121,6 +121,14 @@ export interface ShoppingMatchInput {
   offer?: { shop: string; name: string };
 }
 
+/** Shopping wording reused by both presentations of the shared checklist. */
+export const shoppingListLabels = {
+  markDone: (name: string) => `Koupeno: ${name}`,
+  doneGroup: (count: number) => `Koupeno (${count})`,
+  clearDone: 'Vymazat koupené',
+  confirmClearDone: 'Opravdu vymazat koupené?',
+};
+
 /** Owner and adult see prices and history; child, kiosk, guest and custom never do. */
 export function canSeeShopping(role: FamilyRole | undefined, kiosk: boolean): boolean {
   return !kiosk && (role === 'owner' || role === 'adult');
