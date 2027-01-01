@@ -40,8 +40,10 @@ export const shoppingStyles = `
 .sp-leaflets li strong{color:var(--hb-t1)}
 
 .sp-legend{font-size:13px;line-height:1.45;color:var(--hb-t2);text-wrap:pretty}
-.sp-legend .hb-diet-icon,.sp-legend .hb-soy-icon{width:20px;height:20px;vertical-align:-5px}
-.sp-legend-pair{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+/* Inline, not inline-flex: a flex pair takes its baseline from the icon and rode above the text.
+   inline-grid also undoes .hb-svg-icon's display:block, which put the soy icon on its own line. */
+.sp-legend .hb-diet-icon,.sp-legend .hb-soy-icon{display:inline-grid;width:20px;height:20px;margin-right:4px;vertical-align:-5px}
+.sp-legend-pair{white-space:nowrap}
 
 .sp-results-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:8px}
 .sp-results-head h2{font-size:20px;letter-spacing:-.02em;display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
@@ -92,6 +94,13 @@ export const shoppingStyles = `
 .sp-shop[data-size=detail] .sp-shop-logo{width:50px;height:28px;margin-block:0;padding:3px 4px;border-radius:6px}
 /* Offer detail sheet. */
 .sp-od{display:grid;gap:6px;min-width:0;outline:none}
+/* The sheet's title is screen-reader only, so its header would be an empty 44 px row. Without a
+   picture the header takes no height and the close button sits beside the first line(s), which
+   keep clear of it; its right edge lines up with the content. */
+.hb-sheet:has(> .hb-sheet-body > .sp-od) .hb-sheet-close{margin-right:0}
+.hb-sheet:has(> .hb-sheet-body > .sp-od):not(:has(.sp-pic)) .hb-sheet-head{height:0;margin-bottom:calc(-1 * var(--hb-sp-4))}
+.hb-sheet:has(> .hb-sheet-body > .sp-od):not(:has(.sp-pic)) .hb-sheet-close{position:relative;z-index:1}
+.sp-od:not(:has(.sp-pic)) > :is(.sp-pic-error,.sp-od-name){padding-right:56px}
 .sp-pic{display:grid;gap:6px;margin:0 0 8px}
 .sp-pic figcaption,.sp-pic-error{font-size:13px;line-height:1.4;color:var(--hb-t2)}
 .sp-page .sp-pic-error{margin-bottom:4px}
@@ -108,7 +117,8 @@ export const shoppingStyles = `
 .sp-pic[data-kind=leaflet] .sp-pic-img{position:absolute;left:0;top:0;width:100%;max-width:none;height:auto}
 .sp-pic-mark{position:absolute;box-sizing:border-box;border:2px solid var(--hb-ac);border-radius:4px;box-shadow:0 0 0 100vmax rgb(255 255 255/.4);pointer-events:none}
 .sp-od-name{font-size:18px;font-weight:700;line-height:1.3;color:var(--hb-t1);overflow-wrap:anywhere}
-.sp-od-price{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px}
+/* .hb-sheet-body sets the secondary grey; the price line is primary text like the name. */
+.sp-od-price{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;color:var(--hb-t1)}
 .sp-od-price strong{font-size:24px;font-weight:700;color:var(--hb-t1);font-variant-numeric:tabular-nums;white-space:nowrap}
 .sp-od-nocard{font-size:14px;color:var(--hb-t2);font-variant-numeric:tabular-nums}
 .sp-od-detail,.sp-od-when{font-size:14px;line-height:1.4;color:var(--hb-t2);overflow-wrap:anywhere}

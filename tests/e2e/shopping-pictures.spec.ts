@@ -85,6 +85,49 @@ async function findOffer(page: Page, text: string, name: string): Promise<Locato
 const opener = (row: Locator) => row.getByRole('button', { name: /^Detail akce:/ });
 const sheet = (page: Page) => page.getByTestId('sp-offer-sheet');
 
+/** Price and name are primary text: `.hb-sheet-body` would otherwise turn the price line grey. */
+async function expectPrimaryPrice(page: Page, rgb: string) {
+  const colours = await sheet(page).evaluate((el) =>
+    ['.sp-od-name', '.sp-od-price', '.sp-od-price strong'].map(
+      (sel) => getComputedStyle(el.querySelector(sel)!).color,
+    ),
+  );
+  expect(colours).toEqual([rgb, rgb, rgb]);
+}
+
+/**
+ * Without a picture the close button sits beside the first line(s) instead of its own row:
+ * a 44 px target, right edge on the content edge, and no text runs under it.
+ */
+async function expectCloseBeside(page: Page) {
+  const m = await sheet(page).evaluate((el) => {
+    const top = el.getBoundingClientRect().top;
+    const close = el.querySelector('.hb-sheet-close')!.getBoundingClientRect();
+    const body = el.querySelector('.hb-sheet-body')!.getBoundingClientRect();
+    const lines = ['.sp-od > :first-child', '.sp-od-name'].flatMap((sel) => {
+      const range = document.createRange();
+      range.selectNodeContents(el.querySelector(sel)!);
+      return [...range.getClientRects()].map((r) => ({
+        top: r.top,
+        bottom: r.bottom,
+        right: r.right,
+      }));
+    });
+    const first = el.querySelector('.sp-od > :first-child')!.getBoundingClientRect();
+    return { top, close, bodyRight: body.right, firstTop: first.top - top, lines };
+  });
+  const phone = (page.viewportSize()?.width ?? 0) <= 600;
+  expect(m.firstTop).toBeLessThanOrEqual(phone ? 36 : 26);
+  expect(m.close.width).toBeCloseTo(44, 1);
+  expect(m.close.height).toBeCloseTo(44, 1);
+  expect(Math.abs(m.close.right - m.bodyRight)).toBeLessThanOrEqual(1);
+  for (const line of m.lines) {
+    if (line.bottom > m.close.top && line.top < m.close.bottom) {
+      expect(line.right).toBeLessThanOrEqual(m.close.left);
+    }
+  }
+}
+
 test('detail: obrázek až po otevření, výřez letáku, zvětšení a fokus zpět', async ({ page }) => {
   const hits = await guardPictureHosts(page);
   await page.goto('/homebrain-nakupy?shopping=full&theme=light');
@@ -147,6 +190,7 @@ test('detail: fotka od obchodu, bez obrázku a chyba načtení', async ({ page }
   await milk.locator('.sp-row-detail').click();
   await expect(sheet(page).locator('.sp-pic')).toHaveAttribute('data-state', 'ready');
   await expect(sheet(page)).toContainText('Fotka od obchodu');
+  await expectPrimaryPrice(page, 'rgb(14, 17, 22)');
   const link = sheet(page).getByRole('link', { name: 'Otevřít u obchodu' });
   await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
   await expect(link).toHaveAttribute('target', '_blank');
@@ -158,13 +202,24 @@ test('detail: fotka od obchodu, bez obrázku a chyba načtení', async ({ page }
   await expect(page.getByRole('dialog')).toHaveCount(1);
   await expect(sheet(page).locator('.sp-pic')).toHaveCount(0);
   await expect(sheet(page).locator('.sp-od > :first-child')).toHaveClass('sp-od-name');
+  await expectCloseBeside(page);
   await page.keyboard.press('Escape');
 
   const eidam = await findOffer(page, 'eidam', 'Eidam 30 % plátky bez laktózy');
   await opener(eidam).click();
   await expect(sheet(page).getByText('Obrázek se nepodařilo načíst.')).toBeVisible();
   await expect(sheet(page).locator('.sp-pic-frame')).toHaveCount(0);
+  await expectCloseBeside(page);
   expect(hits).toEqual([]);
+});
+
+test('detail: cena v tmavém vzhledu jako název', async ({ page }) => {
+  await guardPictureHosts(page);
+  await page.goto('/homebrain-nakupy?shopping=full&theme=dark');
+  const penne = await findOffer(page, 'penne', 'Těstoviny penne bez lepku');
+  await opener(penne).click();
+  await expect(sheet(page)).toBeVisible();
+  await expectPrimaryPrice(page, 'rgb(232, 235, 240)');
 });
 
 test('loga obchodů: řádky neposkočí ani nezvýší, bez manifestu jen názvy', async ({ page }) => {
