@@ -2484,6 +2484,36 @@
           "issues": [294]
         }
       ]
+    },
+    {
+      "version": "2027.1.0-rc.1",
+      "tag": "v2027.1.0-rc.1",
+      "date": "2027-01-01",
+      "prerelease": true,
+      "summary": "Stránka Nákupy se otevírá výrazně rychleji, akce se připraví předem. Detail účtenky má číslo nahoře u názvu obchodu, čitelnější čárový kód a na telefonu nepřetéká. Režim robotů „Vysát, potom vytřít“ v tomto vydání není, čeká na zkoušku.",
+      "entries": [
+        {
+          "type": "fixed",
+          "module": "shopping",
+          "text": "Stránka Nákupy se otevírá výrazně rychleji, akce se připraví předem.",
+          "pr": 301,
+          "issues": [300]
+        },
+        {
+          "type": "improved",
+          "module": "receipts",
+          "text": "Číslo účtenky je v detailu nahoře vedle názvu obchodu a čárový kód je čitelnější.",
+          "pr": 305,
+          "issues": [304]
+        },
+        {
+          "type": "fixed",
+          "module": "receipts",
+          "text": "Detail účtenky na telefonu už nepřetéká vpravo a neořezává ceny.",
+          "pr": 305,
+          "issues": [304]
+        }
+      ]
     }
   ],
   "unreleased": { "entries": [] }

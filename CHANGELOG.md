@@ -4,6 +4,19 @@
 
 ## Nevydáno
 
+## 2027.1.0-rc.1 · 2027-01-01
+
+Stránka Nákupy se otevírá výrazně rychleji, akce se připraví předem. Detail účtenky má číslo nahoře u názvu obchodu, čitelnější čárový kód a na telefonu nepřetéká. Režim robotů „Vysát, potom vytřít“ v tomto vydání není, čeká na zkoušku.
+
+### Vylepšené
+
+- Účtenky: Číslo účtenky je v detailu nahoře vedle názvu obchodu a čárový kód je čitelnější. ([#305](https://github.com/h0nz1k/homebrain/pull/305), [#304](https://github.com/h0nz1k/homebrain/issues/304))
+
+### Opravy
+
+- Nákupy: Stránka Nákupy se otevírá výrazně rychleji, akce se připraví předem. ([#301](https://github.com/h0nz1k/homebrain/pull/301), [#300](https://github.com/h0nz1k/homebrain/issues/300))
+- Účtenky: Detail účtenky na telefonu už nepřetéká vpravo a neořezává ceny. ([#305](https://github.com/h0nz1k/homebrain/pull/305), [#304](https://github.com/h0nz1k/homebrain/issues/304))
+
 ## 2026.12.0-rc.17 · 2026-12-31
 
 Nová stránka Účtenky s hledáním zboží, čtením účtenek z fotky a hlídáním záruk. Energie nově sleduje pračku a sušičku a upozorní na konec programu. Režim robotů „Vysát, potom vytřít“ v tomto vydání není, čeká na zkoušku.
