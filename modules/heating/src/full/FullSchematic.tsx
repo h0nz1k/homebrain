@@ -668,7 +668,12 @@ export function FullSchematic({ snap, service = false, theme }: FullSchematicPro
                 data-route={p.id}
                 data-state={state}
               />
-              {state === 'flow' && <path d={p.d} className="fs-flow-anim" aria-hidden="true" />}
+              {state === 'flow' && (
+                <>
+                  <path d={p.d} className="fs-flow-key" aria-hidden="true" />
+                  <path d={p.d} className="fs-flow-anim" aria-hidden="true" />
+                </>
+              )}
             </Fragment>
           );
         })}

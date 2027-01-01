@@ -37,6 +37,14 @@ export const PRESET_GROUPS: PresetGroup[] = [
     ],
   },
   {
+    // Roof collector, its pump and both pipes down to the coil. The narrow box ends before the
+    // temperature label at the far end of the roof: a phone lists that value under the drawing.
+    id: 'solar',
+    label: 'Solár',
+    box: r(1951, 240, 613, 477),
+    fine: [{ id: 'collector', label: 'Solár', box: r(1951, 240, 419, 477) }],
+  },
+  {
     id: 'pool',
     label: 'Bazén',
     box: r(2292, 800, 926, 430),

@@ -3,6 +3,7 @@ import { cleanup, render, screen } from '@testing-library/react';
 import { buildMockSnapshot, withMixerFault } from '../mock.js';
 import { FullSchematic } from './FullSchematic.js';
 import { fullState } from './fullState.js';
+import { firstPreset } from './FullSchematicSheet.js';
 import { focusFacts } from './Legend.js';
 
 afterEach(cleanup);
@@ -199,5 +200,30 @@ describe('FullSchematic (live data)', () => {
     expect(none).toBeTruthy();
     expect(none!.textContent?.trim()).toBe('\u2013');
     expect(none!.getAttribute('class')).toBe('fs-nodata');
+  });
+});
+
+describe('solar view', () => {
+  it('a phone opens on the solar circuit only while the sun alone charges the tank', () => {
+    const solar = buildMockSnapshot('solar', 0, NOW);
+    const heating = buildMockSnapshot('heating', 0, NOW);
+    expect(firstPreset(390, solar)).toBe('collector');
+    expect(firstPreset(390, heating)).toBe('hp');
+    expect(firstPreset(1280, solar)).toBe('all');
+    const both = { ...heating, extras: { ...heating.extras, solar: solar.extras.solar } };
+    expect(firstPreset(390, both)).toBe('hp');
+    const none = { ...solar, extras: { ...solar.extras, solar: null } };
+    expect(firstPreset(390, none)).toBe('hp');
+  });
+
+  it('lists the collector temperature and the pump under the phone frame', () => {
+    const facts = new Map(
+      focusFacts('collector', fullState(buildMockSnapshot('solar', 0, NOW))).map(([k, v]) => [
+        k,
+        v,
+      ]),
+    );
+    expect(facts.get('Čerpadlo solár')).toBe('běží');
+    expect(facts.get('Kolektor')).toMatch(/54,8\s?°C/u);
   });
 });

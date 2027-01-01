@@ -187,7 +187,7 @@ export const heatingStyles = `
 .ht-c3-solar-temp { font-weight: 600; }
 .ht-c3-solar-coil { fill: none; stroke: var(--ht-c3-solar); stroke-width: 3.5; stroke-linecap: round; stroke-linejoin: round; opacity: .9; }
 .ht-c3-route.ht-c3-solar-return > path { stroke-dasharray: 8 6; }
-.ht-c3-route.ht-c3-solar-return[data-active] > path { stroke: color-mix(in srgb, var(--ht-c3-solar) 72%, #1a1208); }
+.ht-c3-route.ht-c3-solar-return[data-active] > path { stroke-dasharray:none; stroke: color-mix(in srgb, var(--ht-c3-solar) 72%, #1a1208); }
 .ht-c3-route.ht-c3-solar:not([data-active]) > path { stroke: color-mix(in srgb, var(--ht-c3-solar) 38%, var(--ht-c3-inactive)); }
 .ht-c3-route.ht-c3-solar-return:not([data-active]) > path { stroke-dasharray: 8 6; }
 [data-theme='light'] .ht-c3-solar-collector { fill: #1c1912; stroke: #c2920a; }
@@ -441,7 +441,10 @@ export const heatingStyles = `
 .ht-c3-route[data-active].ht-c3-ground > path { stroke:var(--ht-c3-ground); }
 .ht-c3-route.ht-c3-bypass > path { stroke-width:2.5; }
 .ht-c3-direction { fill:none; stroke:#fff; stroke-width:1.3; stroke-linecap:round; stroke-linejoin:round; filter:drop-shadow(0 0 .7px #17212c); }
-.ht-c3-particle { fill:#fff; opacity:0; }
+.ht-c3-flow path { fill:none; stroke-linecap:round; stroke-dasharray:3 21; animation:ht-c3-flow 1.1s linear infinite; pointer-events:none; }
+.ht-c3-flow .ht-c3-flow-key { stroke:#0d1520; stroke-width:6.6; }
+.ht-c3-flow .ht-c3-flow-bead { stroke:#fff; stroke-width:4; }
+@keyframes ht-c3-flow { to { stroke-dashoffset:-24; } }
 .ht-c3-shell, .ht-c3-rim { stroke:#939ca8; stroke-width:1.5; }
 .ht-c3-window { stroke:#171c22; stroke-width:2; filter:drop-shadow(0 0 1px #a0a9ae); }
 [data-theme='light'] .ht-c3-window { stroke:#535d68; }
@@ -486,8 +489,6 @@ export const heatingStyles = `
 .ht-c3-cabinet { fill:color-mix(in srgb, var(--hb-s2) 70%, #7b858f); stroke:#78828c; }
 .ht-c3-cutaway { fill:#202a30; stroke:#77828c; }
 .ht-c3-compressor { fill:#74808b; stroke:#a2abb3; }
-.ht-c3-led { fill:#879099; }
-.ht-c3-led-on { fill:#6aefac; filter:drop-shadow(0 0 2px #6aefac); }
 @keyframes ht-c3-comp-led { 0%,100%{opacity:1} 50%{opacity:.42} }
 .ht-c3-comp-led-on { fill:var(--hb-ok); filter:drop-shadow(0 0 3px color-mix(in srgb,var(--hb-ok) 55%,transparent)); }
 .ht-c3-comp-led-on[data-pulse] { animation:ht-c3-comp-led 2s ease-in-out infinite; }
@@ -496,6 +497,15 @@ export const heatingStyles = `
 .ht-c3-plates { stroke:#b7aa82; stroke-width:4; }
 .ht-c3-metal { fill:#89979d; stroke:#b4bec3; stroke-width:1; }
 .ht-c3-motor { fill:#586775; stroke:#a8b4be; }
+.ht-c3-pump-ring { fill:#89979d; stroke:#b4bec3; stroke-width:1; }
+.ht-c3-pump-body { fill:#586775; }
+.ht-c3-pump-tri { fill:#aab4be; }
+[data-pump][data-state='unknown'] .ht-c3-pump-tri { fill:none; stroke:#c3cad1; stroke-width:1.2; }
+[data-pump][data-state='on'] .ht-c3-pump-ring { fill:#2fbf71; stroke:#d6ffe6; stroke-width:1.5; }
+[data-pump][data-state='on'] .ht-c3-pump-body { fill:#12803f; }
+.ht-c3-pump-rotor { fill:#fff; transform-origin:0 0; animation:ht-c3-pump-spin 1.6s linear infinite; }
+@keyframes ht-c3-pump-spin { to { transform:rotate(360deg); } }
+.ht-c3-pump-halo { fill:#3ecf8e; fill-opacity:.38; animation:ht-c3-comp-led 2.4s ease-in-out infinite; }
 .ht-c3-metal-pipe { fill:none; stroke:#94a3ab; stroke-width:5; }
 .ht-c3-indicator { fill:none; stroke:var(--ht-c3-hot); stroke-width:3; stroke-linecap:round; }
 .ht-c3-servo-mark { stroke:#b8d4ca; stroke-width:1.5; }
@@ -529,7 +539,7 @@ export const heatingStyles = `
 }
 @media(prefers-reduced-motion:reduce) {
   .ht-c3 *, .ht-c3 *::before, .ht-c3 *::after { animation:none!important; transition:none!important; }
-  .ht-c3-particle { display:none; }
+  .ht-c3-flow { display:none; }
 }
 
 /* Landscape dashboard – portrait first; enriched layout when wide enough. */

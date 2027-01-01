@@ -7,7 +7,23 @@ import type { ReactNode } from 'react';
 const DIRV: Record<string, [number, number]> = { l: [-1, 0], r: [1, 0], u: [0, -1], d: [0, 1] };
 const ANG: Record<string, number> = { r: 0, d: 90, l: 180, u: -90 };
 
-/** Circulator: metal housing, motor and flow triangle. `on` drives the triangle tone only. */
+/** Impeller of a running pump; turns unless motion is reduced. */
+export function PumpRotor() {
+  return (
+    <g className="fs-rotor">
+      {[0, 120, 240].map((a) => (
+        <path
+          key={a}
+          d="M0 0C-3.4 -4.5 -.8 -9.7 5.3 -8.7C2.9 -6.6 2.4 -3.4 0 0Z"
+          transform={`rotate(${a})`}
+        />
+      ))}
+      <circle r="2.2" />
+    </g>
+  );
+}
+
+/** Circulator: running = green disc with a turning impeller, else grey with the flow triangle. */
 export function Pump({
   c,
   dir,
@@ -31,9 +47,14 @@ export function Pump({
       role="img"
       aria-label={`${label}: ${on === null ? 'stav neznámý' : on ? 'běží' : 'stojí'}`}
     >
+      {on === true && <circle r="20" className="fs-pump-halo" />}
       <circle r="15" className="fs-metal fs-ring" />
       <circle r="10.5" className="fs-motor" />
-      <path d="M-4.6 -6.2L7.2 0L-4.6 6.2Z" className="fs-tri" transform={`rotate(${ANG[dir]})`} />
+      {on === true ? (
+        <PumpRotor />
+      ) : (
+        <path d="M-4.6 -6.2L7.2 0L-4.6 6.2Z" className="fs-tri" transform={`rotate(${ANG[dir]})`} />
+      )}
     </g>
   );
 }

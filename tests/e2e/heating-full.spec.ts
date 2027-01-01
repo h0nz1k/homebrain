@@ -252,6 +252,29 @@ test('celé schéma: předvolby sedí na obsah, nic neořezávají, tablet ≥ 1
   expect(noScroll).toBeLessThanOrEqual(0);
 });
 
+test('celé schéma: běžící solár je hned vidět (kolektor, čerpadlo, průtok)', async ({ page }) => {
+  const sheet = await open(page, 'topeni=solar&theme=dark');
+  const narrow = (page.viewportSize()?.width ?? 0) < 700;
+  await expect(sheet).toHaveAttribute('data-preset', narrow ? 'collector' : 'all');
+  if (narrow) await expect(sheet.getByTestId('heating-full-facts')).toContainText('54,8 °C');
+  for (const r of ['solar_to_tank', 'tank_to_psol', 'psol_to_solar'])
+    await expect(sheet.locator(`path[data-route="${r}"]`)).toHaveAttribute('data-state', 'flow');
+  // a running pump is a green disc with a halo; stopped ones have neither
+  const ring = (id: string) =>
+    sheet.locator(`[data-pump="${id}"] .fs-ring`).evaluate((e) => getComputedStyle(e).fill);
+  await expect(sheet.locator('[data-pump="pump_solar"] .fs-pump-halo')).toHaveCount(1);
+  await expect(sheet.locator('.fs-pump-halo')).toHaveCount(1);
+  expect(await ring('pump_solar')).not.toBe(await ring('pump_ut'));
+  // the collector and the pump lie inside the visible frame, not just in the DOM
+  const port = (await sheet.getByTestId('heating-full-viewport').boundingBox())!;
+  for (const l of ['solar', 'pump_solar']) {
+    const b = (await sheet.locator(`[data-label="${l}"]`).boundingBox())!;
+    expect(b.x, l).toBeGreaterThanOrEqual(port.x);
+    expect(b.x + b.width, l).toBeLessThanOrEqual(port.x + port.width);
+    expect(b.y, l).toBeGreaterThanOrEqual(port.y);
+  }
+});
+
 test('celé schéma: legenda HTML (sbalitelná) se stavem', async ({ page }) => {
   const sheet = await open(page, 'topeni=heating&theme=dark');
   const toggle = sheet.getByTestId('heating-full-legend-toggle');
@@ -270,4 +293,61 @@ test('celé schéma: pohyb jen bez omezení pohybu', async ({ page }) => {
   await expect.poll(() => infinite(page)).toBeGreaterThan(0);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await expect.poll(() => infinite(page)).toBe(0);
+});
+
+test('běžící čerpadlo se točí v malém i celém schématu, stojící ne', async ({ page }) => {
+  const angle = (selector: string) =>
+    page
+      .locator(selector)
+      .first()
+      .evaluate((el) => getComputedStyle(el).transform);
+  const turns = async (selector: string) => {
+    const before = await angle(selector);
+    await expect.poll(() => angle(selector)).not.toBe(before);
+  };
+  await page.goto('/homebrain-topeni?topeni=solar&theme=dark');
+  const small = page.getByTestId('heating-schematic');
+  await expect(small).toBeVisible({ timeout: 20_000 });
+  await turns('[data-testid="heating-schematic"] [data-pump="solar"] .ht-c3-pump-rotor');
+  await expect(small.locator('[data-state="off"] .ht-c3-pump-rotor')).toHaveCount(0);
+  await open(page, 'topeni=solar&theme=dark');
+  const full = page.getByTestId('heating-full-svg');
+  await turns('[data-testid="heating-full-svg"] .fs-pump-on .fs-rotor');
+  await expect(full.locator('.fs-pump-off .fs-rotor')).toHaveCount(0);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect
+    .poll(() => angle('[data-testid="heating-full-svg"] .fs-pump-on .fs-rotor'))
+    .toBe('none');
+});
+
+test('tok vody je vidět v malém i celém schématu a teče jen tam, kde má', async ({ page }) => {
+  const look = (selector: string) =>
+    page
+      .locator(selector)
+      .first()
+      .evaluate((el) => {
+        const css = getComputedStyle(el);
+        return {
+          offset: css.strokeDashoffset,
+          width: parseFloat(css.strokeWidth),
+          opacity: Number(css.strokeOpacity) * Number(css.opacity),
+        };
+      });
+  const flows = async (selector: string) => {
+    const before = await look(selector);
+    expect(before.width).toBeGreaterThanOrEqual(4);
+    expect(before.opacity).toBe(1);
+    await expect.poll(async () => (await look(selector)).offset).not.toBe(before.offset);
+  };
+  await page.goto('/homebrain-topeni?topeni=solar&theme=dark');
+  const small = page.getByTestId('heating-schematic');
+  await expect(small).toBeVisible({ timeout: 20_000 });
+  for (const id of ['solar-supply', 'solar-return'])
+    await flows(`[data-testid="heating-schematic"] [data-pipe-id="${id}"] .ht-c3-flow-bead`);
+  await expect(small.locator('.ht-c3-route:not([data-active]) .ht-c3-flow')).toHaveCount(0);
+  await open(page, 'topeni=solar&theme=dark');
+  for (const id of ['solar_to_tank', 'psol_to_solar'])
+    await flows(
+      `[data-testid="heating-full-svg"] path[data-route="${id}"][data-state="flow"] ~ .fs-flow-anim`,
+    );
 });

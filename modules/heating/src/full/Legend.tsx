@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import type { HeatingSnapshot } from '../types.js';
 import type { FullState, PipeState } from './fullState.js';
 import { FULL_GEOMETRY as G } from './geometry.gen.js';
-import { Chevron, FaultIcon, Phe, Sensor, ValveBody } from './glyphs.js';
+import { Chevron, FaultIcon, Phe, Sensor, ValveBody, PumpRotor } from './glyphs.js';
 
 /**
  * Legend + live status of the full schematic as HTML (docked under the drawing on wide screens,
@@ -49,12 +49,12 @@ const STATES: Array<[ReactNode, string]> = [
 
 const SYMBOLS: Array<[ReactNode, string]> = [
   [
-    <g transform="translate(22 12) scale(.6)">
+    <g className="fs-pump-on" transform="translate(22 12) scale(.6)">
       <circle r="15" className="fs-metal fs-ring" />
       <circle r="10.5" className="fs-motor" />
-      <path d="M-4.6 -6.2L7.2 0L-4.6 6.2Z" className="fs-tri" />
+      <PumpRotor />
     </g>,
-    'Čerpadlo (zelený kruh běží)',
+    'Čerpadlo běží (zelené, točí se)',
   ],
   [
     <g transform="translate(22 10) scale(.5)">
@@ -170,6 +170,14 @@ export function focusFacts(id: string, st: FullState): Fact[] {
         ['Přepínání TUV / nádrž', st.dhwValve === 'unknown' ? null : VALVE[st.dhwValve]!],
         ['Nabíjení nádrže', pump('pump_sek')],
       ];
+    case 'solar':
+    case 'collector':
+      return [
+        ['Čerpadlo solár', pump('pump_solar')],
+        ['Kolektor', r.solar_temp ?? null],
+        ['AKN nahoře', r.tank_high ?? null],
+        ['AKN dole', r.tank_low ?? null],
+      ];
     case 'basin':
     case 'pit':
     case 'pool':
@@ -196,6 +204,7 @@ export function LegendPanel({ st, snap }: { st: FullState; snap: HeatingSnapshot
     ['TČ', HP[st.compressor]!],
     ['AKN nahoře', st.readings.tank_high ?? null],
     ['AKN dole', st.readings.tank_low ?? null],
+    ['Solár', RUN(st.pumps.pump_solar ?? null)],
     ['Ohřev bazénu', st.pool ? RUN(st.pool.heating) : null],
     ['Filtrace', st.pool ? RUN(st.pool.filter) : null],
     ['Rybárna', st.fish?.label ?? null],

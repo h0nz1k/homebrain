@@ -22,7 +22,8 @@ function textBoxes(): Array<[string, Box]> {
     const tw = l.reading ? W(l.lines[0]!) + extra : w;
     const x0 = l.anchor === 'start' ? x : l.anchor === 'middle' ? l.x - tw / 2 : l.x - tw;
     const s = l.sensor ? 18 : 0;
-    out.push([k, [x0 - s, y, tw + s, h]]);
+    // a start-anchored box already begins at the sensor dot
+    out.push([k, [l.anchor === 'start' ? x0 : x0 - s, y, tw + s, h]]);
   }
   const [hx, hy, hw] = G.glyphs.hp as Box;
   out.push([
@@ -86,6 +87,7 @@ describe('presets', () => {
       'valves',
       'hp',
       'tank',
+      'collector',
       'basin',
       'pit',
       'fish',
