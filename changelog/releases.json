@@ -2514,6 +2514,78 @@
           "issues": [304]
         }
       ]
+    },
+    {
+      "version": "2027.1.0-rc.2",
+      "tag": "v2027.1.0-rc.2",
+      "date": "2027-01-01",
+      "prerelease": true,
+      "summary": "Nákupy ukazují alergeny jako ikony, obrázky výrobků, loga obchodů a seznam Obvyklé. Nákupní seznam se upravuje a řadí stejně v Nákupech i v Rodině. Ve schématu topení je vidět běžící solár, tok vody a běžící čerpadlo. Režim robotů „Vysát, potom vytřít“ v tomto vydání není, čeká na zkoušku.",
+      "entries": [
+        {
+          "type": "improved",
+          "module": "shopping",
+          "text": "Obvyklé: nejčastěji kupované věci za posledních 90 dní, klepnutím je přidáte na nákupní seznam.",
+          "pr": 306,
+          "issues": [292]
+        },
+        {
+          "type": "new",
+          "module": "shopping",
+          "text": "Alergeny jako malé ikony za názvem, nově i sója a filtr Bez sóji.",
+          "pr": 307,
+          "issues": [292, 302, 303]
+        },
+        {
+          "type": "new",
+          "module": "shopping",
+          "text": "Položky nákupního seznamu jde přejmenovat, smazat s vrácením a řadit ručně nebo podle abecedy.",
+          "pr": 307,
+          "issues": [292, 302, 303]
+        },
+        {
+          "type": "new",
+          "module": "shopping",
+          "text": "Detail nabídky ukáže obrázek výrobku nebo výřez z letáku a u obchodů jsou loga.",
+          "pr": 307,
+          "issues": [292, 302, 303]
+        },
+        {
+          "type": "fixed",
+          "module": "shopping",
+          "text": "Dlouhý název v nákupním seznamu už nepřetéká přes koš.",
+          "pr": 307,
+          "issues": [292, 302, 303]
+        },
+        {
+          "type": "fixed",
+          "module": "heating",
+          "text": "Celé schéma ukazuje běžící solár hned po otevření na mobilu a má pro něj vlastní tlačítko.",
+          "pr": 309,
+          "issues": [308]
+        },
+        {
+          "type": "fixed",
+          "module": "heating",
+          "text": "Tok vody a běžící čerpadlo jsou zřetelně vidět v malém i celém schématu.",
+          "pr": 309,
+          "issues": [308]
+        },
+        {
+          "type": "improved",
+          "module": "family",
+          "text": "Rodiče mohou položky nákupního seznamu v Rodině přejmenovat, smazat s vrácením a řadit stejně jako v Nákupech.",
+          "pr": 311,
+          "issues": [302, 310]
+        },
+        {
+          "type": "fixed",
+          "module": "shopping",
+          "text": "Položka nákupního seznamu jede při řazení za prstem a ostatní jí uhýbají.",
+          "pr": 311,
+          "issues": [302, 310]
+        }
+      ]
     }
   ],
   "unreleased": { "entries": [] }

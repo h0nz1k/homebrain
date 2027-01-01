@@ -4,6 +4,28 @@
 
 ## Nevydáno
 
+## 2027.1.0-rc.2 · 2027-01-01
+
+Nákupy ukazují alergeny jako ikony, obrázky výrobků, loga obchodů a seznam Obvyklé. Nákupní seznam se upravuje a řadí stejně v Nákupech i v Rodině. Ve schématu topení je vidět běžící solár, tok vody a běžící čerpadlo. Režim robotů „Vysát, potom vytřít“ v tomto vydání není, čeká na zkoušku.
+
+### Nové
+
+- Nákupy: Alergeny jako malé ikony za názvem, nově i sója a filtr Bez sóji. ([#307](https://github.com/h0nz1k/homebrain/pull/307), [#292](https://github.com/h0nz1k/homebrain/issues/292), [#302](https://github.com/h0nz1k/homebrain/issues/302), [#303](https://github.com/h0nz1k/homebrain/issues/303))
+- Nákupy: Položky nákupního seznamu jde přejmenovat, smazat s vrácením a řadit ručně nebo podle abecedy. ([#307](https://github.com/h0nz1k/homebrain/pull/307), [#292](https://github.com/h0nz1k/homebrain/issues/292), [#302](https://github.com/h0nz1k/homebrain/issues/302), [#303](https://github.com/h0nz1k/homebrain/issues/303))
+- Nákupy: Detail nabídky ukáže obrázek výrobku nebo výřez z letáku a u obchodů jsou loga. ([#307](https://github.com/h0nz1k/homebrain/pull/307), [#292](https://github.com/h0nz1k/homebrain/issues/292), [#302](https://github.com/h0nz1k/homebrain/issues/302), [#303](https://github.com/h0nz1k/homebrain/issues/303))
+
+### Vylepšené
+
+- Nákupy: Obvyklé: nejčastěji kupované věci za posledních 90 dní, klepnutím je přidáte na nákupní seznam. ([#306](https://github.com/h0nz1k/homebrain/pull/306), [#292](https://github.com/h0nz1k/homebrain/issues/292))
+- Rodina: Rodiče mohou položky nákupního seznamu v Rodině přejmenovat, smazat s vrácením a řadit stejně jako v Nákupech. ([#311](https://github.com/h0nz1k/homebrain/pull/311), [#302](https://github.com/h0nz1k/homebrain/issues/302), [#310](https://github.com/h0nz1k/homebrain/issues/310))
+
+### Opravy
+
+- Nákupy: Dlouhý název v nákupním seznamu už nepřetéká přes koš. ([#307](https://github.com/h0nz1k/homebrain/pull/307), [#292](https://github.com/h0nz1k/homebrain/issues/292), [#302](https://github.com/h0nz1k/homebrain/issues/302), [#303](https://github.com/h0nz1k/homebrain/issues/303))
+- Topení: Celé schéma ukazuje běžící solár hned po otevření na mobilu a má pro něj vlastní tlačítko. ([#309](https://github.com/h0nz1k/homebrain/pull/309), [#308](https://github.com/h0nz1k/homebrain/issues/308))
+- Topení: Tok vody a běžící čerpadlo jsou zřetelně vidět v malém i celém schématu. ([#309](https://github.com/h0nz1k/homebrain/pull/309), [#308](https://github.com/h0nz1k/homebrain/issues/308))
+- Nákupy: Položka nákupního seznamu jede při řazení za prstem a ostatní jí uhýbají. ([#311](https://github.com/h0nz1k/homebrain/pull/311), [#302](https://github.com/h0nz1k/homebrain/issues/302), [#310](https://github.com/h0nz1k/homebrain/issues/310))
+
 ## 2027.1.0-rc.1 · 2027-01-01
 
 Stránka Nákupy se otevírá výrazně rychleji, akce se připraví předem. Detail účtenky má číslo nahoře u názvu obchodu, čitelnější čárový kód a na telefonu nepřetéká. Režim robotů „Vysát, potom vytřít“ v tomto vydání není, čeká na zkoušku.
