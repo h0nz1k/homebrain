@@ -7,13 +7,8 @@ import { createMockFamilyApi } from '../mock.js';
 import type { MatchLevel, OverviewItem, ShoppingOffer, ShoppingOverview } from '../shopping.js';
 import type { FamilyRole } from '../types.js';
 import FamilyView from './FamilyView.js';
-import {
-  PricedRow,
-  ShopTotals,
-  ShoppingItemSheet,
-  ShoppingSuggestions,
-  visibleSuggestions,
-} from './ShoppingPrices.js';
+import { PricedRow, ShopTotals, ShoppingItemSheet } from './ShoppingPrices.js';
+import { UsualChips } from '../UsualChips.js';
 
 const store = { subscribe: () => () => {}, getSnapshot: () => undefined } as never;
 
@@ -104,6 +99,22 @@ describe('Nákupy in the Family shopping card', () => {
     expect(screen.queryByTestId('family-shop-price')).toBeNull();
     expect(screen.queryByTestId('family-shop-history-open')).toBeNull();
     expect(screen.queryByTestId('family-shop-totals')).toBeNull();
+  });
+
+  it('usual chips add to the list, undo, and hide what is already open', async () => {
+    const { api } = await mount('owner');
+    const card = screen.getByTestId('family-shopping');
+    const chips = await within(card).findByTestId('shop-usual');
+    expect(within(card).getByRole('heading', { name: 'Obvyklé' })).toBeTruthy();
+    expect(within(chips).queryByRole('button', { name: 'Přidat na seznam: Rohlíky' })).toBeNull();
+    const chip = within(chips).getAllByRole('button', { name: /^Přidat na seznam:/ })[0]!;
+    const name = chip.getAttribute('aria-label')!.replace('Přidat na seznam: ', '');
+    await act(async () => fireEvent.click(chip));
+    expect(api.log).toContainEqual({ kind: 'add', summary: name });
+    const toast = toastStore.getSnapshot().toasts.at(-1);
+    expect(toast?.kind).toBe('undo');
+    await act(async () => toast!.action!.onAction());
+    expect(api.log.some((e) => (e as { kind: string }).kind === 'undo')).toBe(true);
   });
 
   it('shop totals expand per shop', async () => {
@@ -421,7 +432,7 @@ describe('ShoppingItemSheet: offer and last purchase blocks', () => {
 function overviewWith(shops: Array<[string, number, number]>): ShoppingOverview {
   return {
     list: { available: true, items: [] },
-    suggestions: [],
+    frequent: [],
     totals: {
       shops: shops.map(([shop, sum_h, missing]) => ({
         shop,
@@ -469,45 +480,28 @@ describe('ShopTotals row', () => {
   });
 });
 
-describe('ShoppingSuggestions', () => {
-  const s = (product_id: number, name: string) => ({
-    product_id,
+describe('UsualChips', () => {
+  const item = (key: string, name: string) => ({
+    key,
     name,
-    every_days: 3,
-    last_days_ago: 7,
     times: 4,
+    product_ids: [1],
   });
 
-  it('44 px chips with „+“ under one „Návrhy“ heading; the frequency is in the label', () => {
+  it('chips with the name only under „Obvyklé“; one tap adds', () => {
     const onAdd = vi.fn();
-    render(
-      <ShoppingSuggestions suggestions={[s(1, 'Máslo test 250 g')]} busy={false} onAdd={onAdd} />,
-    );
-    expect(screen.getByRole('heading', { name: 'Návrhy' })).toBeTruthy();
-    const list = screen.getByRole('list', { name: 'Návrhy' });
+    render(<UsualChips items={[item('g:maslo', 'Máslo')]} busy={false} onAdd={onAdd} />);
+    expect(screen.getByRole('heading', { name: 'Obvyklé' })).toBeTruthy();
+    const list = screen.getByRole('list', { name: 'Obvyklé' });
     const chip = within(list).getByRole('button');
-    expect(chip.className).toBe('fam-sp-chip');
-    expect(chip.textContent).toBe('Máslo test 250 g');
-    expect(chip.getAttribute('aria-label')!.replace(/\u00a0/g, ' ')).toBe(
-      'Přidat na seznam: Máslo test 250 g, každé 3 dny · naposledy před 7 dny',
-    );
+    expect(chip.textContent).toBe('Máslo');
+    expect(chip.getAttribute('aria-label')).toBe('Přidat na seznam: Máslo');
     fireEvent.click(chip);
-    expect(onAdd).toHaveBeenCalledWith('Máslo test 250 g');
+    expect(onAdd).toHaveBeenCalledWith('Máslo');
   });
 
-  it('hides what is already on the list or among the shown bought items', () => {
-    const all = [
-      s(1, 'Máslo test 250 g'),
-      s(2, 'Vejce test M 10 ks'),
-      s(3, 'Těstoviny penne test 500 g'),
-    ];
-    expect(visibleSuggestions(all, ['máslo', 'Vejce 10'])).toEqual([all[2]]);
-    expect(visibleSuggestions(all, ['Mléko 2×', 'Chléb'])).toEqual(all);
-  });
-
-  it('does not hide a different product that only shares the first letters', () => {
-    const all = [s(1, 'Káva mletá test 250 g'), s(2, 'Máslo test 250 g')];
-    expect(visibleSuggestions(all, ['Mléko', 'Maso'])).toEqual(all);
-    expect(visibleSuggestions([s(3, 'Jablka červená test')], ['jablko'])).toEqual([]);
+  it('is hidden when empty', () => {
+    const { container } = render(<UsualChips items={[]} busy={false} onAdd={() => undefined} />);
+    expect(container.textContent).toBe('');
   });
 });

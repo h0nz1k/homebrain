@@ -16,10 +16,12 @@ import type {
   OfferRow,
   OffersPage,
   OffersQuery,
+  FrequentItem,
   ShoppingApi,
   Usual,
   View,
 } from './api.js';
+import { listCoversUsual } from '@homebrain/module-family';
 import { KUPI_SOURCE, fold, listKey } from './format.js';
 
 const GF: DietValue = 'gluten_free';
@@ -453,6 +455,24 @@ export function createMockShoppingApi(
   let failedOnce = false;
   let next = 10;
   const calls: MockShoppingApi['calls'] = [];
+  const usualSeed: FrequentItem[] = receipts
+    ? [
+        { key: 'g:rohliky', name: 'Rohlíky', times: 12, product_ids: [1] },
+        { key: 'g:jogurt', name: 'Jogurt', times: 9, product_ids: [2] },
+        { key: 'g:maslo', name: 'Máslo', times: 8, product_ids: [3] },
+        { key: 'g:mleko', name: 'Mléko', times: 8, product_ids: [4] },
+        { key: 'g:chleb', name: 'Chléb', times: 7, product_ids: [5] },
+        { key: 'g:banany', name: 'Banány', times: 7, product_ids: [6] },
+        { key: 'g:jablka', name: 'Jablka', times: 6, product_ids: [7] },
+        { key: 'g:kava', name: 'Káva', times: 5, product_ids: [8] },
+        { key: 'g:cukr', name: 'Cukr', times: 5, product_ids: [9] },
+        { key: 'g:sunka', name: 'Šunka', times: 4, product_ids: [10] },
+        { key: 'g:okurky', name: 'Okurky', times: 4, product_ids: [11] },
+        { key: 'p:12', name: 'Těstoviny penne', times: 3, product_ids: [12] },
+      ]
+    : [];
+  const frequentNow = () =>
+    usualSeed.filter((row) => !list.some((item) => listCoversUsual(item.summary, row.name)));
   const leaflets = (): Leaflet[] => {
     const per = (shop: string, fetchedDays: number, stale = false): Leaflet => ({
       source: `letaky-${shop}`,
@@ -538,6 +558,10 @@ export function createMockShoppingApi(
         has_receipts: receipts,
         list: { available: listAvailable, items: listAvailable ? [...list] : [] },
       };
+    },
+    async overview() {
+      calls.push({ type: 'overview', payload: {} });
+      return { frequent: frequentNow() };
     },
     async add(name: string, labels: DietValue[] = []) {
       calls.push({ type: 'add', payload: name });

@@ -15,3 +15,4 @@ export * from './schoolMock.js';
 export * from './timetableMock.js';
 export * from './shopping.js';
 export * from './shoppingMock.js';
+export { UsualChips, type FrequentItem } from './UsualChips.js';

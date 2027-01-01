@@ -6,8 +6,8 @@ import {
   dayHeading,
   dayLabel,
   groupByDay,
+  listCoversUsual,
   shopName,
-  suggestionHint,
   unitPriceLabel,
   type Receipt,
   type ShoppingOffer,
@@ -77,25 +77,28 @@ describe('shopping format', () => {
     ]);
   });
 
-  it('suggestion hint', () => {
-    expect(
-      suggestionHint({ product_id: 1, name: 'X', every_days: 7, last_days_ago: 8, times: 4 }),
-    ).toBe(`každých 7${NB}dní · naposledy před 8${NB}dny`);
-    expect(
-      suggestionHint({ product_id: 1, name: 'X', every_days: 3, last_days_ago: 1, times: 4 }),
-    ).toBe(`každé 3${NB}dny · naposledy včera`);
-    expect(
-      suggestionHint({ product_id: 1, name: 'X', every_days: 1, last_days_ago: 2, times: 4 }),
-    ).toBe(`každý den · naposledy před 2${NB}dny`);
-  });
-
-  it('suggestion hint rounds a median interval to whole days', () => {
-    const hint = (every_days: number) =>
-      suggestionHint({ product_id: 1, name: 'X', every_days, last_days_ago: 9, times: 4 });
-    expect(hint(6.5)).toBe(`každých 7${NB}dní · naposledy před 9${NB}dny`);
-    expect(hint(4.5)).toBe(`každých 5${NB}dní · naposledy před 9${NB}dny`);
-    expect(hint(3.5)).toBe(`každé 4${NB}dny · naposledy před 9${NB}dny`);
-    expect(hint(1.5)).toBe(`každé 2${NB}dny · naposledy před 9${NB}dny`);
-    expect(hint(1.4)).toBe(`každý den · naposledy před 9${NB}dny`);
+  it('on-list usual chips match whole names only', () => {
+    expect(listCoversUsual('rohlíky 5 ks', 'Rohlíky')).toBe(true);
+    expect(listCoversUsual('Máslo', 'Máslo')).toBe(true);
+    expect(listCoversUsual('Mléko 2×', 'Mléko')).toBe(true);
+    expect(listCoversUsual('Čaj', 'Ledový čaj')).toBe(false);
+    expect(listCoversUsual('Led', 'Ledový čaj')).toBe(false);
+    expect(listCoversUsual('Olejová svíčka', 'Olej')).toBe(false);
+    expect(listCoversUsual('Cukrovinky', 'Cukr')).toBe(false);
+    expect(listCoversUsual('Arašídové máslo', 'Máslo')).toBe(false);
+    expect(listCoversUsual('paprika mletá', 'Paprika')).toBe(false);
+    expect(listCoversUsual('10 rohlíků', 'Rohlíky')).toBe(true);
+    expect(listCoversUsual('rohlíky,', 'Rohlíky')).toBe(true);
+    expect(listCoversUsual('houska', 'Rohlíky')).toBe(true);
+    expect(listCoversUsual('banánů', 'Banány')).toBe(true);
+    expect(listCoversUsual('jablek', 'Jablka')).toBe(true);
+    expect(listCoversUsual('okurek', 'Okurky')).toBe(true);
+    expect(listCoversUsual('rajčat', 'Rajčata')).toBe(true);
+    expect(listCoversUsual('vajíček', 'Vejce')).toBe(true);
+    expect(listCoversUsual('Rohlíky (bez lepku)', 'Rohlíky')).toBe(true);
+    expect(listCoversUsual('Rohlíky bez lepku', 'Rohlíky bez lepku')).toBe(true);
+    expect(listCoversUsual('10 rohlíků', 'Rohlíky bez lepku')).toBe(true);
+    expect(listCoversUsual('Čaj', 'Ledový čaj')).toBe(false);
+    expect(listCoversUsual('Arašídové máslo', 'Máslo')).toBe(false);
   });
 });
