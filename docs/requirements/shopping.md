@@ -185,6 +185,8 @@ Nabídka smí nést `diet` (seznam z `gluten_free`, `lactose_free`) a `price_wit
 
 Nabídka smí nést volitelné `allergens`: `null` nebo `{"contains": [kód…], "may": [kód…]}`. Kódy: `gluten`, `milk`, `soy`, `egg`, `mustard`, `sulphites`, `nuts`, `celery`, `fish`, `sesame`, `peanut`, `crustaceans`, `molluscs`, `lupin`, `other`. Validace je uzavřená (žádné duplicity, nejvýše 15 v každém seznamu, kód v obou zůstane jen v `contains`). Chybějící nebo `null` = neuvedeno; staré payloady zůstávají platné. Schéma v4 přidává nullable sloupec `offers.allergens` (NULL ≠ uvedený prázdný objekt), s downgrade. Řádky `offers` vrací `allergens`. Sloučení duplicit sjednocuje alergeny a nikdy je nepřenese na jiný výrobek; `null` zůstane jen když jsou všechny `null`.
 
+Nabídka smí nést volitelné `image` (#303): `null` nebo `{"url", "kind": "product" | "leaflet", "box"}`. `product` = fotka od obchodu, `box` musí být `null`. `leaflet` = stránka letáku, `box` je povinný výřez `[x, y, w, h]` v podílech 0–1 (konečná čísla, ne `bool`, `w` a `h` > 0, `x + w` ≤ 1 a `y + h` ≤ 1 s tolerancí 0,001). `url` jen `https://`, nejvýše 500 znaků, bez mezer, uvozovek, zpětného lomítka, uživatele a portu, host přesně jeden z: `cdn.rohlik.cz`, `kaufland.media.schwarz`, `images.cdn.europe-west1.gcp.commercetools.com`, `view.publitas.com`, `files.rewe.co.at`, `imgproxy.leaflets.schwarz`. Chybný obrázek odmítne celé volání jako jiné chybné pole; chybějící nebo `null` = bez obrázku, staré payloady zůstávají platné. Schéma v5 přidává nullable sloupec `offers.image` (JSON), s downgrade. Řádky `offers` vrací `image`; dekóduje se jen pro vrácenou stránku, výpis tím nezpomalí. Při sloučení duplicit si zobrazený řádek nechá svůj obrázek, bez něj převezme obrázek sloučeného řádku téhož obchodu. HomeBrain obrázek nikdy nestahuje; načte ho prohlížeč až v detailu nabídky.
+
 Bezpečnost: nabídka, jejíž `contains` nebo `may` obsahuje `gluten`, nikdy nedostane štítek `gluten_free` ani poznámku, ať název říká cokoli. `milk` štítek `lactose_free` neruší. Štítky se z alergenů nikdy neodvozují.
 
 Pohled `soy_free` („Bez sóji“): jen nabídky s uvedenými alergeny, kde sója není v žádném seznamu. Neuvedené složení v něm nikdy není. Nad výsledky: „Jen zboží, u kterého obchod uvádí alergeny a sója mezi nimi není. U letáků složení neznáme.“ UI nikdy netvrdí, že výrobek je bez sóji.
@@ -201,7 +203,7 @@ Pohled `soy_free` („Bez sóji“): jen nabídky s uvedenými alergeny, kde só
             "price_h": 1790, "price_without_card_h": null, "needs_card": false, "max_qty": null,
             "kind": "promo", "url": null, "valid_from": "2026-03-10", "valid_to": "2026-03-16",
             "starts_later": false, "unit_price": {"value_h": 1790, "per": "l", "reason": null},
-            "diet": [], "diet_note": null, "allergens": null,
+            "diet": [], "diet_note": null, "allergens": null, "image": null,
             "usual": {"product_id": 7, "price_h": 2490, "saving_h": 700, "days": 3,
                       "unit_price": {"value_h": 2490, "per": "l", "reason": null}},
             "on_list": false, "group": "usual"}],
@@ -244,6 +246,7 @@ Pohled `soy_free` („Bez sóji“): jen nabídky s uvedenými alergeny, kde só
 | SHP-026 | Symboly v kartě Nákup | Akce v Rodině mají stejné symboly a jejich text v aria-label řádku (`ShoppingPrices.test.tsx`). |
 | SHP-027 | Alergeny a sója | Import, schéma v4, gluten safety, `soy_free`, ikony a sheet (`test_shopping_allergens.py`, `ShoppingView.test.tsx`). |
 | SHP-028 | Upravitelný seznam | Přidat, odškrtnout, přejmenovat, smazat s Vrátit, přesun, oprávnění (`test_shopping_allergens.py`). |
+| SHP-029 | Obrázek nabídky | Import všech tvarů včetně odmítnutých, schéma v5 tam i zpět, sloučení duplicit bez přenosu mezi obchody (`test_shopping_images.py`). |
 
 ## Rychlost výpisu akcí (#300)
 

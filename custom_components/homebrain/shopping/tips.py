@@ -21,7 +21,7 @@ from datetime import date, timedelta
 from statistics import median
 from typing import Any, Final
 
-from . import allergens, diet, rules, sizes
+from . import allergens, diet, images, rules, sizes
 from .matching import CONFIRMED, REJECTED, SURE, analyse, fold, index_keys, match_analysed
 
 VIEWS: Final = ("for_you", "usual", "gluten_free", "lactose_free", "soy_free", "all")
@@ -78,6 +78,8 @@ def _offer(row: Mapping[str, Any], today: date) -> dict[str, Any] | None:
         "_package": package,
         "_sizes": sizes.printed(row["name"]) | sizes.printed(row["detail"]),
         "_variant": _variant(row["detail"]),
+        # Column text; decoded only for the returned page (#303), the listing stays as fast.
+        "_image": row["image"] if "image" in row.keys() else None,
     }
 
 
@@ -95,6 +97,9 @@ def _dedupe(offers: list[dict[str, Any]]) -> list[dict[str, Any]]:
     twice is harmless, a label handed to another product is not. For the same reason a label
     only the import states is dropped when a row of the same name, price and validity says
     „není bez lepku“ or „jen některé druhy“.
+
+    Pictures (#303): the shown row keeps its own; without one it takes the first picture of a
+    merged row. Merged rows always share the shop, so a picture never crosses shops.
     """
 
     def group(offer: Mapping[str, Any]) -> tuple[Any, ...]:
@@ -122,6 +127,8 @@ def _dedupe(offers: list[dict[str, Any]]) -> list[dict[str, Any]]:
         first = kept.setdefault((group(offer), size, offer["_variant"], frozenset(said)), offer)
         found = {*first["diet"], *offer["diet"]}
         first["diet"] = [d for d in diet.DIETS if d in found]
+        if first["_image"] is None and offer["shop"] == first["shop"]:
+            first["_image"] = offer["_image"]
         first["allergens"] = allergens.merge(first.get("allergens"), offer.get("allergens"))
         labels, note = allergens.apply_gluten_safety(
             first["diet"],
@@ -337,6 +344,7 @@ def compute(
     rows = [
         {
             **{k: v for k, v in o.items() if not k.startswith("_")},
+            "image": images.decode(o["_image"]),
             "on_list": on_list(o, texts),
             "group": None if view != "for_you" else ("usual" if o["usual"] else "diet"),
         }

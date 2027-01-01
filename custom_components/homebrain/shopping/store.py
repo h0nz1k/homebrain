@@ -28,7 +28,7 @@ from pathlib import Path
 from typing import Any, Final
 from uuid import uuid4
 
-from . import allergens, diet, frequent, receipt_input, receipt_schema, rules, sizes, tips
+from . import allergens, diet, frequent, images, receipt_input, receipt_schema, rules, sizes, tips
 from .matching import (
     LEVEL_RANK,
     SURE,
@@ -144,11 +144,16 @@ ALTER TABLE offers ADD COLUMN price_without_card_h INTEGER NULL;
 MIGRATION_V4_SQL: Final = """
 ALTER TABLE offers ADD COLUMN allergens TEXT NULL;
 """
+# v5 (#303): picture of an offer (JSON link + kind + box). NULL = no picture.
+MIGRATION_V5_SQL: Final = """
+ALTER TABLE offers ADD COLUMN image TEXT NULL;
+"""
 MIGRATIONS: Final = {
     1: MIGRATION_V1_SQL,
     2: MIGRATION_V2_SQL,
     3: receipt_schema.UP,
     4: MIGRATION_V4_SQL,
+    5: MIGRATION_V5_SQL,
 }
 DOWNGRADES: Final = {
     1: """
@@ -163,8 +168,11 @@ ALTER TABLE offers DROP COLUMN diet;
     4: """
 ALTER TABLE offers DROP COLUMN allergens;
 """,
+    5: """
+ALTER TABLE offers DROP COLUMN image;
+""",
 }
-CURRENT_SCHEMA_VERSION: Final = 4
+CURRENT_SCHEMA_VERSION: Final = 5
 
 
 def _now() -> str:
@@ -456,8 +464,8 @@ class ShoppingStore:
         conn.execute("DELETE FROM offers WHERE source = ?", (offers["source"],))
         conn.executemany(
             "INSERT INTO offers(source, shop, name, name_fold, detail, price_h, valid_from,"
-            " valid_to, needs_card, max_qty, kind, url, diet, price_without_card_h, allergens)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            " valid_to, needs_card, max_qty, kind, url, diet, price_without_card_h, allergens,"
+            " image) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             [
                 (
                     offers["source"],
@@ -475,6 +483,7 @@ class ShoppingStore:
                     diet.encode(o["diet"]),
                     o["price_without_card_h"],
                     allergens.encode(o.get("allergens")),
+                    images.encode(o.get("image")),
                 )
                 for o in offers["items"]
             ],

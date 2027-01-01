@@ -93,7 +93,9 @@ def test_migration_up_and_down(tmp_path):
 def test_schema_too_new_is_refused(tmp_path):
     conn = sqlite3.connect(tmp_path / "m.db", isolation_level=None)
     store_mod.migrate(conn)
-    conn.execute("INSERT INTO schema_migrations VALUES (6, 'x')")
+    conn.execute(
+        "INSERT INTO schema_migrations VALUES (?, 'x')", (store_mod.CURRENT_SCHEMA_VERSION + 2,)
+    )
     with pytest.raises(ShoppingError):
         store_mod.migrate(conn)
     conn.close()
