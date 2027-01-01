@@ -11,7 +11,9 @@ const panelDir = fileURLToPath(new URL('.', import.meta.url));
  * `HB_ROBOT_PHOTOS_DIR` (one subfolder per robot with manifest.json) → `/local/homebrain/robots/`,
  * `HB_AIRFRYER_PHOTOS_DIR` (manifest.json + pictures) → `/local/homebrain/airfryer/`,
  * `HB_HEATING_LOGOS_DIR` → `/local/homebrain/heating/` (else built-in dev mock under
- * `apps/panel/dev/mocks/heating/`). The photos are never part of the repo or the build output.
+ * `apps/panel/dev/mocks/heating/`), `HB_SHOP_LOGOS_DIR` (manifest.json + logos) →
+ * `/local/homebrain/shops/` (no fallback: the repo holds no shop logo). The photos are never part
+ * of the repo or the build output.
  */
 function localPhotosDev(env: string | undefined, prefix: string, fallback?: string): Plugin {
   const root = process.env[env ?? ''] ?? fallback;
@@ -54,6 +56,7 @@ export default defineConfig(({ command }) => ({
     react(),
     localPhotosDev('HB_ROBOT_PHOTOS_DIR', '/local/homebrain/robots/'),
     localPhotosDev('HB_AIRFRYER_PHOTOS_DIR', '/local/homebrain/airfryer/'),
+    localPhotosDev('HB_SHOP_LOGOS_DIR', '/local/homebrain/shops/'),
     localPhotosDev(
       'HB_HEATING_LOGOS_DIR',
       '/local/homebrain/heating/',

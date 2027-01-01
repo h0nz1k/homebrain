@@ -1,15 +1,17 @@
-import { Button, Icon, NBSP } from '@homebrain/ui';
-import { czk, shopName, unitPriceLabel } from '@homebrain/module-family';
-import type { ReactNode } from 'react';
+import { Button, INLINE_TEXT, Icon, NBSP, inlineMarks } from '@homebrain/ui';
+import { czk, unitPriceLabel } from '@homebrain/module-family';
+import { useRef, useState, type ReactNode } from 'react';
 import type { OfferRow as Offer } from './api.js';
 import { KUPI_SOURCE, keepUnits, validity } from './format.js';
 import { NameWithMarks } from './MarksButton.js';
+import { OfferSheet } from './OfferSheet.js';
+import { ShopName } from './ShopName.js';
 
 /**
  * Parts shown as „a · b · c“: the dot is CSS (`.sp-dots`) and disappears where a line breaks;
  * screen readers get a hidden comma instead.
  */
-function Dots({ className, parts }: { className: string; parts: ReactNode[] }) {
+export function Dots({ className, parts }: { className: string; parts: ReactNode[] }) {
   const shown = parts.filter((part) => part !== null && part !== false && part !== '');
   return (
     <span className={`${className} sp-dots`}>
@@ -26,7 +28,11 @@ function Dots({ className, parts }: { className: string; parts: ReactNode[] }) {
 /**
  * One offer of the Nákupy page (#291, #302): product name with small diet and allergen
  * icons right after the last word, then the detail line (package, unit price, max. N ks),
- * then shop and validity. On the right the price and the add button.
+ * then shop (with logo, #303) and validity. On the right the price and the add button.
+ *
+ * #303: the name with its icons is one button that opens the offer detail; a tap on the
+ * detail line opens it too. „Na seznam“ stays on its own and never opens the detail. Closing
+ * the detail returns focus to the name button.
  *
  * Where it ends: shows what the backend returned; no discount is computed, a missing
  * symbol means only „not labelled“, and soy appears only when the shop stated it.
@@ -44,6 +50,19 @@ export function OfferRow({
   listAvailable: boolean;
   onAdd: (offer: Offer) => void;
 }) {
+  const [open, setOpen] = useState(false);
+  const opener = useRef<HTMLButtonElement>(null);
+  const openDetail = () => {
+    // Pointer taps on the detail line: the sheet returns focus to what had it, so the button.
+    opener.current?.focus({ preventScroll: true });
+    setOpen(true);
+  };
+  const marks = inlineMarks({
+    diet: offer.diet,
+    diet_note: offer.diet_note,
+    allergens: offer.allergens,
+  });
+  const label = [keepUnits(offer.name), ...marks.map((mark) => INLINE_TEXT[mark])].join(', ');
   const unit = unitPriceLabel(offer.unit_price);
   const when = validity(offer.valid_from, offer.valid_to, now);
   const limit = offer.max_qty ? (
@@ -58,15 +77,26 @@ export function OfferRow({
       <div className="sp-row-main">
         <div className="sp-row-info">
           <div className="sp-row-name">
-            <NameWithMarks
-              name={keepUnits(offer.name)}
-              diet={offer.diet}
-              dietNote={offer.diet_note}
-              allergens={offer.allergens}
-            />
+            <button
+              ref={opener}
+              type="button"
+              className="sp-row-open"
+              aria-haspopup="dialog"
+              aria-label={`Detail akce: ${label}`}
+              onClick={() => setOpen(true)}
+            >
+              <NameWithMarks
+                name={keepUnits(offer.name)}
+                diet={offer.diet}
+                dietNote={offer.diet_note}
+                allergens={offer.allergens}
+                plain
+              />
+            </button>
           </div>
           {(offer.detail || unit || limit) && (
-            <p className="sp-row-detail">
+            // Pointer shortcut only; keyboard and screen readers use the name button.
+            <p className="sp-row-detail" data-opens="" onClick={openDetail}>
               <Dots
                 className="sp-row-parts"
                 parts={[
@@ -87,7 +117,9 @@ export function OfferRow({
             <Dots
               className="sp-row-parts"
               parts={[
-                <strong key="shop">{shopName(offer.shop)}</strong>,
+                <strong key="shop">
+                  <ShopName shop={offer.shop} />
+                </strong>,
                 <span
                   key="when"
                   className={when.later ? 'sp-row-when sp-row-later' : 'sp-row-when'}
@@ -153,6 +185,16 @@ export function OfferRow({
           )}
         </div>
       </div>
+      {open && (
+        <OfferSheet
+          offer={offer}
+          now={now}
+          busy={busy}
+          listAvailable={listAvailable}
+          onAdd={onAdd}
+          onClose={() => setOpen(false)}
+        />
+      )}
     </li>
   );
 }

@@ -22,6 +22,15 @@ export interface Usual {
   /** Purchase days in the last 180 days. */
   days: number;
 }
+/**
+ * Picture of an offer (#303). `product` = the shop's photo, `leaflet` = a leaflet page where
+ * `box` ([x, y, w, h], shares 0–1) marks the product. The browser loads it only in the detail.
+ */
+export interface OfferImage {
+  url: string;
+  kind: 'product' | 'leaflet';
+  box: [number, number, number, number] | null;
+}
 export interface OfferRow {
   id: number;
   source: string;
@@ -43,6 +52,8 @@ export interface OfferRow {
   diet_note: 'k_free' | 'mixed' | null;
   /** Shop-stated allergens; `null` = not stated. */
   allergens: AllergenList | null;
+  /** `null` = no picture. */
+  image: OfferImage | null;
   usual: Usual | null;
   on_list: boolean;
   group: 'usual' | 'diet' | null;

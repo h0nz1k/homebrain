@@ -30,9 +30,9 @@ test.describe('snímky alergenů a seznamu', () => {
         await page
           .getByTestId('sp-row')
           .filter({ hasText: 'Tofu natural' })
-          .getByRole('button', { name: 'Tofu natural: obsahuje sóju' })
+          .getByRole('img', { name: 'obsahuje sóju' })
           .click();
-        await expect(page.getByTestId('sp-marks-sheet')).toBeVisible();
+        await expect(page.getByTestId('sp-offer-sheet')).toBeVisible();
         await page.screenshot({
           path: `${SHOTS}/sheet-${theme}-${width}.png`,
           animations: 'disabled',

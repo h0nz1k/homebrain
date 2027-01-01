@@ -138,7 +138,7 @@ it('shows soy only from stated allergens and filters Bez sóji', async () => {
   expect(within(bread).queryByRole('img', { name: 'bez lepku' })).toBeNull();
 });
 
-it('opens the composition sheet from the icon group', async () => {
+it('opens the offer detail with the composition from the icon group', async () => {
   setup();
   await waitFor(() => expect(rows().length).toBeGreaterThan(0));
   fireEvent.click(chip(/^Vše/));
@@ -146,10 +146,10 @@ it('opens the composition sheet from the icon group', async () => {
     target: { value: 'tofu' },
   });
   await waitFor(() => expect(row('Tofu natural')).toBeTruthy());
-  fireEvent.click(
-    within(row('Tofu natural')).getByRole('button', { name: 'Tofu natural: obsahuje sóju' }),
-  );
-  const sheet = await screen.findByTestId('sp-marks-sheet');
+  // #303: the icons belong to the one detail button of the row; there is no second sheet.
+  fireEvent.click(within(row('Tofu natural')).getByRole('img', { name: 'obsahuje sóju' }));
+  const sheet = await screen.findByTestId('sp-offer-sheet');
+  expect(screen.queryByTestId('sp-marks-sheet')).toBeNull();
   expect(sheet.textContent).toContain('Obsahuje: sója');
   expect(sheet.textContent).toContain('Podle údajů obchodu. Rozhoduje obal.');
 });

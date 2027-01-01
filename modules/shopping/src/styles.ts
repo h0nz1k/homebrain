@@ -40,6 +40,7 @@ export const shoppingStyles = `
 
 .sp-legend{font-size:13px;line-height:1.45;color:var(--hb-t2);text-wrap:pretty}
 .sp-legend .hb-diet-icon{width:20px;height:20px;vertical-align:-5px}
+.sp-legend .hb-soy-icon{display:inline-block;vertical-align:-3px}
 
 .sp-results-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:8px}
 .sp-results-head h2{font-size:20px;letter-spacing:-.02em;display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
@@ -76,6 +77,49 @@ export const shoppingStyles = `
 .sp-marks:focus-visible{outline:2px solid var(--hb-ac);outline-offset:2px;border-radius:6px}
 .sp-marks .hb-diet-inline{margin-left:4px}
 .sp-row-max{white-space:nowrap}
+/* #303: the name (with its icons) opens the detail; a quiet underline says so, no new column. */
+.sp-row-open{display:inline;margin:-6px 0;padding:6px 0;border:0;background:none;font:inherit;line-height:inherit;color:inherit;text-align:left;cursor:pointer;text-decoration:underline 1px color-mix(in srgb,var(--hb-t1) 28%,transparent);text-underline-offset:3px;-webkit-tap-highlight-color:transparent}
+.sp-row-open:hover{text-decoration-color:currentColor}
+.sp-row-open:focus-visible{outline:2px solid var(--hb-ac);outline-offset:2px;border-radius:4px}
+.sp-marks[data-plain]{cursor:inherit}
+.sp-row-detail[data-opens]{cursor:pointer}
+/* Shop logo on a small light plate of a fixed size: readable in the dark theme, no jump. */
+.sp-shop{display:inline-flex;align-items:center;gap:6px;max-width:100%;vertical-align:top}
+.sp-shop-logo{flex:none;display:inline-flex;box-sizing:border-box;width:36px;height:20px;margin-block:-1px;padding:2px 3px;border-radius:5px;background:#fff;box-shadow:inset 0 0 0 1px rgb(0 0 0/.1)}
+.sp-shop-logo[hidden]{display:none}
+.sp-shop-logo img{display:block;width:100%;height:100%;object-fit:contain}
+.sp-shop[data-size=detail] .sp-shop-logo{width:50px;height:28px;margin-block:0;padding:3px 4px;border-radius:6px}
+/* Offer detail sheet. */
+.sp-od{display:grid;gap:6px;min-width:0;outline:none}
+.sp-pic{display:grid;gap:6px;margin:0 0 8px}
+.sp-pic figcaption,.sp-pic-error{font-size:13px;line-height:1.4;color:var(--hb-t2)}
+.sp-page .sp-pic-error{margin-bottom:4px}
+.sp-pic-frame{--sp-pic-h:220px;position:relative;display:flex;align-items:center;justify-content:center;height:var(--sp-pic-h);overflow:hidden;border-radius:12px;background:#fff;box-shadow:inset 0 0 0 1px rgb(0 0 0/.08)}
+.sp-pic[data-zoom] .sp-pic-frame{--sp-pic-h:min(400px,56vh)}
+.sp-pic-wait{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:rgb(0 0 0/.16);pointer-events:none}
+.sp-pic[data-state=loading] .sp-pic-img{opacity:0}
+.sp-pic[data-kind=product] .sp-pic-img{display:block;box-sizing:border-box;width:100%;height:100%;padding:10px;object-fit:contain}
+.sp-pic-zoom{display:flex;align-items:center;justify-content:center;width:100%;height:100%;margin:0;padding:0;border:0;border-radius:inherit;background:none;cursor:zoom-in}
+.sp-pic[data-zoom] .sp-pic-zoom{cursor:zoom-out}
+.sp-pic-zoom:focus-visible{outline:2px solid var(--hb-ac);outline-offset:-2px}
+.sp-pic-crop{position:relative;display:block;width:100%;height:100%;overflow:hidden}
+.sp-pic-crop[style]{width:min(100%,calc(var(--sp-pic-h) * var(--sp-crop-r)));height:auto;aspect-ratio:var(--sp-crop-r)}
+.sp-pic[data-kind=leaflet] .sp-pic-img{position:absolute;left:0;top:0;width:100%;max-width:none;height:auto}
+.sp-pic-mark{position:absolute;box-sizing:border-box;border:2px solid var(--hb-ac);border-radius:4px;box-shadow:0 0 0 100vmax rgb(255 255 255/.4);pointer-events:none}
+.sp-od-name{font-size:18px;font-weight:700;line-height:1.3;color:var(--hb-t1);overflow-wrap:anywhere}
+.sp-od-price{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px}
+.sp-od-price strong{font-size:24px;font-weight:700;color:var(--hb-t1);font-variant-numeric:tabular-nums;white-space:nowrap}
+.sp-od-nocard{font-size:14px;color:var(--hb-t2);font-variant-numeric:tabular-nums}
+.sp-od-detail,.sp-od-when{font-size:14px;line-height:1.4;color:var(--hb-t2);overflow-wrap:anywhere}
+.sp-od-when.sp-row-later{color:var(--hb-t1)}
+.sp-od-when .hb-svg-icon{display:inline-block;width:16px;height:16px;margin-right:4px;vertical-align:-3px}
+.sp-od-shop{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;margin-top:4px;font-size:15px;font-weight:600;line-height:28px;color:var(--hb-t1)}
+.sp-od-shop .sp-row-source{font-size:13px;font-weight:400;color:var(--hb-t2)}
+.sp-od-usual{font-size:14px;font-weight:600;line-height:1.4;color:color-mix(in oklch,var(--hb-ok) 70%,var(--hb-t1))}
+.sp-page .sp-od-marks{margin-top:8px;padding-top:12px;border-top:1px solid var(--sp-hair);font-size:14px;line-height:1.45}
+.sp-od-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px;margin-top:12px}
+.sp-od-link{display:inline-flex;align-items:center;min-height:44px;font-weight:600;color:var(--hb-ac);text-underline-offset:3px}
+@media (min-width:600px){.sp-pic-frame{--sp-pic-h:260px}}
 .sp-soy-note{font-size:13px;line-height:1.45;color:var(--hb-t2)}
 .sp-marks-sheet{display:grid;gap:8px;outline:none}
 .sp-marks-sheet ul{margin:0;padding:0 0 0 18px}

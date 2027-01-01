@@ -365,8 +365,8 @@ test('alergeny: sója, Bez sóji, sheet a název bez lepku s lepkem', async ({ p
   await page.getByRole('searchbox', { name: 'Hledat v akcích' }).fill('tofu');
   const tofu = page.getByTestId('sp-row').filter({ hasText: 'Tofu natural' });
   await expect(tofu.getByRole('img', { name: 'obsahuje sóju' })).toBeVisible();
-  await tofu.getByRole('button', { name: 'Tofu natural: obsahuje sóju' }).click();
-  await expect(page.getByTestId('sp-marks-sheet')).toContainText('Obsahuje: sója');
+  await tofu.getByRole('img', { name: 'obsahuje sóju' }).click();
+  await expect(page.getByTestId('sp-offer-sheet')).toContainText('Obsahuje: sója');
   await page.getByRole('button', { name: 'Zavřít' }).click();
   await page.getByRole('searchbox', { name: 'Hledat v akcích' }).fill('omáčka');
   await expect(

@@ -12,6 +12,7 @@
 import type {
   AllergenList,
   DietValue,
+  OfferImage,
   Leaflet,
   ListItem,
   OfferRow,
@@ -24,6 +25,7 @@ import type {
 } from './api.js';
 import { listCoversUsual } from '@homebrain/module-family';
 import { KUPI_SOURCE, fold, listKey } from './format.js';
+import { MOCK_PICTURES } from './mockPictures.js';
 
 const GF: DietValue = 'gluten_free';
 const LF: DietValue = 'lactose_free';
@@ -122,12 +124,17 @@ type Seed = {
   kupi?: true;
   allergens?: AllergenList | null;
   max?: number;
+  /** #303: generated picture (product photo, leaflet cut-out, broken). */
+  image?: OfferImage;
+  url?: string;
 };
 
 /** Curated rows: „Co kupujete“, both diet groups, card prices, upcoming, K-Free and a mixed offer. */
 const SEEDS: Seed[] = [
   {
     name: 'Polotučné mléko 1,5 %',
+    image: MOCK_PICTURES.product,
+    url: 'https://example.org/akce/mleko',
     detail: 'Modrý vrch · 1 l',
     shop: 'albert',
     price: 17.9,
@@ -165,6 +172,7 @@ const SEEDS: Seed[] = [
   },
   {
     name: 'Mletá káva',
+    image: MOCK_PICTURES.portrait,
     detail: 'Zrnko · 250 g',
     shop: 'kaufland',
     price: 89.9,
@@ -174,6 +182,7 @@ const SEEDS: Seed[] = [
   },
   {
     name: 'Bílý jogurt',
+    image: MOCK_PICTURES.landscape,
     detail: 'Bělka · 4 × 150 g',
     shop: 'kaufland',
     price: 32.9,
@@ -212,6 +221,7 @@ const SEEDS: Seed[] = [
   },
   {
     name: 'Eidam 30 % plátky bez laktózy',
+    image: MOCK_PICTURES.broken,
     detail: 'Sýrárna Hora · 100 g',
     shop: 'penny',
     price: 26.9,
@@ -447,7 +457,8 @@ function makeOffers(base: Date): OfferRow[] {
       price_without_card_h: typeof s.card === 'number' ? Math.round(s.card * 100) : null,
       needs_card: s.card !== undefined,
       kind: 'promo',
-      url: null,
+      url: s.url ?? null,
+      image: s.image ?? null,
       valid_from: s.starts ? isoDay(base, s.starts) : isoDay(base, -2),
       valid_to: s.ends === null ? null : isoDay(base, s.ends ?? 5),
       starts_later: Boolean(s.starts),
@@ -485,6 +496,8 @@ function makeOffers(base: Date): OfferRow[] {
         diet: [],
         diet_note: null,
         allergens: null,
+        image: null,
+        url: null,
         max_qty: null,
         usual: null,
       });

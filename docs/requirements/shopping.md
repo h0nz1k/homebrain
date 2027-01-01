@@ -233,6 +233,32 @@ Pohled `soy_free` („Bez sóji“): jen nabídky s uvedenými alergeny, kde só
 
 `list/update` `{uid, summary?, done?}` (aspoň jedno), `list/remove` `{uid}`, `list/clear_done` `{}`. Jen nastavená entita, jen `todo.update_item` / `todo.remove_item`. Uid musí být na seznamu právě teď, jinak `not_found`. `clear_done` smaže přesně ta dokončená uid, která právě načetl. `offers.list` vrací i dokončené položky (`done`); `on_list` a vynechání z Obvyklé počítají jen otevřené. `list/move` `{uid, previous_uid?}` (bez `previous_uid` = první). Obě uid musí být právě teď na seznamu a otevřená a musí se lišit. Přesun jde přes `async_move_todo_item` entity, jen když podporuje `MOVE_TODO_ITEM`; jinak `not_supported` a `offers.list` hlásí `can_move: false`. Platforma `shopping_list` vloží položku hned za `previous_uid` v uloženém pořadí (dokončené mezi otevřenými zůstanou). UI: ikony 18 px za názvem místo textových štítků, sheet se složením, upravitelný seznam, řazení Ručně / A–Z (A–Z jen pohled, české řazení).
 
+### Detail akce a loga obchodů (#303)
+
+Název akce i s ikonami je jedno tlačítko („Detail akce: <název>, <ikony>“) s tichým podtržením; otevře jediný sheet detailu (na telefonu a tabletu zespodu). Otevře ho i klepnutí na řádek s balením. Ikony alergenů už nemají vlastní sheet, otevírají tentýž detail. „Na seznam“ v řádku funguje samo a detail nikdy neotevře. Po zavření se fokus vrátí na tlačítko názvu. Řádek nemá nový sloupec a není vyšší.
+
+Detail v tomto pořadí: obrázek, celý název, cena (s kartou / bez karty), balení a jednotková cena, max. N ks, obchod s logem, platnost, obvyklá cena (když je známá), symboly a alergeny stejně jako dřív, „Na seznam“ a „Otevřít u obchodu“ (když je `url`, nová karta, `noopener noreferrer`).
+
+- Obrázek se načte až po otevření detailu, v seznamu nikdy; `referrerPolicy="no-referrer"`, `decoding="async"`. Pevná výška (220 px na telefonu, 260 px od 600 px) na světlém podkladu v obou motivech, celý výrobek (contain), při načítání tichý zástupce.
+- `product`: popisek „Fotka od obchodu“. `leaflet`: jen část `box`, zmenšená do plochy ve správném poměru stran podle skutečné velikosti stránky; popisek „Výřez z letáku, může být vidět i vedlejší zboží.“ je povinný (asi každý dvanáctý výřez ukazuje hlavně souseda). Klepnutí ukáže výřez s okolím a orámuje původní výřez, další klepnutí vrátí zpět; žádný prohlížeč celé stránky.
+- Bez obrázku žádný prázdný rámeček, detail začíná názvem. Chyba načtení: jeden řádek „Obrázek se nepodařilo načíst.“ a plocha zmizí.
+- Alt: název výrobku, u letáku „Výřez z letáku: <název>“.
+
+**Vlastní loga obchodů.** Loga se nikdy neskládají do panelu ani do repozitáře.
+
+1. V Home Assistantu vytvoř složku `www/homebrain/shops/` (typicky `/config/www/homebrain/shops/`).
+2. Nahraj soubory log (SVG, PNG nebo WebP), jen **prosté názvy souborů** bez cest.
+3. Přidej `manifest.json`; klíč je ID obchodu z importu (`[a-z0-9_-]{1,32}`):
+
+```json
+{
+  "schema": 1,
+  "logos": {"albert": "albert.svg", "kaufland": "kaufland.png"}
+}
+```
+
+Panel načte `/local/homebrain/shops/manifest.json` jednou (sdílené `loadAssetManifest`, zod schéma). Logo stojí před názvem obchodu (název zůstává textem) v řádku akce (plocha 36 × 20 px), v detailu (50 × 28 px) a v čipech obchodů, na malé světlé destičce, aby tmavá loga byla čitelná i v tmavém motivu, `alt=""`. Výsledky čekají na manifest nejvýš 1,5 s, takže řádky při jeho příchodu neposkočí. Destička má pevnou velikost a v řádku se ukáže jen tam, kde řádek nezvýší (úzký sloupec údajů na tabletu ji u delší platnosti vynechá, změří se před vykreslením a znovu při změně šířky). Bez manifestu, u neznámého obchodu nebo při rozbitém souboru je jen název, bez mezery. Karta Nákup v Rodině loga nemá. Pro vývoj: `HB_SHOP_LOGOS_DIR=<složka> pnpm dev` servíruje místní složku na stejné adrese.
+
 ### Akceptace
 
 | ID | Požadavek | Akceptace (test) |
@@ -247,6 +273,7 @@ Pohled `soy_free` („Bez sóji“): jen nabídky s uvedenými alergeny, kde só
 | SHP-027 | Alergeny a sója | Import, schéma v4, gluten safety, `soy_free`, ikony a sheet (`test_shopping_allergens.py`, `ShoppingView.test.tsx`). |
 | SHP-028 | Upravitelný seznam | Přidat, odškrtnout, přejmenovat, smazat s Vrátit, přesun, oprávnění (`test_shopping_allergens.py`). |
 | SHP-029 | Obrázek nabídky | Import všech tvarů včetně odmítnutých, schéma v5 tam i zpět, sloučení duplicit bez přenosu mezi obchody (`test_shopping_images.py`). |
+| SHP-030 | Detail akce a loga | Obrázek až po otevření, výřez na výšku i na šířku, zvětšení, chyba, bez obrázku, jeden sheet pro ikony i řádek, klávesnice a fokus zpět, bez manifestu jen názvy, řádky se s logy nezvýší (`OfferDetail.test.tsx`, `crop.test.ts`, `shopping-pictures.spec.ts`). |
 
 ## Rychlost výpisu akcí (#300)
 
