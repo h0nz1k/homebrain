@@ -566,6 +566,16 @@ it('reorders by the handle buttons and by drag, and closes the nudge menu', asyn
       }) as DOMRect;
   });
   const milk = within(panel).getByRole('button', { name: 'Posunout Mléko', hidden: true });
+  const moves = () => api.calls.filter((c) => c.type === 'move').length;
+  const before = moves();
+  // A gesture taken over by the system puts the row back and saves nothing.
+  fireEvent.pointerDown(milk, { pointerId: 1, clientY: 80 });
+  fireEvent.pointerMove(milk, { pointerId: 1, clientY: 30 });
+  expect(milk.closest('li')!.hasAttribute('data-held')).toBe(true);
+  fireEvent.pointerCancel(milk, { pointerId: 1 });
+  expect(milk.closest('li')!.hasAttribute('data-held')).toBe(false);
+  fireEvent.pointerUp(milk, { pointerId: 1, clientY: 30 });
+  expect(moves()).toBe(before);
   fireEvent.pointerDown(milk, { pointerId: 1, clientY: 80 });
   fireEvent.pointerUp(milk, { pointerId: 1, clientY: 10 });
   await waitFor(() => expect(api.calls.filter((c) => c.type === 'move').length).toBeGreaterThan(1));

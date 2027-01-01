@@ -244,6 +244,12 @@ export const shoppingStyles = `
 .sp-list-check input{width:20px;height:20px}
 .sp-list-handle,.sp-list-bin{display:grid;place-items:center;width:44px;height:44px;flex:none;border:0;background:none;color:var(--hb-t2);cursor:pointer}
 .sp-list-handle{touch-action:none;cursor:grab}
+/* Dragging: the held row lifts and follows the finger, the others glide out of its way. */
+.sp-list-items[data-sorting]{user-select:none;-webkit-user-select:none}
+.sp-list-items[data-sorting]>li{transform:translateY(var(--sp-shift,0px));transition:transform var(--hb-dur-fast) var(--hb-ease-out)}
+.sp-list-items>li[data-held]{position:relative;z-index:1;border-radius:12px;background:var(--hb-s1);box-shadow:0 0 0 1px var(--hb-ac),0 8px 20px rgb(0 0 0/.28)}
+.sp-list-items[data-sorting=held]>li[data-held]{transition:none}
+.sp-list-items[data-sorting=held] .sp-list-handle{cursor:grabbing}
 /* Grip at the handle's right edge, no row gap after it: still two 44 px targets, closer together. */
 .sp-list-handle{justify-items:end;box-sizing:border-box;padding:0 2px 0 0}
 .sp-list-handle+.sp-list-check{margin-left:-6px}
@@ -290,6 +296,7 @@ export const shoppingStyles = `
  .sp-bar{display:none}
 }
 @media (prefers-reduced-motion:reduce){
+ .sp-list-items[data-sorting]>li{transition:none}
  .sp-results[aria-busy=true],.sp-leaflets summary>.hb-svg-icon:last-child,.sp-list-done summary>.hb-svg-icon{transition:none}
 }
 `;

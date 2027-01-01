@@ -1,4 +1,13 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type KeyboardEvent,
+  type PointerEvent,
+} from 'react';
+import { flushSync } from 'react-dom';
 import { Icon, Sheet } from '@homebrain/ui';
 import { UsualChips, type FrequentItem } from '@homebrain/module-family';
 import type { ListItem } from './api.js';
@@ -10,6 +19,7 @@ import {
   writeListSort,
 } from './format.js';
 import { MarksButton } from './MarksButton.js';
+import { dragOffsets, dropIndex, type RowBox } from './reorder.js';
 
 const UNDO_MS = 10_000;
 /** End of an item name that never separates from the icon button after it. */
@@ -29,6 +39,36 @@ function previousOpenUid(items: ListItem[], uid: string): string | null {
 }
 
 type SortMode = 'manual' | 'az';
+
+/** Finger travel below this is a tap on the handle (opens the up/down menu), not a drag. */
+const DRAG_START_PX = 6;
+/** Distance from the scroller's edge where a held row starts scrolling the list. */
+const EDGE_PX = 44;
+const EDGE_STEP = 8;
+
+type DragSession = {
+  uid: string;
+  startY: number;
+  y: number;
+  handle: HTMLElement;
+  /** Set once the finger has travelled far enough; boxes are measured at that moment. */
+  rows: { order: string[]; boxes: RowBox[]; from: number } | null;
+  scroller: HTMLElement | null;
+  startScroll: number;
+  frame: number;
+};
+
+/** What the rows render while one is held or its new place is being saved. */
+type DragView = { uid: string; offsets: Map<string, number>; to: number; saving: boolean };
+
+function scrollParent(node: HTMLElement): HTMLElement | null {
+  for (let el = node.parentElement; el; el = el.parentElement) {
+    const { overflowY } = getComputedStyle(el);
+    if ((overflowY === 'auto' || overflowY === 'scroll') && el.scrollHeight > el.clientHeight)
+      return el;
+  }
+  return null;
+}
 
 type Handlers = {
   onAdd(summary: string): Promise<ListItem | null>;
@@ -76,10 +116,17 @@ function ListBody({
   const [menuUid, setMenuUid] = useState<string | null>(null);
   const [live, setLive] = useState('');
   const addRef = useRef<HTMLInputElement>(null);
-  const drag = useRef<{ uid: string; y: number } | null>(null);
+  const drag = useRef<DragSession | null>(null);
+  const [dragView, setDragView] = useState<DragView | null>(null);
   const undoTimer = useRef<number>(0);
 
-  useEffect(() => () => window.clearTimeout(undoTimer.current), []);
+  useEffect(
+    () => () => {
+      window.clearTimeout(undoTimer.current);
+      if (drag.current) cancelAnimationFrame(drag.current.frame);
+    },
+    [],
+  );
   useEffect(() => {
     if (!highlight) return;
     const node = document.querySelector(`[data-list-uid="${highlight.replace(/"/g, '')}"]`);
@@ -193,46 +240,123 @@ function ListBody({
   };
 
   const onPointerDown = (event: PointerEvent<HTMLButtonElement>, uid: string) => {
-    if (sort !== 'manual' || !canMove) return;
+    if (sort !== 'manual' || !canMove || drag.current || dragView || event.button > 0) return;
     event.currentTarget.setPointerCapture(event.pointerId);
-    drag.current = { uid, y: event.clientY };
+    drag.current = {
+      uid,
+      startY: event.clientY,
+      y: event.clientY,
+      handle: event.currentTarget,
+      rows: null,
+      scroller: null,
+      startScroll: 0,
+      frame: 0,
+    };
+  };
+
+  /** Measures the open rows once; the menu is closed first because it changes row height. */
+  const startDrag = (session: DragSession) => {
+    flushSync(() => setMenuUid(null));
+    const list = session.handle.closest('ul');
+    const nodes = Array.from(list?.querySelectorAll<HTMLElement>('[data-list-uid]') ?? []);
+    const order = nodes.map((node) => node.dataset.listUid ?? '');
+    const from = order.indexOf(session.uid);
+    if (from < 0) return false;
+    session.rows = {
+      order,
+      from,
+      boxes: nodes.map((node) => {
+        const { top, height } = node.getBoundingClientRect();
+        return { top, height };
+      }),
+    };
+    session.scroller = scrollParent(session.handle);
+    session.startScroll = session.scroller?.scrollTop ?? 0;
+    return true;
+  };
+
+  const paintDrag = (session: DragSession): number | null => {
+    if (!session.rows) return null;
+    const { order, boxes, from } = session.rows;
+    const scrolled = (session.scroller?.scrollTop ?? 0) - session.startScroll;
+    const travel = session.y - session.startY + scrolled;
+    const to = dropIndex(boxes, from, travel);
+    const offsets = dragOffsets(boxes, from, to, travel);
+    setDragView({
+      uid: session.uid,
+      to,
+      saving: false,
+      offsets: new Map(order.map((uid, index) => [uid, offsets[index] ?? 0])),
+    });
+    return to;
+  };
+
+  /** Keeps scrolling while the finger rests near an edge, where no move events arrive. */
+  const edgeScroll = () => {
+    const session = drag.current;
+    if (!session?.rows) return;
+    if (session.scroller) {
+      const box = session.scroller.getBoundingClientRect();
+      const before = session.scroller.scrollTop;
+      if (session.y < box.top + EDGE_PX) session.scroller.scrollTop -= EDGE_STEP;
+      else if (session.y > box.bottom - EDGE_PX) session.scroller.scrollTop += EDGE_STEP;
+      if (session.scroller.scrollTop !== before) paintDrag(session);
+    }
+    session.frame = requestAnimationFrame(edgeScroll);
   };
 
   const onPointerMove = (event: PointerEvent<HTMLButtonElement>) => {
-    if (!drag.current) return;
-    const scroller = event.currentTarget.closest('.sp-panel, .sp-sheet-body, .hb-sheet');
-    if (scroller instanceof HTMLElement) {
-      const box = scroller.getBoundingClientRect();
-      if (event.clientY < box.top + 36) scroller.scrollTop -= 12;
-      if (event.clientY > box.bottom - 36) scroller.scrollTop += 12;
+    const session = drag.current;
+    if (!session) return;
+    session.y = event.clientY;
+    if (!session.rows) {
+      if (Math.abs(session.y - session.startY) < DRAG_START_PX || !startDrag(session)) return;
+      session.frame = requestAnimationFrame(edgeScroll);
     }
+    paintDrag(session);
+  };
+
+  /** The system took the gesture (call, back swipe): the row goes back, nothing is saved. */
+  const onPointerCancel = () => {
+    if (!drag.current) return;
+    cancelAnimationFrame(drag.current.frame);
+    drag.current = null;
+    setDragView(null);
   };
 
   const onPointerUp = async (event: PointerEvent<HTMLButtonElement>) => {
-    const current = drag.current;
+    const session = drag.current;
     drag.current = null;
-    if (!current) return;
-    const rows = Array.from(document.querySelectorAll<HTMLElement>('[data-list-uid]'));
-    const target = rows.find((row) => {
-      const box = row.getBoundingClientRect();
-      return event.clientY >= box.top && event.clientY <= box.bottom;
-    });
-    const over = target?.dataset.listUid;
-    if (!over || over === current.uid) {
-      if (Math.abs(event.clientY - current.y) < 6) {
-        setMenuUid((open) => (open === current.uid ? null : current.uid));
+    if (!session) return;
+    cancelAnimationFrame(session.frame);
+    session.y = event.clientY;
+    if (!session.rows) {
+      if (Math.abs(session.y - session.startY) < DRAG_START_PX) {
+        setMenuUid((open) => (open === session.uid ? null : session.uid));
+        return;
       }
+      if (!startDrag(session)) return;
+    }
+    const to = paintDrag(session);
+    const { order, boxes, from } = session.rows!;
+    if (to === null || to === from) {
+      setDragView(null);
       return;
     }
-    const order = shownOpen.map((item) => item.uid);
-    const from = order.indexOf(current.uid);
-    const to = order.indexOf(over);
-    if (from < 0 || to < 0) return;
-    const previousUid = to === 0 ? null : to > from ? over : (order[to - 1] ?? null);
-    setBusyUid(current.uid);
-    const ok = await handlers.onMove(current.uid, previousUid);
+    // The row rests in its new place while Home Assistant saves, so it never jumps back first.
+    const rest = dragOffsets(boxes, from, to, null);
+    setDragView({
+      uid: session.uid,
+      to,
+      saving: true,
+      offsets: new Map(order.map((uid, index) => [uid, rest[index] ?? 0])),
+    });
+    const previousUid = order.filter((uid) => uid !== session.uid)[to - 1] ?? null;
+    setBusyUid(session.uid);
+    const ok = await handlers.onMove(session.uid, previousUid);
     setBusyUid(null);
-    if (!ok) fail(current.uid);
+    setDragView(null);
+    if (!ok) fail(session.uid);
     else setLive('Pořadí změněno');
   };
 
@@ -248,12 +372,16 @@ function ListBody({
     const uid = item.uid ?? `${item.summary}-${index}`;
     const editing = editUid === item.uid;
     const disabled = busyUid === item.uid;
+    const held = movable && dragView !== null && dragView.uid === item.uid;
+    const shift = movable && item.uid ? dragView?.offsets.get(item.uid) : undefined;
     return (
       <li
         key={uid}
         data-list-uid={item.uid ?? undefined}
         data-new={highlight === item.uid || undefined}
         className={highlight === item.uid ? 'sp-list-new' : undefined}
+        data-held={held || undefined}
+        style={shift === undefined ? undefined : ({ '--sp-shift': `${shift}px` } as CSSProperties)}
       >
         {movable && canMove && sort === 'manual' && item.uid && (
           <button
@@ -265,6 +393,7 @@ function ListBody({
             onPointerDown={(event) => onPointerDown(event, item.uid!)}
             onPointerMove={onPointerMove}
             onPointerUp={(event) => void onPointerUp(event)}
+            onPointerCancel={onPointerCancel}
             onClick={(event) => {
               // Enter, Space or a screen reader's activation: no pointer, so toggle here.
               if (event.detail === 0) setMenuUid((open) => (open === item.uid ? null : item.uid));
@@ -397,7 +526,10 @@ function ListBody({
       {!shownOpen.length && !shownDone.length && (
         <p className="sp-list-note">Seznam je prázdný. Přidej něco z akcí.</p>
       )}
-      <ul className="sp-list-items">
+      <ul
+        className="sp-list-items"
+        data-sorting={dragView ? (dragView.saving ? 'saving' : 'held') : undefined}
+      >
         {shownOpen.map((item, index) => row(item, index, shownOpen, true))}
       </ul>
       {shownDone.length > 0 && (

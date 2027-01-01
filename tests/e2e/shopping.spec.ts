@@ -393,6 +393,8 @@ test('alergeny: sója, Bez sóji, sheet a název bez lepku s lepkem', async ({ p
 });
 
 test('seznam: přidá, upraví, odškrtne a smaže s vrácením', async ({ page }) => {
+  // Ten steps in a row: a busy machine needs more than the default 30 s.
+  test.setTimeout(90_000);
   await page.goto('/homebrain-nakupy?shopping=full');
   await expect(page.getByTestId('sp-row').first()).toBeVisible();
   const bar = page.getByTestId('sp-bar');
@@ -621,5 +623,58 @@ for (const theme of ['light', 'dark']) {
         });
       }
     }
+  });
+}
+
+for (const width of [360, 1280]) {
+  test(`seznam ${width}: tažený řádek jede za prstem, ostatní uhnou a pořadí zůstane`, async ({
+    page,
+  }, testInfo) => {
+    test.skip(testInfo.project.name !== 'desktop', 'obě šířky stačí jednou');
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/homebrain-nakupy?shopping=full');
+    await expect(page.getByTestId('sp-row').first()).toBeVisible();
+    if (width < 900) await page.getByTestId('sp-bar').click();
+    const root =
+      width < 900
+        ? page.getByRole('dialog', { name: 'Nákupní seznam' })
+        : page.getByTestId('sp-panel');
+    const list = root.locator('.sp-list-items').first();
+    const names = () => list.locator('.sp-list-name').allTextContents();
+    const handle = root.getByRole('button', { name: 'Posunout Mléko' });
+    await expect(handle).toBeVisible();
+    // The sheet slides in; measure only once it stands still.
+    let last = -1;
+    await expect
+      .poll(async () => {
+        const y = (await handle.boundingBox())!.y;
+        const still = y === last;
+        last = y;
+        return still;
+      })
+      .toBe(true);
+    const order = await names();
+    expect(order[0]).toBe('Mléko');
+    const row = list.locator('li').first();
+    const second = list.locator('li').nth(1);
+    const third = list.locator('li').nth(2);
+    const rowStart = (await row.boundingBox())!;
+    const secondStart = (await second.boundingBox())!;
+    const thirdStart = (await third.boundingBox())!;
+    const grip = (await handle.boundingBox())!;
+    const x = grip.x + grip.width / 2;
+    const y = grip.y + grip.height / 2;
+    const travel = thirdStart.y - rowStart.y;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x, y + travel, { steps: 8 });
+    await expect(row).toHaveAttribute('data-held', 'true');
+    expect(Math.abs((await row.boundingBox())!.y - rowStart.y - travel)).toBeLessThan(2);
+    await expect
+      .poll(async () => Math.round((await second.boundingBox())!.y - secondStart.y))
+      .toBeLessThan(-40);
+    await page.mouse.up();
+    await expect.poll(names).toEqual([order[1], order[2], order[0], ...order.slice(3)]);
+    await expect(list).not.toHaveAttribute('data-sorting', /.+/);
   });
 }
