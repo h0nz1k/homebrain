@@ -1,15 +1,17 @@
 /**
- * Nákupy page (#291): payload types of `homebrain/shopping/offers` and `list/add|undo`, and the
- * client. Production talks to the HA connection; dev and tests swap in a synthetic API
- * (`setShoppingApiFactory`). The backend decides labels, matches and „Co kupujete“; nothing
- * here computes prices or diets.
+ * Nákupy page (#291, #302): payload types of `homebrain/shopping/offers` and the list
+ * commands, and the client. Production talks to the HA connection; dev and tests swap in a
+ * synthetic API (`setShoppingApiFactory`). The backend decides labels, matches and
+ * „Co kupujete“; nothing here computes prices or diets.
  */
 import type { ConnectionLike } from '@homebrain/ha-client';
 import type { UnitPrice } from '@homebrain/module-family';
+import type { AllergenList } from '@homebrain/ui';
 
-export type View = 'for_you' | 'usual' | 'gluten_free' | 'lactose_free' | 'all';
+export type View = 'for_you' | 'usual' | 'gluten_free' | 'lactose_free' | 'soy_free' | 'all';
 export type Sort = 'ending' | 'price' | 'name';
 export type DietValue = 'gluten_free' | 'lactose_free';
+export type { AllergenList };
 
 export interface Usual {
   product_id: number;
@@ -19,6 +21,15 @@ export interface Usual {
   saving_h: number;
   /** Purchase days in the last 180 days. */
   days: number;
+}
+/**
+ * Picture of an offer (#303). `product` = the shop's photo, `leaflet` = a leaflet page where
+ * `box` ([x, y, w, h], shares 0–1) marks the product. The browser loads it only in the detail.
+ */
+export interface OfferImage {
+  url: string;
+  kind: 'product' | 'leaflet';
+  box: [number, number, number, number] | null;
 }
 export interface OfferRow {
   id: number;
@@ -39,6 +50,10 @@ export interface OfferRow {
   diet: DietValue[];
   /** Text tag without a symbol: the K-Free line, or only some variants are free. */
   diet_note: 'k_free' | 'mixed' | null;
+  /** Shop-stated allergens; `null` = not stated. */
+  allergens: AllergenList | null;
+  /** `null` = no picture. */
+  image: OfferImage | null;
   usual: Usual | null;
   on_list: boolean;
   group: 'usual' | 'diet' | null;
@@ -56,6 +71,7 @@ export interface ListItem {
   uid: string | null;
   summary: string;
   diet: DietValue[];
+  done: boolean;
 }
 export interface OffersQuery {
   text?: string;
@@ -74,7 +90,7 @@ export interface OffersPage {
   counts: { views: Record<View, number>; shops: Record<string, number> };
   leaflets: Leaflet[];
   has_receipts: boolean;
-  list: { available: boolean; items: ListItem[] };
+  list: { available: boolean; items: ListItem[]; can_move: boolean };
 }
 export interface Added {
   uid: string | null;
@@ -93,6 +109,10 @@ export interface ShoppingApi {
   /** `diet` = the offer's labels; the backend keeps them in the text („Těstoviny (bez lepku)“). */
   add(summary: string, diet: DietValue[]): Promise<Added>;
   undo(uid: string): Promise<{ ok: true }>;
+  update(uid: string, patch: { summary?: string; done?: boolean }): Promise<{ ok: true }>;
+  remove(uid: string): Promise<{ ok: true }>;
+  clearDone(): Promise<{ ok: true; removed: number }>;
+  move(uid: string, previousUid?: string | null): Promise<{ ok: true }>;
 }
 
 let factory: (() => ShoppingApi) | null = null;
@@ -112,6 +132,11 @@ export function getShoppingApi(connection?: ConnectionLike): ShoppingApi | null 
     overview: () => call('overview'),
     add: (summary, diet) => call('list/add', { summary, diet }),
     undo: (uid) => call('list/undo', { uid }),
+    update: (uid, patch) => call('list/update', { uid, ...patch }),
+    remove: (uid) => call('list/remove', { uid }),
+    clearDone: () => call('list/clear_done'),
+    move: (uid, previousUid) =>
+      call('list/move', previousUid ? { uid, previous_uid: previousUid } : { uid }),
   };
 }
 

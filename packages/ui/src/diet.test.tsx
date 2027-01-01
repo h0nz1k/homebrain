@@ -1,6 +1,14 @@
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, expect, it } from 'vitest';
-import { DIET_TEXT, DietIcon, DietSymbols, dietLabels } from './diet';
+import {
+  DIET_TEXT,
+  DietIcon,
+  DietSymbols,
+  INLINE_TEXT,
+  SoyIcon,
+  dietLabels,
+  inlineMarks,
+} from './diet';
 import { SearchField } from './search-field';
 import { useState } from 'react';
 import { fireEvent } from '@testing-library/react';
@@ -49,19 +57,49 @@ it('draws two different decorative icons with the shared texts', () => {
   expect(dietLabels(['x', 'lactose_free', 'gluten_free'])).toEqual(['gluten_free', 'lactose_free']);
 });
 
-it('pills show each present label with its text and keep no empty slot', () => {
+it('inline marks keep a fixed order and never invent a soy symbol', () => {
+  expect(
+    inlineMarks({
+      diet: ['lactose_free', 'gluten_free'],
+      allergens: { contains: ['soy'], may: [] },
+    }),
+  ).toEqual(['gluten_free', 'lactose_free', 'soy']);
+  expect(inlineMarks({ allergens: { contains: [], may: ['soy'] } })).toEqual(['soy_may']);
+  expect(inlineMarks({ allergens: null, diet: [] })).toEqual([]);
+  expect(inlineMarks({ allergens: { contains: ['milk'], may: [] } })).toEqual(['info']);
+  expect(inlineMarks({ diet_note: 'k_free' })).toEqual(['k_free']);
   const { container, rerender } = render(
-    <DietSymbols diet={['lactose_free', 'gluten_free']} look="pills" reserve />,
+    <DietSymbols look="inline" marks={['gluten_free', 'soy', 'soy_may']} />,
   );
-  const pills = screen.getAllByRole('img');
-  expect(pills.map((el) => el.getAttribute('aria-label'))).toEqual(['bez lepku', 'bez laktózy']);
-  expect(pills.map((el) => el.textContent)).toEqual(['bez lepku', 'bez laktózy']);
-  expect(container.querySelectorAll('[data-empty]')).toHaveLength(0);
-  expect(container.querySelector('svg')?.getAttribute('width')).toBe('20');
-  rerender(<DietSymbols diet={['lactose_free']} look="pills" reserve />);
-  expect(container.querySelectorAll('.hb-diet-pill')).toHaveLength(1);
-  rerender(<DietSymbols diet={[]} look="pills" reserve />);
+  expect(screen.getAllByRole('img').map((el) => el.getAttribute('aria-label'))).toEqual([
+    INLINE_TEXT.gluten_free,
+    INLINE_TEXT.soy,
+    INLINE_TEXT.soy_may,
+  ]);
+  expect(container.querySelector('svg')?.getAttribute('width')).toBe('18');
+  const pods = Array.from(container.querySelectorAll('.hb-soy-icon')).map((svg) => svg.outerHTML);
+  expect(pods[0]).not.toBe(pods[1]);
+  expect(container.querySelectorAll('.hb-soy-icon circle').length).toBeGreaterThanOrEqual(3);
+  rerender(<DietSymbols look="inline" marks={[]} />);
   expect(container.innerHTML).toBe('');
+});
+
+it('draws a crossed soy pod for the Bez sóji chip, distinct from contains-soy', () => {
+  const { container } = render(
+    <>
+      <SoyIcon />
+      <SoyIcon crossed />
+      <SoyIcon may />
+    </>,
+  );
+  const [contains, crossed, may] = Array.from(container.querySelectorAll('.hb-soy-icon'));
+  const pod = (svg?: Element) => svg?.querySelector('g path')?.getAttribute('d');
+  expect(pod(contains)).toBeTruthy();
+  expect(pod(crossed)).toBe(pod(contains));
+  expect(pod(may)).toBe(pod(contains));
+  expect(contains?.outerHTML).not.toBe(crossed?.outerHTML);
+  expect(crossed?.getAttribute('data-crossed')).toBe('');
+  expect(crossed?.innerHTML).toContain('M4 4l16 16');
 });
 
 it('search field is named, controlled and clears back to focus', () => {
