@@ -59,13 +59,13 @@ describe('FamilyView', () => {
     await act(async () =>
       fireEvent.click(todo.querySelector('[data-testid="family-chore-check"]')!),
     );
-    fireEvent.change(screen.getByTestId('family-shop-input'), { target: { value: 'Chleba' } });
-    await act(async () => fireEvent.click(screen.getByTestId('family-shop-add')));
+    fireEvent.change(screen.getByTestId('editable-list-input'), { target: { value: 'Chleba' } });
+    await act(async () => fireEvent.click(screen.getByTestId('editable-list-add')));
     expect(api.log).toContainEqual({ kind: 'add', summary: 'Chleba' });
     expect(api.log.some((e) => (e as { kind: string }).kind === 'claim')).toBe(true);
   });
 
-  it('kiosk uses the same overflow control and accounts for hidden approvals', async () => {
+  it('kiosk accounts for hidden approvals and expands the shared shopping list', async () => {
     await mount('kiosk', 'busy', true);
     expect(screen.getByTestId('family-pending-badge').textContent).toBe('3 čekají na schválení');
     const [giver, receiver] = screen.getAllByTestId('family-kid');
@@ -75,11 +75,13 @@ describe('FamilyView', () => {
     expect(within(giver!).getByTestId('family-pending-pill').dataset.pending).toBe('swap');
     expect(screen.getByTestId('family-member-handover').textContent).toContain('předání');
     const shopMore = screen.getByTestId('family-shop-more');
-    expect(shopMore.className).toBe(more.className);
-    expect(screen.getAllByTestId('family-shop-item')).toHaveLength(3);
+    expect(shopMore.previousElementSibling?.tagName).toBe('UL');
+    expect(shopMore.getAttribute('aria-expanded')).toBe('false');
+    expect(document.getElementById(shopMore.getAttribute('aria-controls')!)?.hidden).toBe(true);
+    expect(screen.getAllByTestId('editable-list-item')).toHaveLength(3);
     fireEvent.click(shopMore);
     expect(shopMore.getAttribute('aria-expanded')).toBe('true');
-    expect(screen.getAllByTestId('family-shop-item')).toHaveLength(4);
+    expect(screen.getAllByTestId('editable-list-item')).toHaveLength(4);
   });
 
   it('only uses the overdue group for deadlines missed today', async () => {

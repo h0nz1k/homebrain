@@ -6,9 +6,11 @@ Synthetic household only: two ChoreOps children („Dcera“, „Syn“), mocked
 from __future__ import annotations
 
 from datetime import datetime, timedelta
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from homeassistant.components.todo import TodoListEntityFeature
 from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
 from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
@@ -230,12 +232,25 @@ async def _ws(client, payload: dict[str, Any]) -> dict[str, Any]:
     return await client.receive_json()
 
 
-async def test_get_owner_sees_everything(hass, entry, hass_ws_client, hass_admin_user):
+@pytest.mark.parametrize("can_move", [True, False])
+async def test_get_owner_sees_everything(
+    hass, entry, hass_ws_client, hass_admin_user, monkeypatch, can_move
+):
+    test_list = SimpleNamespace(
+        supported_features=TodoListEntityFeature.MOVE_TODO_ITEM
+        if can_move
+        else TodoListEntityFeature.UPDATE_TODO_ITEM
+    )
+    monkeypatch.setattr(
+        "custom_components.homebrain.shopping.ws._todo_entity",
+        lambda _hass, eid: test_list if eid == "todo.nakup" else None,
+    )
     client = await hass_ws_client(hass)
     msg = await _ws(client, {"type": "homebrain/family/get"})
     assert msg["success"], msg
     res = msg["result"]
     assert res["role"] == "owner"
+    assert res["shopping"]["can_move"] is can_move
     assert [k["name"] for k in res["kids"]] == ["Dcera", "Syn"]
     assert res["kids"][0]["points"] == 128 and res["kids"][0]["points_today"] == 3
     assert res["events"][0]["location"] == "Tajné místo"

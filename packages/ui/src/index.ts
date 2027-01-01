@@ -25,3 +25,5 @@ export * from './rating.js';
 export * from './disclosure-strip.js';
 export * from './diet.js';
 export * from './search-field.js';
+export * from './editable-list.js';
+export { moveListItem } from './reorder.js';

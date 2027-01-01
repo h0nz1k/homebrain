@@ -87,22 +87,16 @@ export const familyStyles = `
 .fam-approve { font-size: 13px; font-weight: 650; border: 0; border-radius: 99px; padding: 7px 12px; cursor: pointer;
   background: color-mix(in srgb, var(--hb-ok) 16%, transparent); color: var(--hb-ok) !important; white-space: nowrap; }
 .fam-allgood { display: flex; align-items: center; gap: 8px; color: var(--hb-ok); font-weight: 600; font-size: var(--hb-type-caption); padding: 6px 0 2px; }
-/* Nákup */
-.fam-add { display: flex; gap: 8px; margin-bottom: 10px; }
-.fam-add input { flex: 1; min-width: 0; height: 44px; border-radius: 12px; border: 0; padding: 0 14px; font: inherit; font-size: var(--hb-type-body); color: var(--hb-t1);
-  background: color-mix(in srgb, var(--hb-t1) 6%, var(--hb-s1)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--hb-t1) 12%, transparent); }
-.fam-add button { height: 44px; border: 0; border-radius: 12px; padding: 0 18px; font-weight: 650; background: var(--hb-ac); color: #fff !important; cursor: pointer; }
-.fam-items { display: flex; flex-direction: column; }
-.fam-item { display: flex; align-items: center; gap: 12px; min-height: 46px; border-top: 1px solid var(--hb-edge); font-size: var(--hb-type-body); }
-.fam-item:first-child { border-top: 0; }
-.fam-box { flex: 0 0 24px; width: 24px; height: 24px; border-radius: 7px; border: 2px solid color-mix(in srgb, var(--hb-t1) 30%, transparent); display: grid; place-items: center; background: none; padding: 0; cursor: pointer; }
-.fam-box svg { width: 14px; height: 14px; opacity: 0; }
-.fam-item[data-done] { color: var(--hb-t2); }
-.fam-item[data-done] span { text-decoration: line-through; }
-.fam-item[data-done] .fam-box { background: color-mix(in srgb, var(--hb-t2) 30%, transparent); border-color: transparent; color: var(--hb-t1); }
-.fam-item[data-done] .fam-box svg { opacity: 1; }
-.fam-item span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.fam-done-h { color: var(--hb-t2); font-size: var(--hb-type-caption); font-weight: 600; padding: 16px 0 4px; }
+/* Nákup card spacing and kiosk type ramp around the shared controls. */
+.fam-shopping { scroll-margin-block-start: var(--hb-topbar-height, 56px); }
+.fam-shopping .hb-editable-list-add { margin-bottom: 8px; }
+.fam-shopping .hb-editable-list-add button { background: var(--hb-ac); color: var(--hb-ac-ink, #fff); font-weight: 650; }
+.fam[data-kiosk] .fam-shopping { --hb-list-row-padding: 1px; }
+.fam[data-kiosk] .fam-shopping .hb-editable-list-add button { background: #1d4ed8; color: #fff; }
+.fam[data-kiosk] .fam-shopping .hb-editable-list-add { margin-bottom: 4px; }
+.fam[data-kiosk] .fam-shopping .hb-editable-list-add :is(input, button) { font-size: 18px; }
+.fam[data-kiosk] .fam-shopping .hb-editable-list-add input::placeholder { color: var(--hb-t2); opacity: 1; }
+.fam[data-kiosk] .fam-shopping .hb-editable-list-text { font-size: 20px; }
 /* phone */
 @media (max-width: 760px) {
   .fam-grid { grid-template-columns: minmax(0, 1fr); }
@@ -127,9 +121,7 @@ export const familyStyles = `
 .fam[data-kiosk] .fam-src, .fam[data-kiosk] .fam-pts, .fam[data-kiosk] .fam-points small { font-size: 15px; }
 .fam[data-kiosk] .fam-check { flex-basis: 48px; width: 48px; height: 48px; }
 .fam[data-kiosk] .fam-check svg { width: 24px; height: 24px; }
-.fam[data-kiosk] .fam-item { min-height: 56px; }
 .fam[data-kiosk] .fam-chore { min-height: 60px; }
-.fam[data-kiosk] .fam-add input, .fam[data-kiosk] .fam-add button { height: 52px; }
 .fam[data-kiosk] .fam-approve { min-height: 48px; }
 
 .fam-slot:empty { display: none; }
@@ -137,12 +129,12 @@ export const familyStyles = `
 .fam-empty { color: var(--hb-t2); font-size: var(--hb-type-body); padding: 4px 0; }
 .fam-err { color: var(--hb-crit); font-size: var(--hb-type-caption); margin-top: 8px; }
 .fam-detail { color: var(--hb-t2); font-size: var(--hb-type-caption); }
-.fam-check:disabled, .fam-box:disabled { cursor: default; }
-.fam-check:focus-visible, .fam-box:focus-visible, .fam-approve:focus-visible { outline: 2px solid var(--hb-ac); outline-offset: 2px; }
+.fam-check:disabled { cursor: default; }
+.fam-check:focus-visible, .fam-approve:focus-visible { outline: 2px solid var(--hb-ac); outline-offset: 2px; }
 .fam[data-kiosk] .fam-days { gap: 0; }
 .fam[data-kiosk] .fam-day { padding: 7px 0; }
 @media (prefers-reduced-motion: no-preference) {
-  .fam-check, .fam-box { transition: background-color var(--hb-dur-base, 160ms) var(--hb-ease-out, ease), border-color var(--hb-dur-base, 160ms) var(--hb-ease-out, ease); }
+  .fam-check { transition: background-color var(--hb-dur-base, 160ms) var(--hb-ease-out, ease), border-color var(--hb-dur-base, 160ms) var(--hb-ease-out, ease); }
 }
 .fam[data-kiosk] .fam-ev { padding: 7px 0; }
 .fam[data-kiosk] { padding: max(16px, env(safe-area-inset-top)) max(28px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(28px, env(safe-area-inset-left)); }
@@ -505,8 +497,6 @@ export const familyStyles = `
 .fam-done-more { flex: 0 0 44px; width: 44px; height: 44px; display: grid; place-items: center; border: 0; border-radius: 50%; background: none; color: var(--hb-t2); cursor: pointer; }
 .fam-done-more svg { rotate: 90deg; }
 .fam-done-more:focus-visible { outline: 2px solid var(--hb-ac); outline-offset: 2px; }
-/* shopping: divider above bought items */
-.fam-done-h { border-top: 1px solid var(--hb-edge); margin-top: 6px; padding-top: 12px; }
 /* phone rows: keep pill single-line – tighter gutters around the 44 px targets */
 @media (max-width: 760px) {
   .fam-chore { gap: 8px; }
@@ -924,7 +914,6 @@ export const familyStyles = `
 .fam[data-kiosk] .fam-col > .fam-slot:not(:last-child) { flex-shrink: 0; }
 .fam[data-kiosk] .fam-day { grid-template-columns: 66px minmax(0, 1fr); padding-block: 5px; gap: 7px; }
 .fam[data-kiosk] .fam-card-h { flex-wrap: wrap; }
-.fam[data-kiosk] .fam-add input, .fam[data-kiosk] .fam-add button { height: 44px; font-size: 18px; }
 
 .fam[data-kiosk] .fam-kids { gap: 6px; }
 .fam[data-kiosk] .fam-kid + .fam-kid { padding-top: 7px; }
@@ -1135,7 +1124,6 @@ export const familyStyles = `
 .fam-category-icon { display: inline-grid; place-items: center; width: 20px; height: 20px; color: var(--hb-t2); }
 .fam-category-icon svg { width: 20px; height: 20px; }
 .fam[data-kiosk] .fam-legend span::before { content: none; }
-.fam[data-kiosk] .fam-item { min-height: 0; padding-block: 8px; }
 .fam[data-kiosk] .fam-free-card .fam-person-task { min-height: 52px; }
 
 /* Add-chore form (phone): live footer room, 2-col person grid, equal segments, outlined fixes. */
@@ -1171,14 +1159,11 @@ export const familyStyles = `
 .fam[data-kiosk] .fam-col > .fam-slot[data-slot='free'] > .fam-card { flex: none; overflow: visible; }
 .fam[data-kiosk] .fam-ev-lead { flex-basis: 28px; width: 28px; }
 .fam[data-kiosk] .fam-ev-t { gap: 4px; }
-.fam[data-kiosk] .fam-add input, .fam[data-kiosk] .fam-add button { height: 42px; }
-.fam[data-kiosk] .fam-add { margin-bottom: 4px; }
 
 .fam[data-kiosk] .fam-ev { padding-block: 2px; }
 [data-kiosk].fam .fam-ev:is([data-running], [data-next]) { margin-block: 2px; padding-block: 3px; }
 .fam[data-kiosk] .fam-slot[data-slot='shop'] > .fam-card { padding-block: 10px; }
 .fam[data-kiosk] .fam-slot[data-slot='shop'] .fam-card-h { margin-bottom: 6px; }
-.fam[data-kiosk] .fam-add input, .fam[data-kiosk] .fam-add button { height: 40px; }
 
 .fam-school{overflow-wrap:anywhere}
 .fam-school h3{margin:14px 0 4px;font-size:.95rem}
@@ -1273,13 +1258,13 @@ export const familyStyles = `
   --fam-school-ink: light-dark(#287438, #80ce8b);
 }
 
-.fam[data-kiosk] .fam-overflow-chip {
-  display: inline-flex; align-items: center; gap: 6px; margin-top: 3px;
+.fam[data-kiosk] :is(.fam-overflow-chip, .fam-shopping .hb-editable-list-more) {
+  display: inline-flex; align-items: center; gap: 6px; margin-block: 3px 0;
   min-height: 44px; padding-inline: 12px; border: 0; border-radius: 99px;
   background: color-mix(in srgb, var(--hb-ac) 21%, var(--hb-s1));
   color: var(--fam-accent-ink); font-size: 18px; font-weight: 650; cursor: pointer;
 }
-.fam-overflow-chip:focus-visible { outline: 2px solid var(--fam-accent-ink); outline-offset: 2px; }
+:is(.fam-overflow-chip, .fam-shopping .hb-editable-list-more):focus-visible { outline: 2px solid var(--fam-accent-ink); outline-offset: 2px; }
 .fam-overflow-chip[aria-expanded='true'] svg { rotate: 90deg; }
 .fam[data-kiosk] .fam-kid-h b { font-size: 24px; font-weight: 750; }
 .fam[data-kiosk] .fam-chore:not(.fam-done-sum) .fam-pts { color: var(--fam-kid-ink); font-weight: 750; }
@@ -1301,7 +1286,7 @@ export const familyStyles = `
 .fam[data-kiosk] .fam-person-presence:not([data-home]) {
   background: color-mix(in srgb, var(--hb-t1) 18%, var(--fam-person-surface));
 }
-.fam[data-kiosk] .fam-add button, .fam[data-kiosk] .fam-event-state[data-kind='now'] {
+.fam[data-kiosk] .fam-event-state[data-kind='now'] {
   background: #1d4ed8;
 }
 .fam[data-kiosk] .fam-person-tile .fam-person-name strong { line-height: 1.2; }
@@ -1311,15 +1296,14 @@ export const familyStyles = `
 .fam[data-kiosk] .fam-chore .fam-check { height: 44px; }
 .fam[data-kiosk] .fam-chore-meta { margin-top: 0; }
 .fam[data-kiosk] .fam-chore-meta:has(.fam-handover-pending) .fam-due { display: none; }
-.fam[data-kiosk] .fam-item { font-size: 20px; gap: 8px; padding-block: 1px; }
-.fam[data-kiosk] .fam-box {
-  position: relative; isolation: isolate; flex-basis: 44px; width: 44px; height: 44px;
-  border: 0; background: transparent;
+/* Keep the kiosk's shopping controls reachable on narrow displays. */
+@media (max-width: 900px) {
+  .fam[data-kiosk] { height: auto; overflow: visible; padding-inline: 16px; }
+  .fam[data-kiosk] .fam-grid { flex: none; align-items: start; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; }
+  .fam[data-kiosk] .fam-col { display: contents; }
+  .fam[data-kiosk] .fam-persons { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .fam[data-kiosk] .fam-col > .fam-slot:is(:last-child, [data-slot='week']) { display: block; }
+  .fam[data-kiosk] .fam-col > .fam-slot:is(:last-child, [data-slot='week']) > .fam-card { flex: none; overflow: visible; }
 }
-.fam[data-kiosk] .fam-box::before {
-  content: ''; position: absolute; z-index: -1; inset: 8px; border: 2px solid var(--hb-t2); border-radius: 7px;
-}
-.fam[data-kiosk] .fam-box svg { width: 18px; height: 18px; }
-.fam[data-kiosk] .fam-add input::placeholder { color: var(--hb-t2); opacity: 1; }
 ${timetableStyles}
 `;

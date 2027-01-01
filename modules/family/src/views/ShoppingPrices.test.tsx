@@ -7,7 +7,7 @@ import { createMockFamilyApi } from '../mock.js';
 import type { MatchLevel, OverviewItem, ShoppingOffer, ShoppingOverview } from '../shopping.js';
 import type { FamilyRole } from '../types.js';
 import FamilyView from './FamilyView.js';
-import { PricedRow, ShopTotals, ShoppingItemSheet } from './ShoppingPrices.js';
+import { PriceCell, ShopTotals, ShoppingItemSheet } from './ShoppingPrices.js';
 import { UsualChips } from '../UsualChips.js';
 
 const store = { subscribe: () => () => {}, getSnapshot: () => undefined } as never;
@@ -60,13 +60,13 @@ describe('Nákupy in the Family shopping card', () => {
     const [first] = await screen.findAllByTestId('family-shop-price');
     const item = first!.closest('li')!;
     await act(async () =>
-      fireEvent.click(within(item as HTMLElement).getByTestId('family-shop-toggle')),
+      fireEvent.click(within(item as HTMLElement).getByTestId('editable-list-toggle')),
     );
     expect(screen.queryByTestId('family-shop-detail')).toBeNull();
     expect(api.log.some((e) => (e as { kind: string }).kind === 'shopping-match')).toBe(false);
 
     const [row] = await screen.findAllByTestId('family-shop-price');
-    const name = row!.querySelector('.fam-sp-name')!.textContent;
+    const name = row!.closest('li')!.querySelector('.hb-editable-list-name')!.textContent;
     fireEvent.click(row!);
     const sheet = await screen.findByTestId('family-shop-detail');
     expect(within(sheet).getByRole('heading', { level: 2 }).textContent).toBe(name);
@@ -75,7 +75,7 @@ describe('Nákupy in the Family shopping card', () => {
   it('an answer in the sheet saves, reloads and keeps the sheet open with focus inside', async () => {
     const { api, calls } = await mount('adult');
     const row = (await screen.findAllByTestId('family-shop-price')).find((r) =>
-      /Mléko/.test(r.textContent!),
+      /Mléko/.test(r.getAttribute('aria-label')!),
     )!;
     fireEvent.click(row);
     const sheet = await screen.findByTestId('family-shop-detail');
@@ -99,6 +99,59 @@ describe('Nákupy in the Family shopping card', () => {
     expect(screen.queryByTestId('family-shop-price')).toBeNull();
     expect(screen.queryByTestId('family-shop-history-open')).toBeNull();
     expect(screen.queryByTestId('family-shop-totals')).toBeNull();
+  });
+
+  it('adult edits the name, undoes deletion and restores manual order through shopping commands', async () => {
+    const { api } = await mount('adult');
+    const card = within(screen.getByTestId('family-shopping'));
+    const first = card.getAllByTestId('editable-list-item')[0]!;
+    const name = first.querySelector('.hb-editable-list-name')!.textContent!;
+    const uid = first.dataset.listUid!;
+    fireEvent.click(card.getByRole('button', { name, exact: true }));
+    expect(screen.queryByTestId('family-shop-detail')).toBeNull();
+    const input = card.getByRole('textbox', { name: 'Upravit položku' });
+    fireEvent.change(input, { target: { value: 'Rýžové vločky' } });
+    await act(async () => fireEvent.click(card.getByRole('button', { name: 'Uložit' })));
+    expect(api.log).toContainEqual({ kind: 'shopping-update', uid, summary: 'Rýžové vločky' });
+    expect(within(first).queryByTestId('family-shop-price')).toBeNull();
+    await act(async () =>
+      fireEvent.click(card.getByRole('button', { name: 'Smazat Rýžové vločky' })),
+    );
+    expect(api.log).toContainEqual({ kind: 'shopping-remove', uid });
+    await act(async () =>
+      fireEvent.click(card.getByRole('button', { name: 'Vrátit', exact: true })),
+    );
+    const restored = card.getByRole('button', { name: 'Rýžové vločky' }).closest('li')!;
+    expect(card.getAllByTestId('editable-list-item')[0]).toBe(restored);
+    const secondUid = card.getAllByTestId('editable-list-item')[1]!.dataset.listUid;
+    const handle = card.getByRole('button', { name: 'Posunout Rýžové vločky' });
+    await act(async () => fireEvent.keyDown(handle, { key: 'ArrowDown' }));
+    expect(card.getAllByTestId('editable-list-item')[1]).toBe(restored);
+    expect(api.log).toContainEqual({
+      kind: 'shopping-move',
+      uid: restored.dataset.listUid,
+      previousUid: secondUid,
+    });
+  });
+
+  it.each([
+    ['child', false],
+    ['owner', true],
+    ['kiosk', false],
+  ] as const)('%s (kiosk %s) only adds and ticks through family commands', async (role, kiosk) => {
+    const { api } = await mount(role, kiosk);
+    const card = within(screen.getByTestId('family-shopping'));
+    const first = card.getAllByTestId('editable-list-item')[0]!;
+    const uid = first.dataset.listUid!;
+    expect(within(first).queryByRole('button')).toBeNull();
+    expect(card.queryByRole('button', { name: /Smazat|Posunout|Vymazat/ })).toBeNull();
+    expect(card.queryByRole('group', { name: 'Řazení seznamu' })).toBeNull();
+    await act(async () => fireEvent.click(within(first).getByRole('checkbox')));
+    expect(api.log).toContainEqual({ kind: 'update', uid, done: true });
+    fireEvent.change(card.getByTestId('editable-list-input'), { target: { value: 'Čaj' } });
+    await act(async () => fireEvent.click(card.getByTestId('editable-list-add')));
+    expect(card.getByText('Čaj')).toBeTruthy();
+    expect(api.log).toContainEqual({ kind: 'add', summary: 'Čaj' });
   });
 
   it('usual chips add to the list, undo, and hide what is already open', async () => {
@@ -204,12 +257,11 @@ function priced(lastMatch: MatchLevel, offerMatch: MatchLevel): OverviewItem {
 
 function line2(item: OverviewItem) {
   cleanup();
-  render(<PricedRow item={item} onOpen={vi.fn()} />);
+  render(<PriceCell item={item} onOpen={vi.fn()} />);
   const row = screen.getByTestId('family-shop-price');
   const [l1, , l2] = [...row.children] as HTMLElement[];
   const text = (el: Element | null | undefined) => el?.textContent!.replace(/\u00a0/g, ' ') ?? '';
   return {
-    name: text(l1!.querySelector('.fam-sp-name')),
     last: text(l1!.querySelector('.fam-sp-last')),
     line2: text(l2),
     bold: text(l2!.querySelector('b')),
@@ -218,7 +270,7 @@ function line2(item: OverviewItem) {
   };
 }
 
-describe('PricedRow: two lines for every case', () => {
+describe('PriceCell: two lines for every case', () => {
   // Day labels drop the year only inside the current one: pin the clock to 28. 12. 2026.
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] });
@@ -232,7 +284,6 @@ describe('PricedRow: two lines for every case', () => {
     item.offers[0]!.valid_to = '2026-12-31';
     const r = line2(item);
     expect(r).toMatchObject({
-      name: 'Jablka červená',
       last: '34,90 Kč',
       line2: 'Akce 15,90 Kč · Albert s kartou',
       bold: '15,90 Kč',
@@ -308,7 +359,7 @@ describe('diet symbols on offers (#291)', () => {
   it('row and sheet show the named symbols and the row label says them', () => {
     const item = priced('sure', 'sure');
     item.offers[0]!.diet = ['lactose_free'];
-    render(<PricedRow item={item} onOpen={vi.fn()} />);
+    render(<PriceCell item={item} onOpen={vi.fn()} />);
     const row = screen.getByTestId('family-shop-price');
     const symbol = row.querySelector('[role=img][aria-label]');
     expect(symbol?.getAttribute('aria-label')).toBe('bez laktózy');
@@ -320,7 +371,7 @@ describe('diet symbols on offers (#291)', () => {
   });
 
   it('an offer without labels has no symbol', () => {
-    render(<PricedRow item={priced('sure', 'sure')} onOpen={vi.fn()} />);
+    render(<PriceCell item={priced('sure', 'sure')} onOpen={vi.fn()} />);
     expect(screen.getByTestId('family-shop-price').querySelector('.hb-diet')).toBeNull();
   });
 });

@@ -3,6 +3,7 @@ import { controlSpecs } from './controls';
 import { disclosureStripSpecs } from './disclosure-strip';
 import { deviceSpecs } from './devices';
 import { dietSpecs } from './diet';
+import { editableListSpecs } from './editable-list';
 import { feedbackSpecs } from './feedback';
 import { liveSpecs } from './live';
 import { ratingSpecs } from './rating';
@@ -17,6 +18,7 @@ export const specs: Spec[] = [
   ...settingsSpecs,
   ...surfaceSpecs,
   ...rowSpecs,
+  ...editableListSpecs,
   ...disclosureStripSpecs,
   ...stateSpecs,
   ...signalSpecs,

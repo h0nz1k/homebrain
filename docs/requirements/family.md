@@ -133,6 +133,13 @@ Logické klíče nejsou `entity_id`; vazba klíč → entita se nastavuje v inte
 - **Priorita:** later (`writes-to-ha`)
 - **Akceptace:** Služby jsou v allowlistu `@homebrain/ha-client`; role `guest` zápis nemá; zápis nese HA kontext uživatele (audit).
 
+### Sdílené úpravy seznamu (#310)
+
+- Karta Nákup používá stejnou komponentu jako Nákupy. Role `owner` a `adult` mimo kiosk přidávají, odškrtávají, přejmenovávají, mažou s desetisekundovým vrácením, čistí koupené a mění pořadí přes `homebrain/shopping/list/*`.
+- Snapshot `homebrain/family/get` může obsahovat `shopping.can_move`. Ruční přesun je dostupný jen při hodnotě `true`. Obnova snapshotu zachová rozepsanou úpravu i probíhající tažení.
+- Role `child` a kiosk vidí jen přidání a odškrtnutí přes `homebrain/family/shopping/*`. Kiosk ukazuje nejvýše tři otevřené položky a další se rozbalí čipem.
+- Klepnutí na název u dospělých otevře přejmenování. Detail se otevře z cenové buňky jen u položek s cenovými údaji. Obvyklé, součty a historie zůstávají v kartě.
+
 ### FAM-016 – Prázdný a nenavázaný stav
 
 - **Popis:** Modul je použitelný bez jakýchkoli bindingů: sekce bez dat se skryjí, admin vidí výzvu k nastavení, ostatní role neutrální text.

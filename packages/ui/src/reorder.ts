@@ -1,4 +1,4 @@
-/** Row geometry for dragging the shopping list (#302). Pure, so it is tested without layout. */
+/** Row geometry for dragging a list. Pure, so it can be tested without layout. */
 export type RowBox = { top: number; height: number };
 
 /** Index the held row would take after travelling `travel` px: it passes a row at its middle. */
@@ -44,4 +44,20 @@ export function dragOffsets(
     if (index < from && index >= to) return held.height;
     return 0;
   });
+}
+
+/** Apply a confirmed move to a local list. The previous uid is null for the first place. */
+export function moveListItem<T extends { uid: string | null }>(
+  items: T[],
+  uid: string,
+  previousUid: string | null,
+): T[] {
+  const from = items.findIndex((item) => item.uid === uid);
+  if (from < 0 || previousUid === uid) return items;
+  const next = [...items];
+  const [item] = next.splice(from, 1);
+  const after = previousUid === null ? -1 : next.findIndex((row) => row.uid === previousUid);
+  if (previousUid !== null && after < 0) return items;
+  next.splice(after + 1, 0, item!);
+  return next;
 }

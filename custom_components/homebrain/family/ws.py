@@ -24,6 +24,7 @@ from homeassistant.util import dt as dt_util
 
 from ..const import DOMAIN as HB_DOMAIN
 from ..roles import FAMILY_APPROVE_ROLES
+from ..shopping.ws import _can_move
 from . import chore_management, choreops_adapter, model, persons, swap_model
 from .person_history import PersonHistory
 from .school import SCHOOL_SETTINGS, websocket_school
@@ -90,6 +91,7 @@ async def websocket_family_get(hass: HomeAssistant, connection: Any, msg: dict[s
             shopping = {
                 "entity_id": eid,
                 "name": model._name(hass.states.get(eid)) if hass.states.get(eid) else eid,
+                "can_move": _can_move(hass, eid),
                 "items": [
                     {
                         "uid": i.get("uid"),

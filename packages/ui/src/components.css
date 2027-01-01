@@ -3556,3 +3556,257 @@ button.hb-cell-main:focus-visible {
   outline: 2px solid var(--hb-ac);
   outline-offset: -2px;
 }
+
+/* EditableList */
+.hb-editable-list-add,
+.hb-editable-list-edit {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.hb-editable-list-edit {
+  flex: 1;
+  min-width: 0;
+  flex-wrap: wrap;
+  padding-bottom: 6px;
+}
+.hb-editable-list-add input,
+.hb-editable-list-edit input {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid color-mix(in srgb, var(--hb-t3) 80%, var(--hb-s1));
+  border-radius: var(--hb-radius-nested);
+  font: inherit;
+  font-size: 16px;
+  background: var(--hb-s1);
+  color: var(--hb-t1);
+}
+.hb-editable-list-edit input {
+  flex: 1 0 100%;
+  box-sizing: border-box;
+}
+/* The form wraps on its own, so Uložit / Zrušit start under the input, not under the handle. */
+.hb-editable-list-edit-actions {
+  display: flex;
+  gap: 8px;
+  flex: 1 0 100%;
+}
+.hb-editable-list-items > li:has(> .hb-editable-list-edit) {
+  align-items: flex-start;
+}
+.hb-editable-list-add button,
+.hb-editable-list-edit button,
+.hb-editable-list-sort button,
+.hb-editable-list-clear,
+.hb-editable-list-nudge button,
+.hb-editable-list-confirm button,
+.hb-editable-list-undo button {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--hb-radius-nested);
+  background: var(--hb-sel);
+  color: var(--hb-t1);
+  font: inherit;
+  cursor: pointer;
+}
+.hb-editable-list-sort {
+  display: flex;
+  gap: 8px;
+  margin: 8px 0;
+}
+.hb-editable-list-sort button[aria-pressed='true'],
+.hb-editable-list-edit .hb-editable-list-save {
+  background: var(--hb-ac);
+  color: var(--hb-ac-ink, #fff);
+}
+.hb-editable-list-items {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  min-width: 0;
+}
+.hb-editable-list-items > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 44px;
+  padding: var(--hb-list-row-padding, 4px) 0;
+  overflow-wrap: anywhere;
+}
+/* Inline flow. Chrome breaks before an inline-flex button unless the box right before it is
+   nowrap: the last characters of the name are nowrap, its head (.hb-editable-list-head) wraps anywhere.
+   So the end of the name and the icon button wrap together and stay siblings. */
+.hb-editable-list-text {
+  display: block;
+  min-width: 0;
+  flex: 1;
+  white-space: nowrap;
+  line-height: 1.4;
+}
+.hb-editable-list-name {
+  display: inline;
+  padding: 14px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+.hb-editable-list-name[role='button'] {
+  cursor: pointer;
+}
+.hb-editable-list-text:not(:has(> button)) .hb-editable-list-name[role='button'] {
+  display: block;
+  align-content: center;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0;
+  white-space: normal;
+}
+.hb-editable-list-head {
+  white-space: normal;
+}
+.hb-editable-list-name[aria-disabled='true'] {
+  cursor: default;
+  opacity: 0.6;
+}
+.hb-editable-list-items > li + li {
+  border-top: 1px solid var(--hb-edge);
+}
+.hb-editable-list-check {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  flex: none;
+}
+.hb-editable-list-check input {
+  width: 20px;
+  height: 20px;
+}
+.hb-editable-list-handle,
+.hb-editable-list-bin {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border: 0;
+  background: none;
+  color: var(--hb-t2);
+  cursor: pointer;
+}
+.hb-editable-list-handle {
+  touch-action: none;
+  cursor: grab;
+}
+/* Dragging: the held row lifts and follows the finger, the others glide out of its way. */
+.hb-editable-list-items[data-sorting] {
+  user-select: none;
+  -webkit-user-select: none;
+}
+.hb-editable-list-items[data-sorting] > li {
+  transform: translateY(var(--hb-list-shift, 0px));
+  transition: transform var(--hb-dur-fast) var(--hb-ease-out);
+}
+.hb-editable-list-items > li[data-held] {
+  position: relative;
+  z-index: 1;
+  border-radius: var(--hb-radius-nested);
+  background: var(--hb-s1);
+  box-shadow:
+    0 0 0 1px var(--hb-ac),
+    var(--hb-elev-2);
+}
+.hb-editable-list-items[data-sorting='held'] > li[data-held] {
+  transition: none;
+}
+.hb-editable-list-items[data-sorting='held'] .hb-editable-list-name[aria-disabled='true'] {
+  opacity: 1;
+}
+.hb-editable-list-items[data-sorting='held'] .hb-editable-list-handle {
+  cursor: grabbing;
+}
+/* Grip at the handle's right edge, no row gap after it: still two 44 px targets, closer together. */
+.hb-editable-list-handle {
+  justify-items: end;
+  box-sizing: border-box;
+  padding: 0 2px 0 0;
+}
+.hb-editable-list-handle + .hb-editable-list-check {
+  margin-left: -6px;
+}
+.hb-editable-list-nudge,
+.hb-editable-list-error,
+.hb-editable-list-undo,
+.hb-editable-list-confirm {
+  flex: 1 0 100%;
+  font-size: 13px;
+}
+.hb-editable-list-error {
+  color: var(--hb-crit);
+}
+.hb-editable-list-new {
+  background: color-mix(in srgb, var(--hb-ac) 12%, transparent);
+}
+.hb-editable-list-done {
+  margin-top: 8px;
+}
+.hb-editable-list-done summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  list-style: none;
+  width: fit-content;
+}
+.hb-editable-list-done summary::-webkit-details-marker {
+  display: none;
+}
+.hb-editable-list-done summary > .hb-svg-icon {
+  color: var(--hb-t2);
+  transition: transform var(--hb-dur-fast) var(--hb-ease-out);
+}
+.hb-editable-list-done[open] summary > .hb-svg-icon {
+  transform: rotate(90deg);
+}
+.hb-editable-list-done summary:focus-visible {
+  outline: 2px solid var(--hb-ac);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+.hb-editable-list-note {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--hb-t2);
+}
+
+.hb-editable-list-items[hidden] {
+  display: none;
+}
+.hb-editable-list-more.hb-btn {
+  min-height: 44px;
+  margin-block: 4px;
+}
+.hb-editable-list-more[aria-expanded='true'] .hb-svg-icon {
+  transform: rotate(90deg);
+}
+.hb-editable-list-nudge {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+@media (prefers-reduced-motion: reduce) {
+  .hb-editable-list-items[data-sorting] > li,
+  .hb-editable-list-done summary > .hb-svg-icon {
+    transition: none;
+  }
+}

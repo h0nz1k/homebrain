@@ -28,29 +28,6 @@ export const LEGEND =
 export const SOY_FREE_NOTE =
   'Jen zboží, u kterého obchod uvádí alergeny a sója mezi nimi není. U letáků složení neznáme.';
 
-export const LIST_SORT_KEY = 'homebrain.shopping.listSort';
-
-/** Czech A–Z: č after c, ch after h; a view only, never written back to the list. */
-export function compareCs(a: string, b: string): number {
-  return a.localeCompare(b, 'cs', { numeric: true, sensitivity: 'base' });
-}
-
-export function readListSort(): 'manual' | 'az' {
-  try {
-    return localStorage.getItem(LIST_SORT_KEY) === 'az' ? 'az' : 'manual';
-  } catch {
-    return 'manual';
-  }
-}
-
-export function writeListSort(value: 'manual' | 'az') {
-  try {
-    localStorage.setItem(LIST_SORT_KEY, value);
-  } catch {
-    /* private mode or blocked storage: keep the in-memory choice */
-  }
-}
-
 const numberFormat = new Intl.NumberFormat('cs-CZ');
 
 /** Case- and diacritics-insensitive form (same idea as the backend `fold`). */
