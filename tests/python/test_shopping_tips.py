@@ -585,6 +585,50 @@ def _bought(store, name, totals, start=1):
     )
 
 
+def _count_prepare(monkeypatch):
+    calls = []
+    real = store_mod.tips.prepare
+
+    def counted(data, today):
+        calls.append(today)
+        return real(data, today)
+
+    monkeypatch.setattr(store_mod.tips, "prepare", counted)
+    return calls
+
+
+def test_listing_is_prepared_once_until_data_or_day_change(store, monkeypatch):
+    """#300: paging, filters and the list reuse the prepared offers; a write or a new day do not."""
+    calls = _count_prepare(monkeypatch)
+    _import(store, offers=_offers([_offer("Rohlík"), _offer("Máslo")]))
+    store.warm_offers(TODAY)
+    assert store.offers(None, TODAY, view="all")["total"] == 2
+    assert store.offers(None, TODAY, view="all", sort="name", text="maslo")["total"] == 1
+    assert len(calls) == 1
+
+    _import(store, offers=_offers([_offer("Rohlík"), _offer("Máslo"), _offer("Sýr")]))
+    assert store.offers(None, TODAY, view="all")["total"] == 3
+    assert len(calls) == 2
+
+    # Another connection (a restored or repaired database) counts as a change too.
+    other = sqlite3.connect(store._path)
+    with other:
+        other.execute("DELETE FROM offers WHERE name = 'Sýr'")
+    other.close()
+    assert store.offers(None, TODAY, view="all")["total"] == 2
+
+    assert store.offers(None, TODAY + timedelta(days=400), view="all")["total"] == 0
+    assert len(calls) == 4
+
+
+def test_kept_offers_do_not_remember_the_list(store):
+    """``on_list`` belongs to one query: it must not leak into the next one."""
+    _import(store, offers=_offers([_offer("Rohlík")]))
+    items = [{"uid": "u1", "summary": "Rohlík"}]
+    flags = [store.offers(i, TODAY, view="all")["rows"][0]["on_list"] for i in (None, items, None)]
+    assert flags == [False, True, False]
+
+
 def test_paging_counts_and_no_expired(store):
     items = [_offer(f"Zboží {n:02d}", price=10 + n) for n in range(25)]
     items.append(_offer("Staré zboží", end=TODAY - timedelta(days=1), start=None))
@@ -1025,6 +1069,33 @@ async def test_offers_ws_with_and_without_the_list(hass, setup, todo, hass_ws_cl
     assert not too_big["success"]
     bad_view = await _call(client, type="homebrain/shopping/offers", view="cheap")
     assert not bad_view["success"]
+
+
+async def test_import_prepares_the_listing_ahead(hass, setup, todo, hass_ws_client, monkeypatch):
+    """#300: after an import the first person opening the page does not wait."""
+    calls = _count_prepare(monkeypatch)
+    client = await hass_ws_client(hass)
+    day = dt_util.now().date()
+    offer = _offer("Rohlík", start=day, end=day + timedelta(days=3))
+    assert (await _call(client, type="homebrain/shopping/import", offers=_offers([offer])))[
+        "success"
+    ]
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert len(calls) == 1
+    reply = await _call(client, type="homebrain/shopping/offers", view="all")
+    assert reply["result"]["total"] == 1
+    assert len(calls) == 1
+
+
+async def test_failed_warm_up_is_harmless(hass, setup, todo, hass_ws_client):
+    client = await hass_ws_client(hass)
+    day = dt_util.now().date()
+    offer = _offer("Rohlík", start=day, end=day + timedelta(days=3))
+    with patch.object(ShoppingStore, "warm_offers", side_effect=RuntimeError):
+        reply = await _call(client, type="homebrain/shopping/import", offers=_offers([offer]))
+        await hass.async_block_till_done(wait_background_tasks=True)
+    assert reply["success"]
+    assert (await _call(client, type="homebrain/shopping/offers", view="all"))["success"]
 
 
 async def test_add_returns_uid_and_undo_removes_only_it(hass, setup, todo, hass_ws_client):
