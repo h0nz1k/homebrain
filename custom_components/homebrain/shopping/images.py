@@ -31,12 +31,14 @@ HOSTS: Final = frozenset(
 KINDS: Final = ("product", "leaflet")
 MAX_URL: Final = 500
 BOX_TOLERANCE: Final = 0.001
-# No whitespace, quotes or backslash anywhere; user info and port are checked on the parts.
-_URL_CHARS = re.compile(r"^https://[^\s\"'`\\<>]+$")
+# Whole string: no whitespace, C0/C1 control characters, surrogates, quotes or backslash
+# anywhere (``fullmatch``, so no trailing newline either); user info and port are checked on
+# the parts.
+_URL_CHARS = re.compile(r"https://[^\s\x00-\x20\x7f-\x9f\ud800-\udfff\"'`\\<>]+")
 
 
 def _url(raw: Any, field: str, fail: Callable[[str], Exception]) -> str:
-    if not isinstance(raw, str) or len(raw) > MAX_URL or not _URL_CHARS.match(raw):
+    if not isinstance(raw, str) or len(raw) > MAX_URL or not _URL_CHARS.fullmatch(raw):
         raise fail(field)
     try:
         parts = urlsplit(raw)
@@ -53,12 +55,15 @@ def _url(raw: Any, field: str, fail: Callable[[str], Exception]) -> str:
 def _box(raw: Any, field: str, fail: Callable[[str], Exception]) -> list[float]:
     if not isinstance(raw, list) or len(raw) != 4:
         raise fail(field)
-    for value in raw:
-        if isinstance(value, bool) or not isinstance(value, (int, float)):
-            raise fail(field)
-        if not math.isfinite(value):
-            raise fail(field)
-    x, y, w, h = (float(v) for v in raw)
+    if any(isinstance(v, bool) or not isinstance(v, (int, float)) for v in raw):
+        raise fail(field)
+    try:
+        # An int beyond float range raises OverflowError; it is a bad box like any other.
+        x, y, w, h = (float(v) for v in raw)
+    except OverflowError as err:
+        raise fail(field) from err
+    if not all(math.isfinite(v) for v in (x, y, w, h)):
+        raise fail(field)
     if x < 0 or y < 0 or w <= 0 or h <= 0:
         raise fail(field)
     if x + w > 1 + BOX_TOLERANCE or y + h > 1 + BOX_TOLERANCE:

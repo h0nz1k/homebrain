@@ -73,6 +73,14 @@ def test_import_image_missing_null_product_and_leaflet():
         ({**PRODUCT, "url": "https://cdn.rohlik.cz/a\\b.jpg"}, "offers.items.0.image.url"),
         ({**PRODUCT, "url": "https://cdn.rohlik.cz/" + "a" * 480}, "offers.items.0.image.url"),
         ({**PRODUCT, "url": ""}, "offers.items.0.image.url"),
+        ({**PRODUCT, "url": PHOTO + "\n"}, "offers.items.0.image.url"),
+        ({**PRODUCT, "url": "https://cdn.rohlik.cz/a\x00b.jpg"}, "offers.items.0.image.url"),
+        ({**PRODUCT, "url": "https://cdn.rohlik.cz/a\x1fb.jpg"}, "offers.items.0.image.url"),
+        ({**PRODUCT, "url": "https://cdn.rohlik.cz/a\x7fb.jpg"}, "offers.items.0.image.url"),
+        ({**PRODUCT, "url": "https://cdn.rohlik.cz/a\x85b.jpg"}, "offers.items.0.image.url"),
+        ({**PRODUCT, "url": "https://cdn.rohlik.cz/a\x9fb.jpg"}, "offers.items.0.image.url"),
+        ({**PRODUCT, "url": "https://cdn.rohlik.cz/a\ud800b.jpg"}, "offers.items.0.image.url"),
+        ({**PRODUCT, "url": "https://cdn.rohlik.cz/a\udfffb.jpg"}, "offers.items.0.image.url"),
         ({**PRODUCT, "kind": "photo"}, "offers.items.0.image.kind"),
         ({"url": PHOTO, "box": None}, "offers.items.0.image.kind"),
         ({**PRODUCT, "box": [0, 0, 1, 1]}, "offers.items.0.image.box"),
@@ -92,6 +100,8 @@ def test_import_image_missing_null_product_and_leaflet():
         ({**LEAFLET, "box": [float("nan"), 0.2, 0.3, 0.4]}, "offers.items.0.image.box"),
         ({**LEAFLET, "box": [0.1, 0.2, float("inf"), 0.4]}, "offers.items.0.image.box"),
         ({**LEAFLET, "box": [None, 0.2, 0.3, 0.4]}, "offers.items.0.image.box"),
+        ({**LEAFLET, "box": [10**400, 0.2, 0.3, 0.4]}, "offers.items.0.image.box"),
+        ({**LEAFLET, "box": [0.1, 0.2, 0.3, -(10**400)]}, "offers.items.0.image.box"),
     ],
 )
 def test_import_rejects_bad_image(image, field):
@@ -143,6 +153,8 @@ def test_decode_treats_corrupt_or_invalid_text_as_no_picture():
     assert images.decode("{") is None
     assert images.decode('"x"') is None
     assert images.decode('{"url":"https://example.org/a","kind":"product","box":null}') is None
+    huge = "1" + "0" * 400  # json.loads gives an int beyond float range
+    assert images.decode(f'{{"url":"{PAGE}","kind":"leaflet","box":[{huge},0,1,1]}}') is None
 
 
 def test_offers_rows_return_image(store):
