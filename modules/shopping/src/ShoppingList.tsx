@@ -9,9 +9,22 @@ import {
   readListSort,
   writeListSort,
 } from './format.js';
-import { NameWithMarks } from './MarksButton.js';
+import { MarksButton } from './MarksButton.js';
 
 const UNDO_MS = 10_000;
+
+/**
+ * Nearest preceding open uid in the stored Home Assistant order, or `null` for the top.
+ * A–Z and the Koupeno group are views only, so undo must not take neighbours from them.
+ */
+function previousOpenUid(items: ListItem[], uid: string): string | null {
+  const index = items.findIndex((item) => item.uid === uid);
+  for (let i = index - 1; i >= 0; i -= 1) {
+    const item = items[i];
+    if (item && !item.done && item.uid) return item.uid;
+  }
+  return null;
+}
 
 type SortMode = 'manual' | 'az';
 
@@ -53,6 +66,7 @@ function ListBody({
   const [undo, setUndo] = useState<{
     summary: string;
     previousUid: string | null;
+    done: boolean;
     diet: ListItem['diet'];
   } | null>(null);
   const [doneOpen, setDoneOpen] = useState(false);
@@ -85,6 +99,7 @@ function ListBody({
   const setMode = (mode: SortMode) => {
     setSort(mode);
     writeListSort(mode);
+    setMenuUid(null);
   };
 
   const fail = (uid: string, text = 'Nepodařilo se uložit – zkusit znovu') =>
@@ -126,9 +141,9 @@ function ListBody({
     setEditUid(null);
   };
 
-  const remove = async (item: ListItem, index: number, group: ListItem[]) => {
+  const remove = async (item: ListItem) => {
     if (!item.uid) return;
-    const previousUid = index > 0 ? (group[index - 1]?.uid ?? null) : null;
+    const previousUid = previousOpenUid(items, item.uid);
     setBusyUid(item.uid);
     const ok = await handlers.onRemove(item.uid);
     setBusyUid(null);
@@ -137,15 +152,17 @@ function ListBody({
       return;
     }
     window.clearTimeout(undoTimer.current);
-    setUndo({ summary: item.summary, previousUid, diet: item.diet });
+    setUndo({ summary: item.summary, previousUid, done: item.done, diet: item.diet });
     undoTimer.current = window.setTimeout(() => setUndo(null), UNDO_MS);
   };
 
   const restore = async () => {
     if (!undo) return;
     const added = await handlers.onAdd(undo.summary);
-    if (added?.uid && undo.previousUid) await handlers.onMove(added.uid, undo.previousUid);
-    else if (added?.uid && undo.previousUid === null) await handlers.onMove(added.uid, null);
+    if (added?.uid) {
+      await handlers.onMove(added.uid, undo.previousUid);
+      if (undo.done) await handlers.onUpdate(added.uid, { done: true });
+    }
     setUndo(null);
   };
 
@@ -200,7 +217,9 @@ function ListBody({
     });
     const over = target?.dataset.listUid;
     if (!over || over === current.uid) {
-      if (Math.abs(event.clientY - current.y) < 6) setMenuUid(current.uid);
+      if (Math.abs(event.clientY - current.y) < 6) {
+        setMenuUid((open) => (open === current.uid ? null : current.uid));
+      }
       return;
     }
     const order = shownOpen.map((item) => item.uid);
@@ -223,7 +242,7 @@ function ListBody({
     );
   }
 
-  const row = (item: ListItem, index: number, group: ListItem[], movable: boolean) => {
+  const row = (item: ListItem, index: number, _group: ListItem[], movable: boolean) => {
     const uid = item.uid ?? `${item.summary}-${index}`;
     const editing = editUid === item.uid;
     const disabled = busyUid === item.uid;
@@ -245,7 +264,7 @@ function ListBody({
             onPointerMove={onPointerMove}
             onPointerUp={(event) => void onPointerUp(event)}
           >
-            <Icon name="more" size={18} />
+            <Icon name="grip" size={18} />
           </button>
         )}
         <label className="sp-list-check">
@@ -280,19 +299,20 @@ function ListBody({
                 }
               }}
             />
-            <button type="submit" disabled={disabled}>
-              Uložit
-            </button>
-            <button type="button" onClick={() => setEditUid(null)}>
-              Zrušit
-            </button>
+            <span className="sp-list-edit-actions">
+              <button type="submit" disabled={disabled}>
+                Uložit
+              </button>
+              <button type="button" onClick={() => setEditUid(null)}>
+                Zrušit
+              </button>
+            </span>
           </form>
         ) : (
           <span className="sp-list-text">
             <ListName
               summary={item.summary}
               display={keepUnits(item.summary)}
-              diet={item.diet}
               disabled={disabled}
               onEdit={() => {
                 if (!item.uid) return;
@@ -300,18 +320,21 @@ function ListBody({
                 setEditText(item.summary);
               }}
             />
+            <MarksButton name={item.summary} diet={item.diet} />
           </span>
         )}
-        <button
-          type="button"
-          className="sp-list-bin"
-          aria-label={`Smazat ${item.summary}`}
-          disabled={disabled}
-          onClick={() => void remove(item, index, group)}
-        >
-          <Icon name="trash" size={18} />
-        </button>
-        {menuUid === item.uid && movable && (
+        {!editing && (
+          <button
+            type="button"
+            className="sp-list-bin"
+            aria-label={`Smazat ${item.summary}`}
+            disabled={disabled}
+            onClick={() => void remove(item)}
+          >
+            <Icon name="trash" size={18} />
+          </button>
+        )}
+        {menuUid === item.uid && movable && sort === 'manual' && canMove && (
           <span className="sp-list-nudge">
             <button type="button" onClick={() => item.uid && void moveBy(item.uid, -1)}>
               Posunout nahoru
@@ -410,17 +433,18 @@ function ListBody({
   );
 }
 
-/** Name plus marks: last word and the first icon stay on one line; icons open the sheet. */
+/**
+ * Tappable item name that starts inline edit. Marks and their sheet sit beside it, so a
+ * click on Zavřít or Enter on the icon button cannot bubble into edit.
+ */
 function ListName({
   summary,
   display,
-  diet,
   disabled,
   onEdit,
 }: {
   summary: string;
   display: string;
-  diet: ListItem['diet'];
   disabled: boolean;
   onEdit(): void;
 }) {
@@ -442,7 +466,7 @@ function ListName({
         }
       }}
     >
-      <NameWithMarks name={display} diet={diet} />
+      {display}
     </span>
   );
 }

@@ -404,6 +404,10 @@ test('seznam: přidá, upraví, odškrtne a smaže s vrácením', async ({ page 
   await root.getByRole('checkbox', { name: 'Koupeno: Čaj' }).click();
   await expect(root.getByText(/Koupeno/)).toBeVisible();
   await root.getByRole('button', { name: 'Mléko', exact: true }).click();
+  await expect(root.getByRole('textbox', { name: 'Upravit položku' })).toBeVisible();
+  await expect(root.getByRole('button', { name: 'Smazat Mléko' })).toHaveCount(0);
+  await expect(root.getByRole('button', { name: 'Uložit' })).toBeVisible();
+  await expect(root.getByRole('button', { name: 'Zrušit' })).toBeVisible();
   await root.getByRole('textbox', { name: 'Upravit položku' }).fill('Mléko 1 l');
   await root.getByRole('button', { name: 'Uložit' }).click();
   await expect(root.getByText('Mléko 1 l')).toBeVisible();
@@ -411,6 +415,40 @@ test('seznam: přidá, upraví, odškrtne a smaže s vrácením', async ({ page 
   await expect(root.getByText(/Smazáno/)).toBeVisible();
   await root.getByRole('button', { name: 'Vrátit' }).click();
   await expect(root.getByText('Banány')).toBeVisible();
+});
+
+test('úprava řádku: vstup nahoře, Uložit a Zrušit spolu, koš schovaný', async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', 'šířky 360/800/1280 stačí jednou');
+  for (const width of [360, 800, 1280]) {
+    await page.setViewportSize({ width, height: width < 600 ? 800 : 900 });
+    await page.goto('/homebrain-nakupy?shopping=full');
+    await expect(page.getByTestId('sp-row').first()).toBeVisible();
+    const bar = page.getByTestId('sp-bar');
+    const sheet = page.getByRole('dialog', { name: 'Nákupní seznam' });
+    if (await bar.isVisible()) await bar.click();
+    const root = (await sheet.isVisible()) ? sheet : page.getByTestId('sp-panel');
+    await root.getByRole('button', { name: 'Mléko', exact: true }).click();
+    const input = root.getByRole('textbox', { name: 'Upravit položku' });
+    const save = root.getByRole('button', { name: 'Uložit' });
+    const cancel = root.getByRole('button', { name: 'Zrušit' });
+    await expect(input).toBeVisible();
+    await expect(root.getByRole('button', { name: 'Smazat Mléko' })).toHaveCount(0);
+    const handle = root.getByRole('button', { name: 'Posunout Mléko' });
+    const check = root.getByRole('checkbox', { name: 'Koupeno: Mléko' });
+    const inputBox = (await input.boundingBox())!;
+    const saveBox = (await save.boundingBox())!;
+    const cancelBox = (await cancel.boundingBox())!;
+    const handleBox = (await handle.boundingBox())!;
+    const checkBox = (await check.boundingBox())!;
+    const mid = (box: { y: number; height: number }) => box.y + box.height / 2;
+    expect(Math.abs(mid(handleBox) - mid(inputBox))).toBeLessThan(8);
+    expect(Math.abs(mid(checkBox) - mid(inputBox))).toBeLessThan(8);
+    expect(saveBox.y).toBeGreaterThan(inputBox.y + inputBox.height - 4);
+    expect(Math.abs(saveBox.y - cancelBox.y)).toBeLessThan(4);
+    await cancel.click();
+  }
 });
 
 for (const theme of ['light', 'dark']) {

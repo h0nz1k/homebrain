@@ -20,6 +20,7 @@ export const shoppingStyles = `
 .sp-chips{display:flex;flex-wrap:wrap;gap:8px;min-width:0}
 .sp-chips .hb-chip[data-toggle]{flex:none;min-height:44px;padding:0 14px;gap:7px}
 .sp-chips .hb-diet-icon{width:22px;height:22px;background:none}
+.sp-chips .hb-soy-icon{display:block}
 /* Shops, then the leaflet status; one line where both fit. */
 .sp-sources{display:grid;gap:inherit;min-width:0}
 .sp-chips .hb-chip[aria-pressed=false]{background:var(--hb-s1);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--hb-t1) 18%,transparent)}
@@ -39,7 +40,8 @@ export const shoppingStyles = `
 .sp-leaflets li strong{color:var(--hb-t1)}
 
 .sp-legend{font-size:13px;line-height:1.45;color:var(--hb-t2);text-wrap:pretty}
-.sp-legend .hb-diet-icon{width:20px;height:20px;vertical-align:-5px}
+.sp-legend .hb-diet-icon,.sp-legend .hb-soy-icon{width:20px;height:20px;vertical-align:-5px}
+.sp-legend-pair{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
 
 .sp-results-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:8px}
 .sp-results-head h2{font-size:20px;letter-spacing:-.02em;display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
@@ -158,16 +160,17 @@ export const shoppingStyles = `
 .sp-panel-body{min-height:0}
 .sp-panel-count{font-size:13px;font-weight:500;color:var(--hb-t2)}
 .sp-list-add,.sp-list-edit{display:flex;gap:8px;align-items:center}
-.sp-list-edit{flex:1 1 100%;width:100%;max-width:100%;min-width:0;flex-wrap:wrap}
+.sp-list-edit{display:contents}
 .sp-list-add input,.sp-list-edit input{flex:1;min-width:0;min-height:44px;padding:0 12px;border:1px solid var(--sp-field-edge);border-radius:12px;font:inherit;font-size:16px;background:var(--hb-s1);color:var(--hb-t1)}
-.sp-list-edit input{flex:1 1 7rem}
+.sp-list-edit input{flex:1 1 8rem}
+.sp-list-edit-actions{display:flex;gap:8px;flex:1 0 100%}
 .sp-list-add button,.sp-list-edit button,.sp-list-sort button,.sp-list-clear,.sp-list-nudge button,.sp-list-confirm button,.sp-list-undo button{min-height:44px;padding:0 12px;border:0;border-radius:12px;background:var(--hb-sel);color:var(--hb-t1);font:inherit;cursor:pointer}
 .sp-list-sort{display:flex;gap:8px;margin:8px 0}
 .sp-list-sort button[aria-pressed=true]{background:var(--hb-ac);color:var(--hb-ac-ink,#fff)}
 .sp-list-items{display:grid;margin:0;padding:0;list-style:none;min-width:0}
 .sp-list-items li{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-width:0;max-width:100%;min-height:44px;padding:4px 0;overflow-wrap:anywhere}
 .sp-list-text{display:flex;flex-wrap:wrap;align-items:center;gap:4px 0;min-width:0;flex:1}
-.sp-list-name{display:inline;min-height:44px;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.sp-list-name{display:inline-flex;align-items:center;min-height:44px;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
 .sp-list-name[aria-disabled=true]{cursor:default;opacity:.6}
 .sp-list-last{white-space:nowrap}
 .sp-list-items li+li{border-top:1px solid var(--sp-hair)}

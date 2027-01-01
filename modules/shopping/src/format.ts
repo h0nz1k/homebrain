@@ -23,7 +23,7 @@ export const GROUP_TITLES = {
 
 /** Legend after the symbols: diet wording, soy only from shop-stated allergens. */
 export const LEGEND =
-  'bez laktózy píše leták nebo název. Sóju ukazujeme jen když ji obchod uvede. Bez symbolu nevíme, rozhoduje obal.';
+  'Sóju ukazujeme jen když ji obchod uvede. Bez symbolu nevíme, rozhoduje obal.';
 
 export const SOY_FREE_NOTE =
   'Jen zboží, u kterého obchod uvádí alergeny a sója mezi nimi není. U letáků složení neznáme.';

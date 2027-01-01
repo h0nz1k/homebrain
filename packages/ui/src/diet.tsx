@@ -109,31 +109,69 @@ export function DietIcon({ diet, size = 20 }: { diet: DietLabel; size?: number }
   );
 }
 
-/** Soybean pod: filled = the shop lists soy; outline + question = may contain soy. */
-export function SoyIcon({ may = false, size = 18 }: { may?: boolean; size?: number }) {
+/**
+ * Soybean pod: filled = the shop lists soy; outline + question = may contain soy;
+ * `crossed` = the diet-chip look for „Bez sóji“ (same diagonal as the other chips).
+ *
+ * Where it ends: it only draws the glyph it is asked for. It never decides whether a
+ * product contains soy, and the crossed variant is not a „free from“ claim.
+ */
+export function SoyIcon({
+  may = false,
+  crossed = false,
+  size = 18,
+}: {
+  may?: boolean;
+  crossed?: boolean;
+  size?: number;
+}) {
+  const outline = may || crossed;
   return (
     <svg
       className="hb-svg-icon hb-soy-icon"
       viewBox="0 0 24 24"
       width={size}
       height={size}
-      fill={may ? 'none' : 'currentColor'}
+      fill={outline ? 'none' : 'currentColor'}
       stroke="currentColor"
       strokeWidth={1.75}
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
       focusable="false"
+      data-crossed={crossed ? '' : undefined}
     >
-      <path d="M7.2 16.8c-2.4-2.2-2.6-6.2-.4-8.8 2.4-2.8 7.2-3.4 10.2-1.2 2.6 1.9 3.2 5.8 1.4 8.6-2 3.2-7.2 4.2-11.2 1.4z" />
-      <circle cx="10.2" cy="11.2" r="1.35" fill={may ? 'none' : 'var(--hb-s1, #fff)'} />
-      <circle cx="13.6" cy="12.4" r="1.35" fill={may ? 'none' : 'var(--hb-s1, #fff)'} />
+      {/* Diagonal pod with a stem and three beans: the silhouette stays a pod at 16–18 px. */}
+      <path d="M17.8 4.2c.6 1.4.2 2.8-.8 3.6 1.6.8 2.4 2.6 1.8 4.3-.4 1.2-1.5 2-2.7 2.2 1.2 1.1 1.4 3 .4 4.4-1.1 1.5-3.2 2-4.8 1.2-1.4 1.6-3.8 1.8-5.4.5-1.6-1.3-1.8-3.7-.5-5.2-1.6-.7-2.4-2.6-1.7-4.3.6-1.5 2.2-2.3 3.7-2.1C8.2 7.2 9.4 5.6 11.2 5.2c1.5-.4 3 .2 3.9 1.3.8-1.3 2.2-2.1 2.7-2.3z" />
+      <path d="M18.6 3.2c.8-.8 1.8-1.2 2.8-1.2" fill="none" />
+      <circle
+        cx="15.2"
+        cy="8.6"
+        r="1.35"
+        fill={outline ? 'none' : 'var(--hb-s1, #fff)'}
+        stroke={outline ? 'currentColor' : 'none'}
+      />
+      <circle
+        cx="12.2"
+        cy="12.4"
+        r="1.35"
+        fill={outline ? 'none' : 'var(--hb-s1, #fff)'}
+        stroke={outline ? 'currentColor' : 'none'}
+      />
+      <circle
+        cx="9.2"
+        cy="16.2"
+        r="1.35"
+        fill={outline ? 'none' : 'var(--hb-s1, #fff)'}
+        stroke={outline ? 'currentColor' : 'none'}
+      />
       {may && (
         <>
-          <path d="M16.6 16.2c.2-1.3 1.8-1.4 1.8-.2 0 .8-.8 1-1.1 1.6" />
-          <circle cx="17.3" cy="19.2" r=".55" fill="currentColor" stroke="none" />
+          <path d="M19.1 16.6c.2-1.2 1.7-1.3 1.7-.2 0 .7-.7.9-1 1.5" fill="none" />
+          <circle cx="19.8" cy="19.5" r=".55" fill="currentColor" stroke="none" />
         </>
       )}
+      {crossed && <path d="M4 4l16 16" fill="none" />}
     </svg>
   );
 }

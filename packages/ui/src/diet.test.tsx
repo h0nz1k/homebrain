@@ -1,6 +1,14 @@
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, expect, it } from 'vitest';
-import { DIET_TEXT, DietIcon, DietSymbols, INLINE_TEXT, dietLabels, inlineMarks } from './diet';
+import {
+  DIET_TEXT,
+  DietIcon,
+  DietSymbols,
+  INLINE_TEXT,
+  SoyIcon,
+  dietLabels,
+  inlineMarks,
+} from './diet';
 import { SearchField } from './search-field';
 import { useState } from 'react';
 import { fireEvent } from '@testing-library/react';
@@ -71,8 +79,22 @@ it('inline marks keep a fixed order and never invent a soy symbol', () => {
   expect(container.querySelector('svg')?.getAttribute('width')).toBe('18');
   const pods = Array.from(container.querySelectorAll('.hb-soy-icon')).map((svg) => svg.outerHTML);
   expect(pods[0]).not.toBe(pods[1]);
+  expect(container.querySelectorAll('.hb-soy-icon circle').length).toBeGreaterThanOrEqual(3);
   rerender(<DietSymbols look="inline" marks={[]} />);
   expect(container.innerHTML).toBe('');
+});
+
+it('draws a crossed soy pod for the Bez sóji chip, distinct from contains-soy', () => {
+  const { container } = render(
+    <>
+      <SoyIcon />
+      <SoyIcon crossed />
+    </>,
+  );
+  const [contains, crossed] = Array.from(container.querySelectorAll('.hb-soy-icon'));
+  expect(contains?.outerHTML).not.toBe(crossed?.outerHTML);
+  expect(crossed?.getAttribute('data-crossed')).toBe('');
+  expect(crossed?.innerHTML).toContain('M4 4l16 16');
 });
 
 it('search field is named, controlled and clears back to focus', () => {

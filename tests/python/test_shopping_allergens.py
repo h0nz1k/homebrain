@@ -7,6 +7,7 @@ import sqlite3
 from datetime import timedelta
 
 import pytest
+from homeassistant.helpers.entity_platform import DATA_ENTITY_PLATFORM
 from homeassistant.util import dt as dt_util
 from test_shopping_tips import TODAY, _call, _import, _offer, _offers, setup, store, todo
 
@@ -299,6 +300,16 @@ async def test_list_move_reorders_open_items_and_keeps_completed(hass, setup, to
 
 async def test_list_move_not_supported_without_the_feature(hass, setup, todo, hass_ws_client):
     todo["entity"].supported_features = 0
+    client = await hass_ws_client(hass)
+    offers = await _call(client, type="homebrain/shopping/offers")
+    assert offers["result"]["list"]["can_move"] is False
+    reply = await _call(client, type="homebrain/shopping/list/move", uid="u1")
+    assert reply["error"]["code"] == "not_supported"
+
+
+async def test_list_move_not_supported_without_the_entity(hass, setup, todo, hass_ws_client):
+    """Missing platform entity is the same as a missing todo component: no move."""
+    hass.data.get(DATA_ENTITY_PLATFORM, {}).pop("shopping_list", None)
     client = await hass_ws_client(hass)
     offers = await _call(client, type="homebrain/shopping/offers")
     assert offers["result"]["list"]["can_move"] is False

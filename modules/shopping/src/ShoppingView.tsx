@@ -90,10 +90,21 @@ function Leaflets({ page, now }: { page: OffersPage; now: Date }) {
 function Legend() {
   return (
     <p className="sp-legend">
-      <DietIcon diet="gluten_free" size={16} />
-      {' bez lepku / '}
-      <DietIcon diet="lactose_free" size={16} /> <SoyIcon size={16} />
-      {` ${LEGEND}`}
+      <span className="sp-legend-pair">
+        <DietIcon diet="gluten_free" size={16} />
+        bez lepku
+      </span>
+      {' / '}
+      <span className="sp-legend-pair">
+        <DietIcon diet="lactose_free" size={16} />
+        bez laktózy
+      </span>
+      {' píše leták nebo název. '}
+      <span className="sp-legend-pair">
+        <SoyIcon size={16} />
+        obsahuje sóju
+      </span>
+      {`. ${LEGEND}`}
     </p>
   );
 }
@@ -355,7 +366,11 @@ export default function ShoppingView({ connection }: ModuleViewProps) {
                     {(v.id === 'gluten_free' || v.id === 'lactose_free') && (
                       <DietIcon diet={v.id} />
                     )}
-                    {v.id === 'soy_free' && <SoyIcon size={18} />}
+                    {v.id === 'soy_free' && (
+                      <span className="hb-diet-icon" aria-hidden="true">
+                        <SoyIcon crossed size={18} />
+                      </span>
+                    )}
                     {v.label}
                     {page && <span className="sp-chip-count">{num(page.counts.views[v.id])}</span>}
                   </Chip>

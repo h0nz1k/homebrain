@@ -31,6 +31,7 @@ afterEach(() => {
   cleanup();
   toastStore.reset();
   setShoppingApiFactory(null);
+  localStorage.removeItem('homebrain.shopping.listSort');
 });
 
 it('opens on „Pro vás“ with both groups, counts and the legend', async () => {
@@ -41,11 +42,9 @@ it('opens on „Pro vás“ with both groups, counts and the legend', async () =
   expect(text(chip(/^Co kupujete/))).toContain('6');
   expect(screen.getByRole('heading', { name: 'Co kupujete' })).toBeTruthy();
   expect(screen.getByRole('heading', { name: 'Bez lepku nebo bez laktózy' })).toBeTruthy();
-  expect(
-    screen.getByText(
-      'bez lepku / bez laktózy píše leták nebo název. Sóju ukazujeme jen když ji obchod uvede. Bez symbolu nevíme, rozhoduje obal.',
-    ),
-  ).toBeTruthy();
+  expect(text(document.querySelector('.sp-legend'))).toBe(
+    'bez lepku / bez laktózy píše leták nebo název. obsahuje sóju. Sóju ukazujeme jen když ji obchod uvede. Bez symbolu nevíme, rozhoduje obal.',
+  );
   // The usual row: saving, and „s kartou“ with the price without the card at the price.
   const bread = row('Toustový chléb celozrnný');
   // Both parts whole; the „·“ comes from CSS and vanishes where the line breaks.
@@ -401,4 +400,146 @@ it('child without access to offers gets an explanation', async () => {
   setup('noaccess');
   expect(await screen.findByText('Akce z letáků vidí jen dospělí')).toBeTruthy();
   expect(screen.queryByTestId('sp-bar')).toBeNull();
+});
+
+it('keeps legend icon+label pairs together and uses a crossed soy chip', async () => {
+  setup();
+  await waitFor(() => expect(rows().length).toBeGreaterThan(0));
+  const pairs = Array.from(document.querySelectorAll('.sp-legend-pair')).map((el) =>
+    (el.textContent ?? '').replace(/\s+/g, ' ').trim(),
+  );
+  expect(pairs).toEqual(['bez lepku', 'bez laktózy', 'obsahuje sóju']);
+  const soyChip = chip(/^Bez sóji/);
+  expect(soyChip.querySelector('.hb-soy-icon[data-crossed]')).toBeTruthy();
+  expect(soyChip.querySelector('.hb-diet-icon')).toBeTruthy();
+});
+
+it('does not start editing when the marks sheet is closed or the icon is activated', async () => {
+  setup();
+  const panel = await screen.findByTestId('sp-panel');
+  await waitFor(() =>
+    expect(
+      within(panel).getByRole('button', { name: 'Chléb bez lepku', hidden: true }),
+    ).toBeTruthy(),
+  );
+  const marks = within(panel).getByRole('button', {
+    name: 'Chléb bez lepku: bez lepku',
+    hidden: true,
+  });
+  fireEvent.keyDown(marks, { key: 'Enter' });
+  expect(
+    within(panel).queryByRole('textbox', { name: 'Upravit položku', hidden: true }),
+  ).toBeNull();
+  fireEvent.click(marks);
+  const sheet = await screen.findByTestId('sp-marks-sheet');
+  fireEvent.click(within(sheet).getByRole('button', { name: 'Zavřít', hidden: true }));
+  await waitFor(() => expect(screen.queryByTestId('sp-marks-sheet')).toBeNull());
+  expect(
+    within(panel).queryByRole('textbox', { name: 'Upravit položku', hidden: true }),
+  ).toBeNull();
+  fireEvent.click(within(panel).getByRole('button', { name: 'Chléb bez lepku', hidden: true }));
+  expect(
+    within(panel).getByRole('textbox', { name: 'Upravit položku', hidden: true }),
+  ).toBeTruthy();
+  expect(
+    within(panel).queryByRole('button', { name: 'Smazat Chléb bez lepku', hidden: true }),
+  ).toBeNull();
+});
+
+it('restores a deleted item to its manual place and keeps a completed item done', async () => {
+  const api = setup();
+  const panel = await screen.findByTestId('sp-panel');
+  await waitFor(() =>
+    expect(within(panel).getByRole('button', { name: 'Banány', hidden: true })).toBeTruthy(),
+  );
+  fireEvent.click(within(panel).getByRole('button', { name: 'A–Z', hidden: true }));
+  fireEvent.click(within(panel).getByRole('button', { name: 'Smazat Banány', hidden: true }));
+  expect(await within(panel).findByText(/Smazáno/)).toBeTruthy();
+  fireEvent.click(within(panel).getByRole('button', { name: 'Vrátit', hidden: true }));
+  await waitFor(() =>
+    expect(api.calls.filter((c) => c.type === 'move').at(-1)?.payload).toEqual({
+      uid: 'm10',
+      previousUid: 'm2',
+    }),
+  );
+  fireEvent.click(within(panel).getByRole('button', { name: 'Ručně', hidden: true }));
+  await waitFor(() => {
+    const names = within(panel)
+      .getAllByRole('button', { hidden: true })
+      .map((el) => el.getAttribute('aria-label'))
+      .filter((name) =>
+        ['Mléko', 'Chléb bez lepku', 'Banány', 'Prací gel', 'Dárek pro babičku'].includes(
+          name ?? '',
+        ),
+      );
+    expect(names).toEqual(['Mléko', 'Chléb bez lepku', 'Banány', 'Prací gel', 'Dárek pro babičku']);
+  });
+
+  fireEvent.click(within(panel).getByText(/Koupeno/));
+  fireEvent.click(within(panel).getByRole('button', { name: 'Smazat Máslo', hidden: true }));
+  fireEvent.click(await within(panel).findByRole('button', { name: 'Vrátit', hidden: true }));
+  await waitFor(() =>
+    expect(
+      api.calls.some((c) => c.type === 'update' && (c.payload as { done?: boolean }).done),
+    ).toBe(true),
+  );
+  fireEvent.click(within(panel).getByText(/Koupeno/));
+  expect(within(panel).getByRole('checkbox', { name: 'Vrátit Máslo', hidden: true })).toBeTruthy();
+});
+
+it('reorders by the handle buttons and by drag, and closes the nudge menu', async () => {
+  const api = setup();
+  const panel = await screen.findByTestId('sp-panel');
+  await waitFor(() =>
+    expect(
+      within(panel).getByRole('button', { name: 'Posunout Mléko', hidden: true }),
+    ).toBeTruthy(),
+  );
+  if (!HTMLElement.prototype.setPointerCapture) {
+    HTMLElement.prototype.setPointerCapture = () => undefined;
+  }
+  const handle = within(panel).getByRole('button', { name: 'Posunout Mléko', hidden: true });
+  fireEvent.pointerDown(handle, { pointerId: 1, clientY: 12 });
+  fireEvent.pointerUp(handle, { pointerId: 1, clientY: 12 });
+  expect(within(panel).getByRole('button', { name: 'Posunout dolů', hidden: true })).toBeTruthy();
+  fireEvent.pointerDown(handle, { pointerId: 1, clientY: 12 });
+  fireEvent.pointerUp(handle, { pointerId: 1, clientY: 12 });
+  expect(within(panel).queryByRole('button', { name: 'Posunout dolů', hidden: true })).toBeNull();
+
+  fireEvent.pointerDown(handle, { pointerId: 1, clientY: 12 });
+  fireEvent.pointerUp(handle, { pointerId: 1, clientY: 12 });
+  fireEvent.click(within(panel).getByRole('button', { name: 'Posunout dolů', hidden: true }));
+  await waitFor(() =>
+    expect(api.calls.filter((c) => c.type === 'move').at(-1)?.payload).toEqual({
+      uid: 'm1',
+      previousUid: 'm2',
+    }),
+  );
+
+  fireEvent.click(within(panel).getByRole('button', { name: 'A–Z', hidden: true }));
+  expect(within(panel).queryByRole('button', { name: 'Posunout dolů', hidden: true })).toBeNull();
+  expect(within(panel).queryByRole('button', { name: 'Posunout Mléko', hidden: true })).toBeNull();
+  fireEvent.click(within(panel).getByRole('button', { name: 'Ručně', hidden: true }));
+
+  const items = Array.from(panel.querySelectorAll<HTMLElement>('[data-list-uid]'));
+  items.forEach((row, index) => {
+    row.getBoundingClientRect = () =>
+      ({
+        top: index * 50,
+        bottom: index * 50 + 44,
+        left: 0,
+        right: 200,
+        width: 200,
+        height: 44,
+        x: 0,
+        y: index * 50,
+        toJSON() {
+          return {};
+        },
+      }) as DOMRect;
+  });
+  const milk = within(panel).getByRole('button', { name: 'Posunout Mléko', hidden: true });
+  fireEvent.pointerDown(milk, { pointerId: 1, clientY: 80 });
+  fireEvent.pointerUp(milk, { pointerId: 1, clientY: 10 });
+  await waitFor(() => expect(api.calls.filter((c) => c.type === 'move').length).toBeGreaterThan(1));
 });
