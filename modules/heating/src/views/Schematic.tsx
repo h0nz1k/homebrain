@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 import { HEATING_LOGO_ROOT, useHeatingLogoManifest, type HeatingLogoManifest } from '../logo.js';
 import { fmtDuration, fmtHpPower, fmtT, heroScene } from '../model.js';
 import { solarConfigured } from '../solar.js';
@@ -203,88 +203,62 @@ function Label({
   );
 }
 
+/** Circulation pump, same mark as the full schematic: green disc with a turning impeller = runs. */
 function Pump({
   x,
   y,
   on,
   id,
-  horizontal = false,
+  rot,
 }: {
   x: number;
   y: number;
   on: boolean | null;
   id: string;
-  horizontal?: boolean;
+  /** Flow direction of the pipe under the pump, degrees clockwise from right. */
+  rot: number;
 }) {
   const names: Record<string, string> = {
     charge: 'nabíjení',
     solar: 'solár',
     house: 'topení',
   };
+  const state = on === true ? 'on' : on === false ? 'off' : 'unknown';
   return (
     <g
       transform={`translate(${x} ${y})`}
       data-pump={id}
+      data-state={state}
       data-on={on === true ? '' : undefined}
       role="img"
       aria-label={`Čerpadlo ${names[id] ?? id}: ${on === null ? '—' : on ? 'běží' : 'stojí'}`}
     >
-      <g transform={horizontal ? 'scale(.72) rotate(90)' : 'scale(.7)'}>
-        <path d="M0 -18V18" className="ht-c3-metal-pipe" />
-        <path d="M0 -12C-16 -12 -16 15 -1 16Q12 16 12 2Q12 -12 0 -12Z" className="ht-c3-metal" />
-        <path d="M-5 -9L6 -13L15 -7V7L5 12L-5 7Z" className="ht-c3-motor" />
-        <ellipse cx="-2" cy="0" rx="8" ry="10" className="ht-c3-metal" />
-        <circle cx="-2" cy="5" r="1.8" className={on === true ? 'ht-c3-led-on' : 'ht-c3-led'} />
-      </g>
+      {on === true && <circle r="14" className="ht-c3-pump-halo" />}
+      <circle r="11" className="ht-c3-pump-ring" />
+      <circle r="8" className="ht-c3-pump-body" />
+      {on === true ? (
+        <g className="ht-c3-pump-rotor" data-testid={`heating-pump-rotor-${id}`}>
+          {[0, 120, 240].map((a) => (
+            <path
+              key={a}
+              d="M0 0C-2.6 -3.4 -.6 -7.4 4 -6.6C2.2 -5 1.8 -2.6 0 0Z"
+              transform={`rotate(${a})`}
+            />
+          ))}
+          <circle r="1.7" />
+        </g>
+      ) : (
+        <path
+          d="M-3.2 -4.6L5 0L-3.2 4.6Z"
+          transform={`rotate(${rot})`}
+          className="ht-c3-pump-tri"
+        />
+      )}
     </g>
   );
 }
 
 export function HeatingSchematic({ snap }: { snap: HeatingSnapshot }) {
-  const root = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!root.current || typeof matchMedia === 'undefined') return;
-    const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-    const particles = Array.from(
-      root.current.querySelectorAll<SVGCircleElement>('.ht-c3-particle'),
-    );
-    let animations: Animation[] = [];
-    const update = () => {
-      animations.forEach((animation) => animation.cancel());
-      animations = [];
-      if (reduced.matches) return;
-      for (const particle of particles) {
-        const path = particle.parentElement?.querySelector('path');
-        if (
-          !path ||
-          typeof path.getTotalLength !== 'function' ||
-          typeof particle.animate !== 'function'
-        )
-          continue;
-        const length = path.getTotalLength();
-        const frames = Array.from({ length: 100 }, (_, i) => {
-          const point = path.getPointAtLength((length * i) / 99);
-          return { transform: `translate(${point.x}px, ${point.y}px)`, opacity: 1, offset: i / 99 };
-        });
-        animations.push(
-          particle.animate(frames, { duration: Math.max(2400, length * 25), iterations: Infinity }),
-        );
-      }
-    };
-    update();
-    reduced.addEventListener('change', update);
-    return () => {
-      animations.forEach((animation) => animation.cancel());
-      reduced.removeEventListener('change', update);
-    };
-  }, [
-    snap.activity,
-    snap.heat_pump.compressor_on,
-    snap.pumps.heating,
-    snap.pumps.secondary,
-    snap.extras.solar?.state,
-    snap.extras.solar?.pump,
-  ]);
   const uid = useId().replace(/:/g, '');
   const scene = heroScene(snap);
   const showSolar = solarConfigured(snap);
@@ -298,18 +272,19 @@ export function HeatingSchematic({ snap }: { snap: HeatingSnapshot }) {
   const off = scene.schematicOff;
   const solar = snap.extras.solar;
   const groundTemp = hp.collector_in ?? hp.collector_out;
-  const solarPumpPct =
-    solar?.pump_pct !== null && solar?.pump_pct !== undefined
-      ? solar.pump_pct
+  // Only a measured output is a percentage; without it say what is known: runs or stands.
+  const solarPumpPct = solar?.pump_pct ?? null;
+  const solarPumpText =
+    solarPumpPct !== null
+      ? `${solarPumpPct}\u00a0%`
       : solar?.pump === true
-        ? 100
+        ? 'běží'
         : solar?.pump === false
-          ? 0
+          ? 'stojí'
           : null;
 
   return (
     <div
-      ref={root}
       className="ht-c3"
       data-testid="heating-schematic"
       data-state={off ? 'off' : 'on'}
@@ -515,7 +490,10 @@ export function HeatingSchematic({ snap }: { snap: HeatingSnapshot }) {
               {!off && <Directions id={id} />}
               {scene.activePipes.includes(id) &&
                 (id.startsWith('solar-') ? solar?.state === 'heating' : true) && (
-                  <circle r="2.4" className="ht-c3-particle" />
+                  <g className="ht-c3-flow" aria-hidden="true">
+                    <path d={d} className="ht-c3-flow-key" />
+                    <path d={d} className="ht-c3-flow-bead" />
+                  </g>
                 )}
             </g>
           ))}
@@ -637,19 +615,19 @@ export function HeatingSchematic({ snap }: { snap: HeatingSnapshot }) {
                   {fmtT(solar?.temp ?? null)}
                 </tspan>
               </Label>
-              <Label x={315} y={420} anchor="middle" id="solar-pump" muted={solar?.pump !== true}>
+              <Label x={315} y={425} anchor="middle" id="solar-pump" muted={solar?.pump !== true}>
                 Solární čerpadlo
-                {solarPumpPct !== null && (
+                {solarPumpText !== null && (
                   <tspan x="315" dy="16" className="ht-c3-nw-v">
-                    {`${solarPumpPct}\u00a0%`}
+                    {solarPumpText}
                   </tspan>
                 )}
               </Label>
-              <Pump x={306} y={COIL_OUT_Y} on={solar?.pump ?? null} id="solar" horizontal />
+              <Pump x={306} y={COIL_OUT_Y} on={solar?.pump ?? null} id="solar" rot={0} />
             </>
           )}
-          <Pump x={110} y={383} on={snap.pumps.secondary} id="charge" />
-          <Pump x={RAD_RETURN[0]} y={255} on={snap.pumps.heating} id="house" />
+          <Pump x={110} y={383} on={snap.pumps.secondary} id="charge" rot={-90} />
+          <Pump x={RAD_RETURN[0]} y={255} on={snap.pumps.heating} id="house" rot={90} />
         </g>
         <Label x={69} y={556.3} id="collector" muted={groundTemp === null}>
           Zemní kolektor
