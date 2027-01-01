@@ -82,18 +82,20 @@ def test_migration_up_and_down(tmp_path):
     assert store_mod.migrate(conn) == store_mod.CURRENT_SCHEMA_VERSION
     tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     assert {"receipts", "lines", "products", "product_keys", "offers", "decisions"} <= tables
-    assert store_mod.migrate(conn) == 3  # idempotent
+    assert store_mod.migrate(conn) == store_mod.CURRENT_SCHEMA_VERSION  # idempotent
     assert store_mod.downgrade(conn, 0) == 0
     tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     assert tables <= {"sqlite_sequence"}
-    assert store_mod.migrate(conn) == 3  # and up again
+    assert store_mod.migrate(conn) == store_mod.CURRENT_SCHEMA_VERSION  # and up again
     conn.close()
 
 
 def test_schema_too_new_is_refused(tmp_path):
     conn = sqlite3.connect(tmp_path / "m.db", isolation_level=None)
     store_mod.migrate(conn)
-    conn.execute("INSERT INTO schema_migrations VALUES (5, 'x')")
+    conn.execute(
+        "INSERT INTO schema_migrations VALUES (?, 'x')", (store_mod.CURRENT_SCHEMA_VERSION + 2,)
+    )
     with pytest.raises(ShoppingError):
         store_mod.migrate(conn)
     conn.close()
@@ -316,7 +318,7 @@ def _history(store):
     _import(store, receipts=receipts)
 
 
-def test_overview_prices_suggestions_and_totals(store):
+def test_overview_prices_frequent_and_totals(store):
     _history(store)
     _import(
         store,
@@ -354,15 +356,16 @@ def test_overview_prices_suggestions_and_totals(store):
     assert totals["albert"]["sum_h"] == 3180 and totals["albert"]["missing_items"] == ["u2"]
     assert totals["penny"]["old_items"] == ["u1"]  # 45 days old, expired offer ignored
     assert "kaufland" not in totals  # offer starts later, no receipt there
-    # Chicken bought weekly: due; milk is on the list, so it is not suggested.
-    assert [s["name"] for s in view["suggestions"]] == ["KUR.PRS.RIZKY"]
-    assert view["suggestions"][0]["every_days"] == 7
+    # Chicken bought on 4 days; milk is on the list, so it is left out.
+    assert [s["name"] for s in view["frequent"]] == ["Kuřecí maso"]
+    assert view["frequent"][0]["times"] == 4
+    assert "suggestions" not in view
     assert view["list"]["available"] is True
     assert view["counts"]["receipts"] == 5
 
 
 def test_overview_counts_a_package_size_as_one_package(store):
-    """A suggestion added with "+" carries the receipt name including ``10 ks``."""
+    """A usual chip added with "+" carries the receipt name including ``10 ks``."""
     eggs = {"name": "Vejce test M 10 ks", "code": "21", "qty": 1, "unit": "ks", "total": 59.9}
     kg = {"name": "Šunka test", "code": "22", "qty": 0.25, "unit": "kg", "total": 50.0}
     _import(store, receipts=[_receipt(items=[eggs, kg]), *_milk_receipts()])
@@ -391,7 +394,7 @@ def test_overview_without_list(store):
     _history(store)
     view = store.overview(None, TODAY)
     assert view["list"] == {"available": False, "items": []}
-    assert {s["name"] for s in view["suggestions"]} == {"KUR.PRS.RIZKY", "Mléko test 1 l"}
+    assert {s["name"] for s in view["frequent"]} == {"Kuřecí maso", "Mléko"}
 
 
 def test_history_filters_and_paging(store):

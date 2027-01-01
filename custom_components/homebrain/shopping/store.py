@@ -28,7 +28,7 @@ from pathlib import Path
 from typing import Any, Final
 from uuid import uuid4
 
-from . import diet, receipt_input, receipt_schema, rules, sizes, tips
+from . import allergens, diet, frequent, images, receipt_input, receipt_schema, rules, sizes, tips
 from .matching import (
     LEVEL_RANK,
     SURE,
@@ -47,7 +47,6 @@ _PHOTO_FILE = re.compile(r"[0-9a-f]{32}\.webp")
 
 NOT_FOUND: Final = "not_found"
 SCHEMA_TOO_NEW: Final = "schema_too_new"
-SUGGESTIONS_LIMIT: Final = 30
 
 MIGRATION_V1_SQL: Final = """
 CREATE TABLE schema_migrations (
@@ -141,7 +140,21 @@ MIGRATION_V2_SQL: Final = """
 ALTER TABLE offers ADD COLUMN diet TEXT NOT NULL DEFAULT '';
 ALTER TABLE offers ADD COLUMN price_without_card_h INTEGER NULL;
 """
-MIGRATIONS: Final = {1: MIGRATION_V1_SQL, 2: MIGRATION_V2_SQL, 3: receipt_schema.UP}
+# v4 (#302): allergens stated by the shop. NULL = not stated; JSON = stated, lists may be empty.
+MIGRATION_V4_SQL: Final = """
+ALTER TABLE offers ADD COLUMN allergens TEXT NULL;
+"""
+# v5 (#303): picture of an offer (JSON link + kind + box). NULL = no picture.
+MIGRATION_V5_SQL: Final = """
+ALTER TABLE offers ADD COLUMN image TEXT NULL;
+"""
+MIGRATIONS: Final = {
+    1: MIGRATION_V1_SQL,
+    2: MIGRATION_V2_SQL,
+    3: receipt_schema.UP,
+    4: MIGRATION_V4_SQL,
+    5: MIGRATION_V5_SQL,
+}
 DOWNGRADES: Final = {
     1: """
 DROP TABLE offer_sources; DROP TABLE offers; DROP TABLE decisions; DROP TABLE lines;
@@ -152,8 +165,14 @@ ALTER TABLE offers DROP COLUMN price_without_card_h;
 ALTER TABLE offers DROP COLUMN diet;
 """,
     3: receipt_schema.DOWN,
+    4: """
+ALTER TABLE offers DROP COLUMN allergens;
+""",
+    5: """
+ALTER TABLE offers DROP COLUMN image;
+""",
 }
-CURRENT_SCHEMA_VERSION: Final = 3
+CURRENT_SCHEMA_VERSION: Final = 5
 
 
 def _now() -> str:
@@ -445,8 +464,8 @@ class ShoppingStore:
         conn.execute("DELETE FROM offers WHERE source = ?", (offers["source"],))
         conn.executemany(
             "INSERT INTO offers(source, shop, name, name_fold, detail, price_h, valid_from,"
-            " valid_to, needs_card, max_qty, kind, url, diet, price_without_card_h)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            " valid_to, needs_card, max_qty, kind, url, diet, price_without_card_h, allergens,"
+            " image) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             [
                 (
                     offers["source"],
@@ -463,6 +482,8 @@ class ShoppingStore:
                     o["url"],
                     diet.encode(o["diet"]),
                     o["price_without_card_h"],
+                    allergens.encode(o.get("allergens")),
+                    images.encode(o.get("image")),
                 )
                 for o in offers["items"]
             ],
@@ -1103,7 +1124,7 @@ class ShoppingStore:
         return {"counts": counts, "imports": {"receipts": last, "offers": sources}}
 
     def overview(self, items: list[dict[str, Any]] | None, today: date) -> dict[str, Any]:
-        """List items with prices, suggestions and per-shop totals (one executor job).
+        """List items with prices, frequent goods and per-shop totals (one executor job).
 
         ``items``: open todo items ``{"uid", "summary"}``; ``None`` = list unavailable, the
         history-based parts still work.
@@ -1118,7 +1139,7 @@ class ShoppingStore:
     ) -> dict[str, Any]:
         """One page of the Nákupy page listing (``tips.compute``), one executor job.
 
-        ``items``: open todo items; ``None`` = list unavailable, the offers still work.
+        ``items``: todo items (open and completed); ``None`` = list unavailable.
         """
         data, offers = self._prepared_tips(today)
         return tips.compute(data, items, today, offers=offers, **query)
@@ -1245,12 +1266,17 @@ class ShoppingStore:
             "SELECT product_id, shop, MAX(at) AS at, day, name, qty, unit, paid_h"
             " FROM lines WHERE qty > 0 AND paid_h IS NOT NULL GROUP BY product_id, shop"
         ).fetchall()
-        # The biggest read (one row per product and day): plain tuples, no Row objects.
-        cursor = conn.cursor()
-        cursor.row_factory = None
-        day_rows = cursor.execute(
-            "SELECT product_id, day, SUM(qty) FROM lines GROUP BY product_id, day"
+        since = frequent.window_start(today).isoformat()
+        window_lines = conn.execute(
+            "SELECT product_id, day, qty, name FROM lines WHERE day >= ? AND day <= ?",
+            (since, today.isoformat()),
         ).fetchall()
+        merged = [
+            r[0]
+            for r in conn.execute(
+                "SELECT DISTINCT merged_into FROM products WHERE merged_into IS NOT NULL"
+            )
+        ]
         offers = conn.execute(
             "SELECT * FROM offers WHERE valid_to IS NULL OR valid_to >= ? ORDER BY id",
             (today.isoformat(),),
@@ -1262,10 +1288,19 @@ class ShoppingStore:
             "products": products,
             "names": names,
             "last_lines": last_lines,
-            "day_rows": day_rows,
+            "window_lines": window_lines,
+            "merged": merged,
             "offers": offers,
             "decisions": decisions,
         }
+
+
+def _safe_diet(row: Any) -> list[str]:
+    """Stored diet labels with the gluten safety rule of stated allergens (#302)."""
+    labels = diet.decode(row["diet"])
+    raw = row["allergens"] if "allergens" in row.keys() else None
+    labels, _note = allergens.apply_gluten_safety(labels, None, allergens.decode(raw))
+    return labels
 
 
 def _line_unit_price(line: Any, size_override: dict[str, Any] | None) -> dict[str, Any]:
@@ -1305,7 +1340,7 @@ def _offer_view(row: Any) -> dict[str, Any]:
         "max_qty": row["max_qty"],
         "kind": row["kind"],
         "url": row["url"],
-        "diet": diet.decode(row["diet"]),
+        "diet": _safe_diet(row),
         "unit_price": sizes.unit_price(row["price_h"], package),
         "package": package,
         "target": _offer_target(row["shop"], row["name_fold"]),
@@ -1398,7 +1433,6 @@ def _compute_overview(
 
     view_items: list[dict[str, Any]] = []
     total_items: list[dict[str, Any]] = []
-    on_list: set[int] = set()
     for item in items or []:
         summary = item.get("summary") or ""
         rest = rules.list_quantity(summary)[1]
@@ -1406,7 +1440,6 @@ def _compute_overview(
         decisions = data["decisions"].get(subject, {})
         product_levels = product_index.matches(rest, decisions)
         offer_levels = offer_index.matches(rest, decisions)
-        on_list |= set(product_levels)
         matched_lines = [
             {**ln, "match": level}
             for pid, level in product_levels.items()
@@ -1445,22 +1478,25 @@ def _compute_overview(
             }
         )
 
-    suggestions = []
-    days_by_product: dict[int, list[tuple[str, float]]] = defaultdict(list)
-    for pid, day, qty in data["day_rows"]:
-        days_by_product[pid].append((day, qty))
-    for pid, rows in days_by_product.items():
-        if pid not in products or pid in on_list or len(rows) < rules.SUGGEST_MIN_TIMES:
-            continue
-        # ISO days sort like dates; only the kept ones are parsed.
-        days = [date.fromisoformat(day) for day in rules.purchase_days(rows)]
-        if (reason := rules.suggestion(days, today)) is not None:
-            suggestions.append({"product_id": pid, "name": display.get(pid, ""), **reason})
-    suggestions.sort(key=lambda s: (-s["last_days_ago"] / s["every_days"], s["product_id"]))
-
+    window_lines = [
+        {
+            "product_id": row["product_id"],
+            "day": row["day"],
+            "qty": row["qty"],
+            "name": row["name"],
+        }
+        for row in data["window_lines"]
+    ]
     return {
         "list": {"available": items is not None, "items": view_items},
-        "suggestions": suggestions[:SUGGESTIONS_LIMIT],
+        "frequent": frequent.compute(
+            products,
+            window_lines,
+            display,
+            items,
+            today,
+            merged=data.get("merged") or (),
+        ),
         "totals": rules.shop_totals(total_items, shops),
     }
 

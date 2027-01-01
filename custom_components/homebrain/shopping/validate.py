@@ -15,6 +15,8 @@ from datetime import UTC, date, datetime
 from typing import Any, Final
 from zoneinfo import ZoneInfo
 
+from . import allergens as allergen_mod
+from . import images as image_mod
 from .diet import DIETS
 from .diet import labels as diet_labels
 from .matching import fold
@@ -259,6 +261,12 @@ def offer(raw: Any, field: str) -> dict[str, Any]:
     if without_card is not None and without_card <= 0:
         raise _fail(f"{field}.price_without_card")
     detail = _text(raw.get("detail"), f"{field}.detail", 80, required=False)
+    # #302: optional; missing and null both mean „not stated“. Old payloads stay valid.
+    stated = allergen_mod.parse(raw.get("allergens"), f"{field}.allergens", _fail)
+    # #303: optional picture; missing and null both mean no picture.
+    image = image_mod.parse(raw.get("image"), f"{field}.image", _fail)
+    labels = diet_labels(imported_diet, name, detail)
+    labels, _note = allergen_mod.apply_gluten_safety(labels, None, stated)
     return {
         "shop": shop,
         "name": name,
@@ -266,13 +274,15 @@ def offer(raw: Any, field: str) -> dict[str, Any]:
         "detail": detail,
         "price_h": price,
         "price_without_card_h": without_card,
-        "diet": diet_labels(imported_diet, name, detail),
+        "diet": labels,
+        "allergens": stated,
         "valid_from": start.isoformat() if start else None,
         "valid_to": end.isoformat() if end else None,
         "needs_card": _bool(raw.get("needs_card"), f"{field}.needs_card"),
         "max_qty": max_qty,
         "kind": kind,
         "url": url,
+        "image": image,
     }
 
 

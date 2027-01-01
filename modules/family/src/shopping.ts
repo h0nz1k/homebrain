@@ -1,8 +1,9 @@
 /**
  * Nákupy (#288): payload types of `homebrain/shopping/*` and the Czech formatting the Family
  * shopping card uses. Only parents (owner / adult, never kiosk) may read it – `canSeeShopping`
- * is the single UI gate; the backend enforces the same roles. No matching or price logic lives
- * here: the backend computes matches, offers and totals, the UI only formats them.
+ * is the single UI gate; the backend enforces the same roles. Price matching stays on the
+ * backend; this file only formats payloads and decides whether a list line is the same usual
+ * chip as a whole name (`listCoversUsual`).
  */
 import { NBSP } from '@homebrain/ui';
 import type { FamilyRole } from './types.js';
@@ -60,16 +61,15 @@ export interface ShopTotal {
   old_items: string[];
   card_items: string[];
 }
-export interface ShoppingSuggestion {
-  product_id: number;
+export interface ShoppingFrequent {
+  key: string;
   name: string;
-  every_days: number;
-  last_days_ago: number;
   times: number;
+  product_ids: number[];
 }
 export interface ShoppingOverview {
   list: { available: boolean; items: OverviewItem[] };
-  suggestions: ShoppingSuggestion[];
+  frequent: ShoppingFrequent[];
   totals: {
     shops: ShopTotal[];
     common: { items: string[]; sums_h: Record<string, number> };
@@ -181,6 +181,66 @@ export function bestOffer(offers: ShoppingOffer[]): ShoppingOffer | null {
   );
 }
 
+const foldUsual = (text: string) =>
+  text
+    .normalize('NFD')
+    .replace(/\p{Mn}/gu, '')
+    .toLocaleLowerCase('cs')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+const QTY = String.raw`(\d+(?:[.,]\d+)?)\s*(x|×|ks|kg|dkg|g|l|cl|ml)?`;
+const LEADING_QTY = new RegExp(String.raw`^\s*${QTY}\s+(\S.*)$`, 'i');
+const LEADING_X = new RegExp(String.raw`^\s*(\d+(?:[.,]\d+)?)\s*([x×])(\S.*)$`, 'i');
+const TRAILING_QTY = new RegExp(String.raw`^(.*\S)\s+${QTY}\s*$`, 'i');
+const DIET_TAIL = /\s*\(bez (?:lepku|laktozy)(?:, bez (?:lepku|laktozy))?\)$/;
+const TRAIL_PUNCT = /[.,;:!?]+$/;
+/** Whole-text aliases of a group chip; same keys as Python ``groups.LIST_FORMS``. */
+const GROUP_FORMS: Record<string, readonly string[]> = {
+  rohliky: ['rohlik', 'rohliku', 'houska', 'housky', 'housek', 'housku'],
+  banany: ['banan', 'bananu'],
+  jablka: ['jablko', 'jablek'],
+  okurky: ['okurka', 'okurek'],
+  rajcata: ['rajce', 'rajcat'],
+  vejce: ['vajicka', 'vajicek', 'vajicko'],
+};
+
+/** List or chip text without a leading/trailing count or size (`2x`, `5 ks`, `2 l`). */
+function usualRest(text: string): string {
+  const leadingX = LEADING_X.exec(text);
+  if (leadingX) return leadingX[3]!.trim();
+  const leading = LEADING_QTY.exec(text);
+  if (leading) return leading[3]!.trim();
+  const trailing = TRAILING_QTY.exec(text);
+  if (trailing) return trailing[1]!.trim();
+  return text.trim();
+}
+
+/** Folded whole name used by ``listCoversUsual``: diet brackets, punctuation, quantity. */
+function usualKey(text: string): string {
+  const stripped = foldUsual(text).replace(DIET_TAIL, '').replace(TRAIL_PUNCT, '').trim();
+  return foldUsual(usualRest(stripped)).replace(TRAIL_PUNCT, '').trim();
+}
+
+/**
+ * Whether an open list line is the same usual chip, as a whole name (#292).
+ *
+ * Quantity, a trailing diet label in brackets, trailing punctuation and the listed
+ * group forms (``10 rohlíků``, ``houska``) are ignored. A longer name stays visible:
+ * ``Čaj`` does not cover ``Ledový čaj``, and ``Arašídové máslo`` does not cover
+ * ``Máslo``. The Family card, the Nákupy panel and the Python ``frequent._list_covers``
+ * rule share this test; prefix and substring hits are not a match. It does not look
+ * at product ids. The client never hides a row the backend still returns.
+ */
+export function listCoversUsual(summary: string, name: string): boolean {
+  const rest = usualKey(summary);
+  const target = usualKey(name);
+  if (!rest || !target) return false;
+  if (rest === target) return true;
+  const stem = target.replace(/ bez (?:lepku|laktozy)(?: a bez (?:lepku|laktozy))?$/, '');
+  return Boolean(GROUP_FORMS[stem]?.includes(rest));
+}
+
 /** Receipts grouped by their local day, newest day first (the backend already sorts). */
 export function groupByDay(receipts: Receipt[]): Array<{ day: string; receipts: Receipt[] }> {
   const groups: Array<{ day: string; receipts: Receipt[] }> = [];
@@ -190,16 +250,4 @@ export function groupByDay(receipts: Receipt[]): Array<{ day: string; receipts: 
     else groups.push({ day: receipt.day, receipts: [receipt] });
   }
   return groups;
-}
-
-/**
- * „každých 7 dní“ / „každé 3 dny“ / „každý den“ · „naposledy před 8 dny“ for a suggestion chip.
- * `every_days` is a median and may be fractional (6.5): shown rounded to whole days.
- */
-export function suggestionHint(s: ShoppingSuggestion): string {
-  const n = Math.max(1, Math.round(s.every_days));
-  const every =
-    n === 1 ? 'každý den' : n >= 2 && n <= 4 ? `každé ${n}${NBSP}dny` : `každých ${n}${NBSP}dní`;
-  const ago = s.last_days_ago === 1 ? 'včera' : `před ${s.last_days_ago}${NBSP}dny`;
-  return `${every} · naposledy ${ago}`;
 }

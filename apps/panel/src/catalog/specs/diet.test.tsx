@@ -18,7 +18,9 @@ it('shows the diet symbols and the search field in both catalog themes', () => {
     const names = Array.from(pane('diet-symbols').querySelectorAll('[role=img]')).map((el) =>
       el.getAttribute('aria-label'),
     );
-    expect(new Set(names)).toEqual(new Set(['bez lepku', 'bez laktózy']));
+    expect(new Set(names)).toEqual(
+      new Set(['bez lepku', 'bez laktózy', 'obsahuje sóju', 'může obsahovat sóju']),
+    );
     expect(pane('diet-symbols').textContent).toContain('bez laktózy');
     expect(pane('search-field').querySelectorAll('input[type=search]')).toHaveLength(2);
   }

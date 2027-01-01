@@ -20,6 +20,7 @@ export const shoppingStyles = `
 .sp-chips{display:flex;flex-wrap:wrap;gap:8px;min-width:0}
 .sp-chips .hb-chip[data-toggle]{flex:none;min-height:44px;padding:0 14px;gap:7px}
 .sp-chips .hb-diet-icon{width:22px;height:22px;background:none}
+.sp-chips .hb-soy-icon{display:block}
 /* Shops, then the leaflet status; one line where both fit. */
 .sp-sources{display:grid;gap:inherit;min-width:0}
 .sp-chips .hb-chip[aria-pressed=false]{background:var(--hb-s1);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--hb-t1) 18%,transparent)}
@@ -39,7 +40,12 @@ export const shoppingStyles = `
 .sp-leaflets li strong{color:var(--hb-t1)}
 
 .sp-legend{font-size:13px;line-height:1.45;color:var(--hb-t2);text-wrap:pretty}
-.sp-legend .hb-diet-icon{width:20px;height:20px;vertical-align:-5px}
+/* Inline, not inline-flex: a flex pair takes its baseline from the icon and rode above the text.
+   inline-grid also undoes .hb-svg-icon's display:block, which put the soy icon on its own line. */
+.sp-legend .hb-diet-icon,.sp-legend .hb-soy-icon{display:inline-grid;width:20px;height:20px;margin-right:4px;vertical-align:-5px}
+.sp-legend-pair{white-space:nowrap}
+/* The soy pod sits in the same warm tile as in the rows; the glyph itself keeps its own size. */
+.sp-legend .hb-diet-soy .hb-soy-icon{display:block;width:16px;height:16px;margin:0}
 
 .sp-results-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:8px}
 .sp-results-head h2{font-size:20px;letter-spacing:-.02em;display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
@@ -70,7 +76,72 @@ export const shoppingStyles = `
 .sp-row-side{display:flex;flex-direction:column;align-items:flex-end;gap:8px}
 .sp-row+.sp-row{border-top:1px solid var(--sp-hair)}
 .sp-row-main{display:grid;gap:3px;min-width:0}
-.sp-row-name{font-size:15px;font-weight:650;line-height:1.3;overflow-wrap:anywhere}
+.sp-row-name{margin:0;font-size:15px;font-weight:650;line-height:1.3;overflow-wrap:anywhere}
+.sp-name-tail{white-space:nowrap}
+.sp-marks{display:inline-flex;align-items:center;justify-content:center;position:relative;margin:-13px -8px;padding:13px 8px;border:0;background:none;color:inherit;cursor:pointer;vertical-align:middle;min-width:44px;min-height:44px;box-sizing:border-box}
+.sp-marks:focus-visible{outline:2px solid var(--hb-ac);outline-offset:2px;border-radius:6px}
+.sp-marks .hb-diet-inline{margin-left:4px}
+.sp-row-max{white-space:nowrap}
+/* #303: the name (with its icons) opens the detail; a quiet underline says so, no new column. */
+.sp-row-open{display:inline;margin:-6px 0;padding:6px 0;border:0;background:none;font:inherit;line-height:inherit;color:inherit;text-align:left;cursor:pointer;text-decoration:underline 1px color-mix(in srgb,var(--hb-t1) 28%,transparent);text-underline-offset:3px;-webkit-tap-highlight-color:transparent}
+.sp-row-open:hover{text-decoration-color:currentColor}
+.sp-row-open:focus-visible{outline:2px solid var(--hb-ac);outline-offset:2px;border-radius:4px}
+.sp-marks[data-plain]{cursor:inherit}
+.sp-row-detail[data-opens]{cursor:pointer}
+/* Shop logo on a small light plate of a fixed size: readable in the dark theme, no jump. */
+.sp-shop{display:inline-flex;align-items:center;gap:6px;max-width:100%;vertical-align:top}
+.sp-shop-logo{flex:none;display:inline-flex;box-sizing:border-box;width:36px;height:20px;margin-block:-1px;padding:2px 3px;border-radius:5px;background:#fff;box-shadow:inset 0 0 0 1px rgb(0 0 0/.1)}
+.sp-shop-logo[hidden]{display:none}
+.sp-shop-logo img{display:block;width:100%;height:100%;object-fit:contain}
+.sp-shop[data-size=detail] .sp-shop-logo{width:50px;height:28px;margin-block:0;padding:3px 4px;border-radius:6px}
+/* Offer detail sheet. */
+.sp-od{display:grid;gap:6px;min-width:0;outline:none}
+/* The sheet's title is screen-reader only, so its header would be an empty 44 px row. Without a
+   picture the header takes no height and the close button sits beside the first line(s), which
+   keep clear of it; its right edge lines up with the content. */
+.hb-sheet:has(> .hb-sheet-body > .sp-od) .hb-sheet-close{margin-right:0}
+.hb-sheet:has(> .hb-sheet-body > .sp-od):not(:has(.sp-pic)) .hb-sheet-head{height:0;margin-bottom:calc(-1 * var(--hb-sp-4))}
+.hb-sheet:has(> .hb-sheet-body > .sp-od):not(:has(.sp-pic)) .hb-sheet-close{position:relative;z-index:1}
+.sp-od:not(:has(.sp-pic)) > .sp-od-name{padding-right:56px}
+.sp-pic{display:grid;gap:6px;margin:0 0 8px}
+.sp-pic figcaption,.sp-pic-error{font-size:13px;line-height:1.4;color:var(--hb-t2)}
+.sp-page .sp-pic-error{margin-top:4px}
+.sp-pic-frame{--sp-pic-h:220px;position:relative;display:flex;align-items:center;justify-content:center;height:var(--sp-pic-h);overflow:hidden;border-radius:12px;background:#fff;box-shadow:inset 0 0 0 1px rgb(0 0 0/.08)}
+/* Zoomed: taller than the cut-out, yet „Na seznam“ stays on screen in the 92dvh phone sheet. */
+.sp-pic[data-zoom] .sp-pic-frame{--sp-pic-h:clamp(260px,44vh,400px)}
+.sp-pic-wait{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:rgb(0 0 0/.16);pointer-events:none}
+.sp-pic[data-state=loading] .sp-pic-img{opacity:0}
+.sp-pic[data-kind=product] .sp-pic-img{display:block;box-sizing:border-box;width:100%;height:100%;padding:10px;object-fit:contain}
+.sp-pic-zoom{display:flex;align-items:center;justify-content:center;width:100%;height:100%;margin:0;padding:0;border:0;border-radius:inherit;background:none;cursor:zoom-in}
+.sp-pic[data-zoom] .sp-pic-zoom{cursor:zoom-out}
+.sp-pic-zoom:focus-visible{outline:2px solid var(--hb-ac);outline-offset:-2px}
+.sp-pic-crop{position:relative;display:block;width:100%;height:100%;overflow:hidden}
+/* The cut-out keeps 8 px of plate on every side, clear of the frame's hairline. */
+.sp-pic-crop[style]{width:min(100% - 16px,calc((var(--sp-pic-h) - 16px) * var(--sp-crop-r)));height:auto;aspect-ratio:var(--sp-crop-r)}
+.sp-pic[data-kind=leaflet] .sp-pic-img{position:absolute;left:0;top:0;width:100%;max-width:none;height:auto}
+.sp-pic-mark{position:absolute;box-sizing:border-box;border:2px solid var(--hb-ac);border-radius:4px;box-shadow:0 0 0 100vmax rgb(255 255 255/.4);pointer-events:none}
+.sp-od-name{font-size:18px;font-weight:700;line-height:1.3;color:var(--hb-t1);overflow-wrap:anywhere}
+/* .hb-sheet-body sets the secondary grey; the price line is primary text like the name. */
+.sp-od-price{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;color:var(--hb-t1)}
+.sp-od-price strong{font-size:24px;font-weight:700;color:var(--hb-t1);font-variant-numeric:tabular-nums;white-space:nowrap}
+.sp-od-nocard{font-size:14px;color:var(--hb-t2);font-variant-numeric:tabular-nums}
+.sp-od-detail,.sp-od-when{font-size:14px;line-height:1.4;color:var(--hb-t2);overflow-wrap:anywhere}
+.sp-od-when.sp-row-later{color:var(--hb-t1)}
+.sp-od-when .hb-svg-icon{display:inline-block;width:16px;height:16px;margin-right:4px;vertical-align:-3px}
+.sp-od-shop{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;margin-top:4px;font-size:15px;font-weight:600;line-height:28px;color:var(--hb-t1)}
+.sp-od-shop .sp-row-source{font-size:13px;font-weight:400;color:var(--hb-t2)}
+.sp-od-usual{font-size:14px;font-weight:600;line-height:1.4;color:color-mix(in oklch,var(--hb-ok) 70%,var(--hb-t1))}
+.sp-page .sp-od-marks{margin-top:8px;padding-top:12px;border-top:1px solid var(--sp-hair);font-size:14px;line-height:1.45}
+.sp-od-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px;margin-top:12px}
+.sp-od-link{display:inline-flex;align-items:center;min-height:44px;font-weight:600;color:var(--hb-ac);text-underline-offset:3px}
+@media (min-width:600px){.sp-pic-frame{--sp-pic-h:260px}.sp-pic[data-zoom] .sp-pic-frame{--sp-pic-h:clamp(300px,44vh,400px)}}
+.sp-soy-note{font-size:13px;line-height:1.45;color:var(--hb-t2)}
+.sp-marks-sheet{display:grid;gap:8px;outline:none;color:var(--hb-t1)}
+/* MarksDetails: each symbol line starts with the same icon as the row, no bullets. */
+.sp-marks-lines{display:grid;gap:6px;margin:0;padding:0;list-style:none}
+.sp-marks-lines li{display:flex;align-items:center;gap:8px}
+.sp-marks-lines .hb-diet-inline{margin-left:0;vertical-align:0}
+.sp-marks-note{font-size:13px;font-weight:400;line-height:1.4;color:var(--hb-t2)}
 .sp-row-detail{font-size:13px;color:var(--hb-t2);overflow-wrap:anywhere}
 .sp-row-detail .sp-dots>*{white-space:normal;min-width:0}
 /* „a · b · c“ that wraps between parts; the dot at a line start is clipped away. */
@@ -114,9 +185,7 @@ export const shoppingStyles = `
  .sp-row-price strong{grid-area:1/3/2/4;justify-self:end}
  .sp-row-detail{grid-area:2/1/3/4}
  .sp-row-cond{grid-area:2/2/4/4;display:grid;gap:3px;justify-items:end;align-content:start}
- .sp-page .sp-row-tags{grid-area:3/1/4/4;gap:4px 6px}
  .sp-row:has(.sp-row-cond) .sp-row-detail{grid-column:1/2;padding-right:6px}
- .sp-row:has(.sp-row-cond) .sp-row-tags{grid-column:1/2}
  .sp-row-facts{grid-area:4/1/5/2;align-self:center;padding-right:10px}
  .sp-row-action{grid-area:4/2/5/4;justify-self:end;align-self:center;margin-top:3px}
  .sp-row-tags .hb-pill{padding-inline:8px}
@@ -149,12 +218,44 @@ export const shoppingStyles = `
 
 .sp-panel{display:none}
 .sp-panel h2{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:17px;margin-bottom:8px}
+.sp-panel-body{min-height:0}
 .sp-panel-count{font-size:13px;font-weight:500;color:var(--hb-t2)}
-.sp-list-items{display:grid;margin:0;padding:0;list-style:none}
-.sp-list-items li{display:flex;align-items:center;gap:10px;min-height:40px;padding:6px 0;overflow-wrap:anywhere}
-.sp-list-text{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;min-width:0}
+.sp-list-add,.sp-list-edit{display:flex;gap:8px;align-items:center}
+.sp-list-edit{flex:1;min-width:0;flex-wrap:wrap;padding-bottom:6px}
+.sp-list-add input,.sp-list-edit input{flex:1;min-width:0;min-height:44px;padding:0 12px;border:1px solid var(--sp-field-edge);border-radius:12px;font:inherit;font-size:16px;background:var(--hb-s1);color:var(--hb-t1)}
+.sp-list-edit input{flex:1 0 100%;box-sizing:border-box}
+/* The form wraps on its own, so Uložit / Zrušit start under the input, not under the handle. */
+.sp-list-edit-actions{display:flex;gap:8px;flex:1 0 100%}
+.sp-list-items li:has(> .sp-list-edit){align-items:flex-start}
+.sp-list-add button,.sp-list-edit button,.sp-list-sort button,.sp-list-clear,.sp-list-nudge button,.sp-list-confirm button,.sp-list-undo button{min-height:44px;padding:0 12px;border:0;border-radius:12px;background:var(--hb-sel);color:var(--hb-t1);font:inherit;cursor:pointer}
+.sp-list-sort{display:flex;gap:8px;margin:8px 0}
+.sp-list-sort button[aria-pressed=true],.sp-list-edit .sp-list-save{background:var(--hb-ac);color:var(--hb-ac-ink,#fff)}
+.sp-list-items{display:grid;margin:0;padding:0;list-style:none;min-width:0}
+.sp-list-items li{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-width:0;max-width:100%;min-height:44px;padding:4px 0;overflow-wrap:anywhere}
+/* Inline flow. Chrome breaks before an inline-flex button unless the box right before it is
+   nowrap: the last characters of the name are nowrap, its head (.sp-list-head) wraps anywhere.
+   So the end of the name and the icon button wrap together and stay siblings. */
+.sp-list-text{display:block;min-width:0;flex:1;white-space:nowrap;line-height:1.4}
+.sp-list-name{display:inline;padding:12px 0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.sp-list-head{white-space:normal}
+.sp-list-name[aria-disabled=true]{cursor:default;opacity:.6}
 .sp-list-items li+li{border-top:1px solid var(--sp-hair)}
-.sp-list-dot{width:6px;height:6px;margin-inline:9px;border-radius:50%;background:var(--hb-t3);flex:none}
+.sp-list-check{display:grid;place-items:center;width:44px;height:44px;flex:none}
+.sp-list-check input{width:20px;height:20px}
+.sp-list-handle,.sp-list-bin{display:grid;place-items:center;width:44px;height:44px;flex:none;border:0;background:none;color:var(--hb-t2);cursor:pointer}
+.sp-list-handle{touch-action:none;cursor:grab}
+/* Grip at the handle's right edge, no row gap after it: still two 44 px targets, closer together. */
+.sp-list-handle{justify-items:end;box-sizing:border-box;padding:0 2px 0 0}
+.sp-list-handle+.sp-list-check{margin-left:-6px}
+.sp-list-nudge,.sp-list-error,.sp-list-undo,.sp-list-confirm{flex:1 0 100%;font-size:13px}
+.sp-list-error{color:var(--hb-crit)}
+.sp-list-new{background:color-mix(in srgb,var(--hb-ac) 12%,transparent)}
+.sp-list-done{margin-top:8px}
+.sp-list-done summary{min-height:44px;display:flex;align-items:center;gap:6px;cursor:pointer;list-style:none;width:fit-content}
+.sp-list-done summary::-webkit-details-marker{display:none}
+.sp-list-done summary>.hb-svg-icon{color:var(--hb-t2);transition:transform var(--hb-dur-fast) var(--hb-ease-out)}
+.sp-list-done[open] summary>.hb-svg-icon{transform:rotate(90deg)}
+.sp-list-done summary:focus-visible{outline:2px solid var(--hb-ac);outline-offset:2px;border-radius:6px}
 .sp-list-note{font-size:13px;line-height:1.5;color:var(--hb-t2)}
 .sp-sheet-body{display:grid;gap:8px;outline:none}
 
@@ -180,12 +281,15 @@ export const shoppingStyles = `
 }
 @container sp-page (min-width:900px){
  .sp-layout{grid-template-columns:minmax(0,1fr) 300px;align-items:start;padding-bottom:24px}
- .sp-panel{display:block;position:sticky;top:calc(var(--hb-topbar-height,56px) + 16px);padding:16px;border:1px solid var(--hb-b1);
+ /* Shorter than the viewport: at the end of the page sticky pushes the panel up, and
+    this gap keeps the heading below the top bar. min-height:0 lets max-height win. */
+ .sp-panel{display:flex;flex-direction:column;position:sticky;top:calc(var(--hb-topbar-height,56px) + 16px);padding:16px;border:1px solid var(--hb-b1);
   border-radius:var(--hb-radius-card,16px);background:var(--hb-s1);box-shadow:var(--hb-card-shadow,none);
-  max-height:calc(100vh - var(--hb-topbar-height,56px) - 32px);overflow:auto}
+  min-height:0;max-height:calc(100vh - var(--hb-topbar-height,56px) - 72px);overflow:clip}
+ .sp-panel-body{overflow:auto;flex:1;min-height:0;min-width:0}
  .sp-bar{display:none}
 }
 @media (prefers-reduced-motion:reduce){
- .sp-results[aria-busy=true],.sp-leaflets summary>.hb-svg-icon:last-child{transition:none}
+ .sp-results[aria-busy=true],.sp-leaflets summary>.hb-svg-icon:last-child,.sp-list-done summary>.hb-svg-icon{transition:none}
 }
 `;
