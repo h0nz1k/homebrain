@@ -141,34 +141,23 @@ export function SoyIcon({
       focusable="false"
       data-crossed={crossed ? '' : undefined}
     >
-      {/* Diagonal pod with a stem and three beans: the silhouette stays a pod at 16–18 px. */}
-      <path d="M17.8 4.2c.6 1.4.2 2.8-.8 3.6 1.6.8 2.4 2.6 1.8 4.3-.4 1.2-1.5 2-2.7 2.2 1.2 1.1 1.4 3 .4 4.4-1.1 1.5-3.2 2-4.8 1.2-1.4 1.6-3.8 1.8-5.4.5-1.6-1.3-1.8-3.7-.5-5.2-1.6-.7-2.4-2.6-1.7-4.3.6-1.5 2.2-2.3 3.7-2.1C8.2 7.2 9.4 5.6 11.2 5.2c1.5-.4 3 .2 3.9 1.3.8-1.3 2.2-2.1 2.7-2.3z" />
-      <path d="M18.6 3.2c.8-.8 1.8-1.2 2.8-1.2" fill="none" />
-      <circle
-        cx="15.2"
-        cy="8.6"
-        r="1.35"
-        fill={outline ? 'none' : 'var(--hb-s1, #fff)'}
-        stroke={outline ? 'currentColor' : 'none'}
-      />
-      <circle
-        cx="12.2"
-        cy="12.4"
-        r="1.35"
-        fill={outline ? 'none' : 'var(--hb-s1, #fff)'}
-        stroke={outline ? 'currentColor' : 'none'}
-      />
-      <circle
-        cx="9.2"
-        cy="16.2"
-        r="1.35"
-        fill={outline ? 'none' : 'var(--hb-s1, #fff)'}
-        stroke={outline ? 'currentColor' : 'none'}
-      />
+      {/* Three overlapping beans make one slightly curved pod, tilted up to the right: the
+          bulges still read at 16–18 px. Outline variants keep the same silhouette. */}
+      <g transform="rotate(-38 12 12)">
+        <path d="M8.34 10.99A3.8 3.8 0 0 1 15.66 10.99A3.8 3.8 0 1 1 14.94 14.41A3.8 3.8 0 0 1 9.06 14.41A3.8 3.8 0 1 1 8.34 10.99z" />
+        {!outline &&
+          [
+            [5.4, 13.4],
+            [12, 12],
+            [18.6, 13.4],
+          ].map(([cx, cy]) => (
+            <circle key={cx} cx={cx} cy={cy} r="1.5" fill="var(--hb-s1, #fff)" stroke="none" />
+          ))}
+      </g>
       {may && (
         <>
-          <path d="M19.1 16.6c.2-1.2 1.7-1.3 1.7-.2 0 .7-.7.9-1 1.5" fill="none" />
-          <circle cx="19.8" cy="19.5" r=".55" fill="currentColor" stroke="none" />
+          <path d="M18.9 17.1c.2-1.2 1.7-1.3 1.7-.2 0 .7-.7.9-1 1.5" fill="none" />
+          <circle cx="19.6" cy="20.2" r=".55" fill="currentColor" stroke="none" />
         </>
       )}
       {crossed && <path d="M4 4l16 16" fill="none" />}

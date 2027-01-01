@@ -89,9 +89,14 @@ it('draws a crossed soy pod for the Bez sóji chip, distinct from contains-soy',
     <>
       <SoyIcon />
       <SoyIcon crossed />
+      <SoyIcon may />
     </>,
   );
-  const [contains, crossed] = Array.from(container.querySelectorAll('.hb-soy-icon'));
+  const [contains, crossed, may] = Array.from(container.querySelectorAll('.hb-soy-icon'));
+  const pod = (svg?: Element) => svg?.querySelector('g path')?.getAttribute('d');
+  expect(pod(contains)).toBeTruthy();
+  expect(pod(crossed)).toBe(pod(contains));
+  expect(pod(may)).toBe(pod(contains));
   expect(contains?.outerHTML).not.toBe(crossed?.outerHTML);
   expect(crossed?.getAttribute('data-crossed')).toBe('');
   expect(crossed?.innerHTML).toContain('M4 4l16 16');
