@@ -77,6 +77,7 @@ describe('C3 measured state and routes', () => {
       container.querySelector(`[data-pump="${id}"]`)?.getAttribute('data-state');
     expect([state('solar'), state('house'), state('charge')]).toEqual(['on', 'off', 'unknown']);
     expect(container.querySelectorAll('.ht-c3-pump-halo')).toHaveLength(1);
+    expect(container.querySelectorAll('.ht-c3-pump-rotor')).toHaveLength(1);
   });
 
   it('null values stay unknown with muted cards', () => {

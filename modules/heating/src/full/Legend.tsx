@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import type { HeatingSnapshot } from '../types.js';
 import type { FullState, PipeState } from './fullState.js';
 import { FULL_GEOMETRY as G } from './geometry.gen.js';
-import { Chevron, FaultIcon, Phe, Sensor, ValveBody } from './glyphs.js';
+import { Chevron, FaultIcon, Phe, Sensor, ValveBody, PumpRotor } from './glyphs.js';
 
 /**
  * Legend + live status of the full schematic as HTML (docked under the drawing on wide screens,
@@ -49,12 +49,12 @@ const STATES: Array<[ReactNode, string]> = [
 
 const SYMBOLS: Array<[ReactNode, string]> = [
   [
-    <g transform="translate(22 12) scale(.6)">
+    <g className="fs-pump-on" transform="translate(22 12) scale(.6)">
       <circle r="15" className="fs-metal fs-ring" />
       <circle r="10.5" className="fs-motor" />
-      <path d="M-4.6 -6.2L7.2 0L-4.6 6.2Z" className="fs-tri" />
+      <PumpRotor />
     </g>,
-    'Čerpadlo (zelený kruh běží)',
+    'Čerpadlo běží (zelené, točí se)',
   ],
   [
     <g transform="translate(22 10) scale(.5)">

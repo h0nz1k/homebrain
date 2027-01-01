@@ -203,7 +203,7 @@ function Label({
   );
 }
 
-/** Circulation pump, same mark as the full schematic: green disc with a halo = runs. */
+/** Circulation pump, same mark as the full schematic: green disc with a turning impeller = runs. */
 function Pump({
   x,
   y,
@@ -236,7 +236,24 @@ function Pump({
       {on === true && <circle r="14" className="ht-c3-pump-halo" />}
       <circle r="11" className="ht-c3-pump-ring" />
       <circle r="8" className="ht-c3-pump-body" />
-      <path d="M-3.2 -4.6L5 0L-3.2 4.6Z" transform={`rotate(${rot})`} className="ht-c3-pump-tri" />
+      {on === true ? (
+        <g className="ht-c3-pump-rotor" data-testid={`heating-pump-rotor-${id}`}>
+          {[0, 120, 240].map((a) => (
+            <path
+              key={a}
+              d="M0 0C-2.6 -3.4 -.6 -7.4 4 -6.6C2.2 -5 1.8 -2.6 0 0Z"
+              transform={`rotate(${a})`}
+            />
+          ))}
+          <circle r="1.7" />
+        </g>
+      ) : (
+        <path
+          d="M-3.2 -4.6L5 0L-3.2 4.6Z"
+          transform={`rotate(${rot})`}
+          className="ht-c3-pump-tri"
+        />
+      )}
     </g>
   );
 }

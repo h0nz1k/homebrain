@@ -500,7 +500,8 @@ export const heatingStyles = `
 [data-pump][data-state='unknown'] .ht-c3-pump-tri { fill:none; stroke:#c3cad1; stroke-width:1.2; }
 [data-pump][data-state='on'] .ht-c3-pump-ring { fill:#2fbf71; stroke:#d6ffe6; stroke-width:1.5; }
 [data-pump][data-state='on'] .ht-c3-pump-body { fill:#12803f; }
-[data-pump][data-state='on'] .ht-c3-pump-tri { fill:#fff; }
+.ht-c3-pump-rotor { fill:#fff; transform-origin:0 0; animation:ht-c3-pump-spin 1.6s linear infinite; }
+@keyframes ht-c3-pump-spin { to { transform:rotate(360deg); } }
 .ht-c3-pump-halo { fill:#3ecf8e; fill-opacity:.38; animation:ht-c3-comp-led 2.4s ease-in-out infinite; }
 .ht-c3-metal-pipe { fill:none; stroke:#94a3ab; stroke-width:5; }
 .ht-c3-indicator { fill:none; stroke:var(--ht-c3-hot); stroke-width:3; stroke-linecap:round; }

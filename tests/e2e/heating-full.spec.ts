@@ -294,3 +294,28 @@ test('celé schéma: pohyb jen bez omezení pohybu', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await expect.poll(() => infinite(page)).toBe(0);
 });
+
+test('běžící čerpadlo se točí v malém i celém schématu, stojící ne', async ({ page }) => {
+  const angle = (selector: string) =>
+    page
+      .locator(selector)
+      .first()
+      .evaluate((el) => getComputedStyle(el).transform);
+  const turns = async (selector: string) => {
+    const before = await angle(selector);
+    await expect.poll(() => angle(selector)).not.toBe(before);
+  };
+  await page.goto('/homebrain-topeni?topeni=solar&theme=dark');
+  const small = page.getByTestId('heating-schematic');
+  await expect(small).toBeVisible({ timeout: 20_000 });
+  await turns('[data-testid="heating-schematic"] [data-pump="solar"] .ht-c3-pump-rotor');
+  await expect(small.locator('[data-state="off"] .ht-c3-pump-rotor')).toHaveCount(0);
+  await open(page, 'topeni=solar&theme=dark');
+  const full = page.getByTestId('heating-full-svg');
+  await turns('[data-testid="heating-full-svg"] .fs-pump-on .fs-rotor');
+  await expect(full.locator('.fs-pump-off .fs-rotor')).toHaveCount(0);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect
+    .poll(() => angle('[data-testid="heating-full-svg"] .fs-pump-on .fs-rotor'))
+    .toBe('none');
+});

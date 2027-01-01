@@ -203,7 +203,8 @@ ${COLOURS.map((c) => `.ht-fs .fs-c-${c}{stroke:var(--fs-${c})} .ht-fs .fs-f-${c}
 .ht-fs .fs-tri { fill:#f4f6f8; }
 .ht-fs .fs-pump-on .fs-ring { fill:#2fbf71; stroke:#d6ffe6; stroke-width:2; }
 .ht-fs .fs-pump-on .fs-motor { fill:#12803f; stroke:none; }
-.ht-fs .fs-pump-on .fs-tri { fill:#fff; }
+.ht-fs .fs-rotor { fill:#fff; transform-origin:0 0; animation:fs-spin 1.6s linear infinite; }
+@keyframes fs-spin { to { transform:rotate(360deg); } }
 .ht-fs .fs-pump-halo { fill:#3ecf8e; fill-opacity:.38; animation:fs-breathe 2.4s ease-in-out infinite; }
 .ht-fs .fs-pump-off .fs-tri { fill:#9aa4ae; }
 .ht-fs .fs-pump-unknown .fs-ring { stroke:var(--fs-neutral); stroke-width:1.6; }
@@ -331,8 +332,8 @@ ${COLOURS.map((c) => `.ht-fs .fs-c-${c}{stroke:var(--fs-${c})} .ht-fs .fs-f-${c}
 .ht-fs .fs-tank-detail .fs-nodata, .ht-fs .fs-nodata-card { fill:var(--fs-card-ink); }
 @media (prefers-reduced-motion: reduce) {
   .ht-fs .fs-flow-anim { display:none; }
-  .ht-fs .fs-comp-halo, .ht-fs .fs-pump-halo, .ht-fs .fs-hp-led-on[data-pulse] { animation:none; }
+  .ht-fs .fs-comp-halo, .ht-fs .fs-pump-halo, .ht-fs .fs-rotor, .ht-fs .fs-hp-led-on[data-pulse] { animation:none; }
 }
 ${MOTION_OFF} .fs-flow-anim, .ht-fs.calm .fs-flow-anim, .ht-fs[data-motion='calm'] .fs-flow-anim { display:none; }
-${MOTION_OFF} :is(.fs-comp-halo, .fs-pump-halo, .fs-hp-led-on), .ht-fs.calm :is(.fs-comp-halo, .fs-pump-halo, .fs-hp-led-on), .ht-fs[data-motion='calm'] :is(.fs-comp-halo, .fs-pump-halo, .fs-hp-led-on) { animation:none; }
+${MOTION_OFF} :is(.fs-comp-halo, .fs-pump-halo, .fs-rotor, .fs-hp-led-on), .ht-fs.calm :is(.fs-comp-halo, .fs-pump-halo, .fs-rotor, .fs-hp-led-on), .ht-fs[data-motion='calm'] :is(.fs-comp-halo, .fs-pump-halo, .fs-rotor, .fs-hp-led-on) { animation:none; }
 `;
