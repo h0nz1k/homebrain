@@ -100,10 +100,10 @@ export const shoppingStyles = `
 .hb-sheet:has(> .hb-sheet-body > .sp-od) .hb-sheet-close{margin-right:0}
 .hb-sheet:has(> .hb-sheet-body > .sp-od):not(:has(.sp-pic)) .hb-sheet-head{height:0;margin-bottom:calc(-1 * var(--hb-sp-4))}
 .hb-sheet:has(> .hb-sheet-body > .sp-od):not(:has(.sp-pic)) .hb-sheet-close{position:relative;z-index:1}
-.sp-od:not(:has(.sp-pic)) > :is(.sp-pic-error,.sp-od-name){padding-right:56px}
+.sp-od:not(:has(.sp-pic)) > .sp-od-name{padding-right:56px}
 .sp-pic{display:grid;gap:6px;margin:0 0 8px}
 .sp-pic figcaption,.sp-pic-error{font-size:13px;line-height:1.4;color:var(--hb-t2)}
-.sp-page .sp-pic-error{margin-bottom:4px}
+.sp-page .sp-pic-error{margin-top:4px}
 .sp-pic-frame{--sp-pic-h:220px;position:relative;display:flex;align-items:center;justify-content:center;height:var(--sp-pic-h);overflow:hidden;border-radius:12px;background:#fff;box-shadow:inset 0 0 0 1px rgb(0 0 0/.08)}
 .sp-pic[data-zoom] .sp-pic-frame{--sp-pic-h:min(400px,56vh)}
 .sp-pic-wait{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:rgb(0 0 0/.16);pointer-events:none}

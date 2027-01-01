@@ -16,20 +16,21 @@ type Loaded = { width: number; height: number };
  * Why: a photo helps to recognise the product; a leaflet cut-out may also show its neighbour
  * (about 1 in 12 mainly does), so its caption says so and a tap shows the surroundings.
  * Where it ends: a fixed-height frame on a light plate (nothing jumps, contain), a quiet
- * placeholder while loading, one line instead of the frame on a load error. No zoom viewer,
+ * placeholder while loading. A load error only calls `onError`: the detail then drops the
+ * picture and shows its note lower, so the name stays the first line. No zoom viewer,
  * no download by HomeBrain; the browser loads the picture without a referrer.
  */
-export function OfferPicture({ image, name }: { image: OfferImage; name: string }) {
+export function OfferPicture({
+  image,
+  name,
+  onError,
+}: {
+  image: OfferImage;
+  name: string;
+  onError: () => void;
+}) {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
-  const [failed, setFailed] = useState(false);
   const [zoom, setZoom] = useState(false);
-  if (failed) {
-    return (
-      <p className="sp-pic-error" data-testid="sp-pic-error">
-        {PICTURE_ERROR}
-      </p>
-    );
-  }
   const leaflet = image.kind === 'leaflet' && image.box !== null;
   const img = (style?: CSSProperties) => (
     <img
@@ -44,7 +45,7 @@ export function OfferPicture({ image, name }: { image: OfferImage; name: string 
         const el = event.currentTarget;
         setLoaded({ width: el.naturalWidth || 1, height: el.naturalHeight || 1 });
       }}
-      onError={() => setFailed(true)}
+      onError={onError}
     />
   );
   const wait = !loaded && (

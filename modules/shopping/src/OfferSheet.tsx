@@ -1,9 +1,10 @@
+import { useState } from 'react';
 import { Button, Icon, NBSP, Sheet, inlineMarks } from '@homebrain/ui';
 import { czk, unitPriceLabel } from '@homebrain/module-family';
 import type { OfferRow as Offer } from './api.js';
 import { KUPI_SOURCE, keepUnits, validity } from './format.js';
 import { MarksDetails } from './MarksButton.js';
-import { OfferPicture } from './OfferPicture.js';
+import { OfferPicture, PICTURE_ERROR } from './OfferPicture.js';
 import { Dots } from './OfferRow.js';
 import { ShopName } from './ShopName.js';
 
@@ -12,7 +13,8 @@ import { ShopName } from './ShopName.js';
  *
  * Order: picture, full name, price (with / without card), package and unit price, max. N ks,
  * shop with logo, validity, usual price, then symbols and allergens exactly as the icon sheet
- * of #302 showed them, „Na seznam“ and „Otevřít u obchodu“.
+ * of #302 showed them, „Na seznam“ and „Otevřít u obchodu“. A picture that fails to load is
+ * dropped; a muted note then sits above the actions, so the name stays the first line.
  * Where it ends: repeats what the backend returned; no discount is computed and the picture
  * is requested only now, never in the list.
  */
@@ -39,6 +41,8 @@ export function OfferSheet({
     diet_note: offer.diet_note,
     allergens: offer.allergens,
   });
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const failed = !!offer.image && failedUrl === offer.image.url;
   return (
     <Sheet
       title={<span className="hb-sr-only">{name}</span>}
@@ -49,7 +53,14 @@ export function OfferSheet({
       data-testid="sp-offer-sheet"
     >
       <div className="sp-od" data-autofocus tabIndex={-1}>
-        {offer.image && <OfferPicture key={offer.image.url} image={offer.image} name={name} />}
+        {offer.image && !failed && (
+          <OfferPicture
+            key={offer.image.url}
+            image={offer.image}
+            name={name}
+            onError={() => setFailedUrl(offer.image?.url ?? null)}
+          />
+        )}
         <p className="sp-od-name" aria-hidden="true">
           {name}
         </p>
@@ -100,6 +111,11 @@ export function OfferSheet({
           <div className="sp-marks-sheet sp-od-marks">
             <MarksDetails marks={marks} allergens={offer.allergens} />
           </div>
+        )}
+        {failed && (
+          <p className="sp-pic-error" data-testid="sp-pic-error">
+            {PICTURE_ERROR}
+          </p>
         )}
         <div className="sp-od-actions">
           {offer.on_list ? (

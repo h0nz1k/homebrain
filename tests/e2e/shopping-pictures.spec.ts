@@ -209,6 +209,18 @@ test('detail: fotka od obchodu, bez obrázku a chyba načtení', async ({ page }
   await opener(eidam).click();
   await expect(sheet(page).getByText('Obrázek se nepodařilo načíst.')).toBeVisible();
   await expect(sheet(page).locator('.sp-pic-frame')).toHaveCount(0);
+  // Nothing precedes the name; the error is a muted note after the offer's data, above the actions.
+  await expect(sheet(page).locator('.sp-od > :first-child')).toHaveClass('sp-od-name');
+  const note = sheet(page).getByTestId('sp-pic-error');
+  await expect(note.locator('xpath=following-sibling::*[1]')).toHaveClass('sp-od-actions');
+  await expect(note.locator('xpath=preceding-sibling::*[1]')).not.toHaveClass('sp-od-name');
+  const [noteColour, nameColour, mutedColour] = await sheet(page).evaluate((el) =>
+    ['.sp-pic-error', '.sp-od-name', '.sp-od-detail'].map(
+      (sel) => getComputedStyle(el.querySelector(sel)!).color,
+    ),
+  );
+  expect(noteColour).toBe(mutedColour);
+  expect(noteColour).not.toBe(nameColour);
   await expectCloseBeside(page);
   expect(hits).toEqual([]);
 });

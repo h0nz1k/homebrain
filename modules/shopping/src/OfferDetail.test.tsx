@@ -159,14 +159,17 @@ it('crops a landscape page with its aspect ratio', async () => {
   ).toBeCloseTo((w * 1400) / (h * 900), 6);
 });
 
-it('replaces a picture that fails to load with one line', async () => {
+it('drops a picture that fails to load; the name stays first, the note sits above the actions', async () => {
   setup();
   await search('eidam', 'Eidam 30 % plátky bez laktózy');
   fireEvent.click(opener('Eidam 30 % plátky bez laktózy'));
   const sheet = await screen.findByTestId('sp-offer-sheet');
   fireEvent.error(within(sheet).getByTestId('sp-pic-img'));
-  expect(within(sheet).getByTestId('sp-pic-error').textContent).toBe(PICTURE_ERROR);
+  const note = within(sheet).getByTestId('sp-pic-error');
+  expect(note.textContent).toBe(PICTURE_ERROR);
   expect(sheet.querySelector('.sp-pic, .sp-pic-frame, img')).toBeNull();
+  expect(sheet.querySelector('.sp-od > :first-child')!.className).toBe('sp-od-name');
+  expect(note.nextElementSibling!.className).toBe('sp-od-actions');
 });
 
 it('opens one sheet from the name, the detail line and the icons; „Na seznam“ stays apart', async () => {
