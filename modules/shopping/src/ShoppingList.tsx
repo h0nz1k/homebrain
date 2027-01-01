@@ -12,6 +12,8 @@ import {
 import { MarksButton } from './MarksButton.js';
 
 const UNDO_MS = 10_000;
+/** End of an item name that never separates from the icon button after it. */
+const TAIL_CHARS = 3;
 
 /**
  * Nearest preceding open uid in the stored Home Assistant order, or `null` for the top.
@@ -442,8 +444,8 @@ function ListBody({
 
 /**
  * Tappable item name that starts inline edit. Marks and their sheet sit beside it, so a
- * click on Zavřít or Enter on the icon button cannot bubble into edit. The last word is kept
- * apart from the wrapping head so it wraps together with the icon button (styles.ts).
+ * click on Zavřít or Enter on the icon button cannot bubble into edit. The end of the
+ * name is kept apart from the wrapping head so it wraps together with the icon button (styles.ts).
  */
 function ListName({
   summary,
@@ -456,12 +458,11 @@ function ListName({
   disabled: boolean;
   onEdit(): void;
 }) {
-  // Only plain spaces split: „bez lepku“ joined by keepUnits stays one tail. A very long last
-  // word keeps wrapping inside itself rather than overflowing the panel.
-  const cut = display.lastIndexOf(' ') + 1;
-  const tail = display.length - cut <= 24;
-  const head = tail ? display.slice(0, cut) : display;
-  const last = tail ? display.slice(cut) : '';
+  // The head may wrap anywhere, at a space first. Only the last few characters are held to the
+  // icon button, so neither a long word nor a second icon can push the row out of the panel.
+  const chars = Array.from(display);
+  const head = chars.slice(0, -TAIL_CHARS).join('');
+  const last = chars.slice(-TAIL_CHARS).join('');
   return (
     <span
       className="sp-list-name"

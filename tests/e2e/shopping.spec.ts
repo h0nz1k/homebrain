@@ -515,12 +515,16 @@ test('seznam 1280: poslední slovo a ikona se zalomí spolu, Koupeno má šipku'
   // Siblings: the icon button is not inside the name that starts editing.
   await expect(name.locator('.sp-marks')).toHaveCount(0);
   const lastWord = await name.evaluate((el) => {
-    const text = el.lastChild!;
     const range = document.createRange();
-    range.setStart(text, text.textContent!.lastIndexOf('lepku'));
-    range.setEnd(text, text.textContent!.length);
-    const box = range.getClientRects()[0]!;
-    return { top: box.top, bottom: box.bottom };
+    const [head, tail] = [el.querySelector('.sp-list-head')!.firstChild!, el.lastChild!];
+    range.setStart(head, head.textContent!.lastIndexOf('le'));
+    range.setEnd(tail, tail.textContent!.length);
+    const boxes = Array.from(range.getClientRects()).filter((box) => box.width > 0);
+    // One line: the word itself is not broken.
+    return {
+      top: Math.max(...boxes.map((box) => box.top)),
+      bottom: Math.min(...boxes.map((box) => box.bottom)),
+    };
   });
   const icon = (await marks.locator('svg').boundingBox())!;
   const mid = icon.y + icon.height / 2;
@@ -545,6 +549,60 @@ test('seznam 1280: poslední slovo a ikona se zalomí spolu, Koupeno má šipku'
   await expect(panel.locator('.sp-list-done')).toHaveAttribute('open', '');
   await expect.poll(turn).not.toBe(closed);
 });
+
+for (const width of [360, 1280]) {
+  test(`seznam ${width}: dlouhé slovo nezasahuje do koše a ikona drží u názvu`, async ({
+    page,
+  }, testInfo) => {
+    test.skip(testInfo.project.name !== 'desktop', 'obě šířky stačí jednou');
+    test.setTimeout(90_000);
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/homebrain-nakupy?shopping=full');
+    await expect(page.getByTestId('sp-row').first()).toBeVisible();
+    if (width < 900) await page.getByTestId('sp-bar').click();
+    const root =
+      width < 900
+        ? page.getByRole('dialog', { name: 'Nákupní seznam' })
+        : page.getByTestId('sp-panel');
+    const names = [
+      'Pomeranče/mandarinky',
+      'Pomeranče/mandarinky (bez lepku)',
+      'Jogurt pomerančovomandarinkový bezlaktózový',
+      'Mouka bezlepková bezlaktózová',
+      'Sušenky bezlepkové WWWWWWWWWWWWWWWW',
+    ];
+    for (const name of names) {
+      await root.getByRole('textbox', { name: 'Přidat položku' }).fill(name);
+      await root.getByRole('button', { name: 'Přidat', exact: true }).click();
+      const row = root.locator('li').filter({
+        has: page.getByRole('button', { name: `Smazat ${name}`, exact: true }),
+      });
+      await expect(row).toBeVisible();
+      const box = await row.evaluate((li) => {
+        const range = document.createRange();
+        range.selectNodeContents(li.querySelector('.sp-list-name')!);
+        const text = Array.from(range.getClientRects()).filter((r) => r.width > 0);
+        const icons = Array.from(li.querySelectorAll('.sp-marks svg'), (svg) =>
+          svg.getBoundingClientRect(),
+        );
+        const last = text[text.length - 1]!;
+        return {
+          right: Math.max(...[...text, ...icons].map((r) => r.right)),
+          bin: li.querySelector('.sp-list-bin')!.getBoundingClientRect().left,
+          icons: icons.length,
+          together: icons.every((r) => {
+            const mid = (r.top + r.bottom) / 2;
+            return mid > last.top && mid < last.bottom;
+          }),
+        };
+      });
+      expect(box.right, name).toBeLessThanOrEqual(box.bin);
+      expect(box.together, name).toBe(true);
+      if (name !== names[0]) expect(box.icons, name).toBeGreaterThan(0);
+    }
+    await root.screenshot({ path: `${SHOTS}/list-long-${width}.png`, animations: 'disabled' });
+  });
+}
 
 for (const theme of ['light', 'dark']) {
   test(`snímky Nákupů – ${theme}`, async ({ page }, testInfo) => {

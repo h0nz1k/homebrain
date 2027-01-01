@@ -180,8 +180,8 @@ export const shoppingStyles = `
 .sp-list-items{display:grid;margin:0;padding:0;list-style:none;min-width:0}
 .sp-list-items li{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-width:0;max-width:100%;min-height:44px;padding:4px 0;overflow-wrap:anywhere}
 /* Inline flow. Chrome breaks before an inline-flex button unless the box right before it is
-   nowrap: the name is nowrap and ends with its last word, only its head (.sp-list-head) wraps.
-   So the last word and the icon button wrap together and stay siblings. */
+   nowrap: the last characters of the name are nowrap, its head (.sp-list-head) wraps anywhere.
+   So the end of the name and the icon button wrap together and stay siblings. */
 .sp-list-text{display:block;min-width:0;flex:1;white-space:nowrap;line-height:1.4}
 .sp-list-name{display:inline;padding:12px 0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
 .sp-list-head{white-space:normal}
