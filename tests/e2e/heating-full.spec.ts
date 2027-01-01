@@ -259,6 +259,12 @@ test('celé schéma: běžící solár je hned vidět (kolektor, čerpadlo, prů
   if (narrow) await expect(sheet.getByTestId('heating-full-facts')).toContainText('54,8 °C');
   for (const r of ['solar_to_tank', 'tank_to_psol', 'psol_to_solar'])
     await expect(sheet.locator(`path[data-route="${r}"]`)).toHaveAttribute('data-state', 'flow');
+  // a running pump is a green disc with a halo; stopped ones have neither
+  const ring = (id: string) =>
+    sheet.locator(`[data-pump="${id}"] .fs-ring`).evaluate((e) => getComputedStyle(e).fill);
+  await expect(sheet.locator('[data-pump="pump_solar"] .fs-pump-halo')).toHaveCount(1);
+  await expect(sheet.locator('.fs-pump-halo')).toHaveCount(1);
+  expect(await ring('pump_solar')).not.toBe(await ring('pump_ut'));
   // the collector and the pump lie inside the visible frame, not just in the DOM
   const port = (await sheet.getByTestId('heating-full-viewport').boundingBox())!;
   for (const l of ['solar', 'pump_solar']) {

@@ -31,6 +31,7 @@ export function Pump({
       role="img"
       aria-label={`${label}: ${on === null ? 'stav neznámý' : on ? 'běží' : 'stojí'}`}
     >
+      {on === true && <circle r="20" className="fs-pump-halo" />}
       <circle r="15" className="fs-metal fs-ring" />
       <circle r="10.5" className="fs-motor" />
       <path d="M-4.6 -6.2L7.2 0L-4.6 6.2Z" className="fs-tri" transform={`rotate(${ANG[dir]})`} />

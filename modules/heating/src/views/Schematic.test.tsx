@@ -49,6 +49,24 @@ describe('C3 measured state and routes', () => {
     expect(document.querySelector('[data-solar]')).toBeNull();
   });
 
+  it('solar pump: a percentage only when the PLC reports one, else runs or stands', () => {
+    for (const [pump, pct, text] of [
+      [true, 43, '43\u00a0%'],
+      [true, null, 'běží'],
+      [false, null, 'stojí'],
+      [false, 0, '0\u00a0%'],
+    ] as const) {
+      const snap = buildMockSnapshot('solar', 0);
+      snap.extras.solar!.pump = pump;
+      snap.extras.solar!.pump_pct = pct;
+      render(<HeatingSchematic snap={snap} />);
+      const label = screen.getByTestId('heating-sch-solar-pump').textContent ?? '';
+      expect(label).toContain(text);
+      if (pct === null) expect(label).not.toContain('%');
+      cleanup();
+    }
+  });
+
   it('null values stay unknown with muted cards', () => {
     const snap = buildMockSnapshot('heating', 0);
     snap.heat_pump.compressor_on = null;

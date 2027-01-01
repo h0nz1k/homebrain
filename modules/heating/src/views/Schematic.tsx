@@ -298,13 +298,15 @@ export function HeatingSchematic({ snap }: { snap: HeatingSnapshot }) {
   const off = scene.schematicOff;
   const solar = snap.extras.solar;
   const groundTemp = hp.collector_in ?? hp.collector_out;
-  const solarPumpPct =
-    solar?.pump_pct !== null && solar?.pump_pct !== undefined
-      ? solar.pump_pct
+  // Only a measured output is a percentage; without it say what is known: runs or stands.
+  const solarPumpPct = solar?.pump_pct ?? null;
+  const solarPumpText =
+    solarPumpPct !== null
+      ? `${solarPumpPct}\u00a0%`
       : solar?.pump === true
-        ? 100
+        ? 'běží'
         : solar?.pump === false
-          ? 0
+          ? 'stojí'
           : null;
 
   return (
@@ -639,9 +641,9 @@ export function HeatingSchematic({ snap }: { snap: HeatingSnapshot }) {
               </Label>
               <Label x={315} y={420} anchor="middle" id="solar-pump" muted={solar?.pump !== true}>
                 Solární čerpadlo
-                {solarPumpPct !== null && (
+                {solarPumpText !== null && (
                   <tspan x="315" dy="16" className="ht-c3-nw-v">
-                    {`${solarPumpPct}\u00a0%`}
+                    {solarPumpText}
                   </tspan>
                 )}
               </Label>
