@@ -615,7 +615,7 @@ export function HeatingSchematic({ snap }: { snap: HeatingSnapshot }) {
                   {fmtT(solar?.temp ?? null)}
                 </tspan>
               </Label>
-              <Label x={315} y={420} anchor="middle" id="solar-pump" muted={solar?.pump !== true}>
+              <Label x={315} y={425} anchor="middle" id="solar-pump" muted={solar?.pump !== true}>
                 Solární čerpadlo
                 {solarPumpText !== null && (
                   <tspan x="315" dy="16" className="ht-c3-nw-v">
