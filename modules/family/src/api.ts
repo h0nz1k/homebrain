@@ -42,9 +42,13 @@ export interface FamilyApi {
   approve(kid: string, chore: string): Promise<void>;
   addItem(summary: string): Promise<void>;
   setItemDone(uid: string, done: boolean): Promise<void>;
-  /** Adults: add from an „Obvyklé“ chip and undo via the Nákupy list commands. */
-  shoppingListAdd?(summary: string): Promise<{ uid: string | null; summary: string }>;
-  shoppingListUndo?(uid: string): Promise<void>;
+  /** Adult list mutations use the same commands as Nákupy. */
+  shoppingListAdd(summary: string): Promise<{ uid: string | null; summary: string }>;
+  shoppingListUndo(uid: string): Promise<void>;
+  shoppingListUpdate(uid: string, patch: { summary?: string; done?: boolean }): Promise<void>;
+  shoppingListRemove(uid: string): Promise<void>;
+  shoppingListMove(uid: string, previousUid: string | null): Promise<void>;
+  shoppingListClear(): Promise<void>;
   swapOptions(
     direction: 'give' | 'take',
     chore?: string,
@@ -102,6 +106,15 @@ export function createWsFamilyApi(connection: ConnectionLike): FamilyApi {
       void (await call('homebrain/family/shopping/update', { uid, done })),
     shoppingListAdd: (summary) => call('homebrain/shopping/list/add', { summary, diet: [] }),
     shoppingListUndo: async (uid) => void (await call('homebrain/shopping/list/undo', { uid })),
+    shoppingListUpdate: async (uid, patch) =>
+      void (await call('homebrain/shopping/list/update', { uid, ...patch })),
+    shoppingListRemove: async (uid) => void (await call('homebrain/shopping/list/remove', { uid })),
+    shoppingListMove: async (uid, previousUid) =>
+      void (await call(
+        'homebrain/shopping/list/move',
+        previousUid ? { uid, previous_uid: previousUid } : { uid },
+      )),
+    shoppingListClear: async () => void (await call('homebrain/shopping/list/clear_done')),
     swapOptions: (direction, chore) =>
       call('homebrain/family/swap/options', { direction, ...(chore ? { chore } : {}) }),
     swapRequest: (input) =>

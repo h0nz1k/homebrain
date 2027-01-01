@@ -138,10 +138,12 @@ it('keeps Czech decimals while typing amounts and quantities', async () => {
 });
 
 async function openEdit() {
-  const detail = await screen.findByTestId('rc-detail');
-  const more = within(detail).queryByRole('button', { name: 'Další akce' });
-  if (more) fireEvent.click(more);
-  fireEvent.click(await screen.findByRole(more ? 'menuitem' : 'button', { name: 'Upravit' }));
+  // the loading pane is replaced once its receipt arrives, so look the pane up again on every try
+  const more = await waitFor(() =>
+    within(screen.getByTestId('rc-detail')).getByRole('button', { name: 'Další akce' }),
+  );
+  fireEvent.click(more);
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Upravit' }));
   await screen.findByTestId('rc-add');
 }
 

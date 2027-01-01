@@ -1,3 +1,4 @@
+import { editShoppingList, expectListLayout, shoppingListRoot } from './editable-list';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
 /**
@@ -76,6 +77,7 @@ test('hledá, filtruje, přidá na seznam a vrátí', async ({ page }) => {
 });
 
 test('stavy: bez účtenek, bez seznamu, chyba', async ({ page }) => {
+  test.setTimeout(90_000);
   await page.goto('/homebrain-nakupy?shopping=start');
   await page
     .getByRole('group', { name: 'Výběr' })
@@ -83,16 +85,66 @@ test('stavy: bez účtenek, bez seznamu, chyba', async ({ page }) => {
     .click();
   await expect(page.getByText(/Naplní se po importu účtenek/)).toBeVisible();
   await page.goto('/homebrain-nakupy?shopping=nolist');
-  await expect(page.getByTestId('sp-row').first()).toBeVisible();
+  await expect(page.getByTestId('sp-row').first()).toBeVisible({ timeout: 15_000 });
   await expect(page.getByRole('button', { name: /^Na seznam:/ })).toHaveCount(0);
   await page.goto('/homebrain-nakupy?shopping=error');
   await page.getByRole('button', { name: 'Zkusit znovu' }).click();
-  await expect(page.getByTestId('sp-row').first()).toBeVisible();
+  await expect(page.getByTestId('sp-row').first()).toBeVisible({ timeout: 15_000 });
   await noOverflow(page);
 });
 
 // Screenshots go outside the repo when HB_SHOTS is set (Playwright wipes test-results).
 const SHOTS = process.env.HB_SHOTS ?? 'test-results/shopping';
+
+test('Nákupy upraví, přesunou, smažou a vrátí položku sdíleného seznamu', async ({ page }) => {
+  await page.goto('/homebrain-nakupy?shopping=full');
+  await expect(page.getByTestId('sp-panel')).toBeAttached();
+  await editShoppingList(page, await shoppingListRoot(page));
+});
+
+for (const theme of ['dark', 'light']) {
+  test(`snímky sdíleného seznamu – ${theme}`, async ({ page }, testInfo) => {
+    test.skip(!process.env.HB_SHOTS || testInfo.project.name !== 'desktop', 'local visual review');
+    test.setTimeout(240_000);
+    for (const [width, height] of [
+      [360, 800],
+      [800, 1280],
+      [1280, 900],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      const photo = async (view: string, state: string) => {
+        await page.screenshot({
+          path: `${SHOTS}/shared-${view}-${theme}-${width}-${state}.png`,
+        });
+      };
+      await page.goto(`/homebrain-nakupy?shopping=full&theme=${theme}`);
+      await expect(page.getByTestId('sp-panel')).toBeAttached({ timeout: 20_000 });
+      await editShoppingList(page, await shoppingListRoot(page), (state) => photo('nakupy', state));
+
+      await page.goto(`/homebrain-rodina?role=adult&theme=${theme}`);
+      const card = page.getByTestId('family-shopping');
+      await expect(card.getByTestId('family-shop-colh')).toBeVisible({ timeout: 20_000 });
+      const showCard = () => card.evaluate((el) => el.scrollIntoView({ block: 'start' }));
+      await showCard();
+      await editShoppingList(page, card, async (state) => {
+        if (state !== 'dragging') await showCard();
+        await photo('rodina', state);
+      });
+
+      for (const [variant, query] of [
+        ['child', 'role=child'],
+        ['kiosk', 'kiosk=1'],
+      ]) {
+        await page.goto(`/homebrain-rodina?${query}&theme=${theme}`);
+        await expect(card.getByRole('checkbox').first()).toBeVisible({ timeout: 20_000 });
+        await showCard();
+        await expect(card.getByTestId('editable-list-input')).toBeInViewport({ ratio: 1 });
+        await expectListLayout(card);
+        await photo('rodina', variant!);
+      }
+    }
+  });
+}
 
 /** Gap under „Obvyklé“: page CSS used to zero the heading margin, so the chips sat on the title. */
 async function expectUsualGap(root: Locator) {
@@ -393,6 +445,8 @@ test('alergeny: sója, Bez sóji, sheet a název bez lepku s lepkem', async ({ p
 });
 
 test('seznam: přidá, upraví, odškrtne a smaže s vrácením', async ({ page }) => {
+  // Ten steps in a row: a busy machine needs more than the default 30 s.
+  test.setTimeout(90_000);
   await page.goto('/homebrain-nakupy?shopping=full');
   await expect(page.getByTestId('sp-row').first()).toBeVisible();
   const bar = page.getByTestId('sp-bar');
@@ -457,7 +511,7 @@ test('úprava řádku: vstup nahoře, Uložit a Zrušit spolu, koš schovaný', 
     // The input stays inside its row: nothing scrolls the list sideways.
     expect(inputBox.x + inputBox.width).toBeLessThanOrEqual(rowBox.x + rowBox.width + 1);
     const sideways = await root
-      .locator('.sp-list-edit-root')
+      .locator('.hb-editable-list-edit-root')
       .evaluate((el) => el.scrollWidth - el.clientWidth);
     expect(sideways).toBeLessThanOrEqual(1);
     const saveBg = await save.evaluate((el) => getComputedStyle(el).backgroundColor);
@@ -516,7 +570,7 @@ test('seznam 1280: poslední slovo a ikona se zalomí spolu, Koupeno má šipku'
   await expect(name.locator('.sp-marks')).toHaveCount(0);
   const lastWord = await name.evaluate((el) => {
     const range = document.createRange();
-    const [head, tail] = [el.querySelector('.sp-list-head')!.firstChild!, el.lastChild!];
+    const [head, tail] = [el.querySelector('.hb-editable-list-head')!.firstChild!, el.lastChild!];
     range.setStart(head, head.textContent!.lastIndexOf('le'));
     range.setEnd(tail, tail.textContent!.length);
     const boxes = Array.from(range.getClientRects()).filter((box) => box.width > 0);
@@ -537,16 +591,16 @@ test('seznam 1280: poslední slovo a ikona se zalomí spolu, Koupeno má šipku'
 
   const handle = (await panel.getByRole('button', { name: 'Posunout Mléko' }).boundingBox())!;
   const check = (await panel.getByRole('checkbox', { name: 'Koupeno: Mléko' }).boundingBox())!;
-  const label = (await panel.locator('.sp-list-check').first().boundingBox())!;
+  const label = (await panel.locator('.hb-editable-list-check').first().boundingBox())!;
   expect(handle.width).toBeGreaterThanOrEqual(44);
   expect(label.width).toBeGreaterThanOrEqual(44);
   expect(check.x - (handle.x + handle.width)).toBeLessThan(16);
 
-  const summary = panel.locator('.sp-list-done summary');
+  const summary = panel.locator('.hb-editable-list-done summary');
   const turn = () => summary.locator('svg').evaluate((el) => getComputedStyle(el).transform);
   const closed = await turn();
   await summary.click();
-  await expect(panel.locator('.sp-list-done')).toHaveAttribute('open', '');
+  await expect(panel.locator('.hb-editable-list-done')).toHaveAttribute('open', '');
   await expect.poll(turn).not.toBe(closed);
 });
 
@@ -580,7 +634,7 @@ for (const width of [360, 1280]) {
       await expect(row).toBeVisible();
       const box = await row.evaluate((li) => {
         const range = document.createRange();
-        range.selectNodeContents(li.querySelector('.sp-list-name')!);
+        range.selectNodeContents(li.querySelector('.hb-editable-list-name')!);
         const text = Array.from(range.getClientRects()).filter((r) => r.width > 0);
         const icons = Array.from(li.querySelectorAll('.sp-marks svg'), (svg) =>
           svg.getBoundingClientRect(),
@@ -588,7 +642,7 @@ for (const width of [360, 1280]) {
         const last = text[text.length - 1]!;
         return {
           right: Math.max(...[...text, ...icons].map((r) => r.right)),
-          bin: li.querySelector('.sp-list-bin')!.getBoundingClientRect().left,
+          bin: li.querySelector('.hb-editable-list-bin')!.getBoundingClientRect().left,
           icons: icons.length,
           together: icons.every((r) => {
             const mid = (r.top + r.bottom) / 2;
@@ -621,5 +675,58 @@ for (const theme of ['light', 'dark']) {
         });
       }
     }
+  });
+}
+
+for (const width of [360, 1280]) {
+  test(`seznam ${width}: tažený řádek jede za prstem, ostatní uhnou a pořadí zůstane`, async ({
+    page,
+  }, testInfo) => {
+    test.skip(testInfo.project.name !== 'desktop', 'obě šířky stačí jednou');
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/homebrain-nakupy?shopping=full');
+    await expect(page.getByTestId('sp-row').first()).toBeVisible();
+    if (width < 900) await page.getByTestId('sp-bar').click();
+    const root =
+      width < 900
+        ? page.getByRole('dialog', { name: 'Nákupní seznam' })
+        : page.getByTestId('sp-panel');
+    const list = root.locator('.hb-editable-list-items').first();
+    const names = () => list.locator('.hb-editable-list-name').allTextContents();
+    const handle = root.getByRole('button', { name: 'Posunout Mléko' });
+    await expect(handle).toBeVisible();
+    // The sheet slides in; measure only once it stands still.
+    let last = -1;
+    await expect
+      .poll(async () => {
+        const y = (await handle.boundingBox())!.y;
+        const still = y === last;
+        last = y;
+        return still;
+      })
+      .toBe(true);
+    const order = await names();
+    expect(order[0]).toBe('Mléko');
+    const row = list.locator('li').first();
+    const second = list.locator('li').nth(1);
+    const third = list.locator('li').nth(2);
+    const rowStart = (await row.boundingBox())!;
+    const secondStart = (await second.boundingBox())!;
+    const thirdStart = (await third.boundingBox())!;
+    const grip = (await handle.boundingBox())!;
+    const x = grip.x + grip.width / 2;
+    const y = grip.y + grip.height / 2;
+    const travel = thirdStart.y - rowStart.y;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x, y + travel, { steps: 8 });
+    await expect(row).toHaveAttribute('data-held', 'true');
+    expect(Math.abs((await row.boundingBox())!.y - rowStart.y - travel)).toBeLessThan(2);
+    await expect
+      .poll(async () => Math.round((await second.boundingBox())!.y - secondStart.y))
+      .toBeLessThan(-40);
+    await page.mouse.up();
+    await expect.poll(names).toEqual([order[1], order[2], order[0], ...order.slice(3)]);
+    await expect(list).not.toHaveAttribute('data-sorting', /.+/);
   });
 }

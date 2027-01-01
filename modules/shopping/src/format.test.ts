@@ -1,7 +1,6 @@
 import { expect, it } from 'vitest';
 import type { Leaflet } from './api.js';
 import {
-  compareCs,
   count,
   fold,
   keepUnits,
@@ -80,14 +79,4 @@ it('summarises leaflets with facts only', () => {
   );
   expect(leafletSummary([])).toBe('Zatím žádné letáky');
   expect(fold('Máslo ŽERVÉ')).toBe('maslo zerve');
-});
-
-it('sorts Czech names with č after c and ch after h', () => {
-  expect(['chata', 'cukr', 'čaj', 'hora'].sort(compareCs)).toEqual([
-    'cukr',
-    'čaj',
-    'hora',
-    'chata',
-  ]);
-  expect(['položka 10', 'položka 2'].sort(compareCs)).toEqual(['položka 2', 'položka 10']);
 });

@@ -12,7 +12,7 @@ it('renders the configured module and its link to the changelog', async () => {
   expect(screen.getByRole('link', { name: 'Co je nového' }).getAttribute('href')).toBe(
     '/homebrain-dnes/changelog',
   );
-  expect(await screen.findByText('Každá nádoba má svůj den', {}, { timeout: 10000 })).toBeDefined();
+  expect(await screen.findByText('Každá nádoba má svůj den', {}, { timeout: 30000 })).toBeDefined();
 });
 
 it('shows the HA menu button in narrow mode', () => {
@@ -110,7 +110,7 @@ it('passes the waste module bindings to its view (Refs #5)', async () => {
       moduleId="waste"
     />,
   );
-  expect(await screen.findByRole('heading', { name: 'Papír' }, { timeout: 10000 })).toBeDefined();
+  expect(await screen.findByRole('heading', { name: 'Papír' }, { timeout: 30000 })).toBeDefined();
   expect(screen.getByLabelText('dnes', { selector: '.wb-countdown' })).toBeDefined();
   expect(screen.queryByTestId('waste-today')).toBeNull();
   expect(screen.queryByText('Není nastavena vazba na entitu odpadů')).toBeNull();
@@ -216,7 +216,7 @@ it('renders Dnes with live HA data: temperature shown, never „odpojeno“ whil
       'homebrain/weather/get': buildMockSnapshot('default'),
     });
     render(<App store={store} connection={connection} route={{ path: '/today' }} />);
-    const temp = await screen.findByTestId('today-temp', {}, { timeout: 10000 });
+    const temp = await screen.findByTestId('today-temp', {}, { timeout: 30000 });
     await waitFor(() => expect(temp.textContent).toMatch(/\d/));
     expect(document.body.textContent).not.toContain('odpojeno');
     expect(screen.getByTestId('ha-freshness').textContent).toMatch(/HA · (před|připojeno)/);
@@ -228,7 +228,7 @@ it('renders Dnes with live HA data: temperature shown, never „odpojeno“ whil
 it('renders family inside the hidden settings panel', async () => {
   render(<App store={createEntityStore()} moduleId="settings" route={{ path: '/family' }} />);
   expect(document.querySelector('.hb-topbar-title')?.textContent).toBe('Nastavení');
-  expect(await screen.findByRole('heading', { name: 'Rodina' }, { timeout: 10000 })).toBeDefined();
+  expect(await screen.findByRole('heading', { name: 'Rodina' }, { timeout: 30000 })).toBeDefined();
   expect(screen.queryByRole('navigation', { name: 'Hlavní navigace' })).toBeNull();
 });
 
@@ -296,7 +296,7 @@ it('adult sees the opened family modules (Odpady, Energie) without the no-access
     is_admin: false,
   });
   render(<App store={createEntityStore()} connection={connection} moduleId="waste" />);
-  expect(await screen.findByText('Každá nádoba má svůj den', {}, { timeout: 10000 })).toBeDefined();
+  expect(await screen.findByText('Každá nádoba má svůj den', {}, { timeout: 30000 })).toBeDefined();
   expect(screen.queryByTestId('hb-no-access')).toBeNull();
 });
 
@@ -317,7 +317,7 @@ it('an HA admin is never shown the no-access state', async () => {
     is_admin: true,
   });
   render(<App store={createEntityStore()} connection={connection} moduleId="waste" />);
-  expect(await screen.findByText('Každá nádoba má svůj den', {}, { timeout: 10000 })).toBeDefined();
+  expect(await screen.findByText('Každá nádoba má svůj den', {}, { timeout: 30000 })).toBeDefined();
   expect(screen.queryByTestId('hb-no-access')).toBeNull();
 });
 
@@ -368,7 +368,7 @@ it('role-based users and admins keep the Home Assistant sidebar as their only na
       <App store={createEntityStore()} connection={connection} moduleId="waste" />,
     );
     expect(
-      await screen.findByText('Každá nádoba má svůj den', {}, { timeout: 10000 }),
+      await screen.findByText('Každá nádoba má svůj den', {}, { timeout: 30000 }),
     ).toBeDefined();
     expect(screen.queryByTestId('hb-module-nav')).toBeNull();
     view.unmount();

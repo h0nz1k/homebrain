@@ -1,3 +1,4 @@
+import { moveListItem } from '@homebrain/ui';
 /**
  * Synthetic Nákupy API for the dev host, unit tests and e2e (`?shopping=<scenario>`).
  *
@@ -652,7 +653,7 @@ export function createMockShoppingApi(
         has_receipts: receipts,
         list: {
           available: listAvailable,
-          items: listAvailable ? [...list] : [],
+          items: listAvailable ? list.map((item) => ({ ...item })) : [],
           can_move: listAvailable,
         },
       };
@@ -718,9 +719,7 @@ export function createMockShoppingApi(
         const prev = list.find((item) => item.uid === previousUid);
         if (!prev || prev.done) throw { code: 'not_found', message: 'Položka na seznamu není' };
       }
-      const [item] = list.splice(index, 1);
-      const dest = previousUid ? list.findIndex((row) => row.uid === previousUid) + 1 : 0;
-      list.splice(dest, 0, item!);
+      list = moveListItem(list, uid, previousUid ?? null);
       return { ok: true as const };
     },
   };

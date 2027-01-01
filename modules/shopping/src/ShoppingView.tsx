@@ -7,6 +7,7 @@ import {
   DietIcon,
   ErrorState,
   Icon,
+  moveListItem,
   SearchField,
   Skeleton,
   SoyIcon,
@@ -189,11 +190,16 @@ export default function ShoppingView({ connection }: ModuleViewProps) {
   const [rows, setRows] = useState<Offer[]>([]);
   const [more, setMore] = useState(false);
   const [reload, setReload] = useState(0);
+  const listRevision = useRef(0);
   const [list, setList] = useState<{ available: boolean; items: ListItem[]; can_move: boolean }>({
     available: true,
     items: [],
     can_move: false,
   });
+  const updateList = useCallback((update: (current: typeof list) => typeof list) => {
+    listRevision.current += 1;
+    setList(update);
+  }, []);
   const [highlight, setHighlight] = useState<string | null>(null);
   const [frequent, setFrequent] = useState<FrequentItem[]>([]);
   const [busy, setBusy] = useState<Set<number>>(new Set());
@@ -214,6 +220,7 @@ export default function ShoppingView({ connection }: ModuleViewProps) {
   useEffect(() => {
     if (!api) return;
     const id = ++request.current;
+    const revision = listRevision.current;
     const key = JSON.stringify([query, shops, view, sort, reload]);
     api
       .offers({ text: query || undefined, shops, view, sort, page: 0, page_size: PAGE_SIZE })
@@ -221,7 +228,7 @@ export default function ShoppingView({ connection }: ModuleViewProps) {
         if (id !== request.current) return;
         setPage(result);
         setRows(result.rows);
-        setList(result.list);
+        if (listRevision.current === revision) setList(result.list);
         setLoadedKey(key);
         setFailure(null);
         void api.overview().then(
@@ -273,7 +280,7 @@ export default function ShoppingView({ connection }: ModuleViewProps) {
       setBusy((current) => new Set(current).add(offer.id));
       try {
         const added = await api.add(offer.name, offer.diet);
-        setList((current) => ({
+        updateList((current) => ({
           ...current,
           items: [...current.items, { ...added, done: false }],
         }));
@@ -293,7 +300,7 @@ export default function ShoppingView({ connection }: ModuleViewProps) {
               api
                 .undo(uid)
                 .then(() => {
-                  setList((current) => ({
+                  updateList((current) => ({
                     ...current,
                     items: current.items.filter((item) => item.uid !== uid),
                   }));
@@ -312,7 +319,7 @@ export default function ShoppingView({ connection }: ModuleViewProps) {
         }
       } catch (error) {
         const code = errorCode(error);
-        if (code === 'not_configured') setList((current) => ({ ...current, available: false }));
+        if (code === 'not_configured') updateList((current) => ({ ...current, available: false }));
         toast.error(
           code === 'unauthorized'
             ? 'Na seznam tady přidávat nemůžeš'
@@ -327,7 +334,7 @@ export default function ShoppingView({ connection }: ModuleViewProps) {
         });
       }
     },
-    [api],
+    [api, updateList],
   );
 
   const toggleShop = (shop: string) =>
@@ -499,7 +506,7 @@ export default function ShoppingView({ connection }: ModuleViewProps) {
                   if (!api) return null;
                   try {
                     const added = await api.add(summary, []);
-                    setList((current) => ({
+                    updateList((current) => ({
                       ...current,
                       items: [...current.items, { ...added, done: false }],
                     }));
@@ -519,7 +526,7 @@ export default function ShoppingView({ connection }: ModuleViewProps) {
                   if (!api) return false;
                   try {
                     await api.update(uid, patch);
-                    setList((current) => ({
+                    updateList((current) => ({
                       ...current,
                       items: current.items.map((item) =>
                         item.uid === uid
@@ -540,7 +547,7 @@ export default function ShoppingView({ connection }: ModuleViewProps) {
                   if (!api) return false;
                   try {
                     await api.remove(uid);
-                    setList((current) => ({
+                    updateList((current) => ({
                       ...current,
                       items: current.items.filter((item) => item.uid !== uid),
                     }));
@@ -553,7 +560,7 @@ export default function ShoppingView({ connection }: ModuleViewProps) {
                   if (!api) return false;
                   try {
                     await api.clearDone();
-                    setList((current) => ({
+                    updateList((current) => ({
                       ...current,
                       items: current.items.filter((item) => !item.done),
                     }));
@@ -566,17 +573,10 @@ export default function ShoppingView({ connection }: ModuleViewProps) {
                   if (!api) return false;
                   try {
                     await api.move(uid, previousUid);
-                    setList((current) => {
-                      const items = [...current.items];
-                      const from = items.findIndex((item) => item.uid === uid);
-                      if (from < 0) return current;
-                      const [moved] = items.splice(from, 1);
-                      const dest = previousUid
-                        ? items.findIndex((item) => item.uid === previousUid) + 1
-                        : 0;
-                      items.splice(dest, 0, moved!);
-                      return { ...current, items };
-                    });
+                    updateList((current) => ({
+                      ...current,
+                      items: moveListItem(current.items, uid, previousUid),
+                    }));
                     return true;
                   } catch {
                     return false;

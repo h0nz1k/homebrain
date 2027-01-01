@@ -1,3 +1,4 @@
+import { moveListItem } from '@homebrain/ui';
 import type { FamilyApi } from './api.js';
 import { handedToLabel, takenFromLabel } from './czech.js';
 import type {
@@ -672,6 +673,7 @@ export function createMockFamilyApi(opts: FamilyMockOptions = {}): FamilyApi & {
         : {
             entity_id: 'todo.demo_nakup',
             name: 'Nákupní seznam',
+            can_move: true,
             items: state.items.map((i) => ({ ...i })),
           },
       errors: [],
@@ -769,6 +771,28 @@ export function createMockFamilyApi(opts: FamilyMockOptions = {}): FamilyApi & {
       parentOnly(() => {
         log.push({ kind: 'undo', uid });
         state.items = state.items.filter((item) => item.uid !== uid);
+      }),
+    shoppingListUpdate: (uid, patch) =>
+      parentOnly(() => {
+        log.push({ kind: 'shopping-update', uid, ...patch });
+        const item = state.items.find((row) => row.uid === uid);
+        if (!item) throw new Error('Položka na seznamu není.');
+        Object.assign(item, patch);
+      }),
+    shoppingListRemove: (uid) =>
+      parentOnly(() => {
+        log.push({ kind: 'shopping-remove', uid });
+        state.items = state.items.filter((item) => item.uid !== uid);
+      }),
+    shoppingListMove: (uid, previousUid) =>
+      parentOnly(() => {
+        log.push({ kind: 'shopping-move', uid, previousUid });
+        state.items = moveListItem(state.items, uid, previousUid);
+      }),
+    shoppingListClear: () =>
+      parentOnly(() => {
+        log.push({ kind: 'shopping-clear' });
+        state.items = state.items.filter((item) => !item.done);
       }),
     setItemDone: async (uid, done) => {
       log.push({ kind: 'update', uid, done });

@@ -280,3 +280,7 @@ Panel načte `/local/homebrain/shops/manifest.json` jednou (sdílené `loadAsset
 - Štítky, velikosti a „Co kupujete“ se pro všechny nabídky počítají jednou (`tips.prepare`) a drží v paměti, dokud se nezmění databáze nebo den. Filtr, řazení, stránkování a `on_list` se počítají při každém dotazu.
 - Výpis se připraví předem po startu Home Assistanta a po každém importu. Když příprava selže, zapíše se jen `offers_warm_failed` a výpis si ji udělá první dotaz sám.
 - Texty nabídek se rozebírají jednou (`lru_cache`, `TEXT_CACHE`), protože letáky opakují stejné názvy.
+
+## Sdílený seznam s Rodinou (#310)
+
+Nákupy a karta Nákup v Rodině používají `EditableList` z `@homebrain/ui` a stejný seznam v HA. V Nákupech zůstává seznam v postranním panelu a na užších displejích v dolním sheetu. Přejmenování probíhá přímo v řádku, smazání lze vrátit do 10 sekund a dokončené položky jsou sbalené pod „Koupeno (N)“. Ruční přesun funguje tažením i pomocí šipek na klávesnici nebo nabídky Nahoru/Dolů. Obnova dat zachová rozepsaný název a polohu řádků během tažení.

@@ -145,7 +145,7 @@ export interface FamilySnapshot {
   kids: FamilyKid[];
   members?: FamilyMember[];
   free_chores?: FreeChore[];
-  shopping: { entity_id: string; name: string; items: ShoppingItem[] } | null;
+  shopping: { entity_id: string; name: string; items: ShoppingItem[]; can_move?: boolean } | null;
   pending_approvals?: FamilyApproval[];
   swap_issues?: SwapIssue[];
   swap_requests?: Array<Record<string, unknown>>;
