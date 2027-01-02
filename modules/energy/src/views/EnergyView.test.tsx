@@ -289,6 +289,27 @@ describe('EnergyView', () => {
       fireEvent.click(within(sheet).getByRole('button', { name: 'Zavřít' }));
       expect(screen.queryByTestId('energy-flow-sheet')).toBeNull();
     });
+    it('appliance sheet: large drawing follows the live state, other nodes keep the pictogram', async () => {
+      const { store, demo } = flowSetup('evening', '2026-06-02T19:30:00+02:00');
+      await act(async () => {});
+      fireEvent.click(screen.getByTestId('energy-flow-consumer-coffee_maker'));
+      const stage = screen.getByTestId('energy-flow-sheet-stage');
+      const icon = () => stage.querySelector('.hb-device-icon')!;
+      expect(icon().getAttribute('data-kind')).toBe('coffee-maker');
+      expect(icon().getAttribute('data-detail')).not.toBe('simple');
+      expect(stage.dataset.active).toBe('true');
+      expect(stage.textContent).toBe('Běží');
+      expect(icon().querySelector('[data-anim]')).toBeTruthy();
+      const id = demo.bindings.energy_appliance_coffee_maker_power!;
+      act(() => store.update({ [id]: { ...demo.states[id]!, state: 'unavailable' } }));
+      expect(stage.dataset.active).toBe('false');
+      expect(stage.textContent).toBe('Bez dat');
+      expect(icon().querySelector('[data-anim]')).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Zavřít' }));
+      fireEvent.click(screen.getByTestId('energy-flow-node-grid'));
+      expect(screen.queryByTestId('energy-flow-sheet-stage')).toBeNull();
+      expect(screen.getByTestId('energy-flow-sheet').querySelector('.ef-sheet-ic')).toBeTruthy();
+    });
     it('inverter fault: grid → house bypasses the hub, Czech error in the hub sheet', async () => {
       flowSetup('fault', '2026-06-02T13:00:00+02:00');
       await act(async () => {});

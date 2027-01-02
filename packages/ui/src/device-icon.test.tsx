@@ -587,6 +587,23 @@ describe('DeviceIcon — state prop', () => {
     }
   });
 
+  it('full dryer intake stays inside the plinth', () => {
+    const { container } = render(<DeviceIcon kind="dryer" size={96} />);
+    const num = (el: Element, name: string) => Number(el.getAttribute(name));
+    const plinth = container.querySelector('[data-plinth]')!;
+    const intake = container.querySelector('[data-intake] circle')!;
+    const reach = num(intake, 'r') + num(intake, 'stroke-width') / 2;
+    expect(num(intake, 'cy') - reach).toBeGreaterThanOrEqual(num(plinth, 'y'));
+    expect(num(intake, 'cy') + reach).toBeLessThanOrEqual(num(plinth, 'y') + num(plinth, 'height'));
+  });
+
+  it.each(['washer', 'dryer'] as const)('%s lifters hug the drum wall while running', (kind) => {
+    const { container } = render(<DeviceIcon kind={kind} size={96} state="running" />);
+    const lifters = [...container.querySelectorAll('[data-lifter]')];
+    expect(lifters).toHaveLength(3);
+    for (const el of lifters) expect(el.getAttribute('d')).toMatch(/^M[\d.]+ [\d.]+v[\d.]+$/);
+  });
+
   it('drum stays drawn when idle (only the animation mark is removed)', () => {
     for (const kind of ['washer', 'dryer'] as const) {
       const { container } = render(<DeviceIcon kind={kind} state="idle" />);

@@ -10,7 +10,7 @@ import {
 import type { EnergyModel } from '../../contract.js';
 import { fmt } from './format.js';
 
-const APPLIANCE_CHIP: Record<ApplianceState, { label: string; tone: string }> = {
+export const APPLIANCE_CHIP: Record<ApplianceState, { label: string; tone: string }> = {
   running: { label: 'Běží', tone: 'ok' },
   standby: { label: 'Pohotovost', tone: 'idle' },
   idle: { label: 'V klidu', tone: 'idle' },

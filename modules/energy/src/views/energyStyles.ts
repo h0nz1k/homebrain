@@ -269,6 +269,12 @@ export const energyStyles = `
 .ef-sheet-head{flex:none;display:flex;align-items:center;gap:12px;padding-bottom:12px;border-bottom:1px solid color-mix(in srgb,var(--hb-t1) 8%,transparent)}
 .ef-sheet-head h3{flex:1;margin:0;font-size:17px;font-weight:600;letter-spacing:-.01em}
 .ef-sheet-ic{width:44px;height:44px;flex:none;border-radius:50%;background:color-mix(in srgb,currentColor 12%,var(--hb-s1))}
+.ef-appl-stage{--glow:color-mix(in srgb,var(--hb-t1) 7%,transparent);display:grid;justify-items:center;gap:10px;margin:0 -20px;padding:16px 20px 18px;background:radial-gradient(ellipse 50% 50% at 50% 50%,var(--glow),transparent)}
+.ef-appl-stage[data-active='true']{--glow:color-mix(in srgb,var(--hb-ac) 24%,transparent)}
+.ef-appl-stage svg{display:block;width:min(248px,38vh);height:auto}
+.ef-appl-stage .en-chip{padding:5px 14px;border-radius:999px;font-size:14px;font-weight:600}
+/* Landscape phone: drawing beside the values, so nothing needs scrolling. */
+@media (max-height:499px) and (min-width:560px){.ef-sheet-main:has(>.ef-appl-stage){display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:24px;align-items:center}.ef-appl-stage{margin:0;padding:12px 16px}}
 .ef-close{min-height:40px;padding:9px 16px;border:0;border-radius:999px;background:color-mix(in srgb,var(--hb-t1) 8%,var(--hb-s1));color:var(--hb-t1);font:inherit;font-size:13px;cursor:pointer}
 .ef-sheet-note{margin:12px 0 0;font-size:14px;line-height:1.45;color:var(--hb-t2)}
 .ef-rows{margin:14px 0 0}

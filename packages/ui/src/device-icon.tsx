@@ -1019,7 +1019,9 @@ function WhiteGoodsBody({ simple, gradId }: DeviceProps): ReactElement {
  */
 const WASHER_DOOR = { cx: 32, cy: 36.2, rimR: 12.6, glassR: 9.6 } as const;
 const DRYER_DOOR = { cx: 32, cy: 32.4, rimR: 16.4, glassR: 11.2 } as const;
-const DRYER_INTAKE = { cx: 45.2, cy: 53.7, r: 4.3 } as const;
+/** Full sizes keep the intake inside the plinth; ≤32 px enlarges it so it stays readable. */
+const DRYER_INTAKE = { cx: 46.4, cy: 53.6, r: 2.7 } as const;
+const DRYER_INTAKE_SIMPLE = { cx: 45.2, cy: 53.7, r: 4.3 } as const;
 
 /** Folded cloth drawn around 0,0, about 8 units wide. */
 const CLOTH =
@@ -1248,11 +1250,17 @@ function LaundryPorthole({
                 strokeOpacity="0.45"
                 strokeWidth="0.8"
               />
-              {/* three drum lifters — readable motion, not a speaker grille */}
+              {/* three drum lifters — readable motion, not a speaker grille. With a load they
+                  sit on the drum wall, otherwise they stick out between the cloths as scraps. */}
               {[0, 120, 240].map((deg) => (
                 <path
                   key={deg}
-                  d={`M${cx} ${cy - hubR - 0.4}q${lifter * 0.35} ${lifter * 0.15} ${lifter * 0.15} ${lifter}`}
+                  data-lifter
+                  d={
+                    active
+                      ? `M${cx} ${cy - glassR + 1.5}v${glassR * 0.16}`
+                      : `M${cx} ${cy - hubR - 0.4}q${lifter * 0.35} ${lifter * 0.15} ${lifter * 0.15} ${lifter}`
+                  }
                   fill="none"
                   stroke={metallicDrum ? C.darkBay : C.darkFin}
                   strokeOpacity="0.7"
@@ -1391,7 +1399,8 @@ function LaundryControls({
  * silhouette survives rasterisation; full sizes keep the louvered rings.
  */
 function DryerIntake({ simple }: { simple: boolean }): ReactElement {
-  const { cx, cy, r } = DRYER_INTAKE;
+  const { cx, cy, r } = simple ? DRYER_INTAKE_SIMPLE : DRYER_INTAKE;
+  const d = r * 0.56;
   if (simple) {
     return (
       <g data-intake>
@@ -1401,15 +1410,15 @@ function DryerIntake({ simple }: { simple: boolean }): ReactElement {
   }
   return (
     <g data-intake>
-      <circle cx={cx} cy={cy} r={r} fill={C.body} stroke={C.port} strokeWidth="0.95" />
-      <circle cx={cx} cy={cy} r={r * 0.62} fill="none" stroke={C.port} strokeWidth="0.75" />
+      <circle cx={cx} cy={cy} r={r} fill={C.body} stroke={C.port} strokeWidth="0.7" />
+      <circle cx={cx} cy={cy} r={r * 0.62} fill="none" stroke={C.port} strokeWidth="0.5" />
       <path
-        d={`M${cx} ${cy - r + 0.7}v${2 * r - 1.4}M${cx - r + 0.7} ${cy}h${2 * r - 1.4}M${cx - 2.4} ${cy - 2.4}l4.8 4.8M${cx + 2.4} ${cy - 2.4}l-4.8 4.8`}
+        d={`M${cx} ${cy - r + 0.7}v${2 * r - 1.4}M${cx - r + 0.7} ${cy}h${2 * r - 1.4}M${cx - d} ${cy - d}l${2 * d} ${2 * d}M${cx + d} ${cy - d}l${-2 * d} ${2 * d}`}
         stroke={C.detail}
-        strokeWidth="0.7"
+        strokeWidth="0.5"
         strokeLinecap="round"
       />
-      <circle cx={cx} cy={cy} r="0.85" fill={C.port} />
+      <circle cx={cx} cy={cy} r={r * 0.2} fill={C.port} />
     </g>
   );
 }

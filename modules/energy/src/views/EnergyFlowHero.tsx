@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import { useBackClosable } from '@homebrain/ha-client';
 import { DeviceIcon, Pill, type DeviceIconState, type DeviceKind, type Tone } from '@homebrain/ui';
-import { applianceIcon } from '../applianceIcon.js';
+import { applianceIcon, type ApplianceIcon } from '../applianceIcon.js';
 import { isLaundrySlot, type ApplianceReading, type ApplianceSlot } from '../appliances.js';
 import type { EnergyModel, GridFlowMode, InverterChip, Reading } from '../contract.js';
 import {
@@ -47,6 +47,7 @@ import {
   viaInverter,
 } from '../flow.js';
 import type { Box, Circle } from '../flowLabels.js';
+import { APPLIANCE_CHIP } from './EnergyView/AppliancesCard.js';
 import { Pictogram, type PictogramName } from './pictograms.js';
 import type { ThermalTone } from '../thermal.js';
 import { PhaseSheetBody, PhaseStrip, phaseView } from './PhaseStrip.js';
@@ -997,8 +998,8 @@ function sheetContent(
   title: string;
   rows: SheetRow[];
   icon: PictogramName;
-  /** Drawn appliance icon replacing the pictogram (appliance sheets with a drawing). */
-  device?: DeviceKind | null;
+  /** Appliance sheets: the large drawing, animated by the live state, and the state in words. */
+  appliance?: ApplianceIcon & { chip: { label: string; tone: string } };
   color: string;
   note?: string;
   phases?: boolean;
@@ -1288,7 +1289,10 @@ function sheetContent(
       return {
         title: a?.label ?? 'Spotřebič',
         icon: CONSUMER_ICON[target],
-        device: applianceIcon(target, a?.state ?? 'unknown').kind,
+        appliance: {
+          ...applianceIcon(target, a?.state ?? 'unknown'),
+          chip: APPLIANCE_CHIP[a?.state ?? 'unknown'],
+        },
         color: COLOR.house,
         rows: [
           { label: 'Výkon teď', value: `${v} ${u}` },
@@ -1375,15 +1379,13 @@ function DetailSheet(props: {
         data-testid="energy-flow-sheet"
       >
         <div className="ef-sheet-head">
-          <svg
-            viewBox="0 0 48 48"
-            className="ef-sheet-ic"
-            style={{ color: c.color }}
-            aria-hidden="true"
-          >
-            {c.device ? (
-              <DrawnConsumer kind={c.device} state="idle" />
-            ) : (
+          {!c.appliance && (
+            <svg
+              viewBox="0 0 48 48"
+              className="ef-sheet-ic"
+              style={{ color: c.color }}
+              aria-hidden="true"
+            >
               <Pictogram
                 name={c.icon}
                 x={24}
@@ -1392,8 +1394,8 @@ function DetailSheet(props: {
                 weight={2.2}
                 soc={props.model.batterySoc.value}
               />
-            )}
-          </svg>
+            </svg>
+          )}
           <h3>{c.title}</h3>
           <button type="button" className="ef-close" onClick={onClose} autoFocus>
             Zavřít
@@ -1413,6 +1415,22 @@ function DetailSheet(props: {
             />
           )}
           <div className="ef-sheet-main">
+            {c.appliance && (
+              <div
+                className="ef-appl-stage"
+                data-testid="energy-flow-sheet-stage"
+                data-active={c.appliance.state === 'running' || c.appliance.state === 'heating'}
+              >
+                <DeviceIcon
+                  kind={c.appliance.kind ?? 'generic'}
+                  state={c.appliance.state}
+                  size={248}
+                />
+                <span className={`en-chip en-chip--${c.appliance.chip.tone}`}>
+                  {c.appliance.chip.label}
+                </span>
+              </div>
+            )}
             <dl className="ef-rows">
               {c.rows.map((r) => (
                 <div key={r.label} data-tone={r.tone}>
@@ -1450,7 +1468,7 @@ function DetailSheet(props: {
 }
 
 /**
- * Drawn appliance (DeviceIcon) centred in a 48-unit chip / sheet disc. The nested svg is
+ * Drawn appliance (DeviceIcon) centred in a 48-unit chip. The nested svg is
  * 30 units wide, so it renders the simplified variant; appliances without a drawing keep
  * the line pictogram.
  */
