@@ -97,6 +97,7 @@ Spotřebiče mají volitelné sloty. Fáze L1–L3 zůstávají fázemi spotřeb
 | `energy_appliance_<slot>_switch` | switch | on/off | Volitelný stav spínače pouze ke čtení |
 
 - Karta **Spotřebiče** ukazuje stav, příkon, spotřebu od místní půlnoci a podíl na spotřebě domu. Slot bez vazby příkonu i energie se skryje. Denní spotřeba pochází ze statistiky `change` z recorderu a přežije reset počítadla. Při chybě nebo bez dat se zobrazí pomlčka. Podíl se počítá z `energy_house_energy_today`, pokud je známé a kladné.
+- Detail spotřebiče z diagramu ukazuje velkou kresbu (až 248 px) se stavem slovy. Kresba se hýbe jen při stavu `running`/`heating` a respektuje `prefers-reduced-motion`. Na nízkém displeji na šířku stojí vedle hodnot, detail se nemusí posouvat.
 - Myčka dál vyhodnocuje posledních šest hodin příkonu z `history/history_during_period`. Běh musí trvat alespoň 10 minut. Pauzy kratší než pět minut patří do programu. Po pěti minutách při příkonu nejvýše 5 W se na Dnes a v kiosku ukáže „Myčka dokončila“. Hláška platí dvě hodiny od konce, případně do dalšího běhu nebo ztráty dat.
 - V toku energie se pračka a sušička objeví od 10 W. Schovají se po pěti minutách pod 5 W. Krátká pauza čip neschová.
 

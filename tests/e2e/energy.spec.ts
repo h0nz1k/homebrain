@@ -336,6 +336,27 @@ test.describe('Hero: piktogramový diagram toků', () => {
     await expect(sheet).toHaveCount(0);
   });
 
+  test('detail spotřebiče: velká animovaná kresba, vejde se bez posouvání', async ({ page }) => {
+    await page.clock.setFixedTime(new Date('2026-06-02T13:00:00+02:00'));
+    await page.goto('/homebrain-energie?flow=noon');
+    await page.getByTestId('energy-flow-consumer-dishwasher').click();
+    const stage = page.getByTestId('energy-flow-sheet-stage');
+    await expect(stage).toContainText('Běží');
+    const probe = await stage.evaluate((el) => ({
+      width: el.querySelector('svg')!.getBoundingClientRect().width,
+      moving: document
+        .getAnimations()
+        .filter((a) => el.contains((a.effect as KeyframeEffect | null)?.target ?? null)).length,
+      hidden: (() => {
+        const body = el.closest('.ef-sheet-body')!;
+        return body.scrollHeight - body.clientHeight;
+      })(),
+    }));
+    expect(probe.width).toBeGreaterThanOrEqual(200);
+    expect(probe.moving).toBeGreaterThan(0);
+    expect(probe.hidden).toBeLessThanOrEqual(0);
+  });
+
   test('prefers-reduced-motion: žádné běžící animace toků', async ({ browser }) => {
     const ctx = await browser.newContext({ reducedMotion: 'reduce' });
     const page = await ctx.newPage();
