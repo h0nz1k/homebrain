@@ -3163,6 +3163,9 @@ button.hb-cell-main:focus-visible {
   .hb-device-icon .hb-dev-coffee-steam {
     animation: hb-dev-coffee-steam 1.6s ease-out infinite;
   }
+  .hb-device-icon .hb-dev-coffee-flow {
+    animation: hb-dev-coffee-flow 0.5s linear infinite;
+  }
   .hb-device-icon .hb-dev-drip {
     animation: hb-dev-drip 1.8s ease-in infinite;
   }
@@ -3233,6 +3236,11 @@ button.hb-cell-main:focus-visible {
   100% {
     opacity: 0;
     transform: translateY(-2px);
+  }
+}
+@keyframes hb-dev-coffee-flow {
+  to {
+    stroke-dashoffset: -4px;
   }
 }
 @keyframes hb-dev-drip {

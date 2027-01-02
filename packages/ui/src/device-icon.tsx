@@ -2211,26 +2211,43 @@ function CoffeeMaker({
         <g>
           <path
             data-coffee-stream=""
-            d="M32 34.5v7"
+            d="M32 34.5v8"
             stroke="#d08a50"
             strokeWidth="1.6"
             strokeLinecap="round"
           />
-          <path
-            data-anim="coffee-steam"
-            className="hb-dev-coffee-steam"
-            d="M36 40q3-2 1.5-3.5t.5-3.5"
-            fill="none"
-            stroke="#edf4f6"
-            strokeWidth="1"
-            strokeLinecap="round"
-          />
+          {!simple && (
+            <path
+              data-anim="coffee-flow"
+              className="hb-dev-coffee-flow"
+              d="M32 34.5v7.5"
+              stroke="#f6d3ab"
+              strokeWidth="1.1"
+              strokeDasharray="1.6 2.4"
+            />
+          )}
+          {(simple
+            ? ['M36 40q3-2 1.5-3.5t.5-3.5']
+            : ['M34.8 41.4q1.5-1.4.4-2.8t.4-2.8', 'M29.2 41.4q-1.5-1.4-.4-2.8t-.4-2.8']
+          ).map((d, i) => (
+            <path
+              key={d}
+              data-anim="coffee-steam"
+              className="hb-dev-coffee-steam"
+              style={i ? { animationDelay: `${i * -0.8}s` } : undefined}
+              d={d}
+              fill="none"
+              stroke="#edf4f6"
+              strokeWidth="1"
+              strokeLinecap="round"
+            />
+          ))}
         </g>
       )}
-      <path d="M26.5 40.5h10l-1 5a2 2 0 0 1-2 1.5h-4a2 2 0 0 1-2-1.5Z" fill="#edf2f4" />
-      {!simple && <path d="M36.5 41H38a1.8 1.8 0 0 1 0 3.6h-2" fill="none" stroke="#edf2f4" />}
+      <path d="M26.5 41.5h10l-1 5a2 2 0 0 1-2 1.5h-4a2 2 0 0 1-2-1.5Z" fill="#edf2f4" />
+      {!simple && <path d="M36.5 42H38a1.8 1.8 0 0 1 0 3.6h-2" fill="none" stroke="#edf2f4" />}
       <path d="M18 48h28v2.5H18z" fill="#b5c1ca" />
-      {!simple && <path d="M21 49h22" stroke="#53616c" strokeDasharray="2 1" />}
+      {!simple && <path d="M21.5 49.25h21" stroke="#53616c" strokeDasharray="2 1" />}
     </g>
   );
 }

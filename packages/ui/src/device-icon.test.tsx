@@ -746,7 +746,16 @@ describe('DeviceIcon — animation CSS respects prefers-reduced-motion', () => {
       /@media \(prefers-reduced-motion: no-preference\) \{([\s\S]*?)\n\}/,
     );
     expect(media).toBeTruthy();
-    for (const anim of ['spin', 'drip', 'wave', 'paper', 'coffee-steam', 'water', 'cloth']) {
+    for (const anim of [
+      'spin',
+      'drip',
+      'wave',
+      'paper',
+      'coffee-steam',
+      'coffee-flow',
+      'water',
+      'cloth',
+    ]) {
       expect(media![1]).toMatch(new RegExp(`\\.hb-dev-${anim} \\{\\s*animation: hb-dev-${anim} `));
       expect(section).toContain(`@keyframes hb-dev-${anim} {`);
     }
@@ -779,4 +788,8 @@ it.each([24, 64])('draws the coffee maker display and stream at %d px', (size) =
   view.rerender(<DeviceIcon kind="coffee-maker" size={size} state="running" />);
   expect(view.container.querySelector('[data-coffee-display="lit"]')).toBeTruthy();
   expect(view.container.querySelector('[data-coffee-stream]')).toBeTruthy();
+  // Large drawings show the coffee flowing and more steam; small ones stay simple.
+  const moving = (name: string) => view.container.querySelectorAll(`[data-anim="${name}"]`).length;
+  expect(moving('coffee-flow')).toBe(size > 32 ? 1 : 0);
+  expect(moving('coffee-steam')).toBe(size > 32 ? 2 : 1);
 });
